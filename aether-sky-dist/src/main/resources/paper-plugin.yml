@@ -1,0 +1,55 @@
+name: AetherSky
+version: 1.0.0-SNAPSHOT
+main: com.aether.sky.dist.AetherSkyPlugin
+loader: com.aether.sky.dist.AetherSkyLoader
+api-version: '1.21.4'
+folia-supported: true
+load: STARTUP
+description: Native Paper & Folia Skyblock infrastructure with addon architecture and FAWE/PacketEvents support
+authors:
+  - AetherSky
+dependencies:
+  server:
+    FastAsyncWorldEdit:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    packetevents:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    WorldGuard:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    BlueMap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    dynmap:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Essentials:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    CMI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+permissions:
+  aethersky.admin:
+    description: Access to AetherSky administration commands
+    default: op
+  aethersky.admin.bypass:
+    description: Bypass island protection checks
+    default: op

@@ -1,0 +1,28 @@
+display-name: "Default Safe Island"
+scope: SETTING
+flags:
+  pvp: DENY
+  monster_damage_player: ALLOW
+  visitor_allow: ALLOW
+  visitor_pickup: DENY
+  raid_trigger: DENY
+  mob_spawn_hostile: ALLOW
+  mob_spawn_passive: ALLOW
+  explosion_block_damage: DENY
+  explosion_entity_damage: DENY
+  mob_griefing: DENY
+  fire_spread: DENY
+  fire_burn: DENY
+  lightning_fire: DENY
+  lava_fire: DENY
+  leaf_decay: ALLOW
+  crop_trample: DENY
+  crop_growth: ALLOW
+  tree_growth: ALLOW
+  water_flow: ALLOW
+  lava_flow: ALLOW
+  piston_use: ALLOW
+  ice_snow_form: ALLOW
+  ice_snow_melt: ALLOW
+  hunger_loss: ALLOW
+  fall_damage: ALLOW

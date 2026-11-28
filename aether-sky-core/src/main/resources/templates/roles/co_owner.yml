@@ -1,0 +1,29 @@
+display-name: "Co-Owner"
+scope: ROLE
+flags:
+  block_break: ALLOW
+  block_place: ALLOW
+  bucket_use: ALLOW
+  container_open: ALLOW
+  interact_block: ALLOW
+  redstone: ALLOW
+  interact_entity: ALLOW
+  vehicle_use: ALLOW
+  damage_passive: ALLOW
+  damage_hostile: ALLOW
+  damage_player: DENY
+  item_drop: ALLOW
+  item_pickup: ALLOW
+  teleport_home: ALLOW
+  ender_pearl: ALLOW
+  chorus_fruit: ALLOW
+  elytra_glide: ALLOW
+  portal_use: ALLOW
+  invite_member: ALLOW
+  kick_member: ALLOW
+  ban_player: ALLOW
+  manage_roles: ALLOW
+  manage_templates: ALLOW
+  manage_settings: ALLOW
+  manage_border: ALLOW
+  admin_override: DENY

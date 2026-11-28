@@ -1,0 +1,297 @@
+package com.aether.sky.core.listener;
+
+import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.event.IslandEnterEvent;
+import com.aether.sky.api.event.IslandLeaveEvent;
+import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.SpatialIndex;
+import com.aether.sky.api.island.TeleportService;
+import com.aether.sky.api.permission.BuiltInSettings;
+import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.visual.BorderColor;
+import com.aether.sky.api.visual.VisualService;
+import com.aether.sky.api.world.WorldManager;
+import com.aether.sky.core.PaperRuntime;
+import com.aether.sky.core.config.CoreConfig;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.time.Duration;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+/**
+ * Tracks per-player island residency on move/teleport/join/quit, handles void rescue teleportation,
+ * enforces bans & visitor access, fires {@link IslandEnterEvent}/{@link IslandLeaveEvent}, and syncs borders.
+ */
+public final class MovementAndBorderListener implements Listener {
+
+    private static final String BYPASS_PERMISSION = "aethersky.admin.bypass";
+
+    private final SpatialIndex spatial;
+    private final WorldManager worlds;
+    private final VisualService visuals;
+    private final MessageBundle messages;
+    private final @Nullable TeleportService teleports;
+    private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
+    private final @Nullable ProtectionHelper helper;
+    private volatile @Nullable PlayerDataService playerData;
+    private volatile @Nullable IslandManager islandManager;
+    private volatile @Nullable IslandEnvironmentAndFlyListener envAndFly;
+    private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
+    private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
+    private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            VisualService visuals,
+            MessageBundle messages
+    ) {
+        this(spatial, worlds, visuals, messages, null,
+                () -> new CoreConfig.ProtectionSection(false, -64, false, false, false, 1500, BorderColor.BLUE, false),
+                null);
+    }
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            VisualService visuals,
+            MessageBundle messages,
+            @Nullable TeleportService teleports,
+            Supplier<CoreConfig.ProtectionSection> protectionConfig
+    ) {
+        this(spatial, worlds, visuals, messages, teleports, protectionConfig, null);
+    }
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            VisualService visuals,
+            MessageBundle messages,
+            @Nullable TeleportService teleports,
+            Supplier<CoreConfig.ProtectionSection> protectionConfig,
+            @Nullable ProtectionHelper helper
+    ) {
+        this.spatial = spatial;
+        this.worlds = worlds;
+        this.visuals = visuals;
+        this.messages = messages;
+        this.teleports = teleports;
+        this.protectionConfig = protectionConfig;
+        this.helper = helper;
+    }
+
+    public void setExtendedDependencies(
+            @Nullable PlayerDataService playerData,
+            @Nullable IslandManager islandManager,
+            @Nullable IslandEnvironmentAndFlyListener envAndFly,
+            @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig
+    ) {
+        this.playerData = playerData;
+        this.islandManager = islandManager;
+        this.envAndFly = envAndFly;
+        this.lifecycleConfig = lifecycleConfig;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        CoreConfig.ProtectionSection prot = protectionConfig.get();
+        if (prot.voidTeleportEnabled()
+                && to.getWorld() != null
+                && worlds.isIslandWorld(to.getWorld().getName())
+                && to.getY() < prot.voidTeleportY()) {
+            attemptVoidRescue(event.getPlayer(), to);
+            return;
+        }
+        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ()
+                && from.getWorld() == to.getWorld()) {
+            return;
+        }
+        if (!handleTransition(event.getPlayer(), to)) {
+            event.setCancelled(true);
+        }
+    }
+
+    private void attemptVoidRescue(Player player, Location to) {
+        UUID pid = player.getUniqueId();
+        if (!voidRescueInFlight.add(pid)) {
+            return;
+        }
+        player.setFallDistance(0f);
+        messages.send(player, "island.void-rescued");
+        Optional<Island> target = spatial.getIslandAt(to)
+                .or(() -> worlds.gameModeForWorld(to.getWorld().getName())
+                        .flatMap(gm -> spatial.getIslandByMember(pid, gm)));
+        if (teleports != null && target.isPresent()) {
+            teleports.teleportToIsland(player, target.get(), "default")
+                    .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
+            return;
+        }
+        if (teleports != null) {
+            teleports.teleportToSpawn(player)
+                    .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
+            return;
+        }
+        World fallbackWorld = !Bukkit.getWorlds().isEmpty() ? Bukkit.getWorlds().getFirst() : to.getWorld();
+        player.teleportAsync(fallbackWorld.getSpawnLocation())
+                .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (!handleTransition(event.getPlayer(), event.getTo())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        handleTransition(event.getPlayer(), event.getPlayer().getLocation());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuit(PlayerQuitEvent event) {
+        UUID pid = event.getPlayer().getUniqueId();
+        playerCurrentIsland.remove(pid);
+        voidRescueInFlight.remove(pid);
+    }
+
+    private boolean handleTransition(Player player, Location to) {
+        if (to.getWorld() == null || !worlds.isIslandWorld(to.getWorld().getName())) {
+            UUID prevId = playerCurrentIsland.remove(player.getUniqueId());
+            if (prevId != null) {
+                spatial.getIslandById(prevId).ifPresent(prev -> Bukkit.getPluginManager().callEvent(new IslandLeaveEvent(prev, player)));
+                visuals.borders().clearBorder(player);
+            }
+            return true;
+        }
+
+        Optional<Island> nextOpt = spatial.getIslandAt(to);
+        UUID prevId = playerCurrentIsland.get(player.getUniqueId());
+        UUID nextId = nextOpt.map(Island::id).orElse(null);
+
+        if (prevId != null && prevId.equals(nextId)) {
+            return true;
+        }
+
+        if (nextOpt.isPresent()) {
+            Island next = nextOpt.get();
+            if (!next.membership().isTrusted(player.getUniqueId()) && !hasBypass(player)) {
+                if (next.membership().isBanned(player.getUniqueId())) {
+                    messages.send(player, "protection.visitor-banned");
+                    return false;
+                }
+                if (!next.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW)) {
+                    messages.send(player, "protection.visitors-disabled");
+                    return false;
+                }
+            }
+            IslandEnterEvent enter = new IslandEnterEvent(next, player);
+            PaperRuntime.callEvent(enter);
+            if (enter.isCancelled()) {
+                return false;
+            }
+        }
+
+        if (nextOpt.isEmpty()
+                && prevId != null
+                && protectionConfig.get().restrictPlayerMovement()
+                && !hasBypass(player)) {
+            messages.send(player, "protection.boundary-blocked");
+            return false;
+        }
+
+        Island leftIsland = null;
+        if (prevId != null) {
+            leftIsland = spatial.getIslandById(prevId).orElse(null);
+            if (leftIsland != null) {
+                PaperRuntime.callEvent(new IslandLeaveEvent(leftIsland, player));
+            }
+        }
+
+        if (nextOpt.isPresent()) {
+            Island entered = nextOpt.get();
+            playerCurrentIsland.put(player.getUniqueId(), nextId);
+            if (islandManager != null) {
+                islandManager.touchActivity(entered);
+            }
+            BorderColor borderColor = playerData != null
+                    ? playerData.getOrDefault(player.getUniqueId()).effectiveBorderColor()
+                    : protectionConfig.get().defaultBorderColor();
+            if (borderColor != null && borderColor != BorderColor.OFF) {
+                visuals.borders().applyBorder(player, entered, borderColor);
+            } else {
+                visuals.borders().clearBorder(player);
+            }
+            if (envAndFly != null) {
+                envAndFly.onIslandTransition(player, entered);
+            }
+            sendTransitionNotice(player, "island.enter", entered);
+        } else {
+            playerCurrentIsland.remove(player.getUniqueId());
+            visuals.borders().clearBorder(player);
+            if (envAndFly != null) {
+                envAndFly.onIslandTransition(player, null);
+            }
+            if (leftIsland != null) {
+                sendTransitionNotice(player, "island.leave", leftIsland);
+            }
+        }
+        return true;
+    }
+
+    private void sendTransitionNotice(Player player, String messageKey, Island island) {
+        if (lifecycleConfig == null) {
+            return;
+        }
+        String mode = lifecycleConfig.get().enterExitDisplayMode();
+        if (mode == null || mode.equalsIgnoreCase("NONE")) {
+            return;
+        }
+        String ownerName = playerData != null
+                ? playerData.resolveName(island.owner())
+                : island.owner().toString().substring(0, 8);
+        String label = island.identity().name() != null && !island.identity().name().isBlank()
+                ? island.identity().name()
+                : ownerName;
+        Component rendered = messages.render(
+                player.locale(),
+                messageKey,
+                Placeholder.unparsed("island", label),
+                Placeholder.unparsed("owner", ownerName)
+        );
+        switch (mode.trim().toUpperCase(Locale.ROOT)) {
+            case "CHAT" -> player.sendMessage(rendered);
+            case "TITLE" -> player.showTitle(Title.title(
+                    rendered, Component.empty(),
+                    Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(1800), Duration.ofMillis(400))));
+            default -> player.sendActionBar(rendered);
+        }
+    }
+
+    private boolean hasBypass(Player player) {
+        return helper != null ? helper.hasEffectiveBypass(player) : player.hasPermission(BYPASS_PERMISSION);
+    }
+}

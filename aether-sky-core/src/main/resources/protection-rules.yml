@@ -1,0 +1,10 @@
+# AetherSky Protection Rules Override Configuration
+# Customize block-interaction and projectile-hit permission mappings without writing code.
+# Permission keys support short names (e.g. "redstone", "interact_block", "container_open", "block_break")
+# or full namespaced keys (e.g. "aethersky:redstone", "addon:custom_perm"). Use "none" to exempt a block.
+config-version: 1
+
+interact-blocks: {}
+projectile-hits: {}
+disabled-interact-blocks: []
+disabled-projectile-hits: []

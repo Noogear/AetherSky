@@ -1,0 +1,42 @@
+[versions]
+paper = "1.21.4-R0.1-SNAPSHOT"
+paperDialog = "1.21.8-R0.1-SNAPSHOT"
+sparrowUi = "beta.38"
+aetherConfig = "2.0.0-SNAPSHOT"
+fawe = "2.13.2"
+packetevents = "2.9.2"
+placeholderapi = "2.11.6"
+vault = "1.7.1"
+worldguard = "7.0.12"
+bluemap = "2.7.4"
+hikaricp = "6.2.1"
+fastutil = "8.5.15"
+sqlite = "3.49.1.0"
+mariadb = "3.5.1"
+postgresql = "42.7.5"
+jetbrainsAnnotations = "24.1.0"
+junit = "5.11.4"
+mockito = "5.14.2"
+
+[libraries]
+paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
+paper-api-dialog = { module = "io.papermc.paper:paper-api", version.ref = "paperDialog" }
+sparrow-ui = { module = "net.momirealms:sparrow-ui", version.ref = "sparrowUi" }
+aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherConfig" }
+aether-config-yaml = { module = "com.aether:aether-config-yaml", version.ref = "aetherConfig" }
+aether-config-paper = { module = "com.aether:aether-config-paper", version.ref = "aetherConfig" }
+fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
+fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
+packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
+placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
+vault-api = { module = "com.github.MilkBowl:VaultAPI", version.ref = "vault" }
+worldguard-bukkit = { module = "com.sk89q.worldguard:worldguard-bukkit", version.ref = "worldguard" }
+bluemap-api = { module = "de.bluecolored:bluemap-api", version.ref = "bluemap" }
+hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
+fastutil = { module = "it.unimi.dsi:fastutil", version.ref = "fastutil" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
+mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
+postgresql-jdbc = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }

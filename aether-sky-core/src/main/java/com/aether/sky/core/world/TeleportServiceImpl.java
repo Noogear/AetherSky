@@ -1,0 +1,537 @@
+package com.aether.sky.core.world;
+
+import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandPoint;
+import com.aether.sky.api.island.TeleportService;
+import com.aether.sky.api.world.WorldManager;
+import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.storage.HikariStorageEngine;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Paper/Folia-native async teleport service with hazard-aware two-stage safe landing search,
+ * persisted global server spawn support, warmup countdown, and fall-teleport prevention.
+ */
+public final class TeleportServiceImpl implements TeleportService, Listener {
+
+    private static final String SYSTEM_SPAWN_KEY = "server_spawn";
+
+    private static final Set<Material> HAZARDOUS_FLOOR_MATERIALS = EnumSet.of(
+            Material.LAVA,
+            Material.MAGMA_BLOCK,
+            Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE,
+            Material.CACTUS,
+            Material.FIRE,
+            Material.SOUL_FIRE,
+            Material.SWEET_BERRY_BUSH,
+            Material.WITHER_ROSE,
+            Material.POWDER_SNOW,
+            Material.POINTED_DRIPSTONE,
+            Material.NETHER_PORTAL,
+            Material.END_PORTAL,
+            Material.END_GATEWAY,
+            Material.COBWEB,
+            Material.SCULK_SHRIEKER,
+            Material.TNT
+    );
+
+    private static final Set<Material> HAZARDOUS_BODY_MATERIALS = EnumSet.of(
+            Material.LAVA,
+            Material.FIRE,
+            Material.SOUL_FIRE,
+            Material.CACTUS,
+            Material.SWEET_BERRY_BUSH,
+            Material.WITHER_ROSE,
+            Material.POWDER_SNOW,
+            Material.NETHER_PORTAL,
+            Material.END_PORTAL,
+            Material.END_GATEWAY,
+            Material.COBWEB,
+            Material.CAMPFIRE,
+            Material.SOUL_CAMPFIRE
+    );
+
+    private final Plugin plugin;
+    private final Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
+    private final @Nullable HikariStorageEngine storage;
+    private final Map<UUID, WarmupSession> activeWarmups = new ConcurrentHashMap<>();
+    private volatile @Nullable IslandPoint configuredServerSpawn;
+    private volatile @Nullable MessageBundle messages;
+    private volatile @Nullable WorldManager worlds;
+
+    private record WarmupSession(
+            String worldName,
+            int blockX,
+            int blockY,
+            int blockZ,
+            ScheduledTask task,
+            CompletableFuture<Boolean> future
+    ) {
+    }
+
+    public TeleportServiceImpl(Plugin plugin) {
+        this(plugin, () -> 8);
+    }
+
+    public TeleportServiceImpl(Plugin plugin, IntSupplier safeSearchRadiusY) {
+        this(plugin, () -> {
+            var none = new CoreConfig.ClearPolicy(false, false, false);
+            return new CoreConfig.PlayerLifecycleSection(none, none, none, none, false, true,
+                    safeSearchRadiusY.getAsInt(), true, 4, false);
+        }, null);
+    }
+
+    public TeleportServiceImpl(
+            Plugin plugin,
+            Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig,
+            @Nullable HikariStorageEngine storage
+    ) {
+        this.plugin = plugin;
+        this.lifecycleConfig = lifecycleConfig;
+        this.storage = storage;
+    }
+
+    public void setWarmupDependencies(@Nullable MessageBundle messages, @Nullable WorldManager worlds) {
+        this.messages = messages;
+        this.worlds = worlds;
+    }
+
+    public void loadServerSpawn(Map<String, String> systemMeta) {
+        if (systemMeta == null) {
+            return;
+        }
+        String raw = systemMeta.get(SYSTEM_SPAWN_KEY);
+        if (raw != null && !raw.isBlank()) {
+            this.configuredServerSpawn = decodePoint(raw);
+        }
+    }
+
+    @Override
+    public Optional<IslandPoint> serverSpawn() {
+        IslandPoint sp = configuredServerSpawn;
+        if (sp != null) {
+            return Optional.of(sp);
+        }
+        if (Bukkit.getServer() == null) {
+            return Optional.empty();
+        }
+        var worlds = Bukkit.getWorlds();
+        if (worlds.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(IslandPoint.of(worlds.getFirst().getSpawnLocation()));
+    }
+
+    @Override
+    public CompletableFuture<Void> setServerSpawn(@Nullable IslandPoint point) {
+        this.configuredServerSpawn = point;
+        if (storage == null) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return storage.setSystemMeta(SYSTEM_SPAWN_KEY, point != null ? encodePoint(point) : null);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportToSpawn(Player player) {
+        Optional<IslandPoint> spawn = serverSpawn();
+        if (spawn.isEmpty()) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return teleportSafe(player, spawn.get());
+    }
+
+    @Override
+    public CompletableFuture<Optional<IslandPoint>> findSafeLocation(IslandPoint origin) {
+        Location target = origin.toLocation();
+        if (target == null || target.getWorld() == null) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+        World world = target.getWorld();
+        int bx = target.getBlockX();
+        int by = target.getBlockY();
+        int bz = target.getBlockZ();
+        int radiusY = Math.max(1, Math.min(32, lifecycleConfig.get().safeTeleportSearchRadiusY()));
+        int radiusXZ = Math.max(0, Math.min(16, lifecycleConfig.get().safeTeleportSearchRadiusXZ()));
+        boolean fallbackPlatform = lifecycleConfig.get().createFallbackPlatformOnUnsafe();
+
+        CompletableFuture<Optional<IslandPoint>> result = new CompletableFuture<>();
+        world.getChunkAtAsync(bx >> 4, bz >> 4, true).whenComplete((chunk, err) -> {
+            if (err != null || chunk == null) {
+                result.complete(Optional.empty());
+                return;
+            }
+            Bukkit.getRegionScheduler().run(plugin, target, regionTask -> {
+                Location direct = scanVerticalColumn(world, bx, by, bz, radiusY, target.getYaw(), target.getPitch());
+                if (direct != null) {
+                    result.complete(Optional.of(IslandPoint.of(direct)));
+                    return;
+                }
+                if (radiusXZ <= 0) {
+                    completeWithFallbackOrEmpty(world, bx, by, bz, target.getYaw(), target.getPitch(), fallbackPlatform, result);
+                    return;
+                }
+                scanHorizontalSpiralAsync(world, bx, by, bz, radiusXZ, radiusY, target.getYaw(), target.getPitch(), fallbackPlatform, result);
+            });
+        });
+        return result;
+    }
+
+    private void scanHorizontalSpiralAsync(
+            World world,
+            int bx,
+            int by,
+            int bz,
+            int radiusXZ,
+            int radiusY,
+            float yaw,
+            float pitch,
+            boolean fallbackPlatform,
+            CompletableFuture<Optional<IslandPoint>> result
+    ) {
+        List<int[]> offsets = buildSpiralOffsets(radiusXZ);
+        Map<Long, List<int[]>> byChunk = new LinkedHashMap<>();
+        for (int[] off : offsets) {
+            int wx = bx + off[0];
+            int wz = bz + off[1];
+            long ck = packChunk(wx >> 4, wz >> 4);
+            byChunk.computeIfAbsent(ck, k -> new ArrayList<>()).add(new int[]{wx, wz});
+        }
+
+        List<CompletableFuture<Chunk>> chunkFutures = new ArrayList<>(byChunk.size());
+        List<Long> chunkOrder = new ArrayList<>(byChunk.keySet());
+        for (long ck : chunkOrder) {
+            int cx = (int) (ck >> 32);
+            int cz = (int) ck;
+            chunkFutures.add(world.getChunkAtAsync(cx, cz, true));
+        }
+
+        CompletableFuture.allOf(chunkFutures.toArray(CompletableFuture[]::new)).whenComplete((v, err) -> {
+            if (err != null) {
+                result.complete(Optional.empty());
+                return;
+            }
+            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform, chunkOrder, byChunk, 0, result);
+        });
+    }
+
+    private void checkChunkColumnsSequentially(
+            World world,
+            int bx,
+            int by,
+            int bz,
+            float yaw,
+            float pitch,
+            int radiusY,
+            boolean fallbackPlatform,
+            List<Long> chunkOrder,
+            Map<Long, List<int[]>> byChunk,
+            int index,
+            CompletableFuture<Optional<IslandPoint>> result
+    ) {
+        if (index >= chunkOrder.size()) {
+            Location center = new Location(world, bx + 0.5, by, bz + 0.5, yaw, pitch);
+            Bukkit.getRegionScheduler().run(plugin, center, t ->
+                    completeWithFallbackOrEmpty(world, bx, by, bz, yaw, pitch, fallbackPlatform, result));
+            return;
+        }
+        long ck = chunkOrder.get(index);
+        List<int[]> coords = byChunk.get(ck);
+        int cx = (int) (ck >> 32);
+        int cz = (int) ck;
+        Location anchor = new Location(world, (cx << 4) + 8, by, (cz << 4) + 8);
+        Bukkit.getRegionScheduler().run(plugin, anchor, task -> {
+            for (int[] xz : coords) {
+                Location found = scanVerticalColumn(world, xz[0], by, xz[1], radiusY, yaw, pitch);
+                if (found != null) {
+                    result.complete(Optional.of(IslandPoint.of(found)));
+                    return;
+                }
+            }
+            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform,
+                    chunkOrder, byChunk, index + 1, result);
+        });
+    }
+
+    private static void completeWithFallbackOrEmpty(
+            World world,
+            int bx,
+            int by,
+            int bz,
+            float yaw,
+            float pitch,
+            boolean fallbackPlatform,
+            CompletableFuture<Optional<IslandPoint>> result
+    ) {
+        if (!fallbackPlatform) {
+            result.complete(Optional.empty());
+            return;
+        }
+        int clampedY = Math.max(world.getMinHeight() + 2, Math.min(world.getMaxHeight() - 3, by));
+        Material platform = switch (world.getEnvironment()) {
+            case NETHER -> Material.NETHERRACK;
+            case THE_END -> Material.END_STONE;
+            default -> Material.COBBLESTONE;
+        };
+        world.getBlockAt(bx, clampedY - 1, bz).setType(platform, false);
+        world.getBlockAt(bx, clampedY, bz).setType(Material.AIR, false);
+        world.getBlockAt(bx, clampedY + 1, bz).setType(Material.AIR, false);
+        result.complete(Optional.of(new IslandPoint(world.getName(), bx + 0.5, clampedY, bz + 0.5, yaw, pitch)));
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportSafe(Entity entity, IslandPoint point) {
+        return findSafeLocation(point).thenCompose(safeOpt -> {
+            if (safeOpt.isEmpty()) {
+                return CompletableFuture.completedFuture(false);
+            }
+            Location safe = safeOpt.get().toLocation();
+            if (safe == null || safe.getWorld() == null) {
+                return CompletableFuture.completedFuture(false);
+            }
+            CompletableFuture<Boolean> tpDone = new CompletableFuture<>();
+            entity.getScheduler().run(plugin, entityTask ->
+                            entity.teleportAsync(safe, PlayerTeleportEvent.TeleportCause.PLUGIN)
+                                    .whenComplete((ok, tpErr) -> tpDone.complete(tpErr == null && Boolean.TRUE.equals(ok))),
+                    () -> tpDone.complete(false));
+            return tpDone;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportToIsland(Player player, Island island, @Nullable String homeName) {
+        String key = homeName != null && !homeName.isBlank() ? homeName : "default";
+        IslandPoint point = island.geometry().home(key)
+                .orElseGet(() -> island.geometry().home("default")
+                        .orElseGet(() -> IslandPoint.of(
+                                island.geometry().primaryWorld(),
+                                island.geometry().centerX() + 0.5,
+                                island.geometry().centerY() + 1.0,
+                                island.geometry().centerZ() + 0.5
+                        )));
+        return teleportSafe(player, point);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportWithWarmup(
+            Player player,
+            Supplier<CompletableFuture<Boolean>> action
+    ) {
+        CoreConfig.PlayerLifecycleSection cfg = lifecycleConfig.get();
+        boolean bypass = player.hasPermission("aethersky.admin.bypass") || player.hasPermission("aethersky.bypass.warmup");
+        if (cfg.preventTeleportWhenFalling() && !bypass && worlds != null
+                && worlds.isIslandWorld(player.getWorld().getName())
+                && player.getFallDistance() > 2.5f && !player.isFlying() && !player.isGliding()) {
+            if (messages != null) {
+                messages.send(player, "teleport.blocked-falling");
+            }
+            return CompletableFuture.completedFuture(false);
+        }
+        int warmupSec = Math.max(0, cfg.teleportWarmupSeconds());
+        if (warmupSec == 0 || bypass) {
+            return action.get();
+        }
+        UUID pid = player.getUniqueId();
+        WarmupSession prev = activeWarmups.remove(pid);
+        if (prev != null) {
+            prev.task().cancel();
+            prev.future().complete(false);
+        }
+        if (messages != null) {
+            messages.send(player, "teleport.warmup-start", Placeholder.unparsed("seconds", String.valueOf(warmupSec)));
+        }
+        Location origin = player.getLocation();
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        ScheduledTask task = player.getScheduler().runDelayed(plugin, scheduled -> {
+            activeWarmups.remove(pid);
+            if (!player.isOnline()) {
+                result.complete(false);
+                return;
+            }
+            action.get().whenComplete((ok, err) -> {
+                if (err != null) {
+                    result.completeExceptionally(err);
+                } else {
+                    result.complete(Boolean.TRUE.equals(ok));
+                }
+            });
+        }, () -> {
+            activeWarmups.remove(pid);
+            result.complete(false);
+        }, warmupSec * 20L);
+        if (task == null) {
+            result.complete(false);
+            return result;
+        }
+        activeWarmups.put(pid, new WarmupSession(
+                origin.getWorld().getName(), origin.getBlockX(), origin.getBlockY(), origin.getBlockZ(), task, result));
+        return result;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMoveCancelWarmup(PlayerMoveEvent event) {
+        UUID pid = event.getPlayer().getUniqueId();
+        WarmupSession session = activeWarmups.get(pid);
+        if (session == null) {
+            return;
+        }
+        Location to = event.getTo();
+        if (to.getWorld() == null || !to.getWorld().getName().equals(session.worldName())
+                || to.getBlockX() != session.blockX()
+                || to.getBlockY() != session.blockY()
+                || to.getBlockZ() != session.blockZ()) {
+            cancelWarmup(event.getPlayer(), true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamageCancelWarmup(EntityDamageEvent event) {
+        if (event.getEntity() instanceof Player player && activeWarmups.containsKey(player.getUniqueId())) {
+            cancelWarmup(player, true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onQuitCancelWarmup(PlayerQuitEvent event) {
+        cancelWarmup(event.getPlayer(), false);
+    }
+
+    private void cancelWarmup(Player player, boolean notify) {
+        WarmupSession session = activeWarmups.remove(player.getUniqueId());
+        if (session == null) {
+            return;
+        }
+        session.task().cancel();
+        session.future().complete(false);
+        if (notify && messages != null && player.isOnline()) {
+            messages.send(player, "teleport.warmup-cancelled");
+        }
+    }
+
+    private static @Nullable Location scanVerticalColumn(
+            World w,
+            int bx,
+            int by,
+            int bz,
+            int radiusY,
+            float yaw,
+            float pitch
+    ) {
+        if (isStandable(w, bx, by, bz)) {
+            return new Location(w, bx + 0.5, by, bz + 0.5, yaw, pitch);
+        }
+        for (int dy = 1; dy <= radiusY; dy++) {
+            if (isStandable(w, bx, by + dy, bz)) {
+                return new Location(w, bx + 0.5, by + dy, bz + 0.5, yaw, pitch);
+            }
+            if (isStandable(w, bx, by - dy, bz)) {
+                return new Location(w, bx + 0.5, by - dy, bz + 0.5, yaw, pitch);
+            }
+        }
+        return null;
+    }
+
+    private static boolean isStandable(World w, int x, int y, int z) {
+        if (y <= w.getMinHeight() + 1 || y >= w.getMaxHeight() - 2) {
+            return false;
+        }
+        Block below = w.getBlockAt(x, y - 1, z);
+        Block feet = w.getBlockAt(x, y, z);
+        Block head = w.getBlockAt(x, y + 1, z);
+        return isSafeBlockTriplet(below.getType(), feet.getType(), head.getType());
+    }
+
+    public static boolean isSafeBlockTriplet(Material below, Material feet, Material head) {
+        return isSafeBlockTriplet(below, below.isSolid(), feet, feet.isSolid(), head, head.isSolid());
+    }
+
+    public static boolean isSafeBlockTriplet(
+            Material below, boolean belowSolid,
+            Material feet, boolean feetSolid,
+            Material head, boolean headSolid
+    ) {
+        if (!belowSolid || HAZARDOUS_FLOOR_MATERIALS.contains(below)) {
+            return false;
+        }
+        if (feetSolid || HAZARDOUS_BODY_MATERIALS.contains(feet)) {
+            return false;
+        }
+        if (headSolid || HAZARDOUS_BODY_MATERIALS.contains(head)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static List<int[]> buildSpiralOffsets(int maxRadius) {
+        List<int[]> offsets = new ArrayList<>();
+        for (int r = 1; r <= maxRadius; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                offsets.add(new int[]{dx, -r});
+                offsets.add(new int[]{dx, r});
+            }
+            for (int dz = -r + 1; dz <= r - 1; dz++) {
+                offsets.add(new int[]{-r, dz});
+                offsets.add(new int[]{r, dz});
+            }
+        }
+        return offsets;
+    }
+
+    private static long packChunk(int cx, int cz) {
+        return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
+    }
+
+    private static String encodePoint(IslandPoint p) {
+        return p.worldName() + ";" + p.x() + ";" + p.y() + ";" + p.z() + ";" + p.yaw() + ";" + p.pitch();
+    }
+
+    private static @Nullable IslandPoint decodePoint(String raw) {
+        String[] parts = raw.split(";");
+        if (parts.length < 4) {
+            return null;
+        }
+        try {
+            String world = parts[0];
+            double x = Double.parseDouble(parts[1]);
+            double y = Double.parseDouble(parts[2]);
+            double z = Double.parseDouble(parts[3]);
+            float yaw = parts.length >= 5 ? Float.parseFloat(parts[4]) : 0.0f;
+            float pitch = parts.length >= 6 ? Float.parseFloat(parts[5]) : 0.0f;
+            return new IslandPoint(world, x, y, z, yaw, pitch);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+}

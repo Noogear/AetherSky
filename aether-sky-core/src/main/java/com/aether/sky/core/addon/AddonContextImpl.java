@@ -1,0 +1,138 @@
+package com.aether.sky.core.addon;
+
+import com.aether.config.core.ConfigManager;
+import com.aether.config.core.ResourceProvider;
+import com.aether.sky.api.AetherSkyProvider;
+import com.aether.sky.api.addon.AddonContext;
+import com.aether.sky.api.addon.AddonDescription;
+import com.aether.sky.api.command.CommandRegistrar;
+import com.aether.sky.api.permission.FlagGroup;
+import com.aether.sky.api.permission.IslandPermission;
+import com.aether.sky.api.permission.IslandSetting;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
+import org.bukkit.Bukkit;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.Plugin;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Resource-tracked per-addon context enabling complete rollback/cleanup on failure or disable.
+ */
+public final class AddonContextImpl implements AddonContext {
+
+    private final Plugin hostPlugin;
+    private final AddonDescription description;
+    private final Path dataFolder;
+    private final ConfigManager configManager;
+    private final ResourceProvider resources;
+    private final AetherSkyProvider api;
+    private final CommandRegistrar commands;
+    private final ComponentLogger logger;
+
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<>();
+
+    public AddonContextImpl(
+            Plugin hostPlugin,
+            AddonDescription description,
+            Path dataFolder,
+            ConfigManager configManager,
+            ResourceProvider resources,
+            AetherSkyProvider api,
+            CommandRegistrar commands,
+            ComponentLogger logger
+    ) {
+        this.hostPlugin = hostPlugin;
+        this.description = description;
+        this.dataFolder = dataFolder;
+        this.configManager = configManager;
+        this.resources = resources;
+        this.api = api;
+        this.commands = commands;
+        this.logger = logger;
+    }
+
+    @Override
+    public AddonDescription description() {
+        return description;
+    }
+
+    @Override
+    public Path dataFolder() {
+        return dataFolder;
+    }
+
+    @Override
+    public ConfigManager configManager() {
+        return configManager;
+    }
+
+    @Override
+    public ResourceProvider resources() {
+        return resources;
+    }
+
+    @Override
+    public AetherSkyProvider api() {
+        return api;
+    }
+
+    @Override
+    public CommandRegistrar commands() {
+        return commands;
+    }
+
+    @Override
+    public ComponentLogger logger() {
+        return logger;
+    }
+
+    @Override
+    public void registerListener(Listener listener) {
+        listeners.add(listener);
+        Bukkit.getPluginManager().registerEvents(listener, hostPlugin);
+    }
+
+    @Override
+    public void registerFlagGroup(FlagGroup group) {
+        api.permissions().registerGroup(group);
+    }
+
+    @Override
+    public int registerPermission(IslandPermission permission) {
+        return api.permissions().registerPermission(permission);
+    }
+
+    @Override
+    public int registerSetting(IslandSetting setting) {
+        return api.permissions().registerSetting(setting);
+    }
+
+    @Override
+    public ScheduledTask trackTask(ScheduledTask task) {
+        tasks.add(task);
+        return task;
+    }
+
+    public void cleanup() {
+        for (ScheduledTask task : tasks) {
+            try {
+                task.cancel();
+            } catch (Throwable ignored) {
+            }
+        }
+        tasks.clear();
+        for (Listener listener : listeners) {
+            try {
+                HandlerList.unregisterAll(listener);
+            } catch (Throwable ignored) {
+            }
+        }
+        listeners.clear();
+    }
+}

@@ -1,0 +1,411 @@
+package com.aether.sky.core.protection;
+
+import com.aether.sky.api.permission.BuiltInPermissions;
+import com.aether.sky.api.permission.IslandPermission;
+import com.aether.sky.api.permission.PermissionRegistry;
+import com.aether.sky.api.protection.ProtectionRuleRegistry;
+import com.aether.sky.core.config.ProtectionRulesConfig;
+import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.Tag;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Thread-safe, declarative {@link ProtectionRuleRegistry} implementation backed by copy-on-write
+ * pre-compiled {@link EnumMap} lookup tables for lock-free O(1) event evaluation without runtime string matching.
+ */
+public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry {
+
+    private final Map<Tag<Material>, IslandPermission> tagInteract = new LinkedHashMap<>();
+    private final Map<Material, IslandPermission> explicitInteract = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configInteractOverrides = new EnumMap<>(Material.class);
+    private final Set<Material> configDisabledInteract = EnumSet.noneOf(Material.class);
+
+    private final Map<Tag<Material>, IslandPermission> tagProjectile = new LinkedHashMap<>();
+    private final Map<Material, IslandPermission> explicitProjectile = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configProjectileOverrides = new EnumMap<>(Material.class);
+    private final Set<Material> configDisabledProjectile = EnumSet.noneOf(Material.class);
+
+    private volatile EnumMap<Material, IslandPermission> compiledInteract = new EnumMap<>(Material.class);
+    private volatile EnumMap<Material, IslandPermission> compiledProjectile = new EnumMap<>(Material.class);
+
+    public ProtectionRuleRegistryImpl() {
+        seedDefaults();
+    }
+
+    @SuppressWarnings("deprecation")
+    private synchronized void seedDefaults() {
+        boolean serverAvailable = Bukkit.getServer() != null;
+        for (Material mat : Material.values()) {
+            String name = mat.name();
+            if (name.startsWith("LEGACY_")) {
+                continue;
+            }
+            IslandPermission interactRule = classifyDefaultInteract(mat, name, serverAvailable);
+            if (interactRule != null) {
+                explicitInteract.put(mat, interactRule);
+            }
+
+            IslandPermission projectileRule = classifyDefaultProjectile(mat, name);
+            if (projectileRule != null) {
+                explicitProjectile.put(mat, projectileRule);
+            }
+        }
+        if (serverAvailable) {
+            seedBukkitTagsSafely();
+        }
+        rebuildInteract();
+        rebuildProjectile();
+    }
+
+    private void seedBukkitTagsSafely() {
+        tagInteract.put(Tag.BUTTONS, BuiltInPermissions.BUTTON);
+        tagInteract.put(Tag.PRESSURE_PLATES, BuiltInPermissions.PRESSURE_PLATE);
+        tagInteract.put(Tag.DOORS, BuiltInPermissions.DOOR);
+        tagInteract.put(Tag.TRAPDOORS, BuiltInPermissions.TRAPDOOR);
+        tagInteract.put(Tag.FENCE_GATES, BuiltInPermissions.FENCE_GATE);
+        tagInteract.put(Tag.BEDS, BuiltInPermissions.BED);
+        tagInteract.put(Tag.CANDLES, BuiltInPermissions.CANDLE_CAKE);
+        tagInteract.put(Tag.CANDLE_CAKES, BuiltInPermissions.CANDLE_CAKE);
+        tagInteract.put(Tag.CAULDRONS, BuiltInPermissions.CAULDRON_COMPOSTER);
+        tagInteract.put(Tag.SHULKER_BOXES, BuiltInPermissions.SHULKER_BOX);
+        tagInteract.put(Tag.ANVIL, BuiltInPermissions.ANVIL);
+
+        tagProjectile.put(Tag.BUTTONS, BuiltInPermissions.BUTTON);
+        tagProjectile.put(Tag.DOORS, BuiltInPermissions.DOOR);
+        tagProjectile.put(Tag.TRAPDOORS, BuiltInPermissions.TRAPDOOR);
+        tagProjectile.put(Tag.FENCE_GATES, BuiltInPermissions.FENCE_GATE);
+    }
+
+    @Override
+    public synchronized void registerInteractBlock(Material material, IslandPermission permission) {
+        Objects.requireNonNull(material, "material");
+        Objects.requireNonNull(permission, "permission");
+        explicitInteract.put(material, permission);
+        rebuildInteract();
+    }
+
+    @Override
+    public synchronized void registerInteractTag(Tag<Material> tag, IslandPermission permission) {
+        Objects.requireNonNull(tag, "tag");
+        Objects.requireNonNull(permission, "permission");
+        tagInteract.put(tag, permission);
+        rebuildInteract();
+    }
+
+    @Override
+    public synchronized void registerProjectileHit(Material material, IslandPermission permission) {
+        Objects.requireNonNull(material, "material");
+        Objects.requireNonNull(permission, "permission");
+        explicitProjectile.put(material, permission);
+        rebuildProjectile();
+    }
+
+    @Override
+    public synchronized void registerProjectileTag(Tag<Material> tag, IslandPermission permission) {
+        Objects.requireNonNull(tag, "tag");
+        Objects.requireNonNull(permission, "permission");
+        tagProjectile.put(tag, permission);
+        rebuildProjectile();
+    }
+
+    @Override
+    public synchronized void unregisterInteractBlock(Material material) {
+        Objects.requireNonNull(material, "material");
+        explicitInteract.remove(material);
+        rebuildInteract();
+    }
+
+    @Override
+    public synchronized void unregisterProjectileHit(Material material) {
+        Objects.requireNonNull(material, "material");
+        explicitProjectile.remove(material);
+        rebuildProjectile();
+    }
+
+    @Override
+    public @Nullable IslandPermission resolveInteract(Material material) {
+        return compiledInteract.get(material);
+    }
+
+    @Override
+    public @Nullable IslandPermission resolveProjectileHit(Material material) {
+        return compiledProjectile.get(material);
+    }
+
+    @Override
+    public Map<Material, IslandPermission> interactSnapshot() {
+        return Collections.unmodifiableMap(new EnumMap<>(compiledInteract));
+    }
+
+    @Override
+    public Map<Material, IslandPermission> projectileSnapshot() {
+        return Collections.unmodifiableMap(new EnumMap<>(compiledProjectile));
+    }
+
+    /**
+     * Replaces config-level YAML overrides from {@code protection-rules.yml} while preserving
+     * built-in defaults and runtime addon registrations.
+     */
+    public synchronized void applyConfigOverrides(
+            ProtectionRulesConfig config,
+            PermissionRegistry registry,
+            @Nullable ComponentLogger logger
+    ) {
+        Objects.requireNonNull(config, "config");
+        Objects.requireNonNull(registry, "registry");
+        configInteractOverrides.clear();
+        configDisabledInteract.clear();
+        configProjectileOverrides.clear();
+        configDisabledProjectile.clear();
+
+        if (config.interactBlocks() != null) {
+            for (Map.Entry<String, String> entry : config.interactBlocks().entrySet()) {
+                applyRuleEntry(entry.getKey(), entry.getValue(), registry,
+                        configInteractOverrides, configDisabledInteract, logger);
+            }
+        }
+        if (config.disabledInteractBlocks() != null) {
+            for (String rawMat : config.disabledInteractBlocks()) {
+                Material mat = parseMaterial(rawMat);
+                if (mat != null) {
+                    configDisabledInteract.add(mat);
+                } else if (logger != null) {
+                    logger.warn("Unknown material '{}' in protection-rules.yml disabledInteractBlocks", rawMat);
+                }
+            }
+        }
+
+        if (config.projectileHits() != null) {
+            for (Map.Entry<String, String> entry : config.projectileHits().entrySet()) {
+                applyRuleEntry(entry.getKey(), entry.getValue(), registry,
+                        configProjectileOverrides, configDisabledProjectile, logger);
+            }
+        }
+        if (config.disabledProjectileHits() != null) {
+            for (String rawMat : config.disabledProjectileHits()) {
+                Material mat = parseMaterial(rawMat);
+                if (mat != null) {
+                    configDisabledProjectile.add(mat);
+                } else if (logger != null) {
+                    logger.warn("Unknown material '{}' in protection-rules.yml disabledProjectileHits", rawMat);
+                }
+            }
+        }
+
+        rebuildInteract();
+        rebuildProjectile();
+    }
+
+    private static void applyRuleEntry(
+            String rawMaterial,
+            String rawPermission,
+            PermissionRegistry registry,
+            Map<Material, IslandPermission> overrides,
+            Set<Material> disabled,
+            @Nullable ComponentLogger logger
+    ) {
+        Material mat = parseMaterial(rawMaterial);
+        if (mat == null) {
+            if (logger != null) {
+                logger.warn("Unknown material '{}' in protection-rules.yml", rawMaterial);
+            }
+            return;
+        }
+        if (rawPermission == null) {
+            return;
+        }
+        String normPerm = rawPermission.trim().toLowerCase(Locale.ROOT);
+        if ("none".equals(normPerm) || "off".equals(normPerm) || "disabled".equals(normPerm)) {
+            disabled.add(mat);
+            return;
+        }
+        Optional<IslandPermission> resolved = registry.getPermission(normPerm);
+        if (resolved.isEmpty()) {
+            if (logger != null) {
+                logger.warn("Unknown permission '{}' for material '{}' in protection-rules.yml", rawPermission, rawMaterial);
+            }
+            return;
+        }
+        overrides.put(mat, resolved.get());
+    }
+
+    private static @Nullable Material parseMaterial(@Nullable String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
+        try {
+            return Material.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            return Material.matchMaterial(raw.trim());
+        }
+    }
+
+    private void rebuildInteract() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        if (Bukkit.getServer() != null) {
+            for (var entry : tagInteract.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+        }
+        next.putAll(explicitInteract);
+        next.putAll(configInteractOverrides);
+        configDisabledInteract.forEach(next::remove);
+        this.compiledInteract = next;
+    }
+
+    private void rebuildProjectile() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        if (Bukkit.getServer() != null) {
+            for (var entry : tagProjectile.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+        }
+        next.putAll(explicitProjectile);
+        next.putAll(configProjectileOverrides);
+        configDisabledProjectile.forEach(next::remove);
+        this.compiledProjectile = next;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static @Nullable IslandPermission classifyDefaultInteract(Material type, String name, boolean serverAvailable) {
+        // Containers
+        if (type == Material.CHEST || type == Material.TRAPPED_CHEST || name.endsWith("COPPER_CHEST")) {
+            return BuiltInPermissions.CHEST;
+        }
+        if (type == Material.BARREL) {
+            return BuiltInPermissions.BARREL;
+        }
+        if (name.endsWith("SHULKER_BOX")) {
+            return BuiltInPermissions.SHULKER_BOX;
+        }
+        if (type == Material.FURNACE || type == Material.BLAST_FURNACE || type == Material.SMOKER) {
+            return BuiltInPermissions.FURNACE;
+        }
+        if (type == Material.HOPPER) {
+            return BuiltInPermissions.HOPPER;
+        }
+        if (type == Material.DISPENSER || type == Material.DROPPER || "CRAFTER".equals(name)) {
+            return BuiltInPermissions.DISPENSER_DROPPER;
+        }
+        if (type == Material.BREWING_STAND) {
+            return BuiltInPermissions.BREWING_STAND;
+        }
+        if (type == Material.BEACON) {
+            return BuiltInPermissions.BEACON;
+        }
+        if (type == Material.CHISELED_BOOKSHELF || type == Material.DECORATED_POT
+                || "SHELF".equals(name) || name.endsWith("_SHELF")) {
+            return BuiltInPermissions.CHISELED_BOOKSHELF;
+        }
+        if (type == Material.ENDER_CHEST) {
+            return BuiltInPermissions.ENDER_CHEST;
+        }
+
+        // Redstone
+        if (name.endsWith("_BUTTON")) {
+            return BuiltInPermissions.BUTTON;
+        }
+        if (type == Material.LEVER) {
+            return BuiltInPermissions.LEVER;
+        }
+        if (name.endsWith("_PRESSURE_PLATE") || type == Material.TRIPWIRE || type == Material.TRIPWIRE_HOOK) {
+            return BuiltInPermissions.PRESSURE_PLATE;
+        }
+        if (type == Material.REPEATER || type == Material.COMPARATOR || type == Material.DAYLIGHT_DETECTOR
+                || type == Material.REDSTONE_WIRE || type == Material.TARGET || type == Material.BELL
+                || name.endsWith("COPPER_BULB")) {
+            return BuiltInPermissions.REDSTONE_COMPONENTS;
+        }
+        if (type == Material.NOTE_BLOCK || type == Material.JUKEBOX) {
+            return BuiltInPermissions.NOTE_JUKEBOX;
+        }
+
+        // Access & Utilities
+        if (name.endsWith("_TRAPDOOR")) {
+            return BuiltInPermissions.TRAPDOOR;
+        }
+        if (name.endsWith("_DOOR")) {
+            return BuiltInPermissions.DOOR;
+        }
+        if (name.endsWith("_FENCE_GATE")) {
+            return BuiltInPermissions.FENCE_GATE;
+        }
+        if (type == Material.CRAFTING_TABLE || type == Material.CARTOGRAPHY_TABLE
+                || type == Material.GRINDSTONE || type == Material.LOOM
+                || type == Material.SMITHING_TABLE || type == Material.STONECUTTER) {
+            return BuiltInPermissions.WORKSTATION;
+        }
+        if (type == Material.ANVIL || type == Material.CHIPPED_ANVIL || type == Material.DAMAGED_ANVIL) {
+            return BuiltInPermissions.ANVIL;
+        }
+        if (type == Material.ENCHANTING_TABLE) {
+            return BuiltInPermissions.ENCHANTING;
+        }
+        if (name.endsWith("_BED") || type == Material.RESPAWN_ANCHOR) {
+            return BuiltInPermissions.BED;
+        }
+        if (type == Material.FLOWER_POT || name.startsWith("POTTED_")) {
+            return BuiltInPermissions.FLOWER_POT;
+        }
+        if (type == Material.LECTERN) {
+            return BuiltInPermissions.LECTERN;
+        }
+        if (name.endsWith("_CANDLE") || name.endsWith("_CANDLE_CAKE") || type == Material.CAKE) {
+            return BuiltInPermissions.CANDLE_CAKE;
+        }
+        if (type == Material.CAULDRON || name.endsWith("_CAULDRON") || type == Material.COMPOSTER
+                || type == Material.BEEHIVE || type == Material.BEE_NEST) {
+            return BuiltInPermissions.CAULDRON_COMPOSTER;
+        }
+        if (type == Material.DRAGON_EGG) {
+            return BuiltInPermissions.DRAGON_EGG;
+        }
+
+        if (serverAvailable && type.isBlock() && type.isInteractable()) {
+            return BuiltInPermissions.INTERACT_BLOCK;
+        }
+        return null;
+    }
+
+    private static @Nullable IslandPermission classifyDefaultProjectile(Material type, String name) {
+        if (type == Material.TNT || type == Material.CHORUS_FLOWER || type == Material.DECORATED_POT) {
+            return BuiltInPermissions.BLOCK_BREAK;
+        }
+        if (name.endsWith("_BUTTON")) {
+            return BuiltInPermissions.BUTTON;
+        }
+        if (name.endsWith("_TRAPDOOR")) {
+            return BuiltInPermissions.TRAPDOOR;
+        }
+        if (name.endsWith("_DOOR")) {
+            return BuiltInPermissions.DOOR;
+        }
+        if (name.endsWith("_FENCE_GATE")) {
+            return BuiltInPermissions.FENCE_GATE;
+        }
+        if (type == Material.LEVER) {
+            return BuiltInPermissions.LEVER;
+        }
+        if (name.endsWith("COPPER_BULB") || type == Material.TARGET || type == Material.BELL) {
+            return BuiltInPermissions.REDSTONE_COMPONENTS;
+        }
+        return null;
+    }
+}

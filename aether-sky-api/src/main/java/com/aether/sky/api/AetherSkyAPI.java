@@ -1,0 +1,129 @@
+package com.aether.sky.api;
+
+import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.addon.AddonManager;
+import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.SpatialIndex;
+import com.aether.sky.api.island.TeleportService;
+import com.aether.sky.api.permission.PermissionRegistry;
+import com.aether.sky.api.permission.PermissionTemplateService;
+import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.protection.ProtectionRuleRegistry;
+import com.aether.sky.api.sync.ClusterSyncBus;
+import com.aether.sky.api.ui.UiService;
+import com.aether.sky.api.visual.VisualService;
+import com.aether.sky.api.world.WorldEditEngine;
+import com.aether.sky.api.world.WorldManager;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Objects;
+
+/**
+ * Static entry facade for addons and third-party plugins integrating with AetherSky.
+ */
+public final class AetherSkyAPI {
+
+    private static volatile @Nullable AetherSkyProvider provider;
+
+    private AetherSkyAPI() {
+    }
+
+    public static void setProvider(@Nullable AetherSkyProvider newProvider) {
+        provider = newProvider;
+    }
+
+    public static boolean isAvailable() {
+        return provider != null;
+    }
+
+    public static AetherSkyProvider get() {
+        AetherSkyProvider current = provider;
+        if (current == null) {
+            throw new IllegalStateException("AetherSky is not initialized yet.");
+        }
+        return current;
+    }
+
+    public static Plugin plugin() {
+        return get().plugin();
+    }
+
+    public static boolean isFolia() {
+        return get().isFolia();
+    }
+
+    public static AetherExecutors executors() {
+        return get().executors();
+    }
+
+    public static SpatialIndex spatial() {
+        return get().spatial();
+    }
+
+    public static IslandManager islands() {
+        return get().islands();
+    }
+
+    public static TeleportService teleports() {
+        return get().teleports();
+    }
+
+    public static PermissionRegistry permissions() {
+        return get().permissions();
+    }
+
+    public static PermissionTemplateService templates() {
+        return get().templates();
+    }
+
+    public static ProtectionRuleRegistry protectionRules() {
+        return get().protectionRules();
+    }
+
+    public static ClusterSyncBus syncBus() {
+        return get().syncBus();
+    }
+
+    public static WorldManager worlds() {
+        return get().worlds();
+    }
+
+    public static WorldEditEngine worldEdit() {
+        return get().worldEdit();
+    }
+
+    public static AddonManager addons() {
+        return get().addons();
+    }
+
+    public static VisualService visuals() {
+        return get().visuals();
+    }
+
+    public static DatabaseService database() {
+        return get().database();
+    }
+
+    public static MessageBundle messages() {
+        return get().messages();
+    }
+
+    public static PlayerDataService players() {
+        return get().players();
+    }
+
+    public static UiService ui() {
+        return get().ui();
+    }
+
+    public static boolean isBypassing(Player player) {
+        return get().isBypassing(player);
+    }
+
+    public static void requireInitialized() {
+        Objects.requireNonNull(provider, "AetherSky provider not initialized");
+    }
+}

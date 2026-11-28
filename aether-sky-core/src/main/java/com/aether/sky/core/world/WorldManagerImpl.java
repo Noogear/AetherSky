@@ -1,0 +1,170 @@
+package com.aether.sky.core.world;
+
+import com.aether.sky.api.world.WorldManager;
+import com.aether.sky.api.world.WorldProvisioner;
+import com.aether.sky.api.world.WorldSpec;
+import com.aether.sky.core.PaperRuntime;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
+import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
+import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.WorldCreator;
+import org.bukkit.block.Biome;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.WorldLoadEvent;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * World provisioner and registry honoring Folia's multi-world limitation gracefully:
+ * dynamic world creation works on Paper, while Folia binds pre-configured worlds from {@code bukkit.yml}.
+ */
+public final class WorldManagerImpl implements WorldManager, WorldProvisioner, Listener {
+
+    private final Plugin plugin;
+    private final ComponentLogger logger;
+    private final VoidChunkGenerator voidGenerator = new VoidChunkGenerator();
+    private final Map<String, String> worldToGameMode = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> gameModeToWorlds = new ConcurrentHashMap<>();
+    private final Map<String, Map<World.Environment, String>> gameModeEnvToWorld = new ConcurrentHashMap<>();
+
+    public WorldManagerImpl(Plugin plugin) {
+        this.plugin = plugin;
+        this.logger = plugin.getComponentLogger();
+    }
+
+    public VoidChunkGenerator voidChunkGenerator() {
+        return voidGenerator;
+    }
+
+    @Override
+    public WorldProvisioner provisioner() {
+        return this;
+    }
+
+    @Override
+    public void registerGameModeWorld(String worldName, String gameModeId) {
+        worldToGameMode.put(worldName, gameModeId);
+        gameModeToWorlds.computeIfAbsent(gameModeId, k -> ConcurrentHashMap.newKeySet()).add(worldName);
+    }
+
+    @Override
+    public void registerGameModeWorld(String worldName, String gameModeId, World.Environment environment) {
+        registerGameModeWorld(worldName, gameModeId);
+        gameModeEnvToWorld.computeIfAbsent(gameModeId, k -> new ConcurrentHashMap<>()).put(environment, worldName);
+    }
+
+    @Override
+    public boolean isIslandWorld(String worldName) {
+        return worldToGameMode.containsKey(worldName);
+    }
+
+    @Override
+    public Optional<String> gameModeForWorld(String worldName) {
+        return Optional.ofNullable(worldToGameMode.get(worldName));
+    }
+
+    @Override
+    public Collection<String> worldsForGameMode(String gameModeId) {
+        Set<String> set = gameModeToWorlds.get(gameModeId);
+        return set == null ? java.util.List.of() : Collections.unmodifiableSet(set);
+    }
+
+    @Override
+    public Optional<String> worldForGameMode(String gameModeId, World.Environment environment) {
+        Map<World.Environment, String> envs = gameModeEnvToWorld.get(gameModeId);
+        return envs == null ? Optional.empty() : Optional.ofNullable(envs.get(environment));
+    }
+
+    @Override
+    public boolean supportsDynamicWorlds() {
+        return !PaperRuntime.isFolia();
+    }
+
+    @Override
+    public Optional<World> getWorld(String worldName) {
+        return Optional.ofNullable(Bukkit.getWorld(worldName));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldLoad(WorldLoadEvent event) {
+        String name = event.getWorld().getName();
+        String gm = worldToGameMode.get(name);
+        if (gm != null) {
+            logger.info("Detected Skyblock world '{}' ({}) for game mode '{}'.",
+                    name, event.getWorld().getEnvironment(), gm);
+        }
+    }
+
+    @Override
+    public CompletableFuture<World> ensureWorld(WorldSpec spec) {
+        World existing = Bukkit.getWorld(spec.worldName());
+        if (existing != null) {
+            return CompletableFuture.completedFuture(existing);
+        }
+        if (PaperRuntime.isFolia()) {
+            logger.warn("Folia runtime detected and world '{}' is not loaded. "
+                    + "Dynamic Bukkit.createWorld() is disabled on Folia; pre-configure '{}' in bukkit.yml "
+                    + "(with 'generator: AetherSky') or server.properties (level-name), or use MoreFoWorld.",
+                    spec.worldName(), spec.worldName());
+            return CompletableFuture.failedFuture(new UnsupportedOperationException(
+                    "World '" + spec.worldName() + "' must be pre-configured in bukkit.yml on Folia."));
+        }
+        CompletableFuture<World> future = new CompletableFuture<>();
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            try {
+                World already = Bukkit.getWorld(spec.worldName());
+                if (already != null) {
+                    future.complete(already);
+                    return;
+                }
+                WorldCreator creator = new WorldCreator(spec.worldName())
+                        .environment(spec.environment())
+                        .seed(spec.seed());
+                if (spec.voidGenerator()) {
+                    Biome biome = resolveBiome(spec.defaultBiome());
+                    creator.generator(biome != null ? new VoidChunkGenerator(biome) : voidGenerator);
+                }
+                World created = Bukkit.createWorld(creator);
+                if (created == null) {
+                    future.completeExceptionally(new IllegalStateException("Failed to create world " + spec.worldName()));
+                } else {
+                    future.complete(created);
+                }
+            } catch (Throwable t) {
+                future.completeExceptionally(t);
+            }
+        });
+        return future;
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    private static @Nullable Biome resolveBiome(@Nullable String raw) {
+        if (raw == null || raw.isBlank() || Bukkit.getServer() == null) {
+            return null;
+        }
+        NamespacedKey key = NamespacedKey.fromString(raw.trim().toLowerCase(Locale.ROOT));
+        if (key == null) {
+            return null;
+        }
+        try {
+            return RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+}

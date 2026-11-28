@@ -1,0 +1,42 @@
+display-name: "Guest"
+scope: GUEST
+flags:
+  block_break: DENY
+  block_place: DENY
+  bucket_use: DENY
+  container_open: DENY
+  interact_block: DENY
+  door: ALLOW
+  trapdoor: ALLOW
+  fence_gate: ALLOW
+  workstation: ALLOW
+  enchanting: ALLOW
+  ender_chest: ALLOW
+  anvil: DENY
+  bed: DENY
+  sign_edit: DENY
+  flower_pot: DENY
+  lectern: DENY
+  candle_cake: DENY
+  cauldron_composter: DENY
+  dragon_egg: DENY
+  redstone: DENY
+  button: ALLOW
+  pressure_plate: ALLOW
+  sculk_trigger: DENY
+  interact_entity: DENY
+  villager_trade: ALLOW
+  fishing: ALLOW
+  vehicle_use: DENY
+  ride_entity: DENY
+  damage_passive: DENY
+  damage_hostile: DENY
+  damage_player: DENY
+  item_drop: DENY
+  item_pickup: DENY
+  experience_pickup: DENY
+  teleport_home: ALLOW
+  ender_pearl: DENY
+  chorus_fruit: DENY
+  elytra_glide: ALLOW
+  portal_use: DENY

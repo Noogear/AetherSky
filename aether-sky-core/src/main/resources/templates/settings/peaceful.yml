@@ -1,0 +1,11 @@
+display-name: "Peaceful Island"
+scope: SETTING
+flags:
+  "aethersky:pvp": DENY
+  "aethersky:mob_spawn_hostile": DENY
+  "aethersky:mob_spawn_passive": ALLOW
+  "aethersky:fire_spread": DENY
+  "aethersky:explosion_block_damage": DENY
+  "aethersky:visitor_allow": ALLOW
+  "aethersky:visitor_pickup": DENY
+  "aethersky:crop_trample": DENY

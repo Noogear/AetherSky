@@ -1,0 +1,37 @@
+display-name: "Temporary Coop Helper"
+scope: ROLE
+flags:
+  block_break: ALLOW
+  break_spawner: DENY
+  break_hopper: DENY
+  block_place: ALLOW
+  ignite: DENY
+  bucket_use: ALLOW
+  bucket_lava: DENY
+  container_open: ALLOW
+  hopper: DENY
+  shulker_box: DENY
+  interact_block: ALLOW
+  beacon: DENY
+  dragon_egg: DENY
+  redstone: ALLOW
+  interact_entity: ALLOW
+  vehicle_use: ALLOW
+  damage_passive: ALLOW
+  damage_hostile: ALLOW
+  damage_player: DENY
+  item_drop: ALLOW
+  item_pickup: ALLOW
+  teleport_home: ALLOW
+  ender_pearl: ALLOW
+  chorus_fruit: ALLOW
+  elytra_glide: ALLOW
+  portal_use: ALLOW
+  invite_member: DENY
+  kick_member: DENY
+  ban_player: DENY
+  manage_roles: DENY
+  manage_templates: DENY
+  manage_settings: DENY
+  manage_border: DENY
+  admin_override: DENY

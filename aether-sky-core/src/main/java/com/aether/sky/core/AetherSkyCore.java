@@ -1,0 +1,611 @@
+package com.aether.sky.core;
+
+import com.aether.config.bind.SyncMode;
+import com.aether.config.core.ConfigHandle;
+import com.aether.config.core.ConfigManager;
+import com.aether.config.core.DirectoryConfig;
+import com.aether.config.core.ResourceProvider;
+import com.aether.config.paper.MessageBundle;
+import com.aether.config.paper.PaperCodecs;
+import com.aether.config.paper.PaperDiagnostics;
+import com.aether.config.yaml.YamlFormat;
+import com.aether.sky.api.AetherExecutors;
+import com.aether.sky.api.AetherSkyAPI;
+import com.aether.sky.api.AetherSkyProvider;
+import com.aether.sky.api.addon.AddonManager;
+import com.aether.sky.api.addon.GameModeAddon;
+import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.event.AetherSkyReadyEvent;
+import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.SpatialIndex;
+import com.aether.sky.api.island.TeleportService;
+import com.aether.sky.api.permission.PermissionRegistry;
+import com.aether.sky.api.permission.PermissionTemplateService;
+import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.protection.ProtectionRuleRegistry;
+import com.aether.sky.api.sync.ClusterSyncBus;
+import com.aether.sky.api.ui.UiService;
+import com.aether.sky.api.visual.VisualService;
+import com.aether.sky.api.world.WorldEditEngine;
+import com.aether.sky.api.world.WorldManager;
+import com.aether.sky.api.world.WorldSpec;
+import com.aether.sky.core.addon.AddonManagerImpl;
+import com.aether.sky.core.command.CommandRegistrarImpl;
+import com.aether.sky.core.command.CoreAdminCommands;
+import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.config.ProtectionRulesConfig;
+import com.aether.sky.core.island.IslandManagerImpl;
+import com.aether.sky.core.island.SpatialIslandIndex;
+import com.aether.sky.core.listener.BlockProtectionListener;
+import com.aether.sky.core.listener.DirtyChunkListener;
+import com.aether.sky.core.listener.EntityProtectionListener;
+import com.aether.sky.core.listener.EnvironmentProtectionListener;
+import com.aether.sky.core.listener.InteractionProtectionListener;
+import com.aether.sky.core.listener.IslandEnvironmentAndFlyListener;
+import com.aether.sky.core.listener.MovementAndBorderListener;
+import com.aether.sky.core.listener.PlayerActionProtectionListener;
+import com.aether.sky.core.listener.PlayerLifecycleListener;
+import com.aether.sky.core.listener.ProtectionHelper;
+import com.aether.sky.core.listener.VersionedPaperProtectionRegistrar;
+import com.aether.sky.core.listener.WorldBoundaryListener;
+import com.aether.sky.core.listener.WorldSafeguardListener;
+import com.aether.sky.core.permission.PermissionRegistryImpl;
+import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
+import com.aether.sky.core.player.PlayerDataServiceImpl;
+import com.aether.sky.core.player.TeamChatService;
+import com.aether.sky.core.protection.ProtectionRuleRegistryImpl;
+import com.aether.sky.core.storage.DatabaseBackupService;
+import com.aether.sky.core.storage.HikariStorageEngine;
+import com.aether.sky.core.sync.NoOpClusterSyncBus;
+import com.aether.sky.core.sync.SqlClusterSyncBus;
+import com.aether.sky.core.visual.DefaultVisualService;
+import com.aether.sky.core.world.SchematicCaptureService;
+import com.aether.sky.core.world.TeleportServiceImpl;
+import com.aether.sky.core.world.VoidChunkGenerator;
+import com.aether.sky.core.world.WorldManagerImpl;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.ServicePriority;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+
+/**
+ * Central Paper/Folia runtime wiring all AetherSky infrastructure components.
+ */
+public final class AetherSkyCore implements AetherSkyProvider {
+
+    private final Plugin plugin;
+    private final ConfigManager configManager;
+    private final ConfigHandle<CoreConfig> configHandle;
+    private final ConfigHandle<ProtectionRulesConfig> protectionRulesHandle;
+    private final MessageBundle messageBundle;
+    private final PaperRuntime.AetherExecutorsImpl executors;
+    private final HikariStorageEngine storage;
+    private final PermissionRegistryImpl permissionRegistry;
+    private final ProtectionRuleRegistryImpl protectionRules;
+    private final ClusterSyncBus syncBus;
+    private final SpatialIslandIndex spatialIndex;
+    private final PermissionTemplateServiceImpl templateService;
+    private final WorldManagerImpl worldManager;
+    private final TeleportServiceImpl teleportService;
+    private final DefaultVisualService visualService;
+    private final CommandRegistrarImpl commandRegistrar;
+    private final AddonManagerImpl addonManager;
+    private final IslandManagerImpl islandManager;
+    private final WorldEditEngine worldEditEngine;
+    private final ProtectionHelper protectionHelper;
+    private final PlayerDataServiceImpl playerDataService;
+    private final TeamChatService teamChatService;
+    private final IslandEnvironmentAndFlyListener environmentAndFlyListener;
+    private final DatabaseBackupService backupService;
+    private final SchematicCaptureService schematicCaptureService;
+    private volatile UiService uiService = UiService.NOOP;
+
+    private @Nullable ScheduledTask flushTask;
+    private @Nullable ScheduledTask coopSweepTask;
+    private @Nullable ScheduledTask clusterPollTask;
+    private @Nullable ScheduledTask autoPurgeTask;
+    private @Nullable AutoCloseable clusterSubscription;
+
+    public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
+        this.plugin = Objects.requireNonNull(plugin, "plugin");
+
+        Path dataDir = plugin.getDataPath();
+        ResourceProvider coreResources = PaperDiagnostics.resourceProvider(plugin);
+
+        this.configManager = ConfigManager.builder()
+                .format(YamlFormat.create())
+                .codecs(PaperCodecs::registerDefaults)
+                .syncMode(SyncMode.PATCH_MISSING)
+                .build();
+
+        this.configHandle = configManager.load(CoreConfig.class, dataDir.resolve("config.yml"));
+        PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
+        CoreConfig cfg = configHandle.get();
+
+        Path rulesPath = dataDir.resolve("protection-rules.yml");
+        if (Files.notExists(rulesPath)) {
+            try (InputStream in = coreResources.open("protection-rules.yml")) {
+                if (in != null) {
+                    Files.createDirectories(rulesPath.getParent());
+                    Files.copy(in, rulesPath);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        this.protectionRulesHandle = configManager.load(ProtectionRulesConfig.class, rulesPath);
+        PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
+
+        this.messageBundle = MessageBundle.builder(configManager, dataDir.resolve("lang"))
+                .defaultLocale(cfg.defaultLocale())
+                .defaults(coreResources, DirectoryConfig.DefaultSeedPolicy.FILL_MISSING, "lang/en_US.yml", "lang/zh_CN.yml")
+                .load();
+
+        this.executors = new PaperRuntime.AetherExecutorsImpl(
+                cfg.performance().ioThreads(),
+                cfg.performance().computeThreads()
+        );
+        this.storage = new HikariStorageEngine(cfg.database(), dataDir, executors.io());
+        this.permissionRegistry = new PermissionRegistryImpl();
+        this.protectionRules = new ProtectionRuleRegistryImpl();
+        if (cfg.cluster().enabled() && !storage.isSqlite()) {
+            this.syncBus = new SqlClusterSyncBus(storage, cfg.cluster().nodeId(), cfg.cluster().retentionMinutes());
+        } else {
+            this.syncBus = new NoOpClusterSyncBus(cfg.cluster().nodeId());
+        }
+        this.spatialIndex = new SpatialIslandIndex();
+        this.templateService = new PermissionTemplateServiceImpl(
+                permissionRegistry,
+                spatialIndex,
+                storage,
+                executors.io(),
+                syncBus,
+                configManager,
+                dataDir.resolve("templates"),
+                coreResources
+        );
+        this.worldManager = new WorldManagerImpl(plugin);
+        this.teleportService = new TeleportServiceImpl(plugin, () -> configHandle.get().playerLifecycle(), storage);
+        this.visualService = new DefaultVisualService(plugin);
+        this.commandRegistrar = new CommandRegistrarImpl();
+        this.addonManager = new AddonManagerImpl(
+                plugin,
+                dataDir.resolve("addons"),
+                configManager,
+                this,
+                commandRegistrar,
+                plugin.getComponentLogger()
+        );
+        this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
+        this.islandManager = new IslandManagerImpl(
+                plugin,
+                spatialIndex,
+                permissionRegistry,
+                templateService,
+                storage,
+                executors,
+                this::worldEdit,
+                id -> addonManager.getGameMode(id).orElse(null),
+                cfg.performance().maxConcurrentCreations(),
+                syncBus,
+                () -> configHandle.get().islandDefaults(),
+                () -> configHandle.get().playerLifecycle(),
+                () -> configHandle.get().coop(),
+                messageBundle,
+                worldManager,
+                teleportService
+        );
+        this.protectionHelper = new ProtectionHelper(
+                spatialIndex,
+                worldManager,
+                messageBundle,
+                cfg.performance().denyNoticeCooldownMs(),
+                protectionRules,
+                () -> configHandle.get().protection().allowOffIslandInteract(),
+                () -> configHandle.get().protection().requireBypassToggle()
+        );
+        this.playerDataService = new PlayerDataServiceImpl(storage, () -> configHandle.get().protection());
+        this.teleportService.setWarmupDependencies(messageBundle, worldManager);
+        this.islandManager.setPlayerDataService(playerDataService);
+        this.islandManager.setMaintenanceConfig(() -> configHandle.get().maintenance());
+        this.teamChatService = new TeamChatService(spatialIndex, messageBundle);
+        this.environmentAndFlyListener = new IslandEnvironmentAndFlyListener(
+                plugin, spatialIndex, worldManager, playerDataService, messageBundle, protectionHelper,
+                () -> configHandle.get().limits(), () -> configHandle.get().playerLifecycle());
+        this.backupService = new DatabaseBackupService(storage, dataDir);
+        this.schematicCaptureService = new SchematicCaptureService(dataDir, this::worldEdit);
+    }
+
+    public void startup() throws Exception {
+        AetherSkyAPI.setProvider(this);
+        Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, ServicePriority.Normal);
+
+        // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
+        addonManager.discoverAndLoadAll();
+        protectionRules.applyConfigOverrides(protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
+
+        // 2. Hydrate registry IDs, templates, and active islands from DB
+        HikariStorageEngine.HydratedData hydrated = storage.hydrateAll(permissionRegistry);
+        storage.persistRegistryEntries(permissionRegistry.snapshotEntries()).join();
+        permissionRegistry.setPersistenceHook(entry -> storage.persistRegistryEntries(java.util.List.of(entry)));
+
+        templateService.loadHydrated(hydrated.templates(), hydrated.islands());
+        playerDataService.loadHydrated(hydrated.players());
+        teleportService.loadServerSpawn(hydrated.systemMeta());
+
+        // 3. Enable addons (GameModeAddons first, then feature addons)
+        addonManager.enableAll();
+
+        // 4. Populate spatial index & spiral slot allocators for all registered game modes
+        islandManager.loadHydrated(hydrated, addonManager.gameModes());
+
+        // 5. Register core listeners & Brigadier commands
+        var pm = Bukkit.getPluginManager();
+        pm.registerEvents(worldManager, plugin);
+        pm.registerEvents(teleportService, plugin);
+        pm.registerEvents(teamChatService, plugin);
+        pm.registerEvents(environmentAndFlyListener, plugin);
+        pm.registerEvents(new BlockProtectionListener(protectionHelper), plugin);
+        pm.registerEvents(new InteractionProtectionListener(protectionHelper, () -> configHandle.get().protection().enableObsidianToLava()), plugin);
+        pm.registerEvents(new EntityProtectionListener(protectionHelper), plugin);
+        pm.registerEvents(new EnvironmentProtectionListener(protectionHelper), plugin);
+        pm.registerEvents(new PlayerActionProtectionListener(protectionHelper), plugin);
+        pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, islandManager, () -> configHandle.get().protection()), plugin);
+        var safeguard = new WorldSafeguardListener(worldManager, () -> configHandle.get().protection());
+        pm.registerEvents(safeguard, plugin);
+        safeguard.registerConditionalStructureHooks(plugin);
+        VersionedPaperProtectionRegistrar.register(plugin, protectionHelper);
+        var movementListener = new MovementAndBorderListener(
+                spatialIndex, worldManager, visualService, messageBundle,
+                teleportService, () -> configHandle.get().protection(), protectionHelper);
+        movementListener.setExtendedDependencies(
+                playerDataService, islandManager, environmentAndFlyListener, () -> configHandle.get().playerLifecycle());
+        pm.registerEvents(movementListener, plugin);
+        var lifecycleListener = new PlayerLifecycleListener(
+                plugin, storage, messageBundle, spatialIndex, worldManager,
+                teleportService, () -> configHandle.get().playerLifecycle(),
+                pid -> {
+                    islandManager.handlePlayerQuitForCoops(pid);
+                    protectionHelper.clearPlayerSession(pid);
+                });
+        lifecycleListener.setExtendedDependencies(playerDataService, islandManager, addonManager);
+        pm.registerEvents(lifecycleListener, plugin);
+        pm.registerEvents(new DirtyChunkListener(spatialIndex, storage), plugin);
+
+        CoreAdminCommands.register(commandRegistrar, this);
+        commandRegistrar.attachToLifecycle(plugin);
+
+        // 6. Start periodic write-behind flush & coop expiry sweep timers
+        int flushSec = configHandle.get().performance().writeBehindFlushSeconds();
+        this.flushTask = Bukkit.getAsyncScheduler().runAtFixedRate(
+                plugin,
+                task -> storage.flushWriteBehindAsync(),
+                flushSec,
+                flushSec,
+                TimeUnit.SECONDS
+        );
+        int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
+        this.coopSweepTask = Bukkit.getAsyncScheduler().runAtFixedRate(
+                plugin,
+                task -> islandManager.sweepExpiredCoops(),
+                coopSweepSec,
+                coopSweepSec,
+                TimeUnit.SECONDS
+        );
+
+        if (syncBus instanceof SqlClusterSyncBus sqlSync) {
+            sqlSync.initializeCursorSync();
+            this.clusterSubscription = sqlSync.subscribe(this::handleClusterSyncMessage);
+            long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
+            this.clusterPollTask = Bukkit.getAsyncScheduler().runAtFixedRate(
+                    plugin,
+                    task -> {
+                        sqlSync.pollOnce();
+                        sqlSync.pruneExpired();
+                    },
+                    pollMs,
+                    pollMs,
+                    TimeUnit.MILLISECONDS
+            );
+            plugin.getComponentLogger().info("Enabled SQL ClusterSyncBus (node={}, pollMs={}).",
+                    sqlSync.nodeId(), pollMs);
+        }
+
+        int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
+        if (autoPurgeDays > 0) {
+            this.autoPurgeTask = Bukkit.getAsyncScheduler().runAtFixedRate(
+                    plugin,
+                    task -> islandManager.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
+                    10L,
+                    360L,
+                    TimeUnit.MINUTES
+            );
+        }
+
+        // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            for (GameModeAddon gm : addonManager.gameModes()) {
+                ensureGameModeWorld(gm.primaryWorldSpec());
+                for (WorldSpec extra : gm.extraWorldSpecs()) {
+                    ensureGameModeWorld(extra);
+                }
+            }
+            addonManager.markReadyAll();
+            Bukkit.getPluginManager().callEvent(new AetherSkyReadyEvent());
+        });
+    }
+
+    private void handleClusterSyncMessage(ClusterSyncBus.SyncMessage msg) {
+        switch (msg.action()) {
+            case ISLAND_UPDATED, PERMISSION_CHANGED, ISLAND_DELETED -> {
+                if (msg.islandId() != null) {
+                    islandManager.reloadIslandFromStorage(msg.islandId());
+                }
+            }
+            case TEMPLATE_UPDATED -> templateService.reloadPresets();
+            case PLAYER_EVACUATED -> {
+                if (msg.targetPlayerId() != null && msg.islandId() != null) {
+                    Player online = Bukkit.getPlayer(msg.targetPlayerId());
+                    if (online != null && online.isOnline()) {
+                        spatialIndex.getIslandAt(online.getLocation())
+                                .filter(here -> here.id().equals(msg.islandId()))
+                                .ifPresent(here -> teleportService.teleportToSpawn(online).thenAccept(ok -> {
+                                    if (ok) {
+                                        messageBundle.send(online, "island.evacuated");
+                                    }
+                                }));
+                    }
+                }
+            }
+        }
+    }
+
+    private void ensureGameModeWorld(WorldSpec spec) {
+        worldManager.ensureWorld(spec).whenComplete((w, err) -> {
+            if (err != null) {
+                plugin.getComponentLogger().warn("Could not initialize world '{}': {}", spec.worldName(), err.getMessage());
+            } else {
+                plugin.getComponentLogger().info("Bound Skyblock world '{}' ({})", w.getName(), w.getEnvironment());
+            }
+        });
+    }
+
+    public void shutdown() {
+        if (flushTask != null) {
+            flushTask.cancel();
+            flushTask = null;
+        }
+        if (coopSweepTask != null) {
+            coopSweepTask.cancel();
+            coopSweepTask = null;
+        }
+        if (clusterPollTask != null) {
+            clusterPollTask.cancel();
+            clusterPollTask = null;
+        }
+        if (autoPurgeTask != null) {
+            autoPurgeTask.cancel();
+            autoPurgeTask = null;
+        }
+        if (clusterSubscription != null) {
+            try {
+                clusterSubscription.close();
+            } catch (Exception ignored) {
+            }
+            clusterSubscription = null;
+        }
+        try {
+            Bukkit.getGlobalRegionScheduler().cancelTasks(plugin);
+            Bukkit.getAsyncScheduler().cancelTasks(plugin);
+        } catch (Throwable ignored) {
+        }
+        addonManager.disableAll();
+        storage.close();
+        executors.shutdown();
+        Bukkit.getServicesManager().unregister(AetherSkyProvider.class, this);
+        AetherSkyAPI.setProvider(null);
+    }
+
+    public CompletableFuture<Void> reloadAll() {
+        return configHandle.reloadAsync(executors.io())
+                .thenCompose(r -> {
+                    messageBundle.setDefaultLocale(configHandle.get().defaultLocale());
+                    return protectionRulesHandle.reloadAsync(executors.io());
+                })
+                .thenCompose(r -> {
+                    protectionRules.applyConfigOverrides(
+                            protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
+                    return messageBundle.reloadAsync(executors.io());
+                })
+                .thenCompose(r -> templateService.reloadPresets())
+                .thenRun(() -> {
+                    worldEditEngine.invalidateCache();
+                    addonManager.reloadAll();
+                });
+    }
+
+    public DefaultVisualService mutableVisuals() {
+        return visualService;
+    }
+
+    public VoidChunkGenerator voidChunkGenerator() {
+        return worldManager.voidChunkGenerator();
+    }
+
+    public CoreConfig config() {
+        return configHandle.get();
+    }
+
+    public ConfigManager configManager() {
+        return configManager;
+    }
+
+    @Override
+    public Plugin plugin() {
+        return plugin;
+    }
+
+    @Override
+    public boolean isFolia() {
+        return PaperRuntime.isFolia();
+    }
+
+    @Override
+    public AetherExecutors executors() {
+        return executors;
+    }
+
+    @Override
+    public SpatialIndex spatial() {
+        return spatialIndex;
+    }
+
+    @Override
+    public IslandManager islands() {
+        return islandManager;
+    }
+
+    @Override
+    public TeleportService teleports() {
+        return teleportService;
+    }
+
+    @Override
+    public PermissionRegistry permissions() {
+        return permissionRegistry;
+    }
+
+    @Override
+    public PermissionTemplateService templates() {
+        return templateService;
+    }
+
+    @Override
+    public ProtectionRuleRegistry protectionRules() {
+        return protectionRules;
+    }
+
+    @Override
+    public ClusterSyncBus syncBus() {
+        return syncBus;
+    }
+
+    @Override
+    public WorldManager worlds() {
+        return worldManager;
+    }
+
+    @Override
+    public WorldEditEngine worldEdit() {
+        return worldEditEngine;
+    }
+
+    @Override
+    public AddonManager addons() {
+        return addonManager;
+    }
+
+    @Override
+    public VisualService visuals() {
+        return visualService;
+    }
+
+    @Override
+    public DatabaseService database() {
+        return storage;
+    }
+
+    @Override
+    public MessageBundle messages() {
+        return messageBundle;
+    }
+
+    @Override
+    public PlayerDataService players() {
+        return playerDataService;
+    }
+
+    @Override
+    public UiService ui() {
+        return uiService;
+    }
+
+    public void installUiService(UiService uiService) {
+        this.uiService = uiService != null ? uiService : UiService.NOOP;
+    }
+
+    public TeamChatService teamChat() {
+        return teamChatService;
+    }
+
+    public IslandEnvironmentAndFlyListener environmentAndFly() {
+        return environmentAndFlyListener;
+    }
+
+    public PlayerDataServiceImpl mutablePlayerData() {
+        return playerDataService;
+    }
+
+    public IslandManagerImpl mutableIslands() {
+        return islandManager;
+    }
+
+    public HikariStorageEngine mutableStorage() {
+        return storage;
+    }
+
+    public PermissionRegistryImpl mutablePermissions() {
+        return permissionRegistry;
+    }
+
+    public PermissionTemplateServiceImpl mutableTemplates() {
+        return templateService;
+    }
+
+    public DatabaseBackupService backups() {
+        return backupService;
+    }
+
+    public SchematicCaptureService schematicCapture() {
+        return schematicCaptureService;
+    }
+
+    @Override
+    public boolean isBypassing(Player player) {
+        return protectionHelper.hasEffectiveBypass(player);
+    }
+
+    @Override
+    public boolean toggleBypass(Player player) {
+        return protectionHelper.toggleBypass(player);
+    }
+
+    @Override
+    public boolean toggleDebug(Player player) {
+        return protectionHelper.toggleDiagnostic(player);
+    }
+
+    @Override
+    public void syncPlayerFly(Player player) {
+        environmentAndFlyListener.syncPlayerFlyNow(player);
+    }
+
+    @Override
+    public boolean toggleTeamChat(Player player) {
+        return teamChatService.toggleTeamChat(player.getUniqueId());
+    }
+
+    @Override
+    public boolean sendTeamChat(Player player, com.aether.sky.api.island.Island island, String message) {
+        return teamChatService.dispatchTeamMessage(player, island, message);
+    }
+}
