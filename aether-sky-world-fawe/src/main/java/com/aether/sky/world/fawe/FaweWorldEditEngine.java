@@ -29,9 +29,11 @@ import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.util.Countable;
+import com.sk89q.worldedit.util.SideEffectSet;
 import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.world.block.BlockTypes;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
 import org.bukkit.block.Sign;
@@ -62,6 +64,23 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class FaweWorldEditEngine implements WorldEditEngine {
 
+    /**
+     * Tunes an {@link EditSession} for bulk island writes.
+     *
+     * <p>{@code ReorderMode.FAST} applies block changes immediately instead of queueing them for a
+     * later reorder/flush pass, which both removes the extra buffering and keeps a large paste from
+     * holding two copies of the change set. The default {@link SideEffectSet} keeps neighbour and
+     * lighting updates predictable; island schematics are pasted wholesale, so per-block side
+     * effects are wasted work here.
+     *
+     * <p>The session itself must run on the server thread — see {@link #runOnMain}. These settings
+     * do not make an off-thread session safe.
+     */
+    private static void prepareSession(EditSession session) {
+        session.setReorderMode(EditSession.ReorderMode.FAST);
+        session.setSideEffectApplier(SideEffectSet.defaults());
+    }
+
     private record CachedClipboard(
             FileTime lastModified,
             Clipboard clipboard,
@@ -75,10 +94,13 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
     private final AetherExecutors executors;
     private final boolean foliaSafe;
     private final Map<Path, CachedClipboard> clipboardCache;
+    private final org.bukkit.plugin.Plugin plugin;
 
-    public FaweWorldEditEngine(AetherExecutors executors, boolean isFolia, boolean allowFaweOnFolia, int cacheCapacity) {
+    public FaweWorldEditEngine(AetherExecutors executors, boolean isFolia, boolean allowFaweOnFolia,
+                               int cacheCapacity, org.bukkit.plugin.Plugin plugin) {
         this.executors = executors;
         this.foliaSafe = !isFolia || allowFaweOnFolia;
+        this.plugin = plugin;
         int cap = Math.max(4, cacheCapacity);
         this.clipboardCache = new LinkedHashMap<>(cap, 0.75f, true) {
             @Override
@@ -86,6 +108,41 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                 return size() > cap;
             }
         };
+    }
+
+    /** Void-shaped variant of {@link #runOnMain(java.util.function.Supplier)}. */
+    private CompletableFuture<Void> runOnMain(Runnable work) {
+        return runOnMain(() -> {
+            work.run();
+            return null;
+        });
+    }
+
+    /**
+     * Runs {@code work} on the server thread (main thread on Paper, global region on Folia) and
+     * completes the returned future with its outcome.
+     *
+     * <p>WorldEdit's {@link EditSession} is not safe to drive from an arbitrary worker: it applies
+     * changes through the world's own thread. Running it on an IO/ForkJoin thread makes
+     * {@code Operations.complete(...)} block indefinitely, which starves the shared pool and stalls
+     * unrelated work — observed live as island creation, teleports and border updates hanging after
+     * an island delete. Parsing stays off-thread; only the block mutation comes here.
+     */
+    private <T> CompletableFuture<T> runOnMain(java.util.function.Supplier<T> work) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Runnable task = () -> {
+            try {
+                result.complete(work.get());
+            } catch (Throwable error) {
+                result.completeExceptionally(error);
+            }
+        };
+        if (plugin == null || !plugin.isEnabled() || Bukkit.isPrimaryThread()) {
+            task.run();
+            return result;
+        }
+        Bukkit.getGlobalRegionScheduler().run(plugin, scheduled -> task.run());
+        return result;
     }
 
     @Override
@@ -108,7 +165,11 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             SchematicPasteOptions options
     ) {
         SchematicPasteOptions opts = options != null ? options : SchematicPasteOptions.DEFAULT;
-        return CompletableFuture.supplyAsync(() -> {
+        // Parse (file IO + NBT) off the main thread; the paste itself must run on the server thread.
+        // The second loadCachedClipboard call inside the main-thread body is an LRU cache hit, so
+        // the server thread never pays for parsing.
+        return CompletableFuture.supplyAsync(() -> loadCachedClipboard(schematicFile), executors.io())
+                .thenCompose(preloaded -> runOnMain(() -> {
             long start = System.nanoTime();
             CachedClipboard cached = loadCachedClipboard(schematicFile);
             Clipboard clipboard = cached.clipboard();
@@ -137,6 +198,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             }
 
             try (EditSession session = builder.build()) {
+                prepareSession(session);
                 if (clipRegion != null) {
                     session.setMask(new RegionMask(clipRegion));
                 }
@@ -159,7 +221,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             return new PasteContext(
                     cached, placed, entities, start, affectedChunks, anchorOffset, pastedBounds
             );
-        }, executors.io()).thenCompose(ctx -> {
+                })).thenCompose(ctx -> {
             if (opts.signPlaceholders().isEmpty() || ctx.cached().signOffsets().isEmpty()) {
                 long ms = (System.nanoTime() - ctx.startNano()) / 1_000_000L;
                 return CompletableFuture.completedFuture(new PasteResult(
@@ -198,7 +260,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             int maxBlockZ,
             @Nullable Collection<Long> dirtyChunks
     ) {
-        return CompletableFuture.runAsync(() -> {
+        return runOnMain(() -> {
             com.sk89q.worldedit.world.World weWorld = BukkitAdapter.adapt(world);
             int minY = world.getMinHeight();
             int maxY = world.getMaxHeight() - 1;
@@ -207,6 +269,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                     .world(weWorld)
                     .fastMode(true)
                     .build()) {
+                prepareSession(session);
                 if (dirtyChunks != null && !dirtyChunks.isEmpty()) {
                     for (long packed : dirtyChunks) {
                         int cx = (int) (packed >> 32);
@@ -233,7 +296,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                     session.setBlocks((Region) region, air);
                 }
             }
-        }, executors.io());
+        });
     }
 
     @Override
@@ -245,7 +308,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             int maxBlockZ,
             Biome biome
     ) {
-        return CompletableFuture.runAsync(() -> {
+        return runOnMain(() -> {
             com.sk89q.worldedit.world.World weWorld = BukkitAdapter.adapt(world);
             var weBiome = BukkitAdapter.adapt(biome);
             CuboidRegion region = new CuboidRegion(
@@ -263,7 +326,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                     }
                 }
             }
-        }, executors.io());
+        });
     }
 
     @Override

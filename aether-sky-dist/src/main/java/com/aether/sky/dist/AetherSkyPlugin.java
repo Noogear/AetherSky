@@ -6,6 +6,7 @@ import com.aether.sky.core.PaperRuntime;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.world.VoidChunkGenerator;
 import com.aether.sky.hook.compat.CompatHooksBridge;
+import com.aether.sky.hook.compat.DeferredPluginHook;
 import com.aether.sky.hook.packetevents.PacketEventsVisualBridge;
 import com.aether.sky.ui.SparrowUiService;
 import com.aether.sky.world.fawe.FaweWorldEditEngine;
@@ -39,16 +40,13 @@ public final class AetherSkyPlugin extends JavaPlugin {
             getComponentLogger().info("Initialized Sparrow-UI (PaperDialogSupported={}).", uiService.isDialogSupported());
 
             if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
-                var visCfg = core.config().effectiveVisuals();
-                var packetVisuals = PacketEventsVisualBridge.install(
-                        this, visCfg.hologramViewDistance(), visCfg.npcViewDistance());
-                if (packetVisuals != null) {
-                    core.mutableVisuals().installHologramService(packetVisuals.holograms());
-                    core.mutableVisuals().installNpcService(packetVisuals.npcs());
-                    core.mutableVisuals().installBorderService(packetVisuals.borders());
-                    core.mutableVisuals().installOverlayService(packetVisuals.overlays());
-                    getComponentLogger().info("Hooked PacketEvents for packet holograms, NPCs, borders, and Display overlays.");
-                }
+                hookPacketEvents();
+            } else {
+                // PacketEvents is a legacy plugin; Paper does not order our optional dependency
+                // before it, so the check above commonly runs too early. Stay dormant and hook the
+                // moment it enables instead of silently running without holograms/NPCs/overlays.
+                getComponentLogger().info("PacketEvents not enabled yet; will hook it when it enables.");
+                DeferredPluginHook.install(this, "packetevents", this::hookPacketEvents);
             }
 
             CompatHooksBridge.registerAll(
@@ -67,10 +65,36 @@ public final class AetherSkyPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        DeferredPluginHook.detachAll();
         CompatHooksBridge.unregisterAll();
         if (core != null) {
             core.shutdown();
             core = null;
+        }
+    }
+
+    /**
+     * Installs the PacketEvents-backed visual services. Called either during {@code onEnable} when
+     * PacketEvents is already up, or later from {@link DeferredPluginHook} once it enables.
+     */
+    private void hookPacketEvents() {
+        if (core == null) {
+            return;
+        }
+        try {
+            var visCfg = core.config().effectiveVisuals();
+            var packetVisuals = PacketEventsVisualBridge.install(
+                    this, visCfg.hologramViewDistance(), visCfg.npcViewDistance());
+            if (packetVisuals == null) {
+                return;
+            }
+            core.mutableVisuals().installHologramService(packetVisuals.holograms());
+            core.mutableVisuals().installNpcService(packetVisuals.npcs());
+            core.mutableVisuals().installBorderService(packetVisuals.borders());
+            core.mutableVisuals().installOverlayService(packetVisuals.overlays());
+            getComponentLogger().info("Hooked PacketEvents for packet holograms, NPCs, borders, and Display overlays.");
+        } catch (Throwable error) {
+            getComponentLogger().warn("PacketEvents hook failed: {}", String.valueOf(error.getMessage()));
         }
     }
 
@@ -92,12 +116,12 @@ public final class AetherSkyPlugin extends JavaPlugin {
                     throw new IllegalStateException("world-engine.mode is FAWE_ONLY, but FastAsyncWorldEdit is not enabled.");
                 }
                 yield new FaweWorldEditEngine(
-                        core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize());
+                        core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize(), this);
             }
             case AUTO -> {
                 if (fawePresent && (!folia || cfg.allowFaweOnFolia())) {
                     yield new FaweWorldEditEngine(
-                            core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize());
+                            core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize(), this);
                 }
                 if (fawePresent && folia) {
                     getComponentLogger().warn("FAWE detected on Folia, falling back to NativeFoliaWorldEngine "

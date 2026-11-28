@@ -23,14 +23,16 @@ public final class CompatHooksBridge {
     }
 
     public static void registerAll(Plugin plugin, String pluginVersion, Consumer<Predicate<UUID>> afkSink) {
-        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+        // Each of these targets is a legacy plugin that Paper may enable after us, so a bare
+        // isPluginEnabled() check here would silently drop the hook for the whole server lifetime.
+        DeferredPluginHook.install(plugin, "PlaceholderAPI", () -> {
             try {
                 registerPlaceholderAPI(pluginVersion);
                 plugin.getComponentLogger().info("Registered PlaceholderAPI expansion (%aethersky_*%).");
             } catch (Throwable ex) {
-                plugin.getComponentLogger().warn("PlaceholderAPI hook failed: {}", ex.getMessage());
+                plugin.getComponentLogger().warn("PlaceholderAPI hook failed: {}", String.valueOf(ex.getMessage()));
             }
-        }
+        });
         try {
             VaultEconomyHook vault = VaultEconomyHook.discover();
             if (vault.isAvailable()) {
@@ -41,22 +43,22 @@ public final class CompatHooksBridge {
         } catch (Throwable ex) {
             plugin.getComponentLogger().warn("Vault hook skipped: {}", ex.getMessage());
         }
-        if (Bukkit.getPluginManager().isPluginEnabled("WorldGuard")) {
+        DeferredPluginHook.install(plugin, "WorldGuard", () -> {
             try {
                 WorldGuardHook.install(plugin);
                 plugin.getComponentLogger().info("Hooked WorldGuard custom flag (aethersky-allow).");
             } catch (Throwable ex) {
-                plugin.getComponentLogger().warn("WorldGuard hook skipped: {}", ex.getMessage());
+                plugin.getComponentLogger().warn("WorldGuard hook skipped: {}", String.valueOf(ex.getMessage()));
             }
-        }
-        if (Bukkit.getPluginManager().isPluginEnabled("BlueMap")) {
+        });
+        DeferredPluginHook.install(plugin, "BlueMap", () -> {
             try {
                 BlueMapHook.install(plugin);
                 plugin.getComponentLogger().info("Hooked BlueMap island boundary markers.");
             } catch (Throwable ex) {
-                plugin.getComponentLogger().warn("BlueMap hook skipped: {}", ex.getMessage());
+                plugin.getComponentLogger().warn("BlueMap hook skipped: {}", String.valueOf(ex.getMessage()));
             }
-        }
+        });
         try {
             ReflectiveCompatBridge.installDynmapIfPresent(plugin);
             ReflectiveCompatBridge.installCustomItemProtectionBridges(plugin);
