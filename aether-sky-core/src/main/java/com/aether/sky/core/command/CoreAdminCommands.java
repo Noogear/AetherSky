@@ -100,6 +100,20 @@ public final class CoreAdminCommands {
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
                 .then(Commands.literal("addons").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
+                .then(Commands.literal("addon")
+                        .then(Commands.literal("list").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("info")
+                                .then(Commands.argument("id", StringArgumentType.word())
+                                        .executes(ctx -> addonInfo(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "id")))))
+                        .then(Commands.literal("reload")
+                                .then(Commands.argument("id", StringArgumentType.word())
+                                        .executes(ctx -> addonReload(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "id")))))
+                        .then(Commands.literal("unload")
+                                .then(Commands.argument("id", StringArgumentType.word())
+                                        .executes(ctx -> addonUnload(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "id"))))))
                 .then(Commands.literal("info")
                         .executes(ctx -> showSystemInfo(core, ctx.getSource().getSender()))
                         .then(Commands.argument("player", StringArgumentType.word())
@@ -110,6 +124,8 @@ public final class CoreAdminCommands {
                 .then(Commands.literal("bypass").executes(ctx -> toggleBypass(core, ctx.getSource().getSender())))
                 .then(Commands.literal("why").executes(ctx -> toggleWhy(core, ctx.getSource().getSender())))
                 .then(Commands.literal("setspawn").executes(ctx -> setServerSpawn(core, ctx.getSource().getSender())))
+                .then(Commands.literal("clearspawn").executes(ctx -> clearServerSpawn(core, ctx.getSource().getSender())))
+                .then(Commands.literal("safeloc").executes(ctx -> checkSafeLocation(core, ctx.getSource().getSender())))
                 .then(Commands.literal("spawn")
                         .executes(ctx -> spawnSelf(core, ctx.getSource().getSender()))
                         .then(Commands.argument("player", StringArgumentType.word())
@@ -145,7 +161,10 @@ public final class CoreAdminCommands {
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .executes(ctx -> adminDelete(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player")))))
+                                        StringArgumentType.getString(ctx, "player"), false))
+                                .then(Commands.literal("hard")
+                                        .executes(ctx -> adminDelete(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "player"), true)))))
                 .then(Commands.literal("reset")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
@@ -155,6 +174,30 @@ public final class CoreAdminCommands {
                                         .executes(ctx -> adminReset(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "schematic"))))))
+                .then(Commands.literal("evacuate")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .executes(ctx -> adminEvacuate(core, ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "player")))))
+                .then(Commands.literal("resethomes")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .executes(ctx -> adminResetHomes(core, ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "player")))))
+                .then(Commands.literal("setname")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .executes(ctx -> adminSetName(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "player"),
+                                                StringArgumentType.getString(ctx, "name"))))))
+                .then(Commands.literal("setdesc")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .then(Commands.argument("description", StringArgumentType.greedyString())
+                                        .executes(ctx -> adminSetDesc(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "player"),
+                                                StringArgumentType.getString(ctx, "description"))))))
                 .then(Commands.literal("setowner")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
@@ -182,10 +225,17 @@ public final class CoreAdminCommands {
                 .then(Commands.literal("setradius")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
-                                .then(Commands.argument("radius", IntegerArgumentType.integer(8, 2048))
+                                .then(Commands.argument("radius", IntegerArgumentType.integer(1, 2048))
                                         .executes(ctx -> adminSetRadius(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 IntegerArgumentType.getInteger(ctx, "radius"))))))
+                .then(Commands.literal("setmaxradius")
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .then(Commands.argument("maxRadius", IntegerArgumentType.integer(1, 2048))
+                                        .executes(ctx -> adminSetMaxRadius(core, ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "player"),
+                                                IntegerArgumentType.getInteger(ctx, "maxRadius"))))))
                 .then(Commands.literal("setbiome")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
@@ -193,7 +243,13 @@ public final class CoreAdminCommands {
                                         .suggests(biomeSuggestions)
                                         .executes(ctx -> adminSetBiome(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "biome"))))))
+                                                StringArgumentType.getString(ctx, "biome"), "overworld"))
+                                        .then(Commands.argument("dimension", StringArgumentType.word())
+                                                .suggests(dimensions)
+                                                .executes(ctx -> adminSetBiome(core, ctx.getSource().getSender(),
+                                                        StringArgumentType.getString(ctx, "player"),
+                                                        StringArgumentType.getString(ctx, "biome"),
+                                                        StringArgumentType.getString(ctx, "dimension")))))))
                 .then(Commands.literal("setting")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
@@ -238,14 +294,15 @@ public final class CoreAdminCommands {
                                                 IntegerArgumentType.getInteger(ctx, "count"))))))
                 .then(Commands.literal("spy")
                         .executes(ctx -> toggleSpy(core, ctx.getSource().getSender())))
-                .then(Commands.literal("schem")
-                        .then(Commands.literal("pos1").executes(ctx -> schemPos(core, ctx.getSource().getSender(), true)))
-                        .then(Commands.literal("pos2").executes(ctx -> schemPos(core, ctx.getSource().getSender(), false)))
-                        .then(Commands.literal("save")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> schemSave(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "name"))))))
+                .then(CoreAdminBlueprintCommands.buildSchemBranch(core, gameModes))
+                .then(CoreAdminBlueprintCommands.buildBlueprintBranch(core, gameModes))
+                .then(Commands.literal("cluster")
+                        .then(Commands.literal("status").executes(ctx -> clusterStatus(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("poll").executes(ctx -> clusterPoll(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("prune").executes(ctx -> clusterPrune(core, ctx.getSource().getSender()))))
                 .then(Commands.literal("db")
+                        .then(Commands.literal("status").executes(ctx -> dbStatus(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("flush").executes(ctx -> dbFlush(core, ctx.getSource().getSender())))
                         .then(Commands.literal("export")
                                 .executes(ctx -> dbExport(core, ctx.getSource().getSender(), null))
                                 .then(Commands.argument("file", StringArgumentType.word())
@@ -256,6 +313,7 @@ public final class CoreAdminCommands {
                                         .executes(ctx -> dbImport(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "file"))))));
 
+        CoreAdminExtendedCommands.attachAll(root, core, onlinePlayers);
         registrar.register(root, "AetherSky core administration command", List.of("asky"));
     }
 
@@ -390,7 +448,9 @@ public final class CoreAdminCommands {
                 Placeholder.unparsed("cy", String.valueOf(isl.geometry().centerY())),
                 Placeholder.unparsed("cz", String.valueOf(isl.geometry().centerZ())),
                 Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
+                Placeholder.unparsed("min_radius", String.valueOf(core.islands().radiusBounds(isl).min())),
                 Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())),
+                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().protectionRadius() * 2 + 1)),
                 Placeholder.unparsed("members", String.valueOf(isl.membership().members().size() + 1)),
                 Placeholder.unparsed("coops", String.valueOf(isl.membership().coops().size())),
                 Placeholder.unparsed("bans", String.valueOf(isl.membership().banned().size())),
@@ -445,15 +505,16 @@ public final class CoreAdminCommands {
         UUID targetId = resolvePlayerUuid(core, sender, playerName);
         GameModeAddon gm = targetId != null ? resolveGameMode(core, sender, gameModeId) : null;
         if (targetId != null && gm != null) {
-            runAsync(core, sender, localeOf(sender), core.islands().createIsland(targetId, gm, schematic),
+            runAsync(core, sender, localeOf(sender), core.mutableIslands().createIsland(targetId, gm, schematic, true),
                     "admin.created", Placeholder.unparsed("player", playerName), Placeholder.unparsed("gamemode", gm.gameModeId()));
         }
         return 1;
     }
 
-    private static int adminDelete(AetherSkyCore core, CommandSender sender, String playerName) {
+    private static int adminDelete(AetherSkyCore core, CommandSender sender, String playerName, boolean hard) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().deleteIsland(isl),
+                runAsync(core, sender, localeOf(sender),
+                        hard ? core.islands().hardDeleteIsland(isl) : core.islands().deleteIsland(isl),
                         "admin.deleted", Placeholder.unparsed("player", playerName)));
         return 1;
     }
@@ -503,14 +564,56 @@ public final class CoreAdminCommands {
 
     private static int adminSetRadius(AetherSkyCore core, CommandSender sender, String playerName, int radius) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().setProtectionRadius(isl, radius),
-                        "admin.radius-updated", Placeholder.unparsed("player", playerName),
-                        Placeholder.unparsed("radius", String.valueOf(radius))));
+                runRadiusAsync(core, sender, core.islands().setProtectionRadius(isl, radius), () ->
+                        core.messages().send(sender, localeOf(sender), "admin.radius-updated",
+                                Placeholder.unparsed("player", playerName),
+                                Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
+                                Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())),
+                                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().protectionRadius() * 2 + 1)))));
         return 1;
     }
 
+    private static int adminSetMaxRadius(AetherSkyCore core, CommandSender sender, String playerName, int maxRadius) {
+        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
+                runRadiusAsync(core, sender, core.islands().setMaxRadius(isl, maxRadius), () ->
+                        core.messages().send(sender, localeOf(sender), "admin.max-radius-updated",
+                                Placeholder.unparsed("player", playerName),
+                                Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
+                                Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())))));
+        return 1;
+    }
+
+    private static void runRadiusAsync(AetherSkyCore core, CommandSender sender, CompletableFuture<Void> future, Runnable onSuccess) {
+        Locale locale = localeOf(sender);
+        future.whenComplete((v, err) -> {
+            if (err == null) {
+                onSuccess.run();
+                return;
+            }
+            Throwable root = err instanceof java.util.concurrent.CompletionException && err.getCause() != null ? err.getCause() : err;
+            String msg = root.getMessage();
+            if (msg != null && msg.startsWith("RADIUS_OUT_OF_RANGE:")) {
+                String[] parts = msg.substring("RADIUS_OUT_OF_RANGE:".length()).split(":");
+                String min = parts.length > 0 ? parts[0] : "1";
+                String max = parts.length > 1 ? parts[1] : "?";
+                core.messages().send(sender, locale, "admin.radius-out-of-range",
+                        Placeholder.unparsed("min", min),
+                        Placeholder.unparsed("max", max));
+            } else {
+                core.messages().send(sender, locale, "admin.action-failed",
+                        Placeholder.unparsed("error", String.valueOf(msg)));
+            }
+        });
+    }
+
     @SuppressWarnings("UnstableApiUsage")
-    private static int adminSetBiome(AetherSkyCore core, CommandSender sender, String playerName, String biomeRaw) {
+    private static int adminSetBiome(
+            AetherSkyCore core,
+            CommandSender sender,
+            String playerName,
+            String biomeRaw,
+            String dimRaw
+    ) {
         Locale locale = localeOf(sender);
         Optional<Island> islOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islOpt.isEmpty()) {
@@ -522,7 +625,12 @@ public final class CoreAdminCommands {
             core.messages().send(sender, locale, "admin.unknown-biome", Placeholder.unparsed("biome", biomeRaw));
             return 1;
         }
-        runAsync(core, sender, locale, core.islands().setBiome(islOpt.get(), biome),
+        World.Environment env = switch (dimRaw.toLowerCase(Locale.ROOT)) {
+            case "nether", "the_nether" -> World.Environment.NETHER;
+            case "end", "the_end" -> World.Environment.THE_END;
+            default -> World.Environment.NORMAL;
+        };
+        runAsync(core, sender, locale, core.islands().setBiome(islOpt.get(), biome, env),
                 "admin.biome-updated", Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("biome", biome.key().value()));
         return 1;
@@ -646,40 +754,160 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int schemPos(AetherSkyCore core, CommandSender sender, boolean pos1) {
-        Player p = requirePlayer(core, sender);
-        if (p == null) {
-            return 1;
-        }
-        var loc = p.getLocation();
-        if (pos1) {
-            core.schematicCapture().setPos1(p.getUniqueId(), loc);
-        } else {
-            core.schematicCapture().setPos2(p.getUniqueId(), loc);
-        }
-        core.messages().send(p, pos1 ? "admin.schem-pos1" : "admin.schem-pos2",
-                Placeholder.unparsed("x", String.valueOf(loc.getBlockX())),
-                Placeholder.unparsed("y", String.valueOf(loc.getBlockY())),
-                Placeholder.unparsed("z", String.valueOf(loc.getBlockZ())));
+    private static int clearServerSpawn(AetherSkyCore core, CommandSender sender) {
+        runAsync(core, sender, localeOf(sender), core.teleports().setServerSpawn(null), "admin.spawn-cleared");
         return 1;
     }
 
-    private static int schemSave(AetherSkyCore core, CommandSender sender, String name) {
+    private static int checkSafeLocation(AetherSkyCore core, CommandSender sender) {
         Player p = requirePlayer(core, sender);
-        if (p == null) {
-            return 1;
-        }
-        core.schematicCapture().capture(p.getUniqueId(), name).whenComplete((path, err) -> {
-            if (err != null) {
-                if (String.valueOf(err.getMessage()).contains("NEED_BOTH_POSITIONS")) {
-                    core.messages().send(p, "admin.schem-need-both");
-                } else {
-                    core.messages().send(p, "admin.action-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
-                }
+        if (p == null) return 1;
+        core.teleports().findSafeLocation(IslandPoint.of(p.getLocation())).thenAccept(opt -> {
+            if (opt.isPresent()) {
+                IslandPoint pt = opt.get();
+                core.messages().send(p, "admin.safeloc-found",
+                        Placeholder.unparsed("world", pt.worldName()),
+                        Placeholder.unparsed("x", String.format(Locale.ROOT, "%.1f", pt.x())),
+                        Placeholder.unparsed("y", String.format(Locale.ROOT, "%.1f", pt.y())),
+                        Placeholder.unparsed("z", String.format(Locale.ROOT, "%.1f", pt.z())));
             } else {
-                core.messages().send(p, "admin.schem-saved", Placeholder.unparsed("file", path.getFileName().toString()));
+                core.messages().send(p, "admin.safeloc-none");
             }
         });
+        return 1;
+    }
+
+    private static int adminEvacuate(AetherSkyCore core, CommandSender sender, String playerName) {
+        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
+                core.islands().evacuateVisitors(isl).thenAccept(count ->
+                        core.messages().send(sender, localeOf(sender), "admin.evacuated",
+                                Placeholder.unparsed("player", playerName),
+                                Placeholder.unparsed("count", String.valueOf(count)))));
+        return 1;
+    }
+
+    private static int adminResetHomes(AetherSkyCore core, CommandSender sender, String playerName) {
+        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
+                runAsync(core, sender, localeOf(sender), core.islands().resetHomesToDefault(isl),
+                        "admin.homes-reset", Placeholder.unparsed("player", playerName)));
+        return 1;
+    }
+
+    private static int adminSetName(AetherSkyCore core, CommandSender sender, String playerName, String name) {
+        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
+                runAsync(core, sender, localeOf(sender), core.islands().setName(isl, name),
+                        "admin.name-updated", Placeholder.unparsed("player", playerName),
+                        Placeholder.unparsed("name", name)));
+        return 1;
+    }
+
+    private static int adminSetDesc(AetherSkyCore core, CommandSender sender, String playerName, String desc) {
+        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
+                runAsync(core, sender, localeOf(sender), core.islands().setDescription(isl, desc),
+                        "admin.desc-updated", Placeholder.unparsed("player", playerName)));
+        return 1;
+    }
+
+    private static int addonInfo(AetherSkyCore core, CommandSender sender, String id) {
+        Locale loc = localeOf(sender);
+        Optional<AetherAddon> opt = core.addons().getAddon(id);
+        if (opt.isEmpty()) {
+            core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
+            return 1;
+        }
+        var d = opt.get().context().description();
+        core.messages().send(sender, loc, "admin.addon-info",
+                Placeholder.unparsed("id", d.id()),
+                Placeholder.unparsed("name", d.name()),
+                Placeholder.unparsed("version", d.version()),
+                Placeholder.unparsed("state", opt.get().state().name()),
+                Placeholder.unparsed("authors", String.join(", ", d.authors())));
+        return 1;
+    }
+
+    private static int addonReload(AetherSkyCore core, CommandSender sender, String id) {
+        Locale loc = localeOf(sender);
+        core.addons().reloadAddonAsync(id).thenCompose(ok -> {
+            if (!Boolean.TRUE.equals(ok)) {
+                return java.util.concurrent.CompletableFuture.completedFuture(false);
+            }
+            return core.blueprints().reloadBundles().thenApply(c -> true);
+        }).whenComplete((ok, err) -> {
+            if (err != null) {
+                core.messages().send(sender, loc, "admin.reload-failed",
+                        Placeholder.unparsed("error", String.valueOf(err.getMessage())));
+            } else if (Boolean.TRUE.equals(ok)) {
+                core.messages().send(sender, loc, "admin.addon-reloaded", Placeholder.unparsed("id", id));
+            } else {
+                core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
+            }
+        });
+        return 1;
+    }
+
+    private static int addonUnload(AetherSkyCore core, CommandSender sender, String id) {
+        Locale loc = localeOf(sender);
+        if (core.addons().unloadAddon(id)) {
+            core.mutableBlueprints().syncFromAddons();
+            core.messages().send(sender, loc, "admin.addon-unloaded", Placeholder.unparsed("id", id));
+        } else {
+            core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
+        }
+        return 1;
+    }
+
+    private static int clusterStatus(AetherSkyCore core, CommandSender sender) {
+        Locale loc = localeOf(sender);
+        long seq = core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql ? sql.lastSeenSeqId() : 0L;
+        int subs = core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql ? sql.subscriberCount() : 0;
+        core.messages().send(sender, loc, "admin.cluster-status",
+                Placeholder.unparsed("distributed", String.valueOf(core.syncBus().isDistributed())),
+                Placeholder.unparsed("node", core.syncBus().nodeId()),
+                Placeholder.unparsed("seq", String.valueOf(seq)),
+                Placeholder.unparsed("subscribers", String.valueOf(subs)));
+        return 1;
+    }
+
+    private static int clusterPoll(AetherSkyCore core, CommandSender sender) {
+        Locale loc = localeOf(sender);
+        if (!(core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql)) {
+            core.messages().send(sender, loc, "admin.cluster-local-only");
+            return 1;
+        }
+        sql.pollOnce().thenAccept(count ->
+                core.messages().send(sender, loc, "admin.cluster-polled", Placeholder.unparsed("count", String.valueOf(count))));
+        return 1;
+    }
+
+    private static int clusterPrune(AetherSkyCore core, CommandSender sender) {
+        Locale loc = localeOf(sender);
+        if (!(core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql)) {
+            core.messages().send(sender, loc, "admin.cluster-local-only");
+            return 1;
+        }
+        sql.pruneExpired().thenAccept(count ->
+                core.messages().send(sender, loc, "admin.cluster-pruned", Placeholder.unparsed("count", String.valueOf(count))));
+        return 1;
+    }
+
+    private static int dbStatus(AetherSkyCore core, CommandSender sender) {
+        var st = core.mutableStorage().poolStats();
+        core.messages().send(sender, localeOf(sender), "admin.db-status",
+                Placeholder.unparsed("dialect", st.dialect()),
+                Placeholder.unparsed("prefix", st.tablePrefix()),
+                Placeholder.unparsed("active", String.valueOf(st.activeConnections())),
+                Placeholder.unparsed("idle", String.valueOf(st.idleConnections())),
+                Placeholder.unparsed("total", String.valueOf(st.totalConnections())),
+                Placeholder.unparsed("awaiting", String.valueOf(st.threadsAwaitingConnection())),
+                Placeholder.unparsed("flags", String.valueOf(st.pendingFlagWrites())),
+                Placeholder.unparsed("chunks", String.valueOf(st.pendingChunkWrites())),
+                Placeholder.unparsed("roles", String.valueOf(st.pendingRoleWrites())),
+                Placeholder.unparsed("meta", String.valueOf(st.pendingMetaWrites())));
+        return 1;
+    }
+
+    private static int dbFlush(AetherSkyCore core, CommandSender sender) {
+        runAsync(core, sender, localeOf(sender), core.mutableStorage().flushWriteBehindAsync(), "admin.db-flushed");
         return 1;
     }
 

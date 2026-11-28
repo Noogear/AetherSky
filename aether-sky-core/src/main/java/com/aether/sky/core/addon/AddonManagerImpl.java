@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -85,11 +86,18 @@ public final class AddonManagerImpl implements AddonManager {
     }
 
     public void discoverAndLoadAll() {
+        discoverAndLoadAll(true);
+    }
+
+    public void discoverAndLoadAll(boolean extractBundledAddons) {
         try {
             Files.createDirectories(addonsDir);
         } catch (IOException ex) {
             logger.error("Failed to create addons directory: {}", addonsDir, ex);
             return;
+        }
+        if (extractBundledAddons) {
+            extractBundledAddonsIfNeeded();
         }
 
         Map<AddonDescription, Path> discovered = new LinkedHashMap<>();
@@ -298,6 +306,95 @@ public final class AddonManagerImpl implements AddonManager {
             } catch (Throwable ex) {
                 logger.error("Failed to reload addon '{}'", entry.description().id(), ex);
             }
+        }
+    }
+
+    @Override
+    public CompletableFuture<Void> reloadAllAsync() {
+        List<CompletableFuture<Void>> futures = new ArrayList<>(addons.size());
+        for (LoadedEntry entry : addons.values()) {
+            try {
+                futures.add(entry.instance().onReloadAsync().exceptionally(ex -> {
+                    logger.error("Failed to reload addon '{}'", entry.description().id(), ex);
+                    return null;
+                }));
+            } catch (Throwable ex) {
+                logger.error("Failed to reload addon '{}'", entry.description().id(), ex);
+            }
+        }
+        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+    }
+
+    @Override
+    public boolean reloadAddon(String addonId) {
+        LoadedEntry entry = addons.get(addonId);
+        if (entry == null) {
+            return false;
+        }
+        try {
+            entry.instance().onReload();
+            return true;
+        } catch (Throwable ex) {
+            logger.error("Failed to reload addon '{}'", addonId, ex);
+            return false;
+        }
+    }
+
+    @Override
+    public CompletableFuture<Boolean> reloadAddonAsync(String addonId) {
+        LoadedEntry entry = addons.get(addonId);
+        if (entry == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        try {
+            return entry.instance().onReloadAsync()
+                    .thenApply(v -> true)
+                    .exceptionally(ex -> {
+                        logger.error("Failed to reload addon '{}'", addonId, ex);
+                        return false;
+                    });
+        } catch (Throwable ex) {
+            logger.error("Failed to reload addon '{}'", addonId, ex);
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    @Override
+    public boolean unloadAddon(String addonId) {
+        if (!addons.containsKey(addonId)) {
+            return false;
+        }
+        withdraw(addonId);
+        return true;
+    }
+
+    private void extractBundledAddonsIfNeeded() {
+        String bundledResource = "bundled-addons/AS-skyblock.addon";
+        Path target = addonsDir.resolve("AS-skyblock.jar");
+        if (Files.exists(target)) {
+            return;
+        }
+        try (Stream<Path> existing = Files.list(addonsDir)) {
+            boolean alreadyHasClassic = existing
+                    .filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".jar"))
+                    .anyMatch(p -> {
+                        AddonDescription d = readDescription(p);
+                        return d != null && ("as-skyblock".equalsIgnoreCase(d.id())
+                                || "classic-skyblock".equalsIgnoreCase(d.id()));
+                    });
+            if (alreadyHasClassic) {
+                return;
+            }
+        } catch (IOException ignored) {
+        }
+        try (java.io.InputStream in = hostPlugin.getResource(bundledResource)) {
+            if (in != null) {
+                Files.copy(in, target);
+                logger.info("Extracted bundled addon '{}'.", target.getFileName());
+            }
+        } catch (IOException ex) {
+            logger.warn("Could not extract bundled addon '{}': {}", bundledResource, ex.getMessage());
         }
     }
 

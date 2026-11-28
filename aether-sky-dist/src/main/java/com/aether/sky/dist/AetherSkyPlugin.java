@@ -1,0 +1,111 @@
+package com.aether.sky.dist;
+
+import com.aether.sky.api.world.WorldEditEngine;
+import com.aether.sky.core.AetherSkyCore;
+import com.aether.sky.core.PaperRuntime;
+import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.world.VoidChunkGenerator;
+import com.aether.sky.hook.compat.CompatHooksBridge;
+import com.aether.sky.hook.packetevents.PacketEventsVisualBridge;
+import com.aether.sky.ui.SparrowUiService;
+import com.aether.sky.world.fawe.FaweWorldEditEngine;
+import com.aether.sky.world.nativeengine.NativeFoliaWorldEngine;
+import org.bukkit.Bukkit;
+import org.bukkit.generator.ChunkGenerator;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Paper/Folia plugin entrypoint wiring {@link AetherSkyCore}, dual world-edit engines,
+ * Sparrow-UI + Paper Dialog UI service, and optional PacketEvents / compat bridges.
+ */
+public final class AetherSkyPlugin extends JavaPlugin {
+
+    private final VoidChunkGenerator voidGenerator = new VoidChunkGenerator();
+    private @Nullable AetherSkyCore core;
+
+    @Override
+    public void onEnable() {
+        try {
+            this.core = new AetherSkyCore(this, this::selectWorldEngine);
+            getComponentLogger().info("Runtime={} | Selected WorldEditEngine={}",
+                    core.isFolia() ? "Folia" : "Paper", core.worldEdit().engineId());
+
+            core.startup();
+
+            SparrowUiService uiService = SparrowUiService.initialize(
+                    this, core, core.configManager(), getDataPath().resolve("ui.yml"));
+            core.installUiService(uiService);
+            getComponentLogger().info("Initialized Sparrow-UI (PaperDialogSupported={}).", uiService.isDialogSupported());
+
+            if (Bukkit.getPluginManager().isPluginEnabled("packetevents")) {
+                var visCfg = core.config().effectiveVisuals();
+                var packetVisuals = PacketEventsVisualBridge.install(
+                        this, visCfg.hologramViewDistance(), visCfg.npcViewDistance());
+                if (packetVisuals != null) {
+                    core.mutableVisuals().installHologramService(packetVisuals.holograms());
+                    core.mutableVisuals().installNpcService(packetVisuals.npcs());
+                    core.mutableVisuals().installBorderService(packetVisuals.borders());
+                    core.mutableVisuals().installOverlayService(packetVisuals.overlays());
+                    getComponentLogger().info("Hooked PacketEvents for packet holograms, NPCs, borders, and Display overlays.");
+                }
+            }
+
+            CompatHooksBridge.registerAll(
+                    this,
+                    getPluginMeta().getVersion(),
+                    checker -> core.environmentAndFly().setAfkChecker(checker)
+            );
+            core.setEconomyRediscoverer(CompatHooksBridge::discoverEconomy);
+            CompatHooksBridge.registerEconomyListener(this, core::installEconomyService);
+            core.rediscoverEconomy();
+        } catch (Throwable ex) {
+            getComponentLogger().error("Failed to enable AetherSky", ex);
+            Bukkit.getPluginManager().disablePlugin(this);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        CompatHooksBridge.unregisterAll();
+        if (core != null) {
+            core.shutdown();
+            core = null;
+        }
+    }
+
+    @Override
+    public @Nullable ChunkGenerator getDefaultWorldGenerator(String worldName, @Nullable String id) {
+        return voidGenerator;
+    }
+
+    private WorldEditEngine selectWorldEngine(AetherSkyCore core) {
+        CoreConfig.WorldEngineSection cfg = core.config().worldEngine();
+        boolean fawePresent = Bukkit.getPluginManager().isPluginEnabled("FastAsyncWorldEdit");
+        boolean folia = PaperRuntime.isFolia();
+
+        return switch (cfg.mode()) {
+            case NATIVE_FOLIA -> new NativeFoliaWorldEngine(
+                    this, core.executors(), cfg.nativeChunksPerTick(), cfg.clipboardCacheSize(), cfg.nativePasteTimeBudgetMs());
+            case FAWE_ONLY -> {
+                if (!fawePresent) {
+                    throw new IllegalStateException("world-engine.mode is FAWE_ONLY, but FastAsyncWorldEdit is not enabled.");
+                }
+                yield new FaweWorldEditEngine(
+                        core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize());
+            }
+            case AUTO -> {
+                if (fawePresent && (!folia || cfg.allowFaweOnFolia())) {
+                    yield new FaweWorldEditEngine(
+                            core.executors(), folia, cfg.allowFaweOnFolia(), cfg.clipboardCacheSize());
+                }
+                if (fawePresent && folia) {
+                    getComponentLogger().warn("FAWE detected on Folia, falling back to NativeFoliaWorldEngine "
+                            + "(set world-engine.allow-fawe-on-folia: true only if using a Folia-patched FAWE fork).");
+                }
+                yield new NativeFoliaWorldEngine(
+                        this, core.executors(), cfg.nativeChunksPerTick(), cfg.clipboardCacheSize(), cfg.nativePasteTimeBudgetMs());
+            }
+        };
+    }
+}

@@ -10,5 +10,5 @@ include(
     ":aether-sky-dist",
     ":aether-sky-ui",
     ":aether-sky-ui-dialog",
-    ":addons:addon-classic-skyblock"
+    ":addons:AS-skyblock"
 )

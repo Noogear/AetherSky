@@ -63,6 +63,14 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
         return true;
     }
 
+    public long lastSeenSeqId() {
+        return lastSeenSeqId.get();
+    }
+
+    public int subscriberCount() {
+        return listeners.size();
+    }
+
     @Override
     public CompletableFuture<Void> publish(SyncMessage message) {
         String p = storage.tablePrefix();

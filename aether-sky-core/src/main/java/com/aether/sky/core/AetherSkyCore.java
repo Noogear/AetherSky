@@ -14,7 +14,9 @@ import com.aether.sky.api.AetherSkyAPI;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
+import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.island.IslandManager;
 import com.aether.sky.api.island.SpatialIndex;
@@ -30,6 +32,7 @@ import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.sky.core.addon.AddonManagerImpl;
+import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.command.CommandRegistrarImpl;
 import com.aether.sky.core.command.CoreAdminCommands;
 import com.aether.sky.core.config.CoreConfig;
@@ -59,6 +62,7 @@ import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
 import com.aether.sky.core.visual.DefaultVisualService;
+import com.aether.sky.core.visual.IslandVisualManager;
 import com.aether.sky.core.world.SchematicCaptureService;
 import com.aether.sky.core.world.TeleportServiceImpl;
 import com.aether.sky.core.world.VoidChunkGenerator;
@@ -77,6 +81,7 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Central Paper/Folia runtime wiring all AetherSky infrastructure components.
@@ -108,7 +113,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final IslandEnvironmentAndFlyListener environmentAndFlyListener;
     private final DatabaseBackupService backupService;
     private final SchematicCaptureService schematicCaptureService;
+    private final BlueprintServiceImpl blueprintService;
+    private final IslandVisualManager islandVisualManager;
     private volatile UiService uiService = UiService.NOOP;
+    private volatile EconomyService economyService = EconomyService.NOOP;
+    private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
 
     private @Nullable ScheduledTask flushTask;
     private @Nullable ScheduledTask coopSweepTask;
@@ -222,7 +231,18 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 plugin, spatialIndex, worldManager, playerDataService, messageBundle, protectionHelper,
                 () -> configHandle.get().limits(), () -> configHandle.get().playerLifecycle());
         this.backupService = new DatabaseBackupService(storage, dataDir);
-        this.schematicCaptureService = new SchematicCaptureService(dataDir, this::worldEdit);
+        this.schematicCaptureService = new SchematicCaptureService(
+                plugin, dataDir, this::worldEdit, () -> configHandle.get().effectiveBlueprints(),
+                visualService, messageBundle);
+        this.blueprintService = new BlueprintServiceImpl(
+                plugin, dataDir, addonManager, this::worldEdit,
+                () -> configHandle.get().effectiveBlueprints(), messageBundle, visualService);
+        this.islandVisualManager = new IslandVisualManager(
+                plugin, spatialIndex, visualService, () -> configHandle.get().effectiveVisuals());
+        this.islandManager.setBlueprintService(blueprintService);
+        this.islandManager.setBlueprintConfig(() -> configHandle.get().effectiveBlueprints());
+        this.islandManager.setEconomyConfig(() -> configHandle.get().effectiveEconomy());
+        this.islandManager.setEconomySupplier(this::economy);
     }
 
     public void startup() throws Exception {
@@ -230,7 +250,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, ServicePriority.Normal);
 
         // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
-        addonManager.discoverAndLoadAll();
+        addonManager.discoverAndLoadAll(configHandle.get().effectiveAddons().extractBundledAddons());
         protectionRules.applyConfigOverrides(protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
 
         // 2. Hydrate registry IDs, templates, and active islands from DB
@@ -244,6 +264,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 3. Enable addons (GameModeAddons first, then feature addons)
         addonManager.enableAll();
+        blueprintService.syncFromAddons();
 
         // 4. Populate spatial index & spiral slot allocators for all registered game modes
         islandManager.loadHydrated(hydrated, addonManager.gameModes());
@@ -269,6 +290,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 teleportService, () -> configHandle.get().protection(), protectionHelper);
         movementListener.setExtendedDependencies(
                 playerDataService, islandManager, environmentAndFlyListener, () -> configHandle.get().playerLifecycle());
+        movementListener.setPlugin(plugin);
+        islandManager.setRadiusChangedHook(movementListener::refreshBordersForIsland);
         pm.registerEvents(movementListener, plugin);
         var lifecycleListener = new PlayerLifecycleListener(
                 plugin, storage, messageBundle, spatialIndex, worldManager,
@@ -280,6 +303,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
         lifecycleListener.setExtendedDependencies(playerDataService, islandManager, addonManager);
         pm.registerEvents(lifecycleListener, plugin);
         pm.registerEvents(new DirtyChunkListener(spatialIndex, storage), plugin);
+        pm.registerEvents(blueprintService, plugin);
+        pm.registerEvents(schematicCaptureService, plugin);
+        pm.registerEvents(islandVisualManager, plugin);
 
         CoreAdminCommands.register(commandRegistrar, this);
         commandRegistrar.attachToLifecycle(plugin);
@@ -333,6 +359,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
         Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            rediscoverEconomy();
+            CoreConfig.EconomySection ecoCfg = configHandle.get().effectiveEconomy();
+            if (!economyService.isAvailable()
+                    && (Bukkit.getPluginManager().isPluginEnabled("Vault") || hasAnyConfiguredEconomyCost(ecoCfg))) {
+                plugin.getComponentLogger().warn("Vault economy provider is not registered yet; economy charges will remain NOOP until a provider registers (or /aethersky reload).");
+            }
             for (GameModeAddon gm : addonManager.gameModes()) {
                 ensureGameModeWorld(gm.primaryWorldSpec());
                 for (WorldSpec extra : gm.extraWorldSpecs()) {
@@ -408,6 +440,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
             Bukkit.getAsyncScheduler().cancelTasks(plugin);
         } catch (Throwable ignored) {
         }
+        blueprintService.stopAllPreviews();
+        visualService.overlays().shutdown();
         addonManager.disableAll();
         storage.close();
         executors.shutdown();
@@ -427,9 +461,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
                     return messageBundle.reloadAsync(executors.io());
                 })
                 .thenCompose(r -> templateService.reloadPresets())
-                .thenRun(() -> {
+                .thenCompose(r -> {
                     worldEditEngine.invalidateCache();
-                    addonManager.reloadAll();
+                    rediscoverEconomy();
+                    return addonManager.reloadAllAsync();
+                })
+                .thenRun(() -> {
+                    blueprintService.syncFromAddons();
+                    uiService.reload();
                 });
     }
 
@@ -539,8 +578,47 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return uiService;
     }
 
+    @Override
+    public BlueprintService blueprints() {
+        return blueprintService;
+    }
+
+    @Override
+    public EconomyService economy() {
+        return economyService;
+    }
+
     public void installUiService(UiService uiService) {
         this.uiService = uiService != null ? uiService : UiService.NOOP;
+    }
+
+    public void installEconomyService(EconomyService economyService) {
+        this.economyService = economyService != null ? economyService : EconomyService.NOOP;
+    }
+
+    public void setEconomyRediscoverer(@Nullable Supplier<EconomyService> economyRediscoverer) {
+        this.economyRediscoverer = economyRediscoverer;
+    }
+
+    public boolean rediscoverEconomy() {
+        Supplier<EconomyService> rediscoverer = this.economyRediscoverer;
+        if (rediscoverer != null) {
+            try {
+                installEconomyService(rediscoverer.get());
+            } catch (Throwable ex) {
+                plugin.getComponentLogger().warn("Economy rediscovery failed: {}", ex.getMessage());
+            }
+        }
+        return economyService.isAvailable();
+    }
+
+    private static boolean hasAnyConfiguredEconomyCost(CoreConfig.EconomySection ecoCfg) {
+        return ecoCfg.enabled() && (ecoCfg.createIslandCost() > 0.0
+                || ecoCfg.resetIslandCost() > 0.0
+                || ecoCfg.changeBiomeCost() > 0.0
+                || ecoCfg.expandRadiusCostPerBlock() > 0.0
+                || ecoCfg.createWarpCost() > 0.0
+                || ecoCfg.createHomeCost() > 0.0);
     }
 
     public TeamChatService teamChat() {
@@ -577,6 +655,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public SchematicCaptureService schematicCapture() {
         return schematicCaptureService;
+    }
+
+    public BlueprintServiceImpl mutableBlueprints() {
+        return blueprintService;
+    }
+
+    public IslandVisualManager islandVisuals() {
+        return islandVisualManager;
     }
 
     @Override

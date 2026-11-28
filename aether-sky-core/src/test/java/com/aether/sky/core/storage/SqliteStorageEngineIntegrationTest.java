@@ -129,6 +129,13 @@ class SqliteStorageEngineIntegrationTest {
             assertTrue(clear.resetHunger());
             assertNull(reopened.consumePendingPlayerClear(offlineCleared).join());
 
+            // Verify radius and max_radius persistence via updateRadii
+            reopened.updateRadii(islandId, 96, 150).join();
+            HikariStorageEngine.HydratedData afterRadii = reopened.hydrateAll(freshRegistry);
+            IslandImpl radiiIsland = afterRadii.islands().getFirst();
+            assertEquals(96, radiiIsland.geometry().protectionRadius());
+            assertEquals(150, radiiIsland.geometry().maxRadius());
+
             // Verify deletion recycles spiral slot cleanly
             reopened.deleteIslandCompletely(loaded, true).join();
             HikariStorageEngine.HydratedData afterDelete = reopened.hydrateAll(freshRegistry);

@@ -53,6 +53,10 @@ public interface IslandManager {
         return CompletableFuture.completedFuture(null);
     }
 
+    default CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) {
+        return setBiome(island, biome);
+    }
+
     default CompletableFuture<Void> setName(Island island, @Nullable String name) {
         return CompletableFuture.completedFuture(null);
     }
@@ -97,6 +101,29 @@ public interface IslandManager {
     }
 
     CompletableFuture<Void> setProtectionRadius(Island island, int newRadius);
+
+    /**
+     * Returns the minimum, initial and maximum protection radius that apply to this island.
+     * {@link #setProtectionRadius(Island, int)} fails with {@code RADIUS_OUT_OF_RANGE:<min>:<max>} outside these bounds.
+     */
+    default RadiusBounds radiusBounds(Island island) {
+        return new RadiusBounds(1, island.geometry().protectionRadius(), island.geometry().maxRadius());
+    }
+
+    /**
+     * Returns the Vault cost charged for changing the island radius to {@code newRadius} (0 when free or shrinking).
+     */
+    default double radiusChangeCost(Island island, int newRadius) {
+        return 0.0;
+    }
+
+    /**
+     * Changes the highest radius this island may ever reach (admin operation). The current radius is shrunk
+     * when it exceeds the new maximum. Fails with {@code RADIUS_OUT_OF_RANGE} when above the grid spacing cap.
+     */
+    default CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius) {
+        return CompletableFuture.failedFuture(new UnsupportedOperationException("Max radius update not supported."));
+    }
 
     CompletableFuture<Void> addMember(Island island, UUID playerId, @Nullable UUID roleId);
 

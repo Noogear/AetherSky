@@ -22,6 +22,8 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,10 +37,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class PacketHologramService implements HologramService, Listener {
 
-    private static final double VIEW_DISTANCE_SQ = 48.0 * 48.0;
+    private volatile double viewDistanceSq = 48.0 * 48.0;
 
     private final AtomicInteger nextEntityId = new AtomicInteger(2_000_000_000);
     private final Map<UUID, HologramEntry> holograms = new ConcurrentHashMap<>();
+
+    public void setViewDistance(double blocks) {
+        double clamped = Math.max(8.0, blocks);
+        this.viewDistanceSq = clamped * clamped;
+    }
 
     private final class HologramEntry implements HologramHandle {
         final UUID id;
@@ -146,6 +153,17 @@ public final class PacketHologramService implements HologramService, Listener {
         }
     }
 
+    @Override
+    public Collection<HologramHandle> listForIsland(UUID islandId) {
+        List<HologramHandle> out = new java.util.ArrayList<>();
+        for (HologramEntry entry : holograms.values()) {
+            if (entry.islandId.equals(islandId)) {
+                out.add(entry);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         syncPlayer(event.getPlayer());
@@ -225,7 +243,7 @@ public final class PacketHologramService implements HologramService, Listener {
         return out;
     }
 
-    private static boolean isInRange(Player player, IslandPoint point) {
+    private boolean isInRange(Player player, IslandPoint point) {
         if (!player.getWorld().getName().equals(point.worldName())) {
             return false;
         }
@@ -233,6 +251,6 @@ public final class PacketHologramService implements HologramService, Listener {
         double dx = loc.getX() - point.x();
         double dy = loc.getY() - point.y();
         double dz = loc.getZ() - point.z();
-        return (dx * dx + dy * dy + dz * dz) <= VIEW_DISTANCE_SQ;
+        return (dx * dx + dy * dy + dz * dz) <= viewDistanceSq;
     }
 }

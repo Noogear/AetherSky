@@ -1,0 +1,7 @@
+id: as-skyblock
+name: AS-Skyblock
+version: 1.0.0
+api-version: "1.0"
+main: com.aether.sky.addon.classic.ClassicSkyblockAddon
+authors:
+  - AetherSky

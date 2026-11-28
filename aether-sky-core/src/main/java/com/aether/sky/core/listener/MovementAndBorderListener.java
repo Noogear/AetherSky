@@ -28,6 +28,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
@@ -58,8 +59,47 @@ public final class MovementAndBorderListener implements Listener {
     private volatile @Nullable IslandManager islandManager;
     private volatile @Nullable IslandEnvironmentAndFlyListener envAndFly;
     private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
+    private volatile @Nullable Plugin plugin;
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
     private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
+
+    public void setPlugin(@Nullable Plugin plugin) {
+        this.plugin = plugin;
+    }
+
+    /**
+     * Re-applies the visual world border for all online players currently standing inside {@code island}
+     * after its protection radius or maximum radius changes.
+     */
+    public void refreshBordersForIsland(Island island) {
+        if (Bukkit.getServer() == null) {
+            return;
+        }
+        UUID targetId = island.id();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (!targetId.equals(playerCurrentIsland.get(online.getUniqueId()))) {
+                continue;
+            }
+            BorderColor borderColor = playerData != null
+                    ? playerData.getOrDefault(online.getUniqueId()).effectiveBorderColor()
+                    : protectionConfig.get().defaultBorderColor();
+            Runnable task = () -> {
+                if (!online.isOnline()) {
+                    return;
+                }
+                if (borderColor != null && borderColor != BorderColor.OFF) {
+                    visuals.borders().applyBorder(online, island, borderColor);
+                } else {
+                    visuals.borders().clearBorder(online);
+                }
+            };
+            if (plugin != null) {
+                online.getScheduler().run(plugin, scheduled -> task.run(), null);
+            } else {
+                task.run();
+            }
+        }
+    }
 
     public MovementAndBorderListener(
             SpatialIndex spatial,

@@ -1,5 +1,7 @@
 package com.aether.sky.api.addon;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * Base contract for all AetherSky addons.
  */
@@ -45,6 +47,14 @@ public abstract class AetherAddon {
      * Called on {@code /aethersky reload} or addon reload.
      */
     public void onReload() {
+    }
+
+    /**
+     * Async variant of {@link #onReload()} awaited before re-syncing dependent registries.
+     */
+    public CompletableFuture<Void> onReloadAsync() {
+        onReload();
+        return CompletableFuture.completedFuture(null);
     }
 
     public void onDisable() {

@@ -4,8 +4,8 @@
 !gradle/wrapper/gradle-wrapper.jar
 
 # Build & Release
-out/
-dist/
+/out/
+/dist/
 
 # Reference examples (local only)
 example/
@@ -20,6 +20,7 @@ example/
 .project
 .classpath
 .workbuddy/
+.narrafork/
 .DS_Store
 Thumbs.db
 

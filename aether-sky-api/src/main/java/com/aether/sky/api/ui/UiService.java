@@ -82,6 +82,10 @@ public interface UiService {
 
     void openCreateMenu(Player player, GameModeAddon gameMode);
 
+    default void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
+        player.performCommand("is reset");
+    }
+
     void openMembersMenu(Player player, Island island);
 
     void openPermissionsMenu(Player player, Island island, @Nullable UUID roleId);
@@ -101,4 +105,27 @@ public interface UiService {
     void openConfirm(Player player, Component title, Component body, Runnable onConfirm);
 
     void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit);
+
+    default void openCoopsMenu(Player player, Island island) {
+    }
+
+    default void openTemplatesMenu(Player player, Island island) {
+    }
+
+    /**
+     * Opens the protection radius adjustment menu. Falls back to the {@code /is radius} status command.
+     */
+    default void openRadiusMenu(Player player, Island island) {
+        player.performCommand("is radius");
+    }
+
+    /**
+     * Opens the island homes management menu. Falls back to {@code /is homes}.
+     */
+    default void openHomesMenu(Player player, Island island) {
+        player.performCommand("is homes");
+    }
+
+    default void reload() {
+    }
 }

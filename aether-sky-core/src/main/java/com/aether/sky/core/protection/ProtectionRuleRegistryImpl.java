@@ -31,11 +31,15 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
     private final Map<Material, IslandPermission> explicitInteract = new EnumMap<>(Material.class);
     private final Map<Material, IslandPermission> configInteractOverrides = new EnumMap<>(Material.class);
     private final Set<Material> configDisabledInteract = EnumSet.noneOf(Material.class);
+    private final Map<Tag<Material>, IslandPermission> configInteractTagOverrides = new LinkedHashMap<>();
+    private final Set<Tag<Material>> configDisabledInteractTags = new java.util.LinkedHashSet<>();
 
     private final Map<Tag<Material>, IslandPermission> tagProjectile = new LinkedHashMap<>();
     private final Map<Material, IslandPermission> explicitProjectile = new EnumMap<>(Material.class);
     private final Map<Material, IslandPermission> configProjectileOverrides = new EnumMap<>(Material.class);
     private final Set<Material> configDisabledProjectile = EnumSet.noneOf(Material.class);
+    private final Map<Tag<Material>, IslandPermission> configProjectileTagOverrides = new LinkedHashMap<>();
+    private final Set<Tag<Material>> configDisabledProjectileTags = new java.util.LinkedHashSet<>();
 
     private volatile EnumMap<Material, IslandPermission> compiledInteract = new EnumMap<>(Material.class);
     private volatile EnumMap<Material, IslandPermission> compiledProjectile = new EnumMap<>(Material.class);
@@ -167,8 +171,12 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         Objects.requireNonNull(registry, "registry");
         configInteractOverrides.clear();
         configDisabledInteract.clear();
+        configInteractTagOverrides.clear();
+        configDisabledInteractTags.clear();
         configProjectileOverrides.clear();
         configDisabledProjectile.clear();
+        configProjectileTagOverrides.clear();
+        configDisabledProjectileTags.clear();
 
         if (config.interactBlocks() != null) {
             for (Map.Entry<String, String> entry : config.interactBlocks().entrySet()) {
@@ -183,6 +191,22 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
                     configDisabledInteract.add(mat);
                 } else if (logger != null) {
                     logger.warn("Unknown material '{}' in protection-rules.yml disabledInteractBlocks", rawMat);
+                }
+            }
+        }
+        if (config.interactTags() != null) {
+            for (Map.Entry<String, String> entry : config.interactTags().entrySet()) {
+                applyTagEntry(entry.getKey(), entry.getValue(), registry,
+                        configInteractTagOverrides, configDisabledInteractTags, logger);
+            }
+        }
+        if (config.disabledInteractTags() != null) {
+            for (String rawTag : config.disabledInteractTags()) {
+                Tag<Material> tag = parseBlockTag(rawTag);
+                if (tag != null) {
+                    configDisabledInteractTags.add(tag);
+                } else if (logger != null) {
+                    logger.warn("Unknown block tag '{}' in protection-rules.yml disabledInteractTags", rawTag);
                 }
             }
         }
@@ -203,9 +227,73 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
                 }
             }
         }
+        if (config.projectileTags() != null) {
+            for (Map.Entry<String, String> entry : config.projectileTags().entrySet()) {
+                applyTagEntry(entry.getKey(), entry.getValue(), registry,
+                        configProjectileTagOverrides, configDisabledProjectileTags, logger);
+            }
+        }
+        if (config.disabledProjectileTags() != null) {
+            for (String rawTag : config.disabledProjectileTags()) {
+                Tag<Material> tag = parseBlockTag(rawTag);
+                if (tag != null) {
+                    configDisabledProjectileTags.add(tag);
+                } else if (logger != null) {
+                    logger.warn("Unknown block tag '{}' in protection-rules.yml disabledProjectileTags", rawTag);
+                }
+            }
+        }
 
         rebuildInteract();
         rebuildProjectile();
+    }
+
+    private static void applyTagEntry(
+            String rawTag,
+            String rawPermission,
+            PermissionRegistry registry,
+            Map<Tag<Material>, IslandPermission> overrides,
+            Set<Tag<Material>> disabled,
+            @Nullable ComponentLogger logger
+    ) {
+        Tag<Material> tag = parseBlockTag(rawTag);
+        if (tag == null) {
+            if (logger != null) {
+                logger.warn("Unknown block tag '{}' in protection-rules.yml", rawTag);
+            }
+            return;
+        }
+        if (rawPermission == null) {
+            return;
+        }
+        String normPerm = rawPermission.trim().toLowerCase(Locale.ROOT);
+        if ("none".equals(normPerm) || "off".equals(normPerm) || "disabled".equals(normPerm)) {
+            disabled.add(tag);
+            return;
+        }
+        Optional<IslandPermission> resolved = registry.getPermission(normPerm);
+        if (resolved.isEmpty()) {
+            if (logger != null) {
+                logger.warn("Unknown permission '{}' for tag '{}' in protection-rules.yml", rawPermission, rawTag);
+            }
+            return;
+        }
+        overrides.put(tag, resolved.get());
+    }
+
+    private static @Nullable Tag<Material> parseBlockTag(@Nullable String raw) {
+        if (raw == null || raw.isBlank() || Bukkit.getServer() == null) {
+            return null;
+        }
+        String cleaned = raw.trim().toLowerCase(Locale.ROOT);
+        if (cleaned.startsWith("#")) {
+            cleaned = cleaned.substring(1);
+        }
+        org.bukkit.NamespacedKey key = org.bukkit.NamespacedKey.fromString(cleaned);
+        if (key == null) {
+            return null;
+        }
+        return Bukkit.getTag(Tag.REGISTRY_BLOCKS, key, Material.class);
     }
 
     private static void applyRuleEntry(
@@ -263,6 +351,18 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
             }
         }
         next.putAll(explicitInteract);
+        if (Bukkit.getServer() != null) {
+            for (var entry : configInteractTagOverrides.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+            for (Tag<Material> disabledTag : configDisabledInteractTags) {
+                for (Material mat : disabledTag.getValues()) {
+                    next.remove(mat);
+                }
+            }
+        }
         next.putAll(configInteractOverrides);
         configDisabledInteract.forEach(next::remove);
         this.compiledInteract = next;
@@ -278,6 +378,18 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
             }
         }
         next.putAll(explicitProjectile);
+        if (Bukkit.getServer() != null) {
+            for (var entry : configProjectileTagOverrides.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+            for (Tag<Material> disabledTag : configDisabledProjectileTags) {
+                for (Material mat : disabledTag.getValues()) {
+                    next.remove(mat);
+                }
+            }
+        }
         next.putAll(configProjectileOverrides);
         configDisabledProjectile.forEach(next::remove);
         this.compiledProjectile = next;

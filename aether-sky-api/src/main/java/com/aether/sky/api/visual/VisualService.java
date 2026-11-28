@@ -7,4 +7,8 @@ public interface VisualService {
     NpcService npcs();
 
     BorderService borders();
+
+    default DisplayOverlayService overlays() {
+        return DisplayOverlayService.NOOP;
+    }
 }

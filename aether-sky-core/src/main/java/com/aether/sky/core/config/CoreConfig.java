@@ -48,8 +48,54 @@ public record CoreConfig(
         ClusterSection cluster,
 
         @Comment({"Soft-delete retention and inactive island auto-purge settings."})
-        MaintenanceSection maintenance
+        MaintenanceSection maintenance,
+
+        @Comment({"Vault economy charges for island actions (0 disables charge)."})
+        EconomySection economy,
+
+        @Comment({"Blueprint & schematic paste/capture defaults, island bounds clipping, and preview settings."})
+        BlueprintSection blueprints,
+
+        @Comment({"Packet-based hologram and island NPC limits, view distances, and default guide NPC."})
+        VisualSection visuals,
+
+        @Comment({"Addon loading, bundled addon auto-extraction, and configuration diagnostic logging."})
+        AddonSection addons
 ) {
+
+    public CoreConfig(
+            Locale defaultLocale,
+            DatabaseSection database,
+            WorldEngineSection worldEngine,
+            ProtectionSection protection,
+            IslandDefaultsSection islandDefaults,
+            CoopSection coop,
+            PlayerLifecycleSection playerLifecycle,
+            PerformanceSection performance,
+            LimitsSection limits,
+            ClusterSection cluster,
+            MaintenanceSection maintenance
+    ) {
+        this(defaultLocale, database, worldEngine, protection, islandDefaults, coop,
+                playerLifecycle, performance, limits, cluster, maintenance,
+                EconomySection.DEFAULTS, BlueprintSection.DEFAULTS, VisualSection.DEFAULTS, AddonSection.DEFAULTS);
+    }
+
+    public EconomySection effectiveEconomy() {
+        return economy != null ? economy : EconomySection.DEFAULTS;
+    }
+
+    public BlueprintSection effectiveBlueprints() {
+        return blueprints != null ? blueprints : BlueprintSection.DEFAULTS;
+    }
+
+    public VisualSection effectiveVisuals() {
+        return visuals != null ? visuals : VisualSection.DEFAULTS;
+    }
+
+    public AddonSection effectiveAddons() {
+        return addons != null ? addons : AddonSection.DEFAULTS;
+    }
 
     public enum DatabaseType {
         SQLITE,
@@ -87,8 +133,14 @@ public record CoreConfig(
             @Range(min = 1, max = 64)
             @Default("4") int nativeChunksPerTick,
             @Range(min = 1, max = 128)
-            @Default("16") int clipboardCacheSize
+            @Default("16") int clipboardCacheSize,
+            @Comment({"Per-tick millisecond budget for huge single-chunk native schematic slices (0 disables slicing)."})
+            @Range(min = 0, max = 50)
+            @Default("8") int nativePasteTimeBudgetMs
     ) {
+        public WorldEngineSection(EngineMode mode, boolean allowFaweOnFolia, int nativeChunksPerTick, int clipboardCacheSize) {
+            this(mode, allowFaweOnFolia, nativeChunksPerTick, clipboardCacheSize, 8);
+        }
     }
 
     public record ProtectionSection(
@@ -339,5 +391,143 @@ public record CoreConfig(
             @Range(min = 0, max = 3650)
             @Default("0") int autoPurgeInactiveDays
     ) {
+    }
+
+    public record EconomySection(
+            @Comment({"Enable Vault economy charges when Vault and an economy provider are present."})
+            @Default("true") boolean enabled,
+            @Comment({"Base cost to create a new island (added on top of blueprint bundle cost)."})
+            @Default("0.0") double createIslandCost,
+            @Comment({"Base cost to reset an island."})
+            @Default("0.0") double resetIslandCost,
+            @Comment({"Cost to change an island biome."})
+            @Default("0.0") double changeBiomeCost,
+            @Comment({"Cost per block when expanding island protection radius."})
+            @Default("0.0") double expandRadiusCostPerBlock,
+            @Comment({"Cost to create a new island warp."})
+            @Default("0.0") double createWarpCost,
+            @Comment({"Cost to create a new named home (beyond default)."})
+            @Default("0.0") double createHomeCost,
+            @Comment({"Permission node exempting players from economy charges."})
+            @Default("aethersky.economy.bypass") String bypassPermission,
+            @Comment({"Fallback currency symbol when Vault formatting is unavailable."})
+            @Default("$") String currencySymbol
+    ) {
+        public static final EconomySection DEFAULTS = new EconomySection(
+                true, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "aethersky.economy.bypass", "$"
+        );
+    }
+
+    public record BlueprintSection(
+            @Comment({"Ignore air blocks by default when pasting schematics."})
+            @Default("true") boolean defaultIgnoreAir,
+            @Comment({"Copy entities inside schematics by default."})
+            @Default("true") boolean defaultCopyEntities,
+            @Comment({"Copy biomes inside schematics by default."})
+            @Default("true") boolean defaultCopyBiomes,
+            @Comment({"Default Y-axis rotation in degrees (0, 90, 180, 270)."})
+            @Default("0") int defaultRotationDegrees,
+            @Comment({"Clip pasted blocks/entities strictly to the target island's protection radius and world Y bounds."})
+            @Default("true") boolean clipToIslandBounds,
+            @Comment({"Maximum blocks allowed per /asky schem save cuboid capture."})
+            @Range(min = 1000, max = 20000000)
+            @Default("2000000") int maxCaptureBlocks,
+            @Comment({"Allow players to preview blueprint bundles with client-side ghost blocks."})
+            @Default("true") boolean previewEnabled,
+            @Comment({"Duration in seconds before an active blueprint preview ends automatically."})
+            @Range(min = 5, max = 600)
+            @Default("60") int previewDurationSeconds,
+            @Comment({"Maximum non-air blocks rendered during a client-side blueprint preview."})
+            @Range(min = 100, max = 200000)
+            @Default("50000") int previewMaxBlocks,
+            @Comment({"Show particle cuboid outlines during /asky schem selection."})
+            @Default("true") boolean selectionParticleEnabled,
+            @Comment({"Tick interval between selection particle outline refreshes."})
+            @Range(min = 5, max = 100)
+            @Default("20") int selectionParticleIntervalTicks,
+            @Comment({"Save /asky schem save files into the selected GameModeAddon schematics directory when specified."})
+            @Default("true") boolean saveToGameModeDirectory,
+            @Comment({"Render blueprint previews as an in-place 3D scaled BlockDisplay hologram model (requires PacketEvents; falls back to chunk-safe ghost blocks)."})
+            @Default("true") boolean previewUseHologramModel,
+            @Comment({"Target width/height in blocks for the scaled 3D hologram preview model."})
+            @Range(min = 1, max = 16)
+            @Default("4") int previewModelTargetSize,
+            @Comment({"Slowly rotate the 3D hologram preview model around the Y axis."})
+            @Default("true") boolean previewModelRotate,
+            @Range(min = 50, max = 5000)
+            @Comment({"Maximum surface blocks rendered inside a 3D hologram preview model."})
+            @Default("1200") int previewMaxModelBlocks,
+            @Comment({"Block material used for the 6-face Dominion-style selection wall (PacketEvents BlockDisplay)."})
+            @Default("LIGHT_BLUE_STAINED_GLASS") String selectionWallMaterial,
+            @Comment({"Item material used for /asky schem wand."})
+            @Default("GOLDEN_HOE") String selectionWandMaterial
+    ) {
+        public static final BlueprintSection DEFAULTS = new BlueprintSection(
+                true, true, true, 0, true, 2_000_000, true, 60, 50_000, true, 20, true,
+                true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE"
+        );
+
+        public BlueprintSection(
+                boolean defaultIgnoreAir,
+                boolean defaultCopyEntities,
+                boolean defaultCopyBiomes,
+                int defaultRotationDegrees,
+                boolean clipToIslandBounds,
+                int maxCaptureBlocks,
+                boolean previewEnabled,
+                int previewDurationSeconds,
+                int previewMaxBlocks,
+                boolean selectionParticleEnabled,
+                int selectionParticleIntervalTicks,
+                boolean saveToGameModeDirectory
+        ) {
+            this(defaultIgnoreAir, defaultCopyEntities, defaultCopyBiomes, defaultRotationDegrees,
+                    clipToIslandBounds, maxCaptureBlocks, previewEnabled, previewDurationSeconds,
+                    previewMaxBlocks, selectionParticleEnabled, selectionParticleIntervalTicks,
+                    saveToGameModeDirectory, true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE");
+        }
+    }
+
+    public record VisualSection(
+            @Comment({"Enable packet-based island holograms (requires PacketEvents)."})
+            @Default("true") boolean hologramsEnabled,
+            @Comment({"Maximum custom holograms allowed per island."})
+            @Range(min = 0, max = 100)
+            @Default("5") int maxHologramsPerIsland,
+            @Comment({"View distance in blocks for packet-based holograms."})
+            @Range(min = 8, max = 128)
+            @Default("48.0") double hologramViewDistance,
+            @Comment({"Enable packet-based island NPCs (requires PacketEvents)."})
+            @Default("true") boolean npcsEnabled,
+            @Comment({"Maximum custom NPCs allowed per island."})
+            @Range(min = 0, max = 50)
+            @Default("3") int maxNpcsPerIsland,
+            @Comment({"View distance in blocks for packet-based NPCs."})
+            @Range(min = 8, max = 128)
+            @Default("48.0") double npcViewDistance,
+            @Comment({"Default player command dispatched when clicking an NPC without an explicit command."})
+            @Default("is panel") String npcDefaultClickCommand,
+            @Comment({"Spawn a default guide NPC on newly created islands when PacketEvents is active."})
+            @Default("false") boolean defaultIslandNpcEnabled,
+            @Default("<gold><bold>Island Guide</bold></gold>") String defaultIslandNpcName,
+            @Default("") String defaultIslandNpcSkin,
+            @Default("2.5") double defaultIslandNpcOffsetX,
+            @Default("1.0") double defaultIslandNpcOffsetY,
+            @Default("0.5") double defaultIslandNpcOffsetZ,
+            @Default("is panel") String defaultIslandNpcCommand
+    ) {
+        public static final VisualSection DEFAULTS = new VisualSection(
+                true, 5, 48.0, true, 3, 48.0, "is panel",
+                false, "<gold><bold>Island Guide</bold></gold>", "", 2.5, 1.0, 0.5, "is panel"
+        );
+    }
+
+    public record AddonSection(
+            @Comment({"Automatically extract bundled official addons (e.g. AS-skyblock.jar) into plugins/AetherSky/addons/ on first startup."})
+            @Default("true") boolean extractBundledAddons,
+            @Comment({"Log configuration schema diagnostics produced when loading addon configs."})
+            @Default("true") boolean logConfigDiagnostics
+    ) {
+        public static final AddonSection DEFAULTS = new AddonSection(true, true);
     }
 }

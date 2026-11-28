@@ -3,6 +3,8 @@ package com.aether.sky.core.island;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.addon.GameModeAddon;
+import com.aether.sky.api.blueprint.BlueprintBundle;
+import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.IslandBanEvent;
 import com.aether.sky.api.event.IslandCoopChangeEvent;
 import com.aether.sky.api.event.IslandExpelEvent;
@@ -17,6 +19,7 @@ import com.aether.sky.api.event.IslandPreCreateEvent;
 import com.aether.sky.api.event.IslandPreDeleteEvent;
 import com.aether.sky.api.event.IslandPreResetEvent;
 import com.aether.sky.api.event.IslandRadiusChangeEvent;
+import com.aether.sky.api.event.IslandSchematicPasteEvent;
 import com.aether.sky.api.event.IslandSettingChangeEvent;
 import com.aether.sky.api.event.IslandTransferOwnerEvent;
 import com.aether.sky.api.event.IslandUnbanEvent;
@@ -26,6 +29,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandCoopPolicy;
 import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.RadiusBounds;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
@@ -39,10 +43,12 @@ import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.TriState;
 import com.aether.sky.api.player.PlayerDataService;
 import com.aether.sky.api.sync.ClusterSyncBus;
+import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.PaperRuntime;
+import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;
 import com.aether.sky.core.grid.SpiralSlotAllocator;
@@ -51,6 +57,8 @@ import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.permission.TriStateBitSet;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -71,12 +79,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -90,6 +102,8 @@ public final class IslandManagerImpl implements IslandManager {
     private static final int DEFAULT_CENTER_Y = 100;
     public static final IslandMetaKey<Boolean> KEY_PURGE_PROTECTED =
             IslandMetaKey.ofBoolean(new NamespacedKey("aethersky", "purge_protected"));
+    public static final IslandMetaKey<String> KEY_BUNDLE_ID =
+            IslandMetaKey.ofString(new NamespacedKey("aethersky", "blueprint_bundle"));
     private static final IslandMetaKey<Boolean> KEY_NETHER_PASTED =
             IslandMetaKey.ofBoolean(new NamespacedKey("aethersky", "nether_pasted"));
     private static final IslandMetaKey<Boolean> KEY_END_PASTED =
@@ -113,14 +127,23 @@ public final class IslandManagerImpl implements IslandManager {
     private final @Nullable WorldManager worldManager;
     private final @Nullable TeleportService teleportService;
     private volatile @Nullable PlayerDataService playerDataService;
+    private volatile @Nullable BlueprintServiceImpl blueprintService;
     private volatile Supplier<CoreConfig.MaintenanceSection> maintenanceConfig =
             () -> new CoreConfig.MaintenanceSection(true, 30, 0);
+    private volatile Supplier<CoreConfig.BlueprintSection> blueprintConfig =
+            () -> CoreConfig.BlueprintSection.DEFAULTS;
+    private volatile Supplier<CoreConfig.EconomySection> economyConfig =
+            () -> CoreConfig.EconomySection.DEFAULTS;
+    private volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
 
     private final Map<String, SpiralSlotAllocator> allocators = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<Void>> dimensionPasteInFlight = new ConcurrentHashMap<>();
+    private final Set<UUID> resetInFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, IslandImpl> softDeletedIslands = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastActivityWriteMs = new ConcurrentHashMap<>();
+    private final Map<String, Integer> bundleUsageCounts = new ConcurrentHashMap<>();
     private volatile Predicate<UUID> onlineChecker = id -> Bukkit.getServer() != null && Bukkit.getPlayer(id) != null;
+    private volatile @Nullable java.util.function.Consumer<Island> radiusChangedHook;
 
     public IslandManagerImpl(
             Plugin plugin,
@@ -265,6 +288,26 @@ public final class IslandManagerImpl implements IslandManager {
                 : () -> new CoreConfig.MaintenanceSection(true, 30, 0);
     }
 
+    public void setBlueprintService(@Nullable BlueprintServiceImpl blueprintService) {
+        this.blueprintService = blueprintService;
+    }
+
+    public void setBlueprintConfig(Supplier<CoreConfig.BlueprintSection> blueprintConfig) {
+        this.blueprintConfig = blueprintConfig != null ? blueprintConfig : () -> CoreConfig.BlueprintSection.DEFAULTS;
+    }
+
+    public void setEconomyConfig(Supplier<CoreConfig.EconomySection> economyConfig) {
+        this.economyConfig = economyConfig != null ? economyConfig : () -> CoreConfig.EconomySection.DEFAULTS;
+    }
+
+    public void setEconomySupplier(Supplier<EconomyService> economySupplier) {
+        this.economySupplier = economySupplier != null ? economySupplier : () -> EconomyService.NOOP;
+    }
+
+    public void setRadiusChangedHook(@Nullable java.util.function.Consumer<Island> hook) {
+        this.radiusChangedHook = hook;
+    }
+
     public void setSyncBus(ClusterSyncBus syncBus) {
         if (syncBus != null) {
             this.syncBus = syncBus;
@@ -283,6 +326,15 @@ public final class IslandManagerImpl implements IslandManager {
             HikariStorageEngine.HydratedData data,
             Collection<GameModeAddon> gameModes
     ) {
+        bundleUsageCounts.clear();
+        for (Map.Entry<String, String> entry : data.systemMeta().entrySet()) {
+            if (entry.getKey().startsWith("bundle_uses:")) {
+                try {
+                    bundleUsageCounts.put(entry.getKey(), Integer.parseInt(entry.getValue().trim()));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
         softDeletedIslands.clear();
         boolean overrideSpacing = islandDefaults.get().overrideSpacingSafetyCheck();
         for (GameModeAddon gm : gameModes) {
@@ -347,6 +399,15 @@ public final class IslandManagerImpl implements IslandManager {
 
     @Override
     public CompletableFuture<Island> createIsland(UUID ownerId, GameModeAddon gameMode, @Nullable String schematicName) {
+        return createIsland(ownerId, gameMode, schematicName, false);
+    }
+
+    public CompletableFuture<Island> createIsland(
+            UUID ownerId,
+            GameModeAddon gameMode,
+            @Nullable String schematicName,
+            boolean adminBypass
+    ) {
         if (spatialIndex.getIslandByMember(ownerId, gameMode.gameModeId()).isPresent()) {
             return CompletableFuture.failedFuture(new IllegalStateException("Player already belongs to an island."));
         }
@@ -373,129 +434,250 @@ public final class IslandManagerImpl implements IslandManager {
             return CompletableFuture.failedFuture(new IllegalStateException("Island world '" + worldName + "' is not loaded."));
         }
 
-        Path schem = resolveSchematic(gameMode, pre.schematicName());
+        final boolean usesBlueprints = gameMode.supportsBlueprints();
+        BlueprintBundle bundle = usesBlueprints ? resolveBundle(gameMode, pre.schematicName()) : null;
+        if (usesBlueprints && !adminBypass && pre.schematicName() != null && !pre.schematicName().isBlank()
+                && bundle == null && !gameMode.blueprintBundles().isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("BLUEPRINT_NOT_FOUND:" + pre.schematicName().trim()));
+        }
+        Player onlineOwner = Bukkit.getServer() != null ? Bukkit.getPlayer(ownerId) : null;
+        if (!adminBypass && bundle != null && bundle.requirePermission() && Bukkit.getServer() != null
+                && (onlineOwner == null
+                || (!onlineOwner.hasPermission("aethersky.admin.bypass")
+                && !onlineOwner.hasPermission(bundle.effectivePermission(gameMode.gameModeId()))))) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "BLUEPRINT_NO_PERMISSION:" + bundle.effectivePermission(gameMode.gameModeId())));
+        }
+        String usageKey = bundle != null ? "bundle_uses:" + ownerId + ":" + gameMode.gameModeId() + ":" + bundle.id() : null;
+        if (!adminBypass && bundle != null && bundle.maxUses() > 0 && usageKey != null) {
+            int used = bundleUsageCounts.getOrDefault(usageKey, 0);
+            if (used >= bundle.maxUses() && (onlineOwner == null || !onlineOwner.hasPermission("aethersky.admin.bypass"))) {
+                return CompletableFuture.failedFuture(new IllegalStateException("BLUEPRINT_MAX_USES:" + bundle.maxUses()));
+            }
+        }
+
+        CoreConfig.EconomySection ecoCfg = economyConfig.get();
+        EconomyService eco = economySupplier.get();
+        double totalCost = ecoCfg.createIslandCost() + (bundle != null ? bundle.cost() : 0.0);
+        boolean charged = false;
+        if (!adminBypass && ecoCfg.enabled() && eco.isAvailable() && totalCost > 0.0
+                && (onlineOwner == null || !onlineOwner.hasPermission(ecoCfg.bypassPermission()))) {
+            if (!eco.has(ownerId, totalCost) || !eco.withdraw(ownerId, totalCost)) {
+                return CompletableFuture.failedFuture(new IllegalStateException("INSUFFICIENT_FUNDS:" + eco.format(totalCost)));
+            }
+            charged = true;
+        }
+        final double chargedAmount = charged ? totalCost : 0.0;
+
+        Path schem = usesBlueprints ? resolveSchematic(gameMode, pre.schematicName(), bundle) : null;
+        final RadiusBounds radiusPolicy = resolveCreationRadius(gameMode, bundle);
         SpiralSlotAllocator allocator = allocatorFor(gameMode.gameModeId());
+        AtomicBoolean permitAcquired = new AtomicBoolean(false);
+        AtomicBoolean permitReleased = new AtomicBoolean(false);
+        Runnable releasePermit = () -> {
+            if (permitAcquired.get() && permitReleased.compareAndSet(false, true)) {
+                creationLimiter.release();
+            }
+        };
 
         return CompletableFuture.supplyAsync(() -> {
             creationLimiter.acquireUninterruptibly();
-            SpiralSlotAllocator.ClaimedSlot slot = allocator.claimNext();
-            int spacing = gameMode.islandSpacing();
-            int centerX = GridMath.gridToCenterBlock(slot.gridX(), spacing);
-            int centerY = gameMode.defaultIslandY() != Integer.MIN_VALUE
-                    ? gameMode.defaultIslandY()
-                    : defaults.defaultCenterY();
-            int centerZ = GridMath.gridToCenterBlock(slot.gridZ(), spacing);
+            permitAcquired.set(true);
+            SpiralSlotAllocator.ClaimedSlot slot = null;
+            IslandImpl island = null;
+            boolean indexed = false;
+            try {
+                slot = allocator.claimNext();
+                int spacing = gameMode.islandSpacing();
+                int centerX = GridMath.gridToCenterBlock(slot.gridX(), spacing);
+                Integer bundleHeight = bundle != null ? bundle.heightFor(World.Environment.NORMAL) : null;
+                int centerY = bundleHeight != null
+                        ? Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 1, bundleHeight))
+                        : (gameMode.defaultIslandY() != Integer.MIN_VALUE
+                                ? gameMode.defaultIslandY()
+                                : defaults.defaultCenterY());
+                int centerZ = GridMath.gridToCenterBlock(slot.gridZ(), spacing);
 
-            IslandImpl island = new IslandImpl(
-                    UUID.randomUUID(),
-                    gameMode.gameModeId(),
-                    Instant.now(),
-                    IslandStatus.CREATING,
-                    slot.spiralIndex(),
-                    worldName,
-                    slot.gridX(),
-                    slot.gridZ(),
-                    centerX,
-                    centerY,
-                    centerZ,
-                    spacing,
-                    gameMode.defaultProtectionRadius(),
-                    gameMode.maxProtectionRadius(),
-                    ownerId,
-                    permissionRegistry
-            );
-            island.setMetaChangeHook(storage::queueMetaChange);
-            island.geometry().putHome("default", IslandPoint.of(worldName, centerX + 0.5, centerY + 1.0, centerZ + 0.5));
-
-            // Create default member & admin roles on each new island, linked to configured presets
-            String memberRoleName = nonBlankOr(defaults.defaultMemberRoleName(), "member");
-            String memberPresetKey = nonBlankOr(defaults.defaultMemberPreset(), "roles/member");
-            UUID memberRoleId = UUID.randomUUID();
-            UUID memberPresetId = templateService.findTemplate(memberPresetKey, null)
-                    .map(t -> t.id())
-                    .orElse(null);
-            island.membership().putRole(new IslandRole(memberRoleId, memberRoleName, 10, memberPresetId));
-
-            String adminRoleName = nonBlankOr(defaults.defaultAdminRoleName(), "co_owner");
-            String adminPresetKey = nonBlankOr(defaults.defaultAdminPreset(), "roles/co_owner");
-            UUID adminRoleId = UUID.randomUUID();
-            UUID adminPresetId = templateService.findTemplate(adminPresetKey, null)
-                    .map(t -> t.id())
-                    .orElse(null);
-            island.membership().putRole(new IslandRole(adminRoleId, adminRoleName, 100, adminPresetId));
-
-            if (defaults.defaultGuestTemplate() != null && !defaults.defaultGuestTemplate().isBlank()) {
-                templateService.findTemplate(defaults.defaultGuestTemplate(), null)
-                        .ifPresent(t -> island.setGuestLinkedTemplateId(t.id()));
-            }
-            if (defaults.defaultSettingTemplate() != null && !defaults.defaultSettingTemplate().isBlank()) {
-                templateService.findTemplate(defaults.defaultSettingTemplate(), null)
-                        .ifPresent(t -> island.setSettingLinkedTemplateId(t.id()));
-            }
-            if (defaults.defaultSettings() != null && !defaults.defaultSettings().isEmpty()) {
-                TriStateBitSet bits = island.settingOverrideBits();
-                for (Map.Entry<String, Boolean> entry : defaults.defaultSettings().entrySet()) {
-                    if (entry.getValue() == null) {
-                        continue;
-                    }
-                    var settingOpt = permissionRegistry.getSetting(entry.getKey());
-                    if (settingOpt.isPresent()) {
-                        int settingId = permissionRegistry.settingId(settingOpt.get());
-                        bits = bits.with(settingId, TriState.fromBoolean(entry.getValue()));
-                    }
+                final IslandImpl createdIsland = new IslandImpl(
+                        UUID.randomUUID(),
+                        gameMode.gameModeId(),
+                        Instant.now(),
+                        IslandStatus.CREATING,
+                        slot.spiralIndex(),
+                        worldName,
+                        slot.gridX(),
+                        slot.gridZ(),
+                        centerX,
+                        centerY,
+                        centerZ,
+                        spacing,
+                        radiusPolicy.initial(),
+                        radiusPolicy.max(),
+                        ownerId,
+                        permissionRegistry
+                );
+                island = createdIsland;
+                island.setMetaChangeHook(storage::queueMetaChange);
+                if (bundle != null) {
+                    island.meta().set(KEY_BUNDLE_ID, bundle.id());
                 }
-                island.setSettingOverrideBits(bits);
+                island.geometry().putHome("default", IslandPoint.of(worldName, centerX + 0.5, centerY + 1.0, centerZ + 0.5));
+
+                // Create default member & admin roles on each new island, linked to configured presets
+                String memberRoleName = nonBlankOr(defaults.defaultMemberRoleName(), "member");
+                String memberPresetKey = nonBlankOr(defaults.defaultMemberPreset(), "roles/member");
+                UUID memberRoleId = UUID.randomUUID();
+                UUID memberPresetId = templateService.findTemplate(memberPresetKey, null)
+                        .map(t -> t.id())
+                        .orElse(null);
+                island.membership().putRole(new IslandRole(memberRoleId, memberRoleName, 10, memberPresetId));
+
+                String adminRoleName = nonBlankOr(defaults.defaultAdminRoleName(), "co_owner");
+                String adminPresetKey = nonBlankOr(defaults.defaultAdminPreset(), "roles/co_owner");
+                UUID adminRoleId = UUID.randomUUID();
+                UUID adminPresetId = templateService.findTemplate(adminPresetKey, null)
+                        .map(t -> t.id())
+                        .orElse(null);
+                island.membership().putRole(new IslandRole(adminRoleId, adminRoleName, 100, adminPresetId));
+
+                if (defaults.defaultGuestTemplate() != null && !defaults.defaultGuestTemplate().isBlank()) {
+                    templateService.findTemplate(defaults.defaultGuestTemplate(), null)
+                            .ifPresent(t -> createdIsland.setGuestLinkedTemplateId(t.id()));
+                }
+                if (defaults.defaultSettingTemplate() != null && !defaults.defaultSettingTemplate().isBlank()) {
+                    templateService.findTemplate(defaults.defaultSettingTemplate(), null)
+                            .ifPresent(t -> createdIsland.setSettingLinkedTemplateId(t.id()));
+                }
+                if (defaults.defaultSettings() != null && !defaults.defaultSettings().isEmpty()) {
+                    TriStateBitSet bits = island.settingOverrideBits();
+                    for (Map.Entry<String, Boolean> entry : defaults.defaultSettings().entrySet()) {
+                        if (entry.getValue() == null) {
+                            continue;
+                        }
+                        var settingOpt = permissionRegistry.getSetting(entry.getKey());
+                        if (settingOpt.isPresent()) {
+                            int settingId = permissionRegistry.settingId(settingOpt.get());
+                            bits = bits.with(settingId, TriState.fromBoolean(entry.getValue()));
+                        }
+                    }
+                    island.setSettingOverrideBits(bits);
+                }
+
+                templateService.rebuildReverseLinks(island);
+                island.recompilePermissions(templateService::getInternal);
+
+                storage.insertIsland(island, allocator.currentNextIndex(), slot.recycled()).join();
+                spatialIndex.index(island);
+                indexed = true;
+
+                return new Object[]{island, slot};
+            } catch (Throwable ex) {
+                releasePermit.run();
+                if (indexed && island != null) {
+                    spatialIndex.unindex(island);
+                }
+                if (slot != null) {
+                    allocator.releaseSlot(slot.spiralIndex(), slot.gridX(), slot.gridZ());
+                }
+                if (chargedAmount > 0.0) {
+                    eco.deposit(ownerId, chargedAmount);
+                }
+                if (plugin != null && plugin.getComponentLogger() != null) {
+                    plugin.getComponentLogger().error("Island creation failed during allocation/persistence for owner {}", ownerId, ex);
+                }
+                throw ex instanceof RuntimeException re ? re : new RuntimeException("Island creation failed", ex);
             }
-
-            templateService.rebuildReverseLinks(island);
-            island.recompilePermissions(templateService::getInternal);
-
-            storage.insertIsland(island, allocator.currentNextIndex(), slot.recycled()).join();
-            spatialIndex.index(island);
-
-            return new Object[]{island, slot};
         }, executors.io()).thenCompose(pair -> {
             IslandImpl island = (IslandImpl) pair[0];
             SpiralSlotAllocator.ClaimedSlot slot = (SpiralSlotAllocator.ClaimedSlot) pair[1];
-            return worldEditSupplier.get()
-                    .paste(schem, world, island.geometry().centerX(), island.geometry().centerY(),
-                            island.geometry().centerZ(), SchematicPasteOptions.DEFAULT)
-                    .handle((res, err) -> {
-                        creationLimiter.release();
-                        if (err != null) {
-                            spatialIndex.unindex(island);
-                            allocator.releaseSlot(slot.spiralIndex(), slot.gridX(), slot.gridZ());
-                            storage.deleteIslandCompletely(island, slot.recycled());
-                            throw new RuntimeException("Schematic paste failed for island " + island.id(), err);
-                        }
-                        island.dirtyChunks().markDirty(worldName, island.geometry().centerX() >> 4, island.geometry().centerZ() >> 4);
-                        island.identity().setStatus(IslandStatus.ACTIVE);
-                        storage.updateIslandStatus(island.id(), IslandStatus.ACTIVE);
-                        storage.queueDirtyChunksWrite(island);
+            if (!usesBlueprints || schem == null) {
+                releasePermit.run();
+                markPastedChunksDirty(island, worldName, null);
+                island.identity().setStatus(IslandStatus.ACTIVE);
+                storage.updateIslandStatus(island.id(), IslandStatus.ACTIVE);
+                storage.queueDirtyChunksWrite(island);
+                if (Bukkit.getServer() != null) {
+                    PaperRuntime.callEventAsync(plugin, () -> new IslandPostCreateEvent(island, true));
+                    Player creator = Bukkit.getPlayer(ownerId);
+                    if (creator != null) {
+                        creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
+                    } else {
+                        gameMode.onIslandCreated(island, null);
+                    }
+                }
+                syncBus.publishIslandUpdate(island.id());
+                return CompletableFuture.completedFuture((Island) island);
+            }
+            CompletableFuture<PasteResult> pasteFuture;
+            try {
+                SchematicPasteOptions pasteOpts = buildPasteOptions(island, bundle, ownerId, world);
+                pasteFuture = pasteSchematic(schem, world, island.geometry().centerX(), island.geometry().centerY(),
+                        island.geometry().centerZ(), pasteOpts);
+            } catch (Throwable syncErr) {
+                pasteFuture = CompletableFuture.failedFuture(syncErr);
+            }
+            return pasteFuture.handle((res, err) -> {
+                releasePermit.run();
+                if (err != null) {
+                    if (chargedAmount > 0.0) {
+                        eco.deposit(ownerId, chargedAmount);
+                    }
+                    spatialIndex.unindex(island);
+                    allocator.releaseSlot(slot.spiralIndex(), slot.gridX(), slot.gridZ());
+                    storage.deleteIslandCompletely(island, slot.recycled());
+                    throw new RuntimeException("Schematic paste failed for island " + island.id(), err);
+                }
+                markPastedChunksDirty(island, worldName, res);
+                applyBundlePostPaste(island, world, ownerId, bundle, res);
+                if (usageKey != null && bundle != null && bundle.maxUses() > 0) {
+                    int nextUse = bundleUsageCounts.merge(usageKey, 1, Integer::sum);
+                    storage.setSystemMeta(usageKey, String.valueOf(nextUse));
+                }
+                island.identity().setStatus(IslandStatus.ACTIVE);
+                storage.updateIslandStatus(island.id(), IslandStatus.ACTIVE);
+                storage.queueDirtyChunksWrite(island);
 
-                        if (!defaults.lazyPasteExtraDimensions()) {
-                            ensureDimensionPasted(island, World.Environment.NETHER);
-                            ensureDimensionPasted(island, World.Environment.THE_END);
-                        }
+                if (!defaults.lazyPasteExtraDimensions()) {
+                    ensureDimensionPasted(island, World.Environment.NETHER);
+                    ensureDimensionPasted(island, World.Environment.THE_END);
+                }
 
-                        if (Bukkit.getServer() != null) {
-                            PaperRuntime.callEventAsync(plugin, () -> new IslandPostCreateEvent(island, true));
-                            Player creator = Bukkit.getPlayer(ownerId);
-                            if (creator != null) {
-                                creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
-                            } else {
-                                gameMode.onIslandCreated(island, null);
-                            }
-                        }
-                        syncBus.publishIslandUpdate(island.id());
-                        return (Island) island;
-                    });
-        });
+                if (Bukkit.getServer() != null) {
+                    IslandPoint pasteOrigin = IslandPoint.of(worldName, island.geometry().centerX(),
+                            island.geometry().centerY(), island.geometry().centerZ());
+                    PaperRuntime.callEventAsync(plugin, () -> new IslandSchematicPasteEvent(
+                            island, schem, bundle != null ? bundle.id() : null,
+                            World.Environment.NORMAL, pasteOrigin, res, true));
+                    PaperRuntime.callEventAsync(plugin, () -> new IslandPostCreateEvent(island, true));
+                    Player creator = Bukkit.getPlayer(ownerId);
+                    if (creator != null) {
+                        creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
+                    } else {
+                        gameMode.onIslandCreated(island, null);
+                    }
+                }
+                syncBus.publishIslandUpdate(island.id());
+                return (Island) island;
+            });
+        }).whenComplete((v, err) -> releasePermit.run());
     }
 
     @Override
     public CompletableFuture<Void> resetIsland(Island island, @Nullable Player actor, @Nullable String schematicName) {
         IslandImpl impl = requireImpl(island);
+        if (!resetInFlight.add(impl.id())) {
+            return CompletableFuture.failedFuture(new IllegalStateException("RESET_IN_PROGRESS"));
+        }
+        try {
+            return doResetIsland(impl, actor, schematicName)
+                    .whenComplete((v, err) -> resetInFlight.remove(impl.id()));
+        } catch (Throwable ex) {
+            resetInFlight.remove(impl.id());
+            return CompletableFuture.failedFuture(ex);
+        }
+    }
+
+    private CompletableFuture<Void> doResetIsland(IslandImpl impl, @Nullable Player actor, @Nullable String schematicName) {
         GameModeAddon gm = gameModeLookup.apply(impl.gameModeId());
         if (gm == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("GameMode not loaded: " + impl.gameModeId()));
@@ -516,47 +698,230 @@ public final class IslandManagerImpl implements IslandManager {
         if (world == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + impl.geometry().primaryWorld()));
         }
-        evacuateOnlinePlayersInside(impl);
-        applyClearPolicyToTeam(impl, lifecycleConfig.get().onReset());
-        Path schem = resolveSchematic(gm, pre.schematicName());
+
+        final boolean usesBlueprints = gm.supportsBlueprints();
+        String previousBundleId = impl.meta().get(KEY_BUNDLE_ID).orElse(null);
+        String effectiveKey = (pre.schematicName() != null && !pre.schematicName().isBlank())
+                ? pre.schematicName()
+                : previousBundleId;
+        BlueprintBundle bundle = usesBlueprints ? resolveBundle(gm, effectiveKey) : null;
+        if (usesBlueprints && pre.schematicName() != null && !pre.schematicName().isBlank()
+                && bundle == null && !gm.blueprintBundles().isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("BLUEPRINT_NOT_FOUND:" + pre.schematicName().trim()));
+        }
+        boolean switchedBundle = bundle != null && pre.schematicName() != null && !pre.schematicName().isBlank()
+                && !bundle.id().equals(previousBundleId);
+
+        if (bundle != null && bundle.requirePermission() && actor != null
+                && !actor.hasPermission("aethersky.admin.bypass")
+                && !actor.hasPermission(bundle.effectivePermission(gm.gameModeId()))) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "BLUEPRINT_NO_PERMISSION:" + bundle.effectivePermission(gm.gameModeId())));
+        }
+        String usageKey = (actor != null && bundle != null)
+                ? "bundle_uses:" + actor.getUniqueId() + ":" + gm.gameModeId() + ":" + bundle.id()
+                : null;
+        if (switchedBundle && bundle.maxUses() > 0 && usageKey != null) {
+            int used = bundleUsageCounts.getOrDefault(usageKey, 0);
+            if (used >= bundle.maxUses() && !actor.hasPermission("aethersky.admin.bypass")) {
+                return CompletableFuture.failedFuture(new IllegalStateException("BLUEPRINT_MAX_USES:" + bundle.maxUses()));
+            }
+        }
+
         WorldEditEngine engine = worldEditSupplier.get();
 
-        return clearAllIslandWorlds(impl, engine)
-                .thenCompose(v -> engine.paste(
-                        schem, world,
-                        impl.geometry().centerX(), impl.geometry().centerY(), impl.geometry().centerZ(),
-                        SchematicPasteOptions.DEFAULT))
-                .thenCompose(v -> {
-                    impl.meta().remove(KEY_NETHER_PASTED);
-                    impl.meta().remove(KEY_END_PASTED);
-                    impl.membership().clearCoops();
-                    impl.clearWarps();
-                    templateService.rebuildReverseLinks(impl);
-                    impl.recompilePermissions(templateService::getInternal);
-                    impl.dirtyChunks().clearAll();
-                    impl.dirtyChunks().markDirty(world.getName(), impl.geometry().centerX() >> 4, impl.geometry().centerZ() >> 4);
-                    storage.queueDirtyChunksWrite(impl);
-                    if (actor != null && playerDataService != null) {
-                        playerDataService.incrementResetCount(actor.getUniqueId());
-                    }
-                    touchActivity(impl);
-                    return resetHomesToDefault(impl);
-                })
-                .thenRun(() -> {
-                    if (!islandDefaults.get().lazyPasteExtraDimensions()) {
-                        ensureDimensionPasted(impl, World.Environment.NETHER);
-                        ensureDimensionPasted(impl, World.Environment.THE_END);
-                    }
-                    syncBus.publishIslandUpdate(impl.id());
-                    if (Bukkit.getServer() != null) {
-                        PaperRuntime.callEventAsync(plugin, () -> new IslandPostResetEvent(impl, true));
-                        if (actor != null) {
-                            actor.getScheduler().run(plugin, t -> gm.onIslandReset(impl, actor), null);
-                        } else {
-                            gm.onIslandReset(impl, null);
+        if (!usesBlueprints) {
+            double chargedAmount = chargeResetCost(actor, economyConfig.get().resetIslandCost());
+            evacuateOnlinePlayersInside(impl);
+            return clearAllIslandWorlds(impl, engine)
+                    .handle((v, err) -> {
+                        if (err != null) {
+                            if (chargedAmount > 0.0 && actor != null) {
+                                economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            }
+                            throw new RuntimeException("Reset clear failed for island " + impl.id(), err);
                         }
-                    }
-                });
+                        return v;
+                    })
+                    .thenCompose(v -> {
+                        applyClearPolicyToTeam(impl, lifecycleConfig.get().onReset());
+                        impl.meta().remove(KEY_NETHER_PASTED);
+                        impl.meta().remove(KEY_END_PASTED);
+                        impl.membership().clearCoops();
+                        impl.clearWarps();
+                        templateService.rebuildReverseLinks(impl);
+                        impl.recompilePermissions(templateService::getInternal);
+                        impl.dirtyChunks().clearAll();
+                        markPastedChunksDirty(impl, world.getName(), null);
+                        storage.queueDirtyChunksWrite(impl);
+                        if (actor != null && playerDataService != null) {
+                            playerDataService.incrementResetCount(actor.getUniqueId());
+                        }
+                        touchActivity(impl);
+                        return resetHomesToDefault(impl);
+                    })
+                    .thenAccept(ignored -> {
+                        syncBus.publishIslandUpdate(impl.id());
+                        if (Bukkit.getServer() != null) {
+                            PaperRuntime.callEventAsync(plugin, () -> new IslandPostResetEvent(impl, true));
+                            if (actor != null) {
+                                actor.getScheduler().run(plugin, t -> gm.onIslandReset(impl, actor), null);
+                            } else {
+                                gm.onIslandReset(impl, null);
+                            }
+                        }
+                    });
+        }
+
+        Path schem = resolveSchematic(gm, effectiveKey, bundle);
+        if (schem == null || !Files.isRegularFile(schem) || !Files.isReadable(schem)) {
+            return CompletableFuture.failedFuture(new IllegalStateException(
+                    "SCHEMATIC_NOT_FOUND:" + (effectiveKey != null ? effectiveKey : "default")));
+        }
+
+        UUID actorId = actor != null ? actor.getUniqueId() : impl.owner();
+        SchematicPasteOptions pasteOpts = buildPasteOptions(impl, bundle, actorId, world);
+        Integer bundleHeight = bundle != null ? bundle.heightFor(World.Environment.NORMAL) : null;
+        int pasteY = bundleHeight != null
+                ? Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 1, bundleHeight))
+                : impl.geometry().centerY();
+
+        boolean useCustomParser = blueprintService != null && blueprintService.hasCustomParser(schem);
+        CompletableFuture<?> preflight = useCustomParser
+                ? CompletableFuture.completedFuture(null)
+                : engine.analyzeBlockCounts(schem);
+
+        double totalResetCost = economyConfig.get().resetIslandCost() + (switchedBundle ? bundle.cost() : 0.0);
+
+        return preflight.thenCompose(ignoredPreflight -> {
+            final double chargedAmount = chargeResetCost(actor, totalResetCost);
+            evacuateOnlinePlayersInside(impl);
+            return clearAllIslandWorlds(impl, engine)
+                    .handle((v, clearErr) -> {
+                        if (clearErr != null) {
+                            if (chargedAmount > 0.0 && actor != null) {
+                                economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            }
+                            throw new RuntimeException("Reset clear failed for island " + impl.id(), clearErr);
+                        }
+                        return v;
+                    })
+                    .thenCompose(v -> {
+                        CompletableFuture<PasteResult> pasteFuture;
+                        try {
+                            pasteFuture = pasteSchematic(
+                                    schem, world,
+                                    impl.geometry().centerX(), pasteY, impl.geometry().centerZ(),
+                                    pasteOpts);
+                        } catch (Throwable syncErr) {
+                            pasteFuture = CompletableFuture.failedFuture(syncErr);
+                        }
+                        return pasteFuture.<CompletableFuture<PasteResult>>handle((res, pasteErr) -> {
+                            if (pasteErr == null) {
+                                return CompletableFuture.completedFuture(res);
+                            }
+                            if (chargedAmount > 0.0 && actor != null) {
+                                economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            }
+                            BlueprintBundle prevBundle = previousBundleId != null ? resolveBundle(gm, previousBundleId) : null;
+                            Path fallbackSchem = previousBundleId != null
+                                    ? resolveSchematic(gm, previousBundleId, prevBundle)
+                                    : gm.defaultSchematic();
+                            if (fallbackSchem != null && !fallbackSchem.equals(schem)
+                                    && Files.isRegularFile(fallbackSchem) && Files.isReadable(fallbackSchem)) {
+                                Integer prevHeight = prevBundle != null ? prevBundle.heightFor(World.Environment.NORMAL) : null;
+                                int fallbackY = prevHeight != null
+                                        ? Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 1, prevHeight))
+                                        : impl.geometry().centerY();
+                                SchematicPasteOptions fallbackOpts = buildPasteOptions(impl, prevBundle, actorId, world);
+                                return pasteSchematic(
+                                        fallbackSchem, world,
+                                        impl.geometry().centerX(), fallbackY, impl.geometry().centerZ(),
+                                        fallbackOpts
+                                ).<PasteResult>handle((fbRes, fbErr) -> {
+                                    if (fbErr == null && fbRes != null) {
+                                        markPastedChunksDirty(impl, world.getName(), fbRes);
+                                        storage.queueDirtyChunksWrite(impl);
+                                        if (plugin != null && plugin.getComponentLogger() != null) {
+                                            plugin.getComponentLogger().warn("Reset paste failed for island {}; restored fallback schematic {}",
+                                                    impl.id(), fallbackSchem.getFileName(), pasteErr);
+                                        }
+                                        throw new RuntimeException("Reset failed (restored previous island schematic) for island " + impl.id(), pasteErr);
+                                    }
+                                    if (plugin != null && plugin.getComponentLogger() != null) {
+                                        plugin.getComponentLogger().error("Reset paste AND fallback restore failed for island {}", impl.id(), fbErr != null ? fbErr : pasteErr);
+                                    }
+                                    throw new RuntimeException("Reset failed for island " + impl.id(), pasteErr);
+                                });
+                            }
+                            if (plugin != null && plugin.getComponentLogger() != null) {
+                                plugin.getComponentLogger().error("Reset paste failed for island {}", impl.id(), pasteErr);
+                            }
+                            return CompletableFuture.<PasteResult>failedFuture(
+                                    new RuntimeException("Reset failed for island " + impl.id(), pasteErr));
+                        }).thenCompose(Function.identity());
+                    })
+                    .thenCompose(res -> {
+                        applyClearPolicyToTeam(impl, lifecycleConfig.get().onReset());
+                        impl.meta().remove(KEY_NETHER_PASTED);
+                        impl.meta().remove(KEY_END_PASTED);
+                        if (bundle != null) {
+                            impl.meta().set(KEY_BUNDLE_ID, bundle.id());
+                            if (switchedBundle && bundle.maxUses() > 0 && usageKey != null) {
+                                int nextUse = bundleUsageCounts.merge(usageKey, 1, Integer::sum);
+                                storage.setSystemMeta(usageKey, String.valueOf(nextUse));
+                            }
+                        }
+                        impl.membership().clearCoops();
+                        impl.clearWarps();
+                        templateService.rebuildReverseLinks(impl);
+                        impl.recompilePermissions(templateService::getInternal);
+                        impl.dirtyChunks().clearAll();
+                        markPastedChunksDirty(impl, world.getName(), res);
+                        storage.queueDirtyChunksWrite(impl);
+                        if (actor != null && playerDataService != null) {
+                            playerDataService.incrementResetCount(actor.getUniqueId());
+                        }
+                        touchActivity(impl);
+                        return resetHomesToDefault(impl).thenApply(ignored -> res);
+                    })
+                    .thenAccept(res -> {
+                        applyBundlePostPaste(impl, world, actorId, bundle, res);
+                        if (!islandDefaults.get().lazyPasteExtraDimensions()) {
+                            ensureDimensionPasted(impl, World.Environment.NETHER);
+                            ensureDimensionPasted(impl, World.Environment.THE_END);
+                        }
+                        syncBus.publishIslandUpdate(impl.id());
+                        if (Bukkit.getServer() != null) {
+                            IslandPoint pasteOrigin = IslandPoint.of(world.getName(), impl.geometry().centerX(),
+                                    pasteY, impl.geometry().centerZ());
+                            PaperRuntime.callEventAsync(plugin, () -> new IslandSchematicPasteEvent(
+                                    impl, schem, bundle != null ? bundle.id() : null,
+                                    World.Environment.NORMAL, pasteOrigin, res, true));
+                            PaperRuntime.callEventAsync(plugin, () -> new IslandPostResetEvent(impl, true));
+                            if (actor != null) {
+                                actor.getScheduler().run(plugin, t -> gm.onIslandReset(impl, actor), null);
+                            } else {
+                                gm.onIslandReset(impl, null);
+                            }
+                        }
+                    });
+        });
+    }
+
+    private double chargeResetCost(@Nullable Player actor, double totalResetCost) {
+        if (actor == null || totalResetCost <= 0.0) {
+            return 0.0;
+        }
+        CoreConfig.EconomySection ecoCfg = economyConfig.get();
+        EconomyService eco = economySupplier.get();
+        if (!ecoCfg.enabled() || !eco.isAvailable() || actor.hasPermission(ecoCfg.bypassPermission())) {
+            return 0.0;
+        }
+        if (!eco.has(actor.getUniqueId(), totalResetCost) || !eco.withdraw(actor.getUniqueId(), totalResetCost)) {
+            throw new IllegalStateException("INSUFFICIENT_FUNDS:" + eco.format(totalResetCost));
+        }
+        return totalResetCost;
     }
 
     @Override
@@ -696,11 +1061,33 @@ public final class IslandManagerImpl implements IslandManager {
     @Override
     public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point) {
         IslandImpl impl = requireImpl(island);
+        boolean isNewNamedHome = !"default".equalsIgnoreCase(name) && impl.geometry().home(name).isEmpty();
+        final Optional<IslandPoint> prevHome = impl.geometry().home(name);
+        final double charged;
+        if (isNewNamedHome) {
+            try {
+                charged = withdrawOrThrow(impl.owner(), economyConfig.get().createHomeCost());
+            } catch (IllegalStateException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        } else {
+            charged = 0.0;
+        }
         impl.geometry().putHome(name, point);
-        syncBus.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandHomeChangeEvent(
                 impl, IslandHomeChangeEvent.Action.SET, name, point, PaperRuntime.isCurrentThreadAsync()));
-        return storage.updateHomes(impl.id(), impl.geometry().homes());
+        return storage.updateHomes(impl.id(), impl.geometry().homes()).whenComplete((v, err) -> {
+            if (err != null) {
+                if (prevHome.isPresent()) {
+                    impl.geometry().putHome(name, prevHome.get());
+                } else {
+                    impl.geometry().removeHome(name);
+                }
+                refundEconomy(impl.owner(), charged);
+            } else {
+                syncBus.publishIslandUpdate(impl.id());
+            }
+        });
     }
 
     @Override
@@ -786,7 +1173,7 @@ public final class IslandManagerImpl implements IslandManager {
             return CompletableFuture.completedFuture(null);
         }
         GameModeAddon gm = gameModeLookup.apply(impl.gameModeId());
-        if (gm == null || worldManager == null) {
+        if (gm == null || !gm.supportsBlueprints() || worldManager == null) {
             return CompletableFuture.completedFuture(null);
         }
         String targetWorldName = worldManager.worldForGameMode(gm.gameModeId(), environment).orElse(null);
@@ -794,40 +1181,85 @@ public final class IslandManagerImpl implements IslandManager {
             return CompletableFuture.completedFuture(null);
         }
         World targetWorld = Bukkit.getWorld(targetWorldName);
-        Path schem = gm.dimensionSchematic(environment);
+        String bundleId = impl.meta().get(KEY_BUNDLE_ID).orElse(null);
+        BlueprintBundle bundle = resolveBundle(gm, bundleId);
+        Path schem = gm.resolveSchematic(bundleId, environment);
         if (targetWorld == null || schem == null || !Files.exists(schem)) {
             return CompletableFuture.completedFuture(null);
         }
         String flightKey = impl.id() + ":" + environment.name();
-        return dimensionPasteInFlight.computeIfAbsent(flightKey, k -> {
+        CompletableFuture<Void> created = new CompletableFuture<>();
+        CompletableFuture<Void> existing = dimensionPasteInFlight.putIfAbsent(flightKey, created);
+        if (existing != null) {
+            return existing;
+        }
+        try {
+            Integer bundleHeight = bundle != null ? bundle.heightFor(environment) : null;
+            int rawY = bundleHeight != null ? bundleHeight : impl.geometry().centerY();
             int targetY = Math.max(targetWorld.getMinHeight() + 16,
-                    Math.min(targetWorld.getMaxHeight() - 32, impl.geometry().centerY()));
-            return worldEditSupplier.get()
-                    .paste(schem, targetWorld, impl.geometry().centerX(), targetY, impl.geometry().centerZ(),
-                            SchematicPasteOptions.DEFAULT)
-                    .thenRun(() -> {
-                        impl.dirtyChunks().markDirty(targetWorldName,
-                                impl.geometry().centerX() >> 4, impl.geometry().centerZ() >> 4);
+                    Math.min(targetWorld.getMaxHeight() - 32, rawY));
+            SchematicPasteOptions opts = buildPasteOptions(impl, bundle, impl.owner(), targetWorld);
+            pasteSchematic(schem, targetWorld, impl.geometry().centerX(), targetY, impl.geometry().centerZ(), opts)
+                    .thenAccept(res -> {
+                        markPastedChunksDirty(impl, targetWorldName, res);
                         impl.meta().set(flagKey, true);
                         storage.queueDirtyChunksWrite(impl);
+                        if (Bukkit.getServer() != null) {
+                            IslandPoint pasteOrigin = IslandPoint.of(targetWorldName,
+                                    impl.geometry().centerX(), targetY, impl.geometry().centerZ());
+                            PaperRuntime.callEventAsync(plugin, () -> new IslandSchematicPasteEvent(
+                                    impl, schem, bundleId, environment, pasteOrigin, res, true));
+                        }
                     })
-                    .whenComplete((v, err) -> dimensionPasteInFlight.remove(flightKey));
-        });
+                    .whenComplete((v, err) -> {
+                        dimensionPasteInFlight.remove(flightKey, created);
+                        if (err != null) {
+                            created.completeExceptionally(err);
+                        } else {
+                            created.complete(null);
+                        }
+                    });
+        } catch (Throwable ex) {
+            dimensionPasteInFlight.remove(flightKey, created);
+            created.completeExceptionally(ex);
+        }
+        return created;
     }
 
     @Override
     public CompletableFuture<Void> setBiome(Island island, Biome biome) {
+        return setBiome(island, biome, World.Environment.NORMAL);
+    }
+
+    @Override
+    public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) {
         IslandImpl impl = requireImpl(island);
-        World world = Bukkit.getWorld(impl.geometry().primaryWorld());
+        String worldName = (environment == World.Environment.NORMAL || worldManager == null)
+                ? impl.geometry().primaryWorld()
+                : worldManager.worldForGameMode(impl.gameModeId(), environment).orElse(null);
+        if (worldName == null) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Dimension world not configured: " + environment));
+        }
+        World world = Bukkit.getWorld(worldName);
         if (world == null) {
-            return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + impl.geometry().primaryWorld()));
+            return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + worldName));
+        }
+        final double charged;
+        try {
+            charged = withdrawOrThrow(impl.owner(), economyConfig.get().changeBiomeCost());
+        } catch (IllegalStateException ex) {
+            return CompletableFuture.failedFuture(ex);
         }
         return worldEditSupplier.get().setBiome(
                 world,
                 impl.geometry().minBlockX(), impl.geometry().maxBlockX(),
                 impl.geometry().minBlockZ(), impl.geometry().maxBlockZ(),
                 biome
-        );
+        ).whenComplete((v, err) -> {
+            if (err != null) {
+                refundEconomy(impl.owner(), charged);
+            }
+        });
     }
 
     @Override
@@ -859,17 +1291,38 @@ public final class IslandManagerImpl implements IslandManager {
             return CompletableFuture.failedFuture(new IllegalArgumentException("WARP_NAME_BLANK"));
         }
         String trimmed = name.trim();
-        boolean updatingExisting = impl.warp(trimmed).isPresent();
+        Optional<IslandWarp> prevWarp = impl.warp(trimmed);
+        boolean updatingExisting = prevWarp.isPresent();
         int maxWarps = islandDefaults.get().maxWarps();
         if (!updatingExisting && impl.warpsSnapshot().size() >= maxWarps) {
             return CompletableFuture.failedFuture(new IllegalStateException("MAX_WARPS_REACHED:" + maxWarps));
         }
+        final double charged;
+        if (!updatingExisting) {
+            try {
+                charged = withdrawOrThrow(impl.owner(), economyConfig.get().createWarpCost());
+            } catch (IllegalStateException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        } else {
+            charged = 0.0;
+        }
         IslandWarp warp = new IslandWarp(impl.id(), trimmed, location, isPublic, Instant.now());
         impl.putWarp(warp);
-        syncBus.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandWarpChangeEvent(
                 impl, IslandWarpChangeEvent.Action.SET, warp.name(), warp, PaperRuntime.isCurrentThreadAsync()));
-        return storage.upsertWarp(warp).thenApply(v -> warp);
+        return storage.upsertWarp(warp).whenComplete((v, err) -> {
+            if (err != null) {
+                if (prevWarp.isPresent()) {
+                    impl.putWarp(prevWarp.get());
+                } else {
+                    impl.removeWarp(trimmed);
+                }
+                refundEconomy(impl.owner(), charged);
+            } else {
+                syncBus.publishIslandUpdate(impl.id());
+            }
+        }).thenApply(v -> warp);
     }
 
     @Override
@@ -1009,15 +1462,111 @@ public final class IslandManagerImpl implements IslandManager {
     public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) {
         IslandImpl impl = requireImpl(island);
         int oldRadius = impl.geometry().protectionRadius();
+        RadiusBounds bounds = radiusBounds(impl);
+        if (!bounds.contains(newRadius)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
+        }
         IslandRadiusChangeEvent event = new IslandRadiusChangeEvent(
                 impl, oldRadius, newRadius, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(event);
         if (event.isCancelled()) {
             return CompletableFuture.completedFuture(null);
         }
-        impl.geometry().setProtectionRadius(event.newRadius());
+        int resolvedRadius = event.newRadius();
+        if (!bounds.contains(resolvedRadius)) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException(
+                    "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
+        }
+        int delta = resolvedRadius - oldRadius;
+        final double charged;
+        if (delta > 0) {
+            try {
+                charged = withdrawOrThrow(impl.owner(), delta * economyConfig.get().expandRadiusCostPerBlock());
+            } catch (IllegalStateException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        } else {
+            charged = 0.0;
+        }
+        impl.geometry().setProtectionRadius(resolvedRadius);
+        if (radiusChangedHook != null) {
+            radiusChangedHook.accept(impl);
+        }
+        return storage.updateProtectionRadius(impl.id(), impl.geometry().protectionRadius())
+                .whenComplete((v, err) -> {
+                    if (err != null) {
+                        impl.geometry().setProtectionRadius(oldRadius);
+                        if (radiusChangedHook != null) {
+                            radiusChangedHook.accept(impl);
+                        }
+                        refundEconomy(impl.owner(), charged);
+                    } else {
+                        syncBus.publishIslandUpdate(impl.id());
+                    }
+                });
+    }
+
+    @Override
+    public RadiusBounds radiusBounds(Island island) {
+        IslandImpl impl = requireImpl(island);
+        GameModeAddon gm = gameModeLookup.apply(impl.gameModeId());
+        int min = gm != null ? gm.minProtectionRadius() : 1;
+        int initial = gm != null ? gm.defaultProtectionRadius() : impl.geometry().protectionRadius();
+        return RadiusBounds.resolve(min, initial, impl.geometry().maxRadius(), impl.geometry().spacing());
+    }
+
+    @Override
+    public double radiusChangeCost(Island island, int newRadius) {
+        CoreConfig.EconomySection ecoCfg = economyConfig.get();
+        int delta = newRadius - island.geometry().protectionRadius();
+        if (!ecoCfg.enabled() || !economySupplier.get().isAvailable() || delta <= 0) {
+            return 0.0;
+        }
+        return delta * ecoCfg.expandRadiusCostPerBlock();
+    }
+
+    @Override
+    public CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius) {
+        IslandImpl impl = requireImpl(island);
+        int cap = RadiusBounds.spacingCap(impl.geometry().spacing());
+        if (newMaxRadius < 1 || newMaxRadius > cap) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("RADIUS_OUT_OF_RANGE:1:" + cap));
+        }
+        impl.geometry().setMaxRadius(newMaxRadius);
+        if (radiusChangedHook != null) {
+            radiusChangedHook.accept(impl);
+        }
         syncBus.publishIslandUpdate(impl.id());
-        return storage.updateProtectionRadius(impl.id(), impl.geometry().protectionRadius());
+        return storage.updateRadii(impl.id(), impl.geometry().protectionRadius(), impl.geometry().maxRadius());
+    }
+
+    private static RadiusBounds resolveCreationRadius(GameModeAddon gm, @Nullable BlueprintBundle bundle) {
+        int initial = bundle != null && bundle.initialRadius() > 0 ? bundle.initialRadius() : gm.defaultProtectionRadius();
+        int max = bundle != null && bundle.maxRadius() > 0 ? bundle.maxRadius() : gm.maxProtectionRadius();
+        return RadiusBounds.resolve(gm.minProtectionRadius(), initial, max, gm.islandSpacing());
+    }
+
+    private double withdrawOrThrow(UUID payerId, double amount) {
+        CoreConfig.EconomySection ecoCfg = economyConfig.get();
+        EconomyService eco = economySupplier.get();
+        if (!ecoCfg.enabled() || !eco.isAvailable() || amount <= 0.0) {
+            return 0.0;
+        }
+        Player online = Bukkit.getServer() != null ? Bukkit.getPlayer(payerId) : null;
+        if (online != null && online.hasPermission(ecoCfg.bypassPermission())) {
+            return 0.0;
+        }
+        if (!eco.has(payerId, amount) || !eco.withdraw(payerId, amount)) {
+            throw new IllegalStateException("INSUFFICIENT_FUNDS:" + eco.format(amount));
+        }
+        return amount;
+    }
+
+    private void refundEconomy(UUID payerId, double amount) {
+        if (amount > 0.0) {
+            economySupplier.get().deposit(payerId, amount);
+        }
     }
 
     @Override
@@ -1533,13 +2082,18 @@ public final class IslandManagerImpl implements IslandManager {
         if (playerDataService != null) {
             return playerDataService.resolveName(playerId);
         }
-        Player online = Bukkit.getPlayer(playerId);
-        if (online != null) {
-            return online.getName();
+        if (Bukkit.getServer() != null) {
+            Player online = Bukkit.getPlayer(playerId);
+            if (online != null) {
+                return online.getName();
+            }
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
+            String name = offline != null ? offline.getName() : null;
+            if (name != null && !name.isBlank()) {
+                return name;
+            }
         }
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
-        String name = offline.getName();
-        return name != null ? name : playerId.toString().substring(0, 8);
+        return playerId.toString().substring(0, 8);
     }
 
     private void evacuateOnlinePlayersInside(IslandImpl island) {
@@ -1657,15 +2211,205 @@ public final class IslandManagerImpl implements IslandManager {
         }
     }
 
+    private CompletableFuture<PasteResult> pasteSchematic(
+            Path schem,
+            World world,
+            int originX,
+            int originY,
+            int originZ,
+            SchematicPasteOptions options
+    ) {
+        BlueprintServiceImpl bp = this.blueprintService;
+        if (bp != null) {
+            return bp.pasteUsingParsersOrEngine(schem, world, originX, originY, originZ, options);
+        }
+        return worldEditSupplier.get().paste(schem, world, originX, originY, originZ, options);
+    }
+
+    private SchematicPasteOptions buildPasteOptions(
+            IslandImpl island,
+            @Nullable BlueprintBundle bundle,
+            UUID actorId,
+            @Nullable World world
+    ) {
+        CoreConfig.BlueprintSection cfg = blueprintConfig.get();
+        SchematicPasteOptions base = bundle != null && bundle.pasteOptions() != null
+                ? bundle.pasteOptions()
+                : new SchematicPasteOptions(
+                        cfg.defaultIgnoreAir(),
+                        cfg.defaultCopyEntities(),
+                        cfg.defaultCopyBiomes(),
+                        cfg.defaultRotationDegrees()
+                );
+        String ownerName = resolveName(island.owner());
+        String actorName = resolveName(actorId);
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("<owner>", ownerName);
+        placeholders.put("[owner]", ownerName);
+        placeholders.put("<player>", actorName);
+        placeholders.put("[player]", actorName);
+        placeholders.put("<island_id>", island.id().toString());
+        if (bundle != null) {
+            placeholders.put("<bundle>", bundle.id());
+        }
+        base = base.withSignPlaceholders(placeholders);
+        if (cfg.clipToIslandBounds()) {
+            int r = island.geometry().protectionRadius();
+            int minY = world != null ? world.getMinHeight() : Integer.MIN_VALUE;
+            int maxY = world != null ? world.getMaxHeight() - 1 : Integer.MAX_VALUE;
+            return base.withBounds(new SchematicPasteOptions.ClipBounds(
+                    island.geometry().centerX() - r,
+                    island.geometry().centerX() + r,
+                    minY,
+                    maxY,
+                    island.geometry().centerZ() - r,
+                    island.geometry().centerZ() + r
+            ));
+        }
+        return base;
+    }
+
+    private void markPastedChunksDirty(IslandImpl island, String worldName, @Nullable PasteResult res) {
+        island.dirtyChunks().markDirty(worldName, island.geometry().centerX() >> 4, island.geometry().centerZ() >> 4);
+        if (res != null && !res.affectedChunks().isEmpty()) {
+            for (long packed : res.affectedChunks()) {
+                island.dirtyChunks().markDirty(worldName, (int) (packed >> 32), (int) packed);
+            }
+        }
+    }
+
+    @SuppressWarnings("UnstableApiUsage")
+    private void applyBundlePostPaste(
+            IslandImpl island,
+            World world,
+            UUID actorId,
+            @Nullable BlueprintBundle bundle,
+            PasteResult res
+    ) {
+        if (bundle == null) {
+            return;
+        }
+        Integer bundleHeight = bundle.heightFor(World.Environment.NORMAL);
+        int baseY = bundleHeight != null
+                ? Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 1, bundleHeight))
+                : island.geometry().centerY();
+        double offX = bundle.spawnOffsetX();
+        double offY = bundle.spawnOffsetY();
+        double offZ = bundle.spawnOffsetZ();
+        if (bundle.detectBedrockAnchor() && res.anchorOffset() != null && offX == 0.0 && offZ == 0.0) {
+            offX = res.anchorOffset()[0] + 0.5;
+            offY = res.anchorOffset()[1] + 1.0;
+            offZ = res.anchorOffset()[2] + 0.5;
+        } else {
+            offX = offX == 0.0 ? 0.5 : offX;
+            offZ = offZ == 0.0 ? 0.5 : offZ;
+        }
+        IslandPoint customHome = new IslandPoint(
+                world.getName(),
+                island.geometry().centerX() + offX,
+                baseY + offY,
+                island.geometry().centerZ() + offZ,
+                bundle.spawnYaw(),
+                bundle.spawnPitch()
+        );
+        island.geometry().putHome("default", customHome);
+        storage.updateHomes(island.id(), island.geometry().homes());
+
+        if (bundle.defaultBiome() != null && !bundle.defaultBiome().isBlank() && Bukkit.getServer() != null) {
+            NamespacedKey key = NamespacedKey.fromString(bundle.defaultBiome().trim().toLowerCase(java.util.Locale.ROOT));
+            if (key != null) {
+                Biome b = RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key);
+                if (b != null) {
+                    setBiome(island, b);
+                }
+            }
+        }
+
+        if (!bundle.postPasteCommands().isEmpty() && Bukkit.getServer() != null) {
+            String actorName = resolveName(actorId);
+            String ownerName = resolveName(island.owner());
+            for (String rawCmd : bundle.postPasteCommands()) {
+                if (rawCmd == null || rawCmd.isBlank()) {
+                    continue;
+                }
+                String cmd = rawCmd.trim()
+                        .replace("<player>", actorName)
+                        .replace("[player]", actorName)
+                        .replace("<owner>", ownerName)
+                        .replace("[owner]", ownerName)
+                        .replace("<uuid>", actorId.toString())
+                        .replace("<bundle>", bundle.id())
+                        .replace("<island_id>", island.id().toString())
+                        .replace("<world>", world.getName())
+                        .replace("<x>", String.valueOf(island.geometry().centerX()))
+                        .replace("<y>", String.valueOf(baseY))
+                        .replace("<z>", String.valueOf(island.geometry().centerZ()));
+                boolean asPlayer = false;
+                if (cmd.startsWith("[SUDO]")) {
+                    cmd = cmd.substring(6).trim();
+                    asPlayer = true;
+                } else if (cmd.startsWith("[PLAYER]")) {
+                    cmd = cmd.substring(8).trim();
+                    asPlayer = true;
+                }
+                if (cmd.startsWith("/")) {
+                    cmd = cmd.substring(1);
+                }
+                final String finalCmd = cmd;
+                if (asPlayer) {
+                    Player p = Bukkit.getPlayer(actorId);
+                    if (p != null) {
+                        p.getScheduler().run(plugin, t -> Bukkit.dispatchCommand(p, finalCmd), null);
+                    }
+                } else {
+                    Bukkit.getGlobalRegionScheduler().run(plugin, t -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd));
+                }
+            }
+        }
+    }
+
+    private @Nullable BlueprintBundle resolveBundle(GameModeAddon gm, @Nullable String name) {
+        BlueprintServiceImpl bp = this.blueprintService;
+        if (bp != null) {
+            Optional<BlueprintBundle> found = bp.getBundle(gm.gameModeId(), name);
+            if (found.isPresent()) {
+                return found.get();
+            }
+        }
+        return gm.blueprintBundle(name).orElse(null);
+    }
+
     private static String nonBlankOr(@Nullable String candidate, String fallback) {
         return candidate != null && !candidate.isBlank() ? candidate : fallback;
     }
 
-    private static Path resolveSchematic(GameModeAddon gm, @Nullable String name) {
-        if (name != null && !name.isBlank()) {
+    private Path resolveSchematic(GameModeAddon gm, @Nullable String name, @Nullable BlueprintBundle bundle) {
+        Path base = gm.schematicsDirectory().toAbsolutePath().normalize();
+        if (bundle != null) {
+            String rel = bundle.schematicFor(World.Environment.NORMAL);
+            if (rel != null && !rel.isBlank()) {
+                Path candidate = base.resolve(rel.trim()).normalize();
+                if (candidate.startsWith(base) && !candidate.equals(base) && Files.isRegularFile(candidate)) {
+                    return candidate;
+                }
+                if (blueprintService != null) {
+                    Optional<Path> fallback = blueprintService.resolveSchematicFile(gm.gameModeId(), rel);
+                    if (fallback.isPresent()) {
+                        return fallback.get();
+                    }
+                }
+            }
+        }
+        if (name != null && !name.isBlank() && gm.blueprintBundles().isEmpty()) {
             Path p = gm.availableSchematics().get(name);
             if (p != null) {
                 return p;
+            }
+            if (blueprintService != null) {
+                Optional<Path> resolved = blueprintService.resolveSchematicFile(gm.gameModeId(), name);
+                if (resolved.isPresent()) {
+                    return resolved.get();
+                }
             }
         }
         return gm.defaultSchematic();

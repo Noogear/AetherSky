@@ -1,6 +1,12 @@
 package com.aether.sky.hook.compat;
 
+import com.aether.sky.api.economy.EconomyService;
 import org.bukkit.Bukkit;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServiceRegisterEvent;
+import org.bukkit.event.server.ServiceUnregisterEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.util.UUID;
@@ -29,6 +35,8 @@ public final class CompatHooksBridge {
             VaultEconomyHook vault = VaultEconomyHook.discover();
             if (vault.isAvailable()) {
                 plugin.getComponentLogger().info("Hooked Vault economy provider.");
+            } else if (Bukkit.getPluginManager().isPluginEnabled("Vault")) {
+                plugin.getComponentLogger().info("Vault detected without an Economy provider yet; waiting for dynamic service registration.");
             }
         } catch (Throwable ex) {
             plugin.getComponentLogger().warn("Vault hook skipped: {}", ex.getMessage());
@@ -71,5 +79,47 @@ public final class CompatHooksBridge {
 
     public static void registerPlaceholderAPI(String pluginVersion) {
         new AetherSkyPlaceholderExpansion(pluginVersion).register();
+    }
+
+    public static void registerEconomyListener(Plugin plugin, Consumer<EconomyService> economySink) {
+        if (economySink == null) {
+            return;
+        }
+        Bukkit.getPluginManager().registerEvents(new Listener() {
+            private static final String VAULT_ECONOMY_CLASS = "net.milkbowl.vault.economy.Economy";
+
+            @EventHandler(priority = EventPriority.MONITOR)
+            public void onServiceRegister(ServiceRegisterEvent event) {
+                if (VAULT_ECONOMY_CLASS.equals(event.getProvider().getService().getName())) {
+                    EconomyService discovered = discoverEconomy();
+                    economySink.accept(discovered);
+                    if (discovered.isAvailable()) {
+                        plugin.getComponentLogger().info("Hooked Vault economy provider (dynamic service registration).");
+                    }
+                }
+            }
+
+            @EventHandler(priority = EventPriority.MONITOR)
+            public void onServiceUnregister(ServiceUnregisterEvent event) {
+                if (VAULT_ECONOMY_CLASS.equals(event.getProvider().getService().getName())) {
+                    EconomyService discovered = discoverEconomy();
+                    economySink.accept(discovered);
+                    if (!discovered.isAvailable()) {
+                        plugin.getComponentLogger().warn("Vault economy provider unregistered; falling back to NOOP.");
+                    }
+                }
+            }
+        }, plugin);
+    }
+
+    public static EconomyService discoverEconomy() {
+        try {
+            VaultEconomyHook hook = VaultEconomyHook.discover();
+            if (hook.isAvailable()) {
+                return new VaultEconomyService(hook);
+            }
+        } catch (Throwable ignored) {
+        }
+        return EconomyService.NOOP;
     }
 }

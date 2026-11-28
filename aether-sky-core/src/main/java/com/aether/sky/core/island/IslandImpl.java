@@ -354,7 +354,7 @@ public final class IslandImpl implements Island {
         private final int centerZ;
         private final int spacing;
         private volatile int protectionRadius;
-        private final int maxRadius;
+        private volatile int maxRadius;
         private final ConcurrentHashMap<String, IslandPoint> homes = new ConcurrentHashMap<>();
 
         GeometryImpl(
@@ -421,6 +421,13 @@ public final class IslandImpl implements Island {
 
         public void setProtectionRadius(int protectionRadius) {
             this.protectionRadius = Math.max(1, Math.min(maxRadius, protectionRadius));
+        }
+
+        public void setMaxRadius(int newMax) {
+            this.maxRadius = Math.max(1, newMax);
+            if (this.protectionRadius > this.maxRadius) {
+                this.protectionRadius = this.maxRadius;
+            }
         }
 
         @Override

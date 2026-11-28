@@ -29,6 +29,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -42,7 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class PacketNpcService extends PacketListenerAbstract implements NpcService, Listener {
 
-    private static final double VIEW_DISTANCE_SQ = 48.0 * 48.0;
+    private volatile double viewDistanceSq = 48.0 * 48.0;
 
     private final Plugin plugin;
     private final AtomicInteger nextEntityId = new AtomicInteger(2_050_000_000);
@@ -52,6 +54,11 @@ public final class PacketNpcService extends PacketListenerAbstract implements Np
     public PacketNpcService(Plugin plugin) {
         super(PacketListenerPriority.NORMAL);
         this.plugin = plugin;
+    }
+
+    public void setViewDistance(double blocks) {
+        double clamped = Math.max(8.0, blocks);
+        this.viewDistanceSq = clamped * clamped;
     }
 
     private final class NpcEntry implements NpcHandle {
@@ -157,6 +164,17 @@ public final class PacketNpcService extends PacketListenerAbstract implements Np
     }
 
     @Override
+    public Collection<NpcHandle> listForIsland(UUID islandId) {
+        List<NpcHandle> out = new java.util.ArrayList<>();
+        for (NpcEntry entry : npcs.values()) {
+            if (entry.islandId.equals(islandId)) {
+                out.add(entry);
+            }
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    @Override
     public void onPacketReceive(PacketReceiveEvent event) {
         if (event.getPacketType() != PacketType.Play.Client.INTERACT_ENTITY) {
             return;
@@ -240,7 +258,7 @@ public final class PacketNpcService extends PacketListenerAbstract implements Np
                 entry.entityId, EntityMetadataLayout.npcDisplayName(entry.displayName)));
     }
 
-    private static boolean isInRange(Player player, IslandPoint point) {
+    private boolean isInRange(Player player, IslandPoint point) {
         if (!player.getWorld().getName().equals(point.worldName())) {
             return false;
         }
@@ -248,6 +266,6 @@ public final class PacketNpcService extends PacketListenerAbstract implements Np
         double dx = loc.getX() - point.x();
         double dy = loc.getY() - point.y();
         double dz = loc.getZ() - point.z();
-        return (dx * dx + dy * dy + dz * dz) <= VIEW_DISTANCE_SQ;
+        return (dx * dx + dy * dy + dz * dz) <= viewDistanceSq;
     }
 }

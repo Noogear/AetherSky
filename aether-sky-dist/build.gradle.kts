@@ -31,6 +31,29 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     mergeServiceFiles()
 }
 
+val copyBundledAddons by tasks.registering(Copy::class) {
+    dependsOn(":addons:AS-skyblock:jar")
+    from(project(":addons:AS-skyblock").tasks.named("jar"))
+    // Stored without a .jar extension so the shadow plugin embeds it verbatim instead of merging its classes.
+    rename { "AS-skyblock.addon" }
+    into(layout.buildDirectory.dir("generated-bundled-addons/bundled-addons"))
+    doFirst {
+        delete(layout.buildDirectory.dir("generated-bundled-addons/bundled-addons"))
+    }
+}
+
+sourceSets.main {
+    resources.srcDir(layout.buildDirectory.dir("generated-bundled-addons"))
+}
+
+tasks.named("processResources") {
+    dependsOn(copyBundledAddons)
+}
+
+tasks.named("sourcesJar") {
+    dependsOn(copyBundledAddons)
+}
+
 tasks.named("build") {
     dependsOn(tasks.named("shadowJar"))
 }

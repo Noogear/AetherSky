@@ -63,6 +63,7 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
     private final Executor ioExecutor;
     private final ClusterSyncBus syncBus;
     private final @Nullable DirectoryConfig<TemplatePresetFile> presetDirectory;
+    private final @Nullable Path templatesDir;
 
     private final Map<UUID, PermissionTemplateImpl> templatesById = new ConcurrentHashMap<>();
     private final Map<String, UUID> presetIdsByKey = new ConcurrentHashMap<>();
@@ -96,6 +97,7 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
         this.storage = storage;
         this.ioExecutor = ioExecutor;
         this.syncBus = syncBus;
+        this.templatesDir = templatesDir;
         if (configManager != null && templatesDir != null) {
             var builder = configManager.directory(templatesDir)
                     .bind(TemplatePresetFile.class)
@@ -443,6 +445,106 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
         }
         return presetDirectory.reloadAsync(ioExecutor)
                 .thenApply(res -> res.value() != null ? res.value().size() : 0);
+    }
+
+    @Override
+    public Set<UUID> linkedIslands(UUID templateId) {
+        Set<UUID> ids = linkedIslandsByTemplate.get(templateId);
+        return ids == null ? Set.of() : java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(ids));
+    }
+
+    public CompletableFuture<PermissionTemplate> saveServerPreset(
+            String key,
+            String displayName,
+            TemplateScope scope,
+            Map<NamespacedKey, TriState> entries
+    ) {
+        if (templatesDir == null) {
+            return CompletableFuture.failedFuture(new IllegalStateException("Preset directory is not configured"));
+        }
+        String cleanKey = key.trim().replace('\\', '/').replaceAll("^/+", "");
+        if (cleanKey.endsWith(".yml")) {
+            cleanKey = cleanKey.substring(0, cleanKey.length() - 4);
+        }
+        if (cleanKey.isBlank() || cleanKey.contains("..")) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid preset key: " + key));
+        }
+        Path target = templatesDir.resolve(cleanKey + ".yml").normalize();
+        if (!target.startsWith(templatesDir.normalize())) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid preset path: " + key));
+        }
+        final String finalKey = cleanKey;
+        return CompletableFuture.runAsync(() -> {
+            try {
+                java.nio.file.Files.createDirectories(target.getParent());
+                StringBuilder sb = new StringBuilder();
+                sb.append("display-name: \"").append(displayName.replace("\"", "\\\"")).append("\"\n");
+                sb.append("scope: ").append(scope.name()).append("\n");
+                sb.append("flags:");
+                if (entries == null || entries.isEmpty()) {
+                    sb.append(" {}\n");
+                } else {
+                    sb.append('\n');
+                    for (Map.Entry<NamespacedKey, TriState> e : entries.entrySet()) {
+                        sb.append("  ").append(e.getKey().getKey()).append(": ").append(e.getValue().name()).append('\n');
+                    }
+                }
+                java.nio.file.Files.writeString(target, sb.toString(), StandardCharsets.UTF_8);
+            } catch (java.io.IOException ex) {
+                throw new RuntimeException("Failed to save server preset " + finalKey, ex);
+            }
+        }, ioExecutor).thenCompose(v -> reloadPresets())
+                .thenApply(count -> findTemplate(finalKey, null)
+                        .orElseThrow(() -> new IllegalStateException("Saved preset missing after reload: " + finalKey)));
+    }
+
+    public CompletableFuture<Boolean> deleteServerPreset(String key) {
+        if (templatesDir == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        String cleanKey = key.trim().replace('\\', '/').replaceAll("^/+", "");
+        if (cleanKey.endsWith(".yml")) {
+            cleanKey = cleanKey.substring(0, cleanKey.length() - 4);
+        }
+        if (cleanKey.isBlank() || cleanKey.contains("..")) {
+            return CompletableFuture.completedFuture(false);
+        }
+        Path target = templatesDir.resolve(cleanKey + ".yml").normalize();
+        if (!target.startsWith(templatesDir.normalize())) {
+            return CompletableFuture.completedFuture(false);
+        }
+        final String finalKey = cleanKey;
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                boolean deleted = java.nio.file.Files.deleteIfExists(target);
+                if (deleted) {
+                    UUID id = presetIdsByKey.remove(finalKey);
+                    if (id != null) {
+                        templatesById.remove(id);
+                        detachLinkedIslandsForDeletedPreset(id);
+                    }
+                }
+                return deleted;
+            } catch (java.io.IOException ex) {
+                return false;
+            }
+        }, ioExecutor).thenCompose(deleted -> deleted
+                ? reloadPresets().thenApply(c -> true)
+                : CompletableFuture.completedFuture(false));
+    }
+
+    private void detachLinkedIslandsForDeletedPreset(UUID templateId) {
+        Set<UUID> islandIds = linkedIslandsByTemplate.remove(templateId);
+        if (islandIds == null) {
+            return;
+        }
+        for (UUID islandId : List.copyOf(islandIds)) {
+            spatialIndex.getInternalById(islandId).ifPresent(isl -> {
+                detachTemplateFromIsland(isl, templateId);
+                isl.recompilePermissions(this::getInternal);
+                storage.queueFlagWrite(isl);
+            });
+        }
     }
 
     private int recompileLinkedIslands(UUID templateId) {

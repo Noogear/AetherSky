@@ -1,0 +1,330 @@
+common:
+  not-in-island: "<red>你尚未加入任何空岛。"
+  no-island-here: "<red>当前位置及你的队伍下未找到空岛。"
+  only-owner: "<red>只有岛主才能执行此操作。"
+  missing-permission: "<red>缺少空岛权限：<yellow><flag></yellow>。"
+  unknown-player: "<red>未找到玩家 '<white><player></white>'（不在线或无本地缓存）。"
+  player-offline: "<red>玩家 '<white><player></white>' 当前不在线。"
+  cooldown: "<red>请等待 <yellow><seconds>秒</yellow> 后再<action>。"
+  role-custom: "自定义"
+  role-linked: "已链接"
+  state-allow: "<green>允许</green>"
+  state-deny: "<red>拒绝</red>"
+  state-inherit: "<gray>继承</gray>"
+  group-tab: "<gray>[<name>]</gray>"
+  group-tab-active: "<aqua><bold>[<name>]</bold></aqua>"
+  state-yes: "<green>是</green>"
+  state-no: "<gray>否</gray>"
+  permanent: "离线或手动收回"
+  action-failed: "<red>操作失败：<error>"
+
+actions:
+  create: "创建空岛"
+  reset: "重置空岛"
+
+root:
+  teleporting: "<green>正在传送回你的空岛..."
+  no-island: "<yellow>你还没有空岛！<click:run_command:'/is create'><aqua><bold>[点击创建空岛]</bold></aqua></click>"
+  no-ui: "<red>当前无法打开 GUI 菜单。"
+
+create:
+  already-has-island: "<red>你已经拥有一座空岛了，请使用 <yellow>/is home</yellow> 回家。"
+  starting: "<aqua>正在生成你的空岛，请稍候..."
+  ready: "<green>空岛已就绪，欢迎来到你的新家园！"
+  max-islands: "<red>当前玩法的空岛数量已达到服务器上限。"
+  no-permission: "<red>你没有使用该蓝图的权限（<yellow><permission></yellow>）。"
+  max-uses: "<red>你使用该蓝图的次数已达上限（最多 <yellow><max></yellow> 次）。"
+  failed: "<red>创建空岛失败：<error>"
+
+home:
+  teleporting: "<green>正在传送至传送点 <white><home></white>..."
+  set: "<green>已设置空岛传送点 <white><home></white>。"
+  must-stand-inside: "<red>你必须站在自己的空岛范围内才能设置回家点。"
+  max-homes: "<red>当前空岛传送点数量已达上限（最多 <yellow><max></yellow> 个）。"
+  unsafe: "<red>目标传送点附近未找到安全落脚点，已取消传送。"
+  cannot-delete-default: "<red>不能删除默认的 default 回家点。"
+  deleted: "<yellow>已删除空岛传送点 <white><home></white>。"
+  not-found: "<red>未找到名为 <white><home></white> 的回家点。"
+  renamed: "<green>已将回家点 <white><old></white> 重命名为 <white><new></white>。"
+  rename-failed: "<red>重命名失败（原名称不存在、目标名称不合法或已存在）。"
+  list-header: "<aqua><bold>空岛回家点列表（<count>）：</bold>"
+  list-entry: " <gray>- <yellow><home></yellow> <dark_gray>(<world> <x>, <y>, <z>)</dark_gray>"
+  reset-all: "<green>已将全部空岛传送家重置为空岛中心默认点。"
+
+spawn:
+  teleported: "<green>已传送至服务器主城出生点。"
+
+reset:
+  confirm-title: "<dark_red>确认重置空岛"
+  confirm-prompt: "<red>确认要重置整座空岛吗？此操作不可撤销！<click:run_command:'/is reset confirm'><dark_red><bold>[点击确认重置]</bold></dark_red></click>"
+  starting: "<yellow>正在重置你的空岛..."
+  done: "<green>你的空岛已重置完成！"
+  limit-reached: "<red>你的重置次数已达服务器上限（最多 <yellow><max></yellow> 次）。"
+  failed: "<red>重置空岛失败：<error>"
+  no-permission: "<red>你没有使用该蓝图重置空岛的权限（<yellow><permission></yellow>）。"
+  max-uses: "<red>你使用该蓝图的次数已达上限（最多 <yellow><max></yellow> 次）。"
+  blueprint-choice-disabled: "<red>当前服务器已禁用重置空岛时切换蓝图。"
+  in-progress: "<yellow>当前已有正在进行的空岛重置操作，请稍候。"
+
+delete:
+  confirm-title: "<dark_red>确认删除空岛"
+  confirm-prompt: "<red>确认要永久删除你的空岛吗？此操作不可恢复！<click:run_command:'/is delete confirm'><dark_red><bold>[点击确认删除]</bold></dark_red></click>"
+  starting: "<yellow>正在删除你的空岛..."
+  done: "<green>你的空岛已被永久删除。"
+  has-members: "<red>空岛内仍有其他成员，请先踢出或让成员离开后再删除。"
+  failed: "<red>删除空岛失败：<error>"
+
+info:
+  body:
+    - "<gradient:#55FFFF:#55AAFF><bold>=== 空岛信息 ===</bold></gradient>"
+    - "<gray>岛主：<white><owner></white>"
+    - "<gray>网格坐标：<white>(<gx>, <gz>)</white> 中心坐标：<white>(<cx>, <cz>)</white>"
+    - "<gray>保护半径：<white><radius>/<max_radius></white> | 团队人数：<white><members>/<max_members></white>"
+    - "<click:run_command:'/is home'><green>[传送回家]</green></click> <click:run_command:'/is members'><white>[成员列表]</white></click> <click:run_command:'/is role list'><aqua>[权限组]</aqua></click> <click:run_command:'/is guest list'><light_purple>[访客权限]</light_purple></click> <click:run_command:'/is coop list'><green>[临时协助]</green></click> <click:run_command:'/is template list'><yellow>[权限模板]</yellow></click> <click:run_command:'/is setting list'><gold>[环境设置]</gold></click>"
+
+members:
+  header: "<aqua><bold>空岛团队成员（<total>/<max>）：</bold>"
+  owner-line: " <gold>★ 岛主：</gold> <white><owner></white>"
+  member-line: " <gray>- <white><player></white> <dark_gray>(<role>)</dark_gray>"
+
+invite:
+  team-full: "<red>你的空岛成员数已达到上限（最多 <yellow><max></yellow> 人）。"
+  self: "<red>你不能邀请自己。"
+  sent: "<green>已向 <white><player></white> 发送空岛邀请。"
+  received: "<aqua><player> 邀请你加入 TA 的空岛！<click:run_command:'/is accept'><green><bold>[点击接受邀请]</bold></green></click>"
+  no-pending: "<red>你当前没有有效的待处理邀请。"
+  already-has-island: "<red>你当前已属于一座空岛，请先离开或删除现有空岛。"
+  island-missing: "<red>对方空岛已不存在。"
+  accepted: "<green>已成功加入该空岛！"
+  declined: "<yellow>已拒绝该空岛邀请。"
+  declined-notify: "<yellow><white><player></white> 拒绝了你的空岛邀请。"
+  not-invited: "<red><white><player></white> 当前没有待处理的邀请。"
+  cancelled: "<yellow>已撤回对 <white><player></white> 的空岛邀请。"
+
+kick:
+  cannot-owner: "<red>不能踢出空岛岛主。"
+  done: "<yellow>已将 <white><player></white> 移出空岛。"
+
+leave:
+  owner-cannot-leave: "<red>岛主无法直接离开空岛，请先使用 /is transfer 转让岛主、/is reset 重置或 /is delete 删除。"
+  done: "<yellow>你已离开当前空岛。"
+
+transfer:
+  already-owner: "<red>该玩家已经是空岛岛主了。"
+  not-member: "<red><white><player></white> 必须先成为你的空岛成员。"
+  done: "<green>已将空岛所有权转让给 <white><player></white>。"
+  failed: "<red>转让失败：<error>"
+
+ban:
+  cannot-owner: "<red>不能封禁空岛岛主。"
+  banned: "<red>已将 <white><player></white> 加入空岛黑名单。"
+  unbanned: "<green>已将 <white><player></white> 移出空岛黑名单。"
+  list-header: "<red><bold>空岛黑名单（<count>）：</bold>"
+  list-entry: " <gray>- <white><player></white>"
+
+visit:
+  no-target-island: "<red>未找到 <white><player></white> 的空岛。"
+  teleporting: "<green>正在前往参观 <white><player></white> 的空岛..."
+  unsafe: "<red>目标空岛的落脚点不安全，无法传送。"
+  expelled: "<yellow>已将访客 <white><player></white> 请离你的空岛。"
+  expel-failed: "<red>无法请离 <white><player></white>（对方当前不在你的空岛内）。"
+  expelled-all: "<green>已将 <yellow><count></yellow> 名访客请离空岛。"
+  location-set: "<green>已将空岛访客落脚点设为你的当前位置。"
+  visitors-header: "<aqua><bold>当前岛内访客（<count>）：</bold>"
+  visitors-entry: " <gray>- <white><player></white>"
+  locked: "<yellow>已锁定空岛，禁止访客进入。"
+  opened: "<green>已重新向访客开放空岛访问。"
+
+radius:
+  invalid-range: "<red>保护半径必须在 <yellow><min></yellow> 到 <yellow><max></yellow> 格之间（当前：<white><current></white>）。"
+  updated: "<green>已将空岛保护半径调整为 <yellow><size>/<max></yellow> 格（<white><diameter>x<diameter></white>）。"
+  status: "<aqua>空岛保护范围：<white><radius>/<max></white> 格（<white><diameter>x<diameter></white>）| 最小下限：<white><min></white> | 初始范围：<white><initial></white> | 剩余可扩展：<green><remaining></green> 格"
+  cost-line: "<gold>扩展费用：<white><cost></white> / 格 <gray>（使用 /is radius <数值> 或 /is radius gui 调整）"
+  free-line: "<green>扩展费用：免费 <gray>（使用 /is radius <数值> 或 /is radius gui 调整）"
+
+border:
+  invalid-color: "<red>无效的边界颜色，可用值：blue, green, red, off。"
+  updated: "<green>已将你的空岛边界颜色切换为 <yellow><color></yellow>。"
+
+role:
+  list-header: "<aqua><bold>空岛四层权限体系：</bold>"
+  owner-entry: " <gold>- 岛主</gold> <white>(<owner>)</white> <dark_gray>(最高全部权限)</dark_gray> <members>"
+  list-entry: " <gray>- <white><role></white> <dark_gray>(优先级=<priority>, 模板=<template>)</dark_gray> <inspect>"
+  coop-entry: " <green>- 临时协助 (Coop)</green> <dark_gray>(默认模板=<template>, 倒计时=<duration>, 岛主离线=<owner_offline>, 全员离线=<team_offline>)</dark_gray> <manage> <policy>"
+  guest-entry: " <light_purple>- 访客</light_purple> <dark_gray>(模板=<template>)</dark_gray> <inspect>"
+  members-button: "<white>[成员列表]</white>"
+  inspect-button: "<aqua>[查看详情]</aqua>"
+  manage-button: "<green>[管理协作者]</green>"
+  policy-button: "<yellow>[失效策略]</yellow>"
+  created: "<green>已创建权限组 <white><role></white>。"
+  deleted: "<yellow>已删除权限组 <white><role></white>。"
+  unknown-role: "<red>未知权限组：<role>"
+  assigned: "<green>已将 <white><player></white> 分配至权限组 <aqua><role></aqua>。"
+  unknown-permission: "<red>未知的权限节点。"
+  perm-updated: "<green>已更新权限组 <aqua><role></aqua> 的 <white><perm></white> -> <state>。"
+  info-header: "<aqua><bold>权限组详情：<white><role></white></bold> <gray>(<group>)</gray>"
+  info-entry: " <gray>- <white><perm></white>: <state> <buttons>"
+
+guest:
+  list-header: "<light_purple><bold>访客权限配置</bold> <gray>(<group>)</gray>"
+  list-entry: " <gray>- <white><perm></white>: <state> <dark_gray>(默认:<default>)</dark_gray> <buttons>"
+  perm-updated: "<green>已更新访客权限 <white><perm></white> -> <state>。"
+  unknown-permission: "<red>未知的权限节点。"
+
+member:
+  not-member: "<red><white><player></white> 不是你的空岛正式成员。"
+  perm-header: "<aqua><bold>成员特权覆盖：<white><player></white></bold> <gray>(<group>)</gray>"
+  perm-entry: " <gray>- <white><perm></white>: <state> <dark_gray>(实际生效:<effective>)</dark_gray> <buttons>"
+  perm-updated: "<green>已更新成员 <white><player></white> 的独立权限 <white><perm></white> -> <state>。"
+
+coop:
+  list-header: "<green><bold>临时协助列表（<count>）：</bold> <policy>"
+  list-empty: "<gray>当前没有任何生效中的临时协助授权。"
+  list-entry: " <gray>- <white><player></white> <dark_gray>(模板=<tpl>, 剩余=<remaining>)</dark_gray> <owner_toggle> <team_toggle> <coop_toggle> <extend> <revoke>"
+  policy-button: "<yellow>[策略设置]</yellow>"
+  toggle-button: "<yellow>[切换]</yellow>"
+  owner-off-on: "<green>[岛主离线收回:开]</green>"
+  owner-off-off: "<gray>[岛主离线收回:关]</gray>"
+  team-off-on: "<green>[全员离线收回:开]</green>"
+  team-off-off: "<gray>[全员离线收回:关]</gray>"
+  helper-off-on: "<green>[助手离线收回:开]</green>"
+  helper-off-off: "<gray>[助手离线收回:关]</gray>"
+  extend-button: "<aqua>[+30分钟]</aqua>"
+  revoke-button: "<red>[收回]</red>"
+  added: "<green>已授予 <white><player></white> 临时协助权限（模板：<tpl>，时效：<remaining>）。"
+  added-target: "<green><white><owner></white> 授予了你空岛临时协助权限（模板：<tpl>，时效：<remaining>）。"
+  updated: "<green>已更新 <white><player></white> 的临时协助：<dark_gray>模板=<tpl>, 剩余=<remaining>, 岛主离线=</dark_gray><owner_offline><dark_gray>, 全员离线=</dark_gray><team_offline><dark_gray>, 助手离线=</dark_gray><coop_offline>。"
+  removed: "<yellow>已收回 <white><player></white> 的临时协助权限。"
+  removed-target: "<yellow>你在 <white><owner></white> 空岛上的临时协助权限已被收回。"
+  not-coop: "<yellow><white><player></white> 当前不是你空岛的临时协助者。"
+  already-member: "<red><white><player></white> 已经是岛主或正式成员，无需临时协助。"
+  banned: "<red><white><player></white> 在你的空岛黑名单中。"
+  max-duration: "<red>请求的临时协助时长超过服务器上限（最多 <yellow><max> 分钟</yellow>）。"
+  failed: "<red>临时协助操作失败：<error>"
+  policy-header: "<green><bold>空岛临时协助默认策略：</bold>"
+  policy-template: " <gray>- 默认协作模板：<yellow><template></yellow> <inspect>"
+  policy-duration: " <gray>- 倒计时过期间隔：<white><duration></white> <presets>"
+  policy-no-timer: "<gray>[不限时长]</gray>"
+  policy-no-timer-active: "<aqua><bold>[不限时长]</bold></aqua>"
+  policy-owner-offline: " <gray>- 岛主离线自动收回：<state> <toggle>"
+  policy-team-offline: " <gray>- 全岛成员离线收回：<state> <toggle>"
+  policy-coop-offline: " <gray>- 协助者离线即收回：<state> <toggle>"
+  policy-updated: "<green>已保存空岛临时协助默认策略。"
+
+template:
+  presets-header: "<aqua><bold>服务器预设模板：</bold>"
+  preset-entry: " <gray>- <yellow><key></yellow> <dark_gray>(<scope>)</dark_gray> <white><name></white> <view>"
+  own-header: "<aqua><bold>你的自定义模板：</bold>"
+  own-entry: " <gray>- <green><key></green> <dark_gray>(<scope>)</dark_gray> <white><name></white> <view>"
+  view-button: "<aqua>[查看]</aqua>"
+  clone-button: "<yellow>[复制为自定义]</yellow>"
+  invalid-scope: "<red>无效的作用域，可用值：role, member, guest, setting。"
+  created: "<green>已创建权限模板 <yellow><key></yellow> (<scope>)。"
+  already-exists: "<red>你已拥有名为 <yellow><key></yellow> 的模板。"
+  unknown: "<red>未找到权限模板：<template>"
+  invalid-mode: "<red>无效的绑定模式，可用值：linked（实时同步）或 snapshot（一次性快照）。"
+  applied: "<green>已将模板 <yellow><template></yellow> (<mode>) 应用到 <white><scope>:<target></white>。"
+  info-header: "<yellow><bold>模板详情：<white><key></white></bold> <dark_gray>(<scope>, <source>)</dark_gray> <gray>(<group>)</gray> <actions>"
+  info-entry: " <gray>- <white><flag></white>: <state> <buttons>"
+  info-entry-readonly: " <gray>- <white><flag></white>: <state>"
+  updated: "<green>已更新模板 <yellow><key></yellow> 的 <white><flag></white> -> <state>。"
+  renamed: "<green>已将模板 <yellow><old></yellow> 重命名为 <yellow><key></yellow>（<name>）。"
+  deleted: "<yellow>已删除自定义模板 <white><key></white>。"
+  preset-protected: "<red>服务器预设模板为只读模板，请先使用 <yellow>/is template create</yellow> 克隆修改。"
+  not-owner: "<red>你只能修改自己创建的自定义模板。"
+  unknown-flag: "<red>未找到适用于该模板作用域的权限或设置项。"
+  scope-mismatch: "<red>源模板的作用域（<source_scope>）与 <scope> 不匹配。"
+
+setting:
+  list-header: "<aqua><bold>空岛环境设置</bold> <gray>(<group>)</gray>"
+  list-entry: " <gray>- <white><setting></white>: <state> <toggle>"
+  toggle-button: "<yellow>[切换]</yellow>"
+  state-on: "<green>开启</green>"
+  state-off: "<red>关闭</red>"
+  unknown: "<red>未知的设置项。"
+  updated: "<green>已将设置 <white><setting></white> 设为 <yellow><value></yellow>。"
+
+warp:
+  list-header: "<light_purple><bold>空岛地标列表（<count>）：</bold>"
+  list-entry: " <gray>- <yellow><warp></yellow> <dark_gray>(<visibility>)</dark_gray>"
+  teleporting: "<green>正在传送至地标 <light_purple><warp></light_purple>..."
+  set: "<green>已将当前位置保存为地标 <light_purple><warp></light_purple>。"
+  deleted: "<yellow>已删除地标 <white><warp></white>。"
+  not-found: "<red>未找到名为 <white><warp></white> 的地标。"
+  max-warps: "<red>当前空岛的地标数量已达上限（最多 <yellow><max></yellow> 个）。"
+  failed: "<red>地标操作失败：<error>"
+
+chat:
+  enabled: "<aqua>空岛队伍聊天模式已<bold>开启</bold>。"
+  disabled: "<yellow>空岛队伍聊天模式已<bold>关闭</bold>。"
+
+name:
+  updated: "<green>已将空岛名称更改为 <white><name></white>。"
+
+desc:
+  updated: "<green>已更新空岛简介描述。"
+
+biome:
+  specify: "<yellow>用法：/is biome <群系名>"
+  unknown: "<red>未知的生物群系：<white><biome></white>。"
+  updated: "<green>已将空岛群系更改为 <aqua><biome></aqua>。"
+
+fly:
+  enabled: "<green>空岛飞行已<bold>开启</bold>。"
+  disabled: "<yellow>空岛飞行已<bold>关闭</bold>。"
+
+ui:
+  invalid-mode: "<red>无效的界面模式，可用值：auto, chest, dialog。"
+  mode-updated: "<green>已将个人界面偏好切换为 <aqua><mode></aqua>。"
+
+lang:
+  updated: "<green>已将个人语言偏好切换为 <aqua><locale></aqua>。"
+
+economy:
+  insufficient: "<red>余额不足，所需费用：<gold><cost></gold>。"
+
+preview:
+  not-found: "<red>未找到蓝图包：<white><bundle></white>。"
+  unavailable: "<red>蓝图预览当前不可用或未开启。"
+  no-permission: "<red>你没有权限（<yellow><permission></yellow>）预览此蓝图。"
+  missing-schematic: "<red>无法预览蓝图：对应的结构文件缺失。"
+  empty: "<red>无法预览蓝图：该结构中没有可渲染的方块。"
+  error: "<red>加载蓝图预览失败，请稍后重试。"
+  not-active: "<yellow>你当前并未处于蓝图预览状态。"
+
+visual:
+  unavailable: "<red>全息与 NPC 可视化服务不可用（未启用 PacketEvents）。"
+
+hologram:
+  list-header: "<aqua><bold>空岛全息列表（<count>）：</bold>"
+  list-entry: " <gray>- <yellow><id></yellow> <gray>@ (<x>, <y>, <z>)"
+  limit-reached: "<red>当前空岛的全息数量已达上限（最多 <yellow><max></yellow> 个）。"
+  created: "<green>已在当前位置创建全息 <yellow><id></yellow>。"
+  not-found: "<red>未找到编号为 <white><id></white> 的全息。"
+  removed: "<yellow>已移除全息 <white><id></white>。"
+  cleared: "<yellow>已清除空岛上的所有全息。"
+
+npc:
+  list-header: "<aqua><bold>空岛 NPC 列表（<count>）：</bold>"
+  list-entry: " <gray>- <yellow><id></yellow> <white><name></white>"
+  limit-reached: "<red>当前空岛的 NPC 数量已达上限（最多 <yellow><max></yellow> 个）。"
+  spawned: "<green>已在当前位置生成 NPC <yellow><id></yellow>。"
+  not-found: "<red>未找到编号为 <white><id></white> 的 NPC。"
+  removed: "<yellow>已移除 NPC <white><id></white>。"
+  cleared: "<yellow>已清除空岛上的所有 NPC。"
+
+blueprint-gui:
+  list-title: "<dark_aqua>蓝图包管理 (<page>/<pages>)"
+  list-entry-hint: "<yellow>左键：编辑蓝图包 | <aqua>右键：预览蓝图"
+  editor-title: "<dark_aqua>编辑蓝图：<yellow><id>"
+  btn-new-bundle: "<green>新建蓝图包"
+  lore-new-bundle: "<gray>点击在 blueprints.yml 中创建新的蓝图包。"
+  btn-reload: "<yellow>重载蓝图配置"
+  lore-reload: "<gray>从磁盘重新加载 blueprints.yml 与原理图文件。"
+  btn-close: "<red>关闭"
+  btn-back: "<red>返回列表"
+  new-id-title: "<green>新建蓝图包"
+  new-id-prompt: "<gray>请输入新蓝图包 ID（支持字母、数字、_ 或 -）"
+  confirm-delete-title: "<dark_red>确认删除蓝图包"
+  confirm-delete-body: "<red>确认从 blueprints.yml 中删除蓝图包 <white><id></white> 吗？"
+  invalid-schematic: "<red>无效的原理图文件名（仅允许字母、数字、'.'、'_'、'-'，禁止路径分隔符）。"

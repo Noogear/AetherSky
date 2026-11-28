@@ -5,6 +5,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.api.visual.BorderService;
+import com.aether.sky.api.visual.DisplayOverlayService;
 import com.aether.sky.api.visual.HologramHandle;
 import com.aether.sky.api.visual.HologramService;
 import com.aether.sky.api.visual.NpcHandle;
@@ -30,6 +31,7 @@ public final class DefaultVisualService implements VisualService {
     private volatile HologramService holograms = NOOP_HOLOGRAMS;
     private volatile NpcService npcs = NOOP_NPCS;
     private volatile BorderService borders;
+    private volatile DisplayOverlayService overlays = DisplayOverlayService.NOOP;
 
     public DefaultVisualService(Plugin plugin) {
         this.borders = new PaperBorderService(plugin);
@@ -47,6 +49,10 @@ public final class DefaultVisualService implements VisualService {
         this.borders = service;
     }
 
+    public void installOverlayService(DisplayOverlayService service) {
+        this.overlays = service;
+    }
+
     @Override
     public HologramService holograms() {
         return holograms;
@@ -60,6 +66,11 @@ public final class DefaultVisualService implements VisualService {
     @Override
     public BorderService borders() {
         return borders;
+    }
+
+    @Override
+    public DisplayOverlayService overlays() {
+        return overlays;
     }
 
     public static final class PaperBorderService implements BorderService {

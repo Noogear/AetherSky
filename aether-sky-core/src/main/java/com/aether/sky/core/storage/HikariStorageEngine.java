@@ -635,6 +635,18 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         });
     }
 
+    public CompletableFuture<Void> updateRadii(UUID islandId, int radius, int maxRadius) {
+        return executeAsync(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE " + prefix + "islands SET protection_radius = ?, max_radius = ? WHERE id = ?")) {
+                ps.setInt(1, radius);
+                ps.setInt(2, maxRadius);
+                ps.setString(3, islandId.toString());
+                ps.executeUpdate();
+            }
+        });
+    }
+
     public CompletableFuture<Void> updateOwner(UUID islandId, UUID newOwner) {
         return executeAsync(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
@@ -1433,6 +1445,49 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         } else {
             ps.setString(index, value.toString());
         }
+    }
+
+    public record PoolStats(
+            String dialect,
+            String tablePrefix,
+            int activeConnections,
+            int idleConnections,
+            int totalConnections,
+            int threadsAwaitingConnection,
+            int pendingFlagWrites,
+            int pendingChunkWrites,
+            int pendingRoleWrites,
+            int pendingMetaWrites
+    ) {
+    }
+
+    public PoolStats poolStats() {
+        int active = -1;
+        int idle = -1;
+        int total = -1;
+        int awaiting = -1;
+        try {
+            var mx = dataSource.getHikariPoolMXBean();
+            if (mx != null) {
+                active = mx.getActiveConnections();
+                idle = mx.getIdleConnections();
+                total = mx.getTotalConnections();
+                awaiting = mx.getThreadsAwaitingConnection();
+            }
+        } catch (Throwable ignored) {
+        }
+        return new PoolStats(
+                dialect.name(),
+                prefix,
+                active,
+                idle,
+                total,
+                awaiting,
+                dirtyIslandFlags.size(),
+                dirtyIslandChunks.size(),
+                dirtyRoles.size(),
+                dirtyMetaUpserts.size() + dirtyMetaDeletes.size()
+        );
     }
 
     @Override

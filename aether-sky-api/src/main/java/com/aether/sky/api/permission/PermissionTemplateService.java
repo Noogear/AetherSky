@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -52,4 +53,8 @@ public interface PermissionTemplateService {
     CompletableFuture<Void> applyToSettings(Island island, UUID templateId, TemplateBindingMode mode);
 
     CompletableFuture<Integer> reloadPresets();
+
+    default Set<UUID> linkedIslands(UUID templateId) {
+        return Set.of();
+    }
 }

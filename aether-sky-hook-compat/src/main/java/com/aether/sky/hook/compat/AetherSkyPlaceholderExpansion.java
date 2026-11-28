@@ -80,7 +80,10 @@ public final class AetherSkyPlaceholderExpansion extends PlaceholderExpansion {
             case "island_bans_count" -> ownIsland.map(i -> String.valueOf(i.membership().banned().size())).orElse("0");
             case "island_warps_count" -> ownIsland.map(i -> String.valueOf(AetherSkyAPI.islands().getWarps(i).size())).orElse("0");
             case "island_radius" -> ownIsland.map(i -> String.valueOf(i.geometry().protectionRadius())).orElse("0");
+            case "island_min_radius" -> ownIsland.map(i -> String.valueOf(AetherSkyAPI.islands().radiusBounds(i).min())).orElse("0");
+            case "island_max_radius" -> ownIsland.map(i -> String.valueOf(i.geometry().maxRadius())).orElse("0");
             case "island_diameter", "island_size" -> ownIsland.map(i -> String.valueOf(i.geometry().protectionRadius() * 2 + 1)).orElse("0");
+            case "island_max_diameter" -> ownIsland.map(i -> String.valueOf(i.geometry().maxRadius() * 2 + 1)).orElse("0");
             case "island_center_x" -> ownIsland.map(i -> String.valueOf(i.geometry().centerX())).orElse("0");
             case "island_center_y" -> ownIsland.map(i -> String.valueOf(i.geometry().centerY())).orElse("0");
             case "island_center_z" -> ownIsland.map(i -> String.valueOf(i.geometry().centerZ())).orElse("0");

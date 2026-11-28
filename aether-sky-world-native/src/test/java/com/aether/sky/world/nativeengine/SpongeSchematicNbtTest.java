@@ -146,6 +146,191 @@ class SpongeSchematicNbtTest {
         assertEquals(0.5, parsed.entities().getFirst().dx());
     }
 
+    @Test
+    void spongeV2BiomesAirVoxelsMetadataAndEntitiesRoundTrip(@TempDir Path tempDir) throws Exception {
+        Path file = tempDir.resolve("rich_v2.schem");
+        Map<String, Integer> palette = new LinkedHashMap<>();
+        palette.put("minecraft:air", 0);
+        palette.put("minecraft:stone", 1);
+        palette.put("minecraft:oak_sign", 2);
+
+        // 2x1x2 = 4 blocks: (0,0)=air, (1,0)=stone, (0,1)=oak_sign, (1,1)=air
+        byte[] blockData = new byte[]{0, 1, 2, 0};
+
+        var signBe = new SpongeSchematicReader.ParsedBlockEntity(
+                -1, 0, 0, "minecraft:sign",
+                Map.of(
+                        "is_waxed", (byte) 1,
+                        "front_text", Map.of(
+                                "has_glowing_text", (byte) 1,
+                                "messages", List.of("{\"text\":\"Rich\"}")
+                        )
+                )
+        );
+        var chestBe = new SpongeSchematicReader.ParsedBlockEntity(
+                0, 0, -1, "minecraft:chest",
+                Map.of("AetherItemBytes", Map.of("0", new byte[]{1, 2, 3, 4}))
+        );
+
+        var villager = new SpongeSchematicReader.ParsedEntity(
+                0.5, 1.0, 0.5, "minecraft:villager",
+                Map.of("Profession", "minecraft:farmer", "CustomName", "\"Guide\"")
+        );
+        var stand = new SpongeSchematicReader.ParsedEntity(
+                1.5, 1.0, 1.5, "minecraft:armor_stand",
+                Map.of("ShowArms", (byte) 1, "NoGravity", (byte) 1)
+        );
+
+        Map<String, Integer> biomePalette = new LinkedHashMap<>();
+        biomePalette.put("minecraft:plains", 0);
+        biomePalette.put("minecraft:cherry_grove", 1);
+        byte[] biomeData = new byte[]{0, 1, 1, 0};
+        Map<String, Object> metadata = Map.of("Name", "Cherry Starter", "Author", "AetherSky");
+
+        SpongeSchematicReader.writeSpongeV2(
+                file, 2, 1, 2, -1, 0, -1,
+                palette, blockData,
+                List.of(signBe, chestBe),
+                List.of(villager, stand),
+                biomePalette, biomeData, metadata
+        );
+
+        SpongeSchematicReader.ParsedSchematic parsed = SpongeSchematicReader.read(file);
+        assertEquals(2, parsed.version());
+        assertEquals(2, parsed.nonAirVoxels().size());
+        assertEquals(2, parsed.airVoxels().size());
+        assertEquals(2, parsed.blockEntities().size());
+        assertEquals(2, parsed.entities().size());
+        assertEquals(4, parsed.biomes().size());
+        assertEquals("minecraft:cherry_grove", parsed.biomes().get(1).biomeKey());
+        assertEquals("Cherry Starter", parsed.metadata().get("Name"));
+        assertInstanceOf(Map.class, parsed.blockEntities().get(1).nbt().get("AetherItemBytes"));
+    }
+
+    @Test
+    void snbtConverterSerializesItemComponentsAndEntityNbtCleanly() {
+        String itemSpec = SnbtConverter.toItemComponentSpec("diamond_sword", Map.of(
+                "minecraft:custom_name", "\"Starter Blade\"",
+                "minecraft:unbreakable", Map.of("show_in_tooltip", true),
+                "AetherIgnored", "nope"
+        ));
+        assertTrue(itemSpec.startsWith("minecraft:diamond_sword["));
+        assertTrue(itemSpec.contains("minecraft:custom_name=\"\\\"Starter Blade\\\"\""));
+        assertTrue(itemSpec.contains("minecraft:unbreakable={show_in_tooltip:1b}"));
+        assertFalse(itemSpec.contains("AetherIgnored"));
+
+        String entSnbt = SnbtConverter.toEntitySnbt("cow", Map.of(
+                "Pos", List.of(1.0, 2.0, 3.0),
+                "UUID", new int[]{1, 2, 3, 4},
+                "Age", -24000,
+                "Silent", (byte) 1,
+                "AetherSnapshot", "skip"
+        ));
+        assertTrue(entSnbt.contains("id:\"minecraft:cow\""));
+        assertTrue(entSnbt.contains("Age:-24000"));
+        assertTrue(entSnbt.contains("Silent:1b"));
+        assertFalse(entSnbt.contains("Pos:"));
+        assertFalse(entSnbt.contains("UUID:"));
+        assertFalse(entSnbt.contains("AetherSnapshot"));
+    }
+
+    @Test
+    void spongeV3RoundTrips3dBiomesBlockEntitiesEntitiesAndMetadata(@TempDir Path tempDir) throws Exception {
+        Path file = tempDir.resolve("v3_roundtrip.schem");
+        Map<String, Integer> palette = new LinkedHashMap<>();
+        palette.put("minecraft:air", 0);
+        palette.put("minecraft:stone", 1);
+        byte[] blockData = new byte[]{1, 0, 1, 1}; // 2x2x1
+
+        Map<String, Integer> biomePalette = new LinkedHashMap<>();
+        biomePalette.put("minecraft:plains", 0);
+        biomePalette.put("minecraft:cherry_grove", 1);
+        byte[] biomeData = new byte[]{0, 1, 1, 0};
+
+        var be = new SpongeSchematicReader.ParsedBlockEntity(0, 0, 0, "minecraft:chest", Map.of("CustomName", "\"Box\""));
+        var ent = new SpongeSchematicReader.ParsedEntity(0.5, 1.0, 0.5, "minecraft:cow", Map.of("Age", -100));
+        SpongeSchematicReader.writeSpongeV3(
+                file, 2, 2, 1, 0, 0, 0,
+                palette, blockData, List.of(be), List.of(ent),
+                biomePalette, biomeData, Map.of("AetherSpawnYaw", 90.0f)
+        );
+
+        SpongeSchematicReader.ParsedSchematic parsed = SpongeSchematicReader.read(file);
+        assertEquals(3, parsed.version());
+        assertEquals(3, parsed.nonAirVoxels().size());
+        assertEquals(1, parsed.airVoxels().size());
+        assertEquals(4, parsed.biomes().size());
+        assertEquals("minecraft:cherry_grove", parsed.biomes().get(1).biomeKey());
+        assertEquals(1, parsed.biomes().get(2).dy());
+        assertEquals(1, parsed.blockEntities().size());
+        assertEquals("\"Box\"", parsed.blockEntities().getFirst().nbt().get("CustomName"));
+        assertEquals(1, parsed.entities().size());
+        assertEquals("minecraft:cow", parsed.entities().getFirst().id());
+    }
+
+    @Test
+    void readerRejectsMalformedDimensionsTruncatedOrTrailingDataAndOversizedTags(@TempDir Path tempDir) throws Exception {
+        // 1. Int-overflow dimensions (40000 * 40000 * 4 > Integer.MAX_VALUE)
+        Path overflowFile = tempDir.resolve("overflow.schem");
+        writeMinimalV2(overflowFile, (short) 30000, (short) 30000, (short) 30000, new byte[]{0});
+        assertThrows(java.io.IOException.class, () -> SpongeSchematicReader.read(overflowFile));
+
+        // 2. Truncated BlockData (2x1x1 = 2 voxels, only 1 byte)
+        Path truncatedFile = tempDir.resolve("truncated.schem");
+        writeMinimalV2(truncatedFile, (short) 2, (short) 1, (short) 1, new byte[]{0});
+        assertThrows(java.io.IOException.class, () -> SpongeSchematicReader.read(truncatedFile));
+
+        // 3. Trailing bytes in BlockData (1x1x1 = 1 voxel, 2 bytes)
+        Path trailingFile = tempDir.resolve("trailing.schem");
+        writeMinimalV2(trailingFile, (short) 1, (short) 1, (short) 1, new byte[]{0, 0});
+        assertThrows(java.io.IOException.class, () -> SpongeSchematicReader.read(trailingFile));
+
+        // 4. Negative / oversized TAG_BYTE_ARRAY length
+        Path badArrFile = tempDir.resolve("bad_arr.schem");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(badArrFile))))) {
+            out.writeByte(10);
+            writeStr(out, "Schematic");
+            out.writeByte(7);
+            writeStr(out, "BlockData");
+            out.writeInt(-5);
+            out.writeByte(0);
+        }
+        assertThrows(java.io.IOException.class, () -> SpongeSchematicReader.read(badArrFile));
+
+        // 5. Deeply nested NBT (>64)
+        Path deepFile = tempDir.resolve("deep.schem");
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(deepFile))))) {
+            for (int i = 0; i < 70; i++) {
+                out.writeByte(10);
+                writeStr(out, "n");
+            }
+            for (int i = 0; i < 70; i++) {
+                out.writeByte(0);
+            }
+        }
+        assertThrows(java.io.IOException.class, () -> SpongeSchematicReader.read(deepFile));
+    }
+
+    private static void writeMinimalV2(Path file, short w, short h, short l, byte[] blockData) throws Exception {
+        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new GZIPOutputStream(Files.newOutputStream(file))))) {
+            out.writeByte(10);
+            writeStr(out, "Schematic");
+            writeInt(out, "Version", 2);
+            writeShort(out, "Width", w);
+            writeShort(out, "Height", h);
+            writeShort(out, "Length", l);
+            out.writeByte(10);
+            writeStr(out, "Palette");
+            writeInt(out, "minecraft:air", 0);
+            out.writeByte(0);
+            out.writeByte(7);
+            writeStr(out, "BlockData");
+            out.writeInt(blockData.length);
+            out.write(blockData);
+            out.writeByte(0);
+        }
+    }
+
     private static void writeStr(DataOutputStream out, String s) throws Exception {
         byte[] b = s.getBytes(StandardCharsets.UTF_8);
         out.writeShort(b.length);

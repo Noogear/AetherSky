@@ -2,7 +2,9 @@ package com.aether.sky.api;
 
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.addon.AddonManager;
+import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.island.IslandManager;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
@@ -61,6 +63,14 @@ public interface AetherSkyProvider {
 
     default UiService ui() {
         return UiService.NOOP;
+    }
+
+    default BlueprintService blueprints() {
+        return BlueprintService.NOOP;
+    }
+
+    default EconomyService economy() {
+        return EconomyService.NOOP;
     }
 
     default boolean isBypassing(Player player) {
