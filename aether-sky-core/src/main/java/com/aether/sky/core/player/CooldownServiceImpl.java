@@ -129,6 +129,20 @@ public final class CooldownServiceImpl implements CooldownService {
         });
     }
 
+    
+    public CompletableFuture<Integer> purgeExpired() {
+        long now = System.currentTimeMillis();
+        cache.values().forEach(map -> map.entrySet().removeIf(e -> e.getValue() <= now));
+        String p = storage.tablePrefix();
+        return storage.queryAsync(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM " + p + "player_cooldowns WHERE expires_at <= ?")) {
+                ps.setLong(1, now);
+                return ps.executeUpdate();
+            }
+        });
+    }
+
     private static String normalize(String key) {
         return key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
     }

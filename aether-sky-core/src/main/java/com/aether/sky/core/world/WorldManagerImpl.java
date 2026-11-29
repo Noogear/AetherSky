@@ -92,7 +92,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
 
     @Override
     public boolean supportsDynamicWorlds() {
-        return !PaperRuntime.isFolia();
+        return !PaperRuntime.isFolia() || FoliaWorldForkBridge.isSupportedFork();
     }
 
     @Override
@@ -117,9 +117,21 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
             return CompletableFuture.completedFuture(existing);
         }
         if (PaperRuntime.isFolia()) {
+            WorldCreator forkCreator = new WorldCreator(spec.worldName())
+                    .environment(spec.environment())
+                    .seed(spec.seed());
+            if (spec.voidGenerator()) {
+                Biome biome = resolveBiome(spec.defaultBiome());
+                forkCreator.generator(biome != null ? new VoidChunkGenerator(biome) : voidGenerator);
+            }
+            CompletableFuture<World> forkFuture = FoliaWorldForkBridge.tryCreateWorldAsync(forkCreator);
+            if (forkFuture != null) {
+                logger.info("Creating Skyblock world '{}' via Folia fork dynamic world API.", spec.worldName());
+                return forkFuture;
+            }
             logger.warn("Folia runtime detected and world '{}' is not loaded. "
-                    + "Dynamic Bukkit.createWorld() is disabled on Folia; pre-configure '{}' in bukkit.yml "
-                    + "(with 'generator: AetherSky') or server.properties (level-name), or use MoreFoWorld.",
+                    + "Dynamic Bukkit.createWorld() is disabled on upstream Folia; pre-configure '{}' in bukkit.yml "
+                    + "(with 'generator: AetherSky') or use Canvas/Luminol/MoreFoWorld.",
                     spec.worldName(), spec.worldName());
             return CompletableFuture.failedFuture(new UnsupportedOperationException(
                     "World '" + spec.worldName() + "' must be pre-configured in bukkit.yml on Folia."));

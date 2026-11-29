@@ -14,6 +14,12 @@ import com.aether.sky.core.spi.DefaultIslandModifierService;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
 import com.aether.sky.core.world.IslandSnapshotServiceImpl;
+import com.aether.sky.core.world.RegionPurgeService;
+import com.aether.sky.core.maintenance.HousekeepingService;
+import com.aether.sky.core.sync.ClusterPresenceService;
+import com.aether.sky.core.sync.NoOpClusterSyncBus;
+import com.aether.sky.core.island.SpatialIslandIndex;
+import com.aether.sky.api.island.IslandGeometry;
 import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.world.WorldEditEngine;
 import java.nio.file.Files;
@@ -191,7 +197,7 @@ class SchemaV5AndCoreInfraTest {
         Files.writeString(islandDir.resolve("snap-2.schem"), "dummy2");
 
         WorldEditEngine mockEngine = mock(WorldEditEngine.class);
-        CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, true, true, 2);
+        CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, true, true, 2, 90, 60, false);
         IslandSnapshotServiceImpl svc = new IslandSnapshotServiceImpl(
                 tempDir, () -> mockEngine, () -> maint, com.aether.sky.api.audit.AuditLogService.NOOP
         );
@@ -202,5 +208,68 @@ class SchemaV5AndCoreInfraTest {
         assertTrue(svc.deleteSnapshot(islandId, "snap-1"));
         assertEquals(1, svc.listSnapshots(islandId).size());
         assertFalse(svc.deleteSnapshot(islandId, "nonexistent"));
+    }
+
+    @Test
+    void regionPurgeDeletesOnlyUnoccupiedMcaFiles(@TempDir Path tempDir) throws Exception {
+        Path regionDir = tempDir.resolve("region");
+        Files.createDirectories(regionDir);
+        Files.writeString(regionDir.resolve("r.0.0.mca"), "occupied-region-data");
+        Files.writeString(regionDir.resolve("r.5.5.mca"), "empty-region-data");
+
+        Island occupied = mock(Island.class);
+        IslandGeometry geo = mock(IslandGeometry.class);
+        when(occupied.id()).thenReturn(UUID.randomUUID());
+        when(occupied.gameModeId()).thenReturn("classic");
+        when(occupied.geometry()).thenReturn(geo);
+        when(geo.primaryWorld()).thenReturn("skyblock");
+        when(geo.centerX()).thenReturn(0);
+        when(geo.centerZ()).thenReturn(0);
+        when(geo.maxRadius()).thenReturn(100);
+
+        SpatialIslandIndex spatial = mock(SpatialIslandIndex.class);
+        when(spatial.allActiveIslands()).thenReturn(List.of(occupied));
+
+        RegionPurgeService purge = new RegionPurgeService(spatial);
+        RegionPurgeService.PurgeReport report = purge.purgeEmptyRegionsInDir(regionDir, "skyblock", null, List.of());
+        assertEquals(2, report.scannedRegions());
+        assertEquals(1, report.deletedRegions());
+        assertTrue(Files.exists(regionDir.resolve("r.0.0.mca")));
+        assertFalse(Files.exists(regionDir.resolve("r.5.5.mca")));
+    }
+
+    @Test
+    void housekeepingPresenceAndSpawnRegionWork(@TempDir Path tempDir) throws Exception {
+        CoreConfig.SpawnRegion spawn = new CoreConfig.SpawnRegion(true, "skyblock", 0, 0, 50);
+        assertTrue(spawn.contains("skyblock", 25, -50));
+        assertFalse(spawn.contains("skyblock", 51, 0));
+        assertFalse(spawn.contains("other", 0, 0));
+
+        ClusterPresenceService presence = new ClusterPresenceService(new NoOpClusterSyncBus("node-1"));
+        UUID remotePlayer = UUID.randomUUID();
+        presence.handleRemotePresence(remotePlayer, "node-2", "JOIN");
+        assertEquals(1, presence.remoteOnlineCount());
+        presence.handleRemotePresence(remotePlayer, "node-2", "QUIT");
+        assertEquals(0, presence.remoteOnlineCount());
+
+        ExecutorService io = Executors.newSingleThreadExecutor();
+        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
+                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_hk", "root", "", 4, "aethersky_"
+        );
+        HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
+        try {
+            AuditLogServiceImpl audit = new AuditLogServiceImpl(storage);
+            audit.initializeSequenceSync();
+            CooldownServiceImpl cds = new CooldownServiceImpl(storage);
+            cds.loadAllSync();
+            CoreProfiler profiler = new CoreProfiler();
+            CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, false);
+            HousekeepingService hk = new HousekeepingService(storage, audit, cds, () -> maint, profiler);
+            hk.runOnce().join();
+            assertEquals(1L, profiler.housekeepingRuns());
+        } finally {
+            storage.close();
+            io.shutdownNow();
+        }
     }
 }

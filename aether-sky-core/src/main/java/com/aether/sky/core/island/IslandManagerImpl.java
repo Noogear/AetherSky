@@ -136,7 +136,7 @@ public final class IslandManagerImpl implements IslandManager {
     private volatile @Nullable PlayerDataService playerDataService;
     private volatile @Nullable BlueprintServiceImpl blueprintService;
     private volatile Supplier<CoreConfig.MaintenanceSection> maintenanceConfig =
-            () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5);
+            () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, true);
     private volatile Supplier<CoreConfig.BlueprintSection> blueprintConfig =
             () -> CoreConfig.BlueprintSection.DEFAULTS;
     private volatile Supplier<CoreConfig.EconomySection> economyConfig =
@@ -296,7 +296,7 @@ public final class IslandManagerImpl implements IslandManager {
     public void setMaintenanceConfig(Supplier<CoreConfig.MaintenanceSection> maintenanceConfig) {
         this.maintenanceConfig = maintenanceConfig != null
                 ? maintenanceConfig
-                : () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5);
+                : () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, true);
     }
 
     public void setBlueprintService(@Nullable BlueprintServiceImpl blueprintService) {
@@ -425,6 +425,10 @@ public final class IslandManagerImpl implements IslandManager {
             }
             alloc.initialize(savedNext, recycled, occupied, gm.islandSpacing());
         }
+    }
+
+    public Collection<Island> softDeletedSnapshot() {
+        return List.copyOf(softDeletedIslands.values());
     }
 
     public SpiralSlotAllocator allocatorFor(String gameModeId) {

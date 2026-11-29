@@ -168,7 +168,11 @@ public record CoreConfig(
             @Comment({"Allow non-player entities to travel through portals inside island worlds."})
             @Default("false") boolean allowEntityPortals,
             @Comment({"When true, admins with aethersky.admin.bypass must run /asky bypass to activate bypass mode."})
-            @Default("false") boolean requireBypassToggle
+            @Default("false") boolean requireBypassToggle,
+            @Comment({"Optional public spawn region inside an island world with peaceful visitor protection."})
+            SpawnRegion spawnRegion,
+            @Comment({"World-level default island setting overrides applied outside islands (e.g. pvp: false)."})
+            Map<String, Boolean> worldDefaultSettings
     ) {
         public ProtectionSection(
                 boolean voidTeleportEnabled,
@@ -182,7 +186,15 @@ public record CoreConfig(
         ) {
             this(voidTeleportEnabled, voidTeleportY, allowOffIslandInteract, restrictPlayerMovement,
                     enablePortalRouting, portalCooldownMs, defaultBorderColor, enableObsidianToLava,
-                    true, true, false, false);
+                    true, true, false, false, SpawnRegion.DISABLED, Map.of());
+        }
+
+        public SpawnRegion effectiveSpawnRegion() {
+            return spawnRegion != null ? spawnRegion : SpawnRegion.DISABLED;
+        }
+
+        public Map<String, Boolean> effectiveWorldDefaultSettings() {
+            return worldDefaultSettings != null ? worldDefaultSettings : Map.of();
         }
     }
 
@@ -379,14 +391,47 @@ public record CoreConfig(
         }
     }
 
+    public enum ClusterTransport {
+        SQL,
+        REDIS
+    }
+
+    public record SpawnRegion(
+            @Default("false") boolean enabled,
+            @Default("") String worldName,
+            @Default("0") int centerX,
+            @Default("0") int centerZ,
+            @Range(min = 0, max = 2048)
+            @Default("64") int radius
+    ) {
+        public static final SpawnRegion DISABLED = new SpawnRegion(false, "", 0, 0, 64);
+
+        public boolean contains(String world, int blockX, int blockZ) {
+            if (!enabled || world == null || worldName == null || worldName.isBlank() || !worldName.equals(world)) {
+                return false;
+            }
+            return Math.abs(blockX - centerX) <= radius && Math.abs(blockZ - centerZ) <= radius;
+        }
+    }
+
     public record ClusterSection(
             @Default("false") boolean enabled,
             @Default("node-1") String nodeId,
+            @Comment({"Cluster sync transport: SQL (changelog polling) or REDIS (low-latency Pub/Sub + SET NX PX locks)."})
+            @Default("SQL") ClusterTransport transport,
             @Range(min = 500, max = 60000)
             @Default("3000") int pollIntervalMs,
             @Range(min = 5, max = 1440)
-            @Default("60") int retentionMinutes
+            @Default("60") int retentionMinutes,
+            @Default("127.0.0.1") String redisHost,
+            @Range(min = 1, max = 65535)
+            @Default("6379") int redisPort,
+            @Default("") String redisPassword,
+            @Default("aethersky:sync") String redisChannel
     ) {
+        public ClusterTransport effectiveTransport() {
+            return transport != null ? transport : ClusterTransport.SQL;
+        }
     }
 
     public record MaintenanceSection(
@@ -401,7 +446,15 @@ public record CoreConfig(
             @Default("false") boolean autoSnapshotBeforeDelete,
             @Comment({"Maximum terrain snapshots retained per island (oldest pruned automatically; 0 disables pruning)."})
             @Range(min = 0, max = 50)
-            @Default("5") int maxSnapshotsPerIsland
+            @Default("5") int maxSnapshotsPerIsland,
+            @Comment({"Audit log retention in days (0 disables automatic audit pruning)."})
+            @Range(min = 0, max = 3650)
+            @Default("90") int auditRetentionDays,
+            @Comment({"Interval in minutes for periodic housekeeping (audit/cooldown/lock/tp cleanup)."})
+            @Range(min = 5, max = 1440)
+            @Default("60") int housekeepingIntervalMinutes,
+            @Comment({"Check GitHub Releases asynchronously on startup for newer AetherSky versions."})
+            @Default("true") boolean checkUpdates
     ) {
     }
 

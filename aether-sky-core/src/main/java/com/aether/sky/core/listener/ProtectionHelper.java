@@ -9,6 +9,9 @@ import com.aether.sky.api.permission.BuiltInFlagGroups;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
+import com.aether.sky.api.permission.IslandSetting;
+import com.aether.sky.core.config.CoreConfig;
+import java.util.function.Supplier;
 import com.aether.sky.api.protection.ProtectionRuleRegistry;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.protection.ProtectionRuleRegistryImpl;
@@ -53,6 +56,7 @@ public final class ProtectionHelper {
     private final Set<UUID> bypassToggledOn = ConcurrentHashMap.newKeySet();
     private final Set<UUID> diagnosticPlayers = ConcurrentHashMap.newKeySet();
     private volatile @Nullable CoreProfiler profiler;
+    private volatile Supplier<CoreConfig.ProtectionSection> protectionConfig = () -> new CoreConfig.ProtectionSection(false, -64, false, false, false, 1500, com.aether.sky.api.visual.BorderColor.BLUE, false);
 
     public ProtectionHelper(
             SpatialIndex spatial,
@@ -145,6 +149,34 @@ public final class ProtectionHelper {
         diagnosticPlayers.remove(playerId);
     }
 
+    public void setProtectionConfig(Supplier<CoreConfig.ProtectionSection> protectionConfig) {
+        this.protectionConfig = protectionConfig;
+    }
+
+    public boolean isInSpawnRegion(Location loc) {
+        if (loc.getWorld() == null) {
+            return false;
+        }
+        return protectionConfig.get().effectiveSpawnRegion()
+                .contains(loc.getWorld().getName(), loc.getBlockX(), loc.getBlockZ());
+    }
+
+    public boolean getWorldDefaultSetting(IslandSetting setting) {
+        Map<String, Boolean> map = protectionConfig.get().effectiveWorldDefaultSettings();
+        Boolean override = map.get(setting.key().getKey());
+        return override != null ? override : setting.defaultValue();
+    }
+
+    private boolean isAllowedInSpawnRegion(Player player, IslandPermission permission) {
+        if (hasEffectiveBypass(player)) {
+            return true;
+        }
+        return BuiltInPermissions.TELEPORT_HOME.equals(permission)
+                || BuiltInPermissions.ELYTRA_GLIDE.equals(permission)
+                || BuiltInPermissions.PORTAL_USE.equals(permission)
+                || BuiltInPermissions.INTERACT_BLOCK.equals(permission);
+    }
+
     public void setProfiler(@Nullable CoreProfiler profiler) {
         this.profiler = profiler;
     }
@@ -164,6 +196,12 @@ public final class ProtectionHelper {
     public boolean isAllowed(Player player, Location loc, IslandPermission permission) {
         if (loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
             return true;
+        }
+        if (isInSpawnRegion(loc)) {
+            boolean allowed = isAllowedInSpawnRegion(player, permission);
+            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
+                    hasEffectiveBypass(player) ? "BYPASS" : "SPAWN_REGION");
+            return allowed;
         }
         Optional<Island> islOpt = spatial.getIslandAt(loc);
         if (islOpt.isEmpty()) {
@@ -186,6 +224,21 @@ public final class ProtectionHelper {
             return;
         }
         long startNs = profiler != null ? System.nanoTime() : 0L;
+        if (isInSpawnRegion(loc)) {
+            boolean allowed = isAllowedInSpawnRegion(player, permission);
+            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
+                    hasEffectiveBypass(player) ? "BYPASS" : "SPAWN_REGION");
+            boolean denied = false;
+            if (!allowed && fireDenyEvent(null, player, loc, permission)) {
+                event.setCancelled(true);
+                notifyDenied(player, permission);
+                denied = true;
+            }
+            if (profiler != null) {
+                profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
+            }
+            return;
+        }
         Optional<Island> islOpt = spatial.getIslandAt(loc);
         if (islOpt.isEmpty()) {
             boolean allowed = isOffIslandAllowed(player, permission);

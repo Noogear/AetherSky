@@ -28,6 +28,12 @@ import com.aether.sky.api.spi.IslandScannerService;
 import com.aether.sky.core.audit.AuditLogServiceImpl;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.core.diagnostics.DiagnosticsService;
+import com.aether.sky.core.diagnostics.UpdateChecker;
+import com.aether.sky.core.maintenance.HousekeepingService;
+import com.aether.sky.core.sync.ClusterPresenceService;
+import com.aether.sky.core.sync.RedisClusterSyncBus;
+import com.aether.sky.core.world.ChunkPregenService;
+import com.aether.sky.core.world.RegionPurgeService;
 import com.aether.sky.core.limit.QuotaResolverImpl;
 import com.aether.sky.core.player.CooldownServiceImpl;
 import com.aether.sky.core.spi.DefaultIslandModifierService;
@@ -138,6 +144,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final CoreProfiler profiler;
     private final DiagnosticsService diagnosticsService;
     private final IslandSnapshotServiceImpl snapshotService;
+    private final RegionPurgeService regionPurgeService;
+    private final ChunkPregenService chunkPregenService;
+    private final ClusterPresenceService clusterPresenceService;
+    private final HousekeepingService housekeepingService;
+    private final UpdateChecker updateChecker;
+    private @Nullable ScheduledTask housekeepingTask;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
     private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
@@ -189,7 +201,16 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.storage = new HikariStorageEngine(cfg.database(), dataDir, executors.io());
         this.permissionRegistry = new PermissionRegistryImpl();
         this.protectionRules = new ProtectionRuleRegistryImpl();
-        if (cfg.cluster().enabled() && !storage.isSqlite()) {
+        if (cfg.cluster().enabled() && cfg.cluster().effectiveTransport() == CoreConfig.ClusterTransport.REDIS) {
+            this.syncBus = new RedisClusterSyncBus(
+                    cfg.cluster().redisHost(),
+                    cfg.cluster().redisPort(),
+                    cfg.cluster().redisPassword(),
+                    cfg.cluster().redisChannel(),
+                    cfg.cluster().nodeId(),
+                    executors.io()
+            );
+        } else if (cfg.cluster().enabled() && !storage.isSqlite()) {
             this.syncBus = new SqlClusterSyncBus(storage, cfg.cluster().nodeId(), cfg.cluster().retentionMinutes());
         } else {
             this.syncBus = new NoOpClusterSyncBus(cfg.cluster().nodeId());
@@ -281,6 +302,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.snapshotService = new IslandSnapshotServiceImpl(dataDir, this::worldEdit, () -> configHandle.get().maintenance(), auditLogService);
         this.islandManager.setQuotaResolver(quotaResolver);
         this.islandManager.setSnapshotService(snapshotService);
+        this.protectionHelper.setProtectionConfig(() -> configHandle.get().protection());
+        this.regionPurgeService = new RegionPurgeService(spatialIndex);
+        this.chunkPregenService = new ChunkPregenService(plugin);
+        this.clusterPresenceService = new ClusterPresenceService(syncBus);
+        this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
+        this.updateChecker = new UpdateChecker(plugin.getPluginMeta().getVersion(), executors.io());
     }
 
     public void startup() throws Exception {
@@ -372,7 +399,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 TimeUnit.SECONDS
         );
 
-        if (syncBus instanceof SqlClusterSyncBus sqlSync) {
+        if (syncBus instanceof RedisClusterSyncBus redisSync) {
+            this.clusterSubscription = redisSync.subscribe(this::handleClusterSyncMessage);
+            redisSync.startSubscriber();
+            plugin.getComponentLogger().info("Enabled Redis ClusterSyncBus (node={}).", redisSync.nodeId());
+        } else if (syncBus instanceof SqlClusterSyncBus sqlSync) {
             sqlSync.initializeCursorSync();
             this.clusterSubscription = sqlSync.subscribe(this::handleClusterSyncMessage);
             long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
@@ -389,6 +420,23 @@ public final class AetherSkyCore implements AetherSkyProvider {
             );
             plugin.getComponentLogger().info("Enabled SQL ClusterSyncBus (node={}, pollMs={}).",
                     sqlSync.nodeId(), pollMs);
+        }
+
+        long hkMinutes = Math.max(5L, configHandle.get().maintenance().housekeepingIntervalMinutes());
+        this.housekeepingTask = Bukkit.getAsyncScheduler().runAtFixedRate(
+                plugin,
+                task -> housekeepingService.runOnce(),
+                hkMinutes,
+                hkMinutes,
+                TimeUnit.MINUTES
+        );
+        if (configHandle.get().maintenance().checkUpdates()) {
+            updateChecker.checkAsync().thenAccept(latest -> {
+                if (latest != null && !latest.equalsIgnoreCase(updateChecker.currentVersion())) {
+                    plugin.getComponentLogger().info("A newer AetherSky release is available: {} (current: {}).",
+                            latest, updateChecker.currentVersion());
+                }
+            });
         }
 
         int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
@@ -435,6 +483,20 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 }
             }
             case COOLDOWN_UPDATED -> cooldownService.loadAllSync();
+            case PLAYER_PRESENCE -> {
+                if (msg.targetPlayerId() != null && msg.payload() != null) {
+                    clusterPresenceService.handleRemotePresence(msg.targetPlayerId(), msg.sourceNode(), msg.payload());
+                }
+            }
+            case INVITE_SENT -> {
+                if (msg.targetPlayerId() != null && msg.payload() != null) {
+                    Player target = Bukkit.getPlayer(msg.targetPlayerId());
+                    if (target != null && target.isOnline()) {
+                        target.sendMessage(net.kyori.adventure.text.Component.text(
+                                "You received a cross-server island invite from " + msg.payload() + "."));
+                    }
+                }
+            }
             case PLAYER_EVACUATED -> {
                 if (msg.targetPlayerId() != null && msg.islandId() != null) {
                     Player online = Bukkit.getPlayer(msg.targetPlayerId());
@@ -463,6 +525,13 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     public void shutdown() {
+        if (housekeepingTask != null) {
+            housekeepingTask.cancel();
+            housekeepingTask = null;
+        }
+        if (syncBus instanceof RedisClusterSyncBus redisSync) {
+            redisSync.close();
+        }
         if (flushTask != null) {
             flushTask.cancel();
             flushTask = null;
@@ -689,6 +758,26 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public DiagnosticsService diagnostics() {
         return diagnosticsService;
+    }
+
+    public RegionPurgeService regionPurge() {
+        return regionPurgeService;
+    }
+
+    public ChunkPregenService chunkPregen() {
+        return chunkPregenService;
+    }
+
+    public ClusterPresenceService clusterPresence() {
+        return clusterPresenceService;
+    }
+
+    public HousekeepingService housekeeping() {
+        return housekeepingService;
+    }
+
+    public UpdateChecker updateChecker() {
+        return updateChecker;
     }
 
     public void installUiService(UiService uiService) {

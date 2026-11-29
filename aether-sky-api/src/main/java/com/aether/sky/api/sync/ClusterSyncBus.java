@@ -21,7 +21,9 @@ public interface ClusterSyncBus {
         TEMPLATE_UPDATED,
         PLAYER_EVACUATED,
         COOLDOWN_UPDATED,
-        TEAM_CHAT
+        TEAM_CHAT,
+        INVITE_SENT,
+        PLAYER_PRESENCE
     }
 
     record SyncMessage(
@@ -79,5 +81,13 @@ public interface ClusterSyncBus {
 
     default CompletableFuture<Void> publishTeamChat(UUID islandId, UUID senderId, String formattedPayload) {
         return publish(new SyncMessage(SyncAction.TEAM_CHAT, islandId, null, senderId, nodeId(), formattedPayload));
+    }
+
+    default CompletableFuture<Void> publishInvite(UUID islandId, UUID targetPlayerId, String inviterName) {
+        return publish(new SyncMessage(SyncAction.INVITE_SENT, islandId, null, targetPlayerId, nodeId(), inviterName));
+    }
+
+    default CompletableFuture<Void> publishPlayerPresence(UUID playerId, boolean online) {
+        return publish(new SyncMessage(SyncAction.PLAYER_PRESENCE, null, null, playerId, nodeId(), online ? "JOIN" : "QUIT"));
     }
 }

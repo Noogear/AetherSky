@@ -16,6 +16,7 @@ public final class CoreProfiler {
     private final LongAdder islandDeletes = new LongAdder();
     private final LongAdder dbFlushes = new LongAdder();
     private final LongAdder syncPolls = new LongAdder();
+    private final LongAdder housekeepingRuns = new LongAdder();
 
     public void recordProtectionCheck(boolean denied, long elapsedNanos) {
         protectionChecks.increment();
@@ -45,6 +46,10 @@ public final class CoreProfiler {
 
     public void recordSyncPoll() {
         syncPolls.increment();
+    }
+
+    public void recordHousekeepingRun() {
+        housekeepingRuns.increment();
     }
 
     public long uptimeSeconds() {
@@ -85,5 +90,9 @@ public final class CoreProfiler {
 
     public long syncPolls() {
         return syncPolls.sum();
+    }
+
+    public long housekeepingRuns() {
+        return housekeepingRuns.sum();
     }
 }

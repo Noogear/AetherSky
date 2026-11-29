@@ -103,6 +103,22 @@ public final class CoreAdminCommands {
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
                 .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))
+                .then(Commands.literal("housekeeping")
+                        .then(Commands.literal("run").executes(ctx -> runHousekeeping(core, ctx.getSource().getSender()))))
+                .then(Commands.literal("regions")
+                        .then(Commands.literal("scan")
+                                .then(Commands.argument("world", StringArgumentType.word())
+                                        .executes(ctx -> regionsAction(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "world"), false))))
+                        .then(Commands.literal("purge")
+                                .then(Commands.argument("world", StringArgumentType.word())
+                                        .executes(ctx -> regionsAction(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "world"), true)))))
+                .then(Commands.literal("pregen")
+                        .then(Commands.literal("status").executes(ctx -> pregenStatus(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("stop").executes(ctx -> pregenStop(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("start")
+                                .then(Commands.argument("gamemode", StringArgumentType.word()).suggests(gameModes)
+                                        .then(Commands.argument("slots", IntegerArgumentType.integer(1, 500))
+                                                .executes(ctx -> pregenStart(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "gamemode"), IntegerArgumentType.getInteger(ctx, "slots"), 2))))))
                 .then(Commands.literal("snapshot")
                         .then(Commands.literal("create")
                                 .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
@@ -438,6 +454,75 @@ public final class CoreAdminCommands {
         }
         boolean ok = core.snapshots().deleteSnapshot(islandOpt.get().id(), name);
         sender.sendMessage(Component.text(ok ? "Deleted snapshot '" + name + "'." : "Snapshot not found: " + name));
+        return 1;
+    }
+
+
+    private static int runHousekeeping(AetherSkyCore core, CommandSender sender) {
+        core.housekeeping().runOnce().whenComplete((res, err) -> {
+            if (err != null) {
+                sender.sendMessage(Component.text("Housekeeping failed: " + err.getMessage()));
+            } else {
+                sender.sendMessage(Component.text(
+                        "Housekeeping complete: audit=" + res.purgedAuditRows()
+                                + ", cooldowns=" + res.purgedCooldownRows()
+                                + ", staleTp=" + res.purgedStaleTpRows()));
+            }
+        });
+        return 1;
+    }
+
+    private static int regionsAction(AetherSkyCore core, CommandSender sender, String worldName, boolean purge) {
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) {
+            sender.sendMessage(Component.text("World not loaded: " + worldName));
+            return 1;
+        }
+        var extra = core.mutableIslands().softDeletedSnapshot();
+        if (!purge) {
+            var candidates = core.regionPurge().scanPurgeableRegions(world, extra);
+            long bytes = candidates.stream().mapToLong(c -> c.sizeBytes()).sum();
+            sender.sendMessage(Component.text(
+                    "Scan for '" + worldName + "': " + candidates.size()
+                            + " empty .mca region(s) reclaimable (" + (bytes / 1024L) + " KB)."));
+        } else {
+            var report = core.regionPurge().purgeEmptyRegions(world, extra);
+            sender.sendMessage(Component.text(
+                    "Purged '" + worldName + "': deleted " + report.deletedRegions() + "/" + report.scannedRegions()
+                            + " regions, reclaimed " + (report.reclaimedBytes() / 1024L) + " KB."));
+        }
+        return 1;
+    }
+
+    private static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkRadius) {
+        Optional<GameModeAddon> gm = core.addons().getGameMode(gmId);
+        if (gm.isEmpty()) {
+            sender.sendMessage(Component.text("Unknown game mode: " + gmId));
+            return 1;
+        }
+        sender.sendMessage(Component.text("Starting chunk pregen for '" + gmId + "' (" + slots + " slots)..."));
+        core.chunkPregen().pregenUpcomingSlots(gm.get(), core.mutableIslands().allocatorFor(gmId), slots, chunkRadius)
+                .whenComplete((st, err) -> {
+                    if (err != null) {
+                        sender.sendMessage(Component.text("Pregen failed: " + err.getMessage()));
+                    } else {
+                        sender.sendMessage(Component.text("Pregen finished: " + st.completedChunks() + "/" + st.totalChunks() + " chunks."));
+                    }
+                });
+        return 1;
+    }
+
+    private static int pregenStatus(AetherSkyCore core, CommandSender sender) {
+        var st = core.chunkPregen().status();
+        sender.sendMessage(Component.text(
+                "Pregen running=" + st.running() + ", world=" + st.worldName()
+                        + ", progress=" + st.completedChunks() + "/" + st.totalChunks()));
+        return 1;
+    }
+
+    private static int pregenStop(AetherSkyCore core, CommandSender sender) {
+        boolean stopped = core.chunkPregen().cancel();
+        sender.sendMessage(Component.text(stopped ? "Cancelled active chunk pregen." : "No chunk pregen is running."));
         return 1;
     }
 

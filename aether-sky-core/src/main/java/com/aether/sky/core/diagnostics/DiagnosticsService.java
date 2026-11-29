@@ -86,6 +86,9 @@ public final class DiagnosticsService {
         sb.append("IslandDeletes: ").append(p.islandDeletes()).append("\n");
         sb.append("DbFlushes: ").append(p.dbFlushes()).append("\n");
         sb.append("SyncPolls: ").append(p.syncPolls()).append("\n");
+        sb.append("HousekeepingRuns: ").append(p.housekeepingRuns()).append("\n");
+        sb.append("RemoteOnlinePlayers: ").append(core.clusterPresence().remoteOnlineCount()).append("\n");
+        sb.append("LatestRelease: ").append(core.updateChecker().latestVersion() != null ? core.updateChecker().latestVersion() : "unknown").append("\n");
         return sb.toString();
     }
 }
