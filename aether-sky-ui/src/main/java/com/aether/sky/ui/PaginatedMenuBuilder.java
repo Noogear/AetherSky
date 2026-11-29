@@ -3,7 +3,9 @@ package com.aether.sky.ui;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import com.aether.gui.menu.GuiSharedCache;
 import net.momirealms.sparrow.ui.item.Item;
+import net.momirealms.sparrow.ui.item.guard.ItemGuards;
 import net.momirealms.sparrow.ui.pane.NormalPane;
 import net.momirealms.sparrow.ui.pane.Pane;
 import net.momirealms.sparrow.ui.pane.page.Page;
@@ -20,6 +22,13 @@ import java.util.List;
 final class PaginatedMenuBuilder {
 
     private static final int PAGE_SIZE = 28; // 4 inner rows * 7 columns
+
+    private static final long NAV_THROTTLE_MS = 120L;
+    private static final GuiSharedCache SHARED_CACHE = new GuiSharedCache();
+
+    static void clearSharedCache() {
+        SHARED_CACHE.clear();
+    }
 
     private PaginatedMenuBuilder() {
     }
@@ -67,7 +76,8 @@ final class PaginatedMenuBuilder {
     ) {
         MenuItemConfig primaryFillerCfg = menuConfig != null ? menuConfig.item("#") : null;
         Material resolvedFiller = fillerMaterial != null ? fillerMaterial : Material.GRAY_STAINED_GLASS_PANE;
-        Item border = Item.simple(UiItems.fromConfig(primaryFillerCfg, resolvedFiller, Component.text(" "), List.of(), false, null));
+        Item cachedBorder = SHARED_CACHE.staticItem(UiItems.toSpec(primaryFillerCfg), resolvedFiller);
+        Item border = cachedBorder != null ? cachedBorder : Item.simple(UiItems.fromConfig(primaryFillerCfg, resolvedFiller, Component.text(" "), List.of(), false, null));
 
         List<String> layoutRows = menuConfig != null && !menuConfig.layout().isEmpty()
                 ? menuConfig.layout()
@@ -110,6 +120,7 @@ final class PaginatedMenuBuilder {
                     );
                 })
                 .dependsOn(page.page(), page.count())
+                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
                 .addClickHandler(click -> {
                     if (page.page().get() <= 0) {
                         return;
@@ -135,6 +146,7 @@ final class PaginatedMenuBuilder {
                     );
                 })
                 .dependsOn(page.page(), page.count())
+                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
                 .addClickHandler(click -> {
                     int cur = page.page().get() + 1;
                     int total = Math.max(1, page.count().get());
@@ -155,6 +167,7 @@ final class PaginatedMenuBuilder {
                         false,
                         null
                 ))
+                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
                 .addClickHandler(click -> {
                     UiItems.playClickSound(click.player(), backCfg);
                     if (onBack != null) {
@@ -165,7 +178,7 @@ final class PaginatedMenuBuilder {
                 })
                 .build();
 
-        Pane.Builder<NormalPane, ?> pane = Pane.builder(layoutRows.toArray(String[]::new))
+        Pane.Builder<NormalPane, ?> pane = Pane.builder(SHARED_CACHE.structure(layoutRows))
                 .addIngredient('#', border)
                 .addIngredient('.', page)
                 .addIngredient('<', prevBtn)
@@ -179,7 +192,8 @@ final class PaginatedMenuBuilder {
         }
         if (containsSymbol(layoutRows, '=')) {
             MenuItemConfig secCfg = menuConfig != null ? menuConfig.item("=") : null;
-            pane.addIngredient('=', Item.simple(UiItems.fromConfig(secCfg, resolvedFiller, Component.text(" "), List.of(), false, null)));
+            Item cachedSec = SHARED_CACHE.staticItem(UiItems.toSpec(secCfg), resolvedFiller);
+            pane.addIngredient('=', cachedSec != null ? cachedSec : Item.simple(UiItems.fromConfig(secCfg, resolvedFiller, Component.text(" "), List.of(), false, null)));
         }
 
         Window.builder(pane.build())

@@ -36,7 +36,9 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.momirealms.sparrow.ui.SparrowUI;
+import com.aether.gui.menu.GuiSharedCache;
 import net.momirealms.sparrow.ui.item.Item;
+import net.momirealms.sparrow.ui.item.guard.ItemGuards;
 import net.momirealms.sparrow.ui.pane.NormalPane;
 import net.momirealms.sparrow.ui.pane.Pane;
 import net.momirealms.sparrow.ui.window.Window;
@@ -81,6 +83,8 @@ public final class SparrowUiService implements UiService, Listener {
             Biome.RIVER, Biome.DEEP_OCEAN, Biome.NETHER_WASTES, Biome.THE_END
     );
 
+    private static final long CLICK_THROTTLE_MS = 100L;
+    private final GuiSharedCache sharedCache = new GuiSharedCache();
     private final Plugin plugin;
     private final AetherSkyProvider provider;
     private final @Nullable DialogAdapter dialogAdapter;
@@ -187,6 +191,7 @@ public final class SparrowUiService implements UiService, Listener {
     private static Item actionButton(Material icon, Component name, List<Component> lore, boolean glow, Consumer<Player> action) {
         return Item.builder()
                 .setItemProviderConstant(UiItems.button(icon, name, lore, glow))
+                .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> action.accept(click.player()))
                 .build();
     }
@@ -212,6 +217,7 @@ public final class SparrowUiService implements UiService, Listener {
         MenuItemConfig cfg = uiConfig.menuItem(menuId, itemKey);
         return Item.builder()
                 .setItemProviderConstant(UiItems.fromConfig(cfg, fallbackIcon, fallbackName, fallbackLore, fallbackGlow, null, resolvers))
+                .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> {
                     UiItems.playClickSound(click.player(), cfg);
                     action.accept(click.player());
@@ -232,6 +238,7 @@ public final class SparrowUiService implements UiService, Listener {
         MenuItemConfig cfg = uiConfig.menuItem(menuId, itemKey);
         return Item.builder()
                 .setItemProviderConstant(UiItems.fromConfig(cfg, Material.PLAYER_HEAD, fallbackName, fallbackLore, fallbackGlow, headOwner, resolvers))
+                .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> {
                     UiItems.playClickSound(click.player(), cfg);
                     action.accept(click.player());
@@ -431,7 +438,7 @@ public final class SparrowUiService implements UiService, Listener {
                 ? mainMenu.layout()
                 : cfg.mainPanelLayout();
         String[] layout = sanitizeMainLayout(layoutList);
-        Pane.Builder<NormalPane, ?> paneBuilder = Pane.builder(layout)
+        Pane.Builder<NormalPane, ?> paneBuilder = Pane.builder(sharedCache.structure(layout))
                 .addIngredient('#', border)
                 .addIngredient('H', homeBtn)
                 .addIngredient('M', membersBtn)
@@ -995,7 +1002,7 @@ public final class SparrowUiService implements UiService, Listener {
         String[] layout = sanitizeLayout(
                 borderMenu != null ? borderMenu.layout() : List.of(),
                 List.of("#########", "#.1.2.3.#", "##4###D##", "####B####"));
-        Pane.Builder<NormalPane, ?> pane = Pane.builder(layout)
+        Pane.Builder<NormalPane, ?> pane = Pane.builder(sharedCache.structure(layout))
                 .addIngredient('#', filler)
                 .addIngredient('1', blueBtn)
                 .addIngredient('2', greenBtn)
@@ -1080,7 +1087,7 @@ public final class SparrowUiService implements UiService, Listener {
         String[] layout = sanitizeLayout(
                 radiusMenu != null ? radiusMenu.layout() : List.of(),
                 List.of("####I####", "#123.456#", "##C###M##", "####B####"));
-        Pane.Builder<NormalPane, ?> pane = Pane.builder(layout)
+        Pane.Builder<NormalPane, ?> pane = Pane.builder(sharedCache.structure(layout))
                 .addIngredient('#', filler)
                 .addIngredient('I', infoBtn)
                 .addIngredient('1', sub16)
@@ -1551,7 +1558,7 @@ public final class SparrowUiService implements UiService, Listener {
         String[] layout = sanitizeLayout(
                 confirmMenu != null ? confirmMenu.layout() : List.of(),
                 List.of("#########", "##Y###N##", "#########"));
-        NormalPane pane = Pane.builder(layout)
+        NormalPane pane = Pane.builder(sharedCache.structure(layout))
                 .addIngredient('#', filler)
                 .addIngredient('Y', yesBtn)
                 .addIngredient('N', noBtn)

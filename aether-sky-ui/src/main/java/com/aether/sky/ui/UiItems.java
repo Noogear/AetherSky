@@ -84,7 +84,7 @@ final class UiItems {
         GuiItems.playClickSound(player, cfg != null ? cfg.clickSound() : null);
     }
 
-    private static @Nullable GuiItemSpec toSpec(@Nullable MenuItemConfig cfg) {
+    static @Nullable GuiItemSpec toSpec(@Nullable MenuItemConfig cfg) {
         if (cfg == null) {
             return null;
         }
