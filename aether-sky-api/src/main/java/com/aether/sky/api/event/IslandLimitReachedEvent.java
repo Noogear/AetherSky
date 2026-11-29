@@ -29,9 +29,10 @@ public final class IslandLimitReachedEvent extends IslandEvent implements Cancel
             String targetKey,
             int currentCount,
             int limit,
-            @Nullable Player actor
+            @Nullable Player actor,
+            boolean async
     ) {
-        super(island);
+        super(island, async);
         this.kind = kind;
         this.targetKey = targetKey;
         this.currentCount = currentCount;

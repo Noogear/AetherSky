@@ -24,7 +24,6 @@ public final class AetherSkyLoader implements PluginLoader {
                 centralUrl
         ).build());
 
-        resolver.addDependency(new Dependency(new DefaultArtifact("com.zaxxer:HikariCP:6.2.1"), null));
         resolver.addDependency(new Dependency(new DefaultArtifact("org.xerial:sqlite-jdbc:3.49.1.0"), null));
         resolver.addDependency(new Dependency(new DefaultArtifact("org.mariadb.jdbc:mariadb-java-client:3.5.1"), null));
         resolver.addDependency(new Dependency(new DefaultArtifact("org.postgresql:postgresql:42.7.5"), null));

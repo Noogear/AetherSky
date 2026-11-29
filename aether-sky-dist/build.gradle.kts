@@ -13,7 +13,7 @@ dependencies {
     implementation(project(":aether-sky-ui-dialog"))
 
     compileOnly(libs.paper.api)
-    compileOnly(libs.hikaricp)
+    implementation(libs.hikaricp)
 }
 
 tasks.named<Jar>("jar") {
@@ -33,6 +33,7 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     relocate("com.aether.gui", "com.aether.sky.libs.aether.gui")
     relocate("com.aether.hologram", "com.aether.sky.libs.aether.hologram")
     relocate("com.aether.packet", "com.aether.sky.libs.aether.packet")
+    relocate("com.zaxxer.hikari", "com.aether.sky.libs.hikari")
     // Note: com.aether.config is intentionally NOT relocated because AddonContext exposes it in aether-sky-api.
     mergeServiceFiles()
 }

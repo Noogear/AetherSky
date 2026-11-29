@@ -543,7 +543,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     public CompletableFuture<Boolean> teleportToWarp(Player player, Island island, IslandWarp warp) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp);
+                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(event);
                 if (event.isCancelled()) {
                     return CompletableFuture.completedFuture(false);

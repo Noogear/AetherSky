@@ -18,9 +18,10 @@ public final class IslandMemberRoleChangeEvent extends IslandEvent {
             Island island,
             UUID memberId,
             @Nullable UUID previousRoleId,
-            @Nullable UUID newRoleId
+            @Nullable UUID newRoleId,
+            boolean async
     ) {
-        super(island);
+        super(island, async);
         this.memberId = memberId;
         this.previousRoleId = previousRoleId;
         this.newRoleId = newRoleId;

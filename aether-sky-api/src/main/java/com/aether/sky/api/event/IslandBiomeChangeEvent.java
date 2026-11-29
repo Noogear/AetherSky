@@ -16,8 +16,8 @@ public final class IslandBiomeChangeEvent extends IslandEvent implements Cancell
     private final @Nullable UUID actorId;
     private boolean cancelled;
 
-    public IslandBiomeChangeEvent(Island island, Biome biome, @Nullable UUID actorId) {
-        super(island);
+    public IslandBiomeChangeEvent(Island island, Biome biome, @Nullable UUID actorId, boolean async) {
+        super(island, async);
         this.biome = biome;
         this.actorId = actorId;
     }

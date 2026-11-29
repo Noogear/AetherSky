@@ -659,6 +659,8 @@ public final class IslandManagerImpl implements IslandManager {
                 storage.queueDirtyChunksWrite(island);
                 if (Bukkit.getServer() != null) {
                     PaperRuntime.callEventAsync(plugin, () -> new IslandPostCreateEvent(island, true));
+                if (profiler != null) { profiler.recordIslandCreate(); }
+                recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
                         creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
@@ -710,6 +712,8 @@ public final class IslandManagerImpl implements IslandManager {
                             island, schem, bundle != null ? bundle.id() : null,
                             World.Environment.NORMAL, pasteOrigin, res, true));
                     PaperRuntime.callEventAsync(plugin, () -> new IslandPostCreateEvent(island, true));
+                if (profiler != null) { profiler.recordIslandCreate(); }
+                recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
                         creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
@@ -831,6 +835,7 @@ public final class IslandManagerImpl implements IslandManager {
                         syncBus.publishIslandUpdate(impl.id());
                         if (Bukkit.getServer() != null) {
                             PaperRuntime.callEventAsync(plugin, () -> new IslandPostResetEvent(impl, true));
+                recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
                                 actor.getScheduler().run(plugin, t -> gm.onIslandReset(impl, actor), null);
                             } else {
@@ -966,6 +971,7 @@ public final class IslandManagerImpl implements IslandManager {
                                     impl, schem, bundle != null ? bundle.id() : null,
                                     World.Environment.NORMAL, pasteOrigin, res, true));
                             PaperRuntime.callEventAsync(plugin, () -> new IslandPostResetEvent(impl, true));
+                recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
                                 actor.getScheduler().run(plugin, t -> gm.onIslandReset(impl, actor), null);
                             } else {
@@ -1031,6 +1037,8 @@ public final class IslandManagerImpl implements IslandManager {
                 .thenRun(() -> {
                     syncBus.publishIslandDelete(impl.id());
                     PaperRuntime.callEventAsync(plugin, () -> new IslandPostDeleteEvent(impl, true));
+        if (profiler != null) { profiler.recordIslandDelete(); }
+        recordAudit(impl.id(), AuditAction.DELETE, impl.owner(), null, "deleted");
                 });
     }
 
@@ -1070,6 +1078,8 @@ public final class IslandManagerImpl implements IslandManager {
                 syncBus.publishIslandDelete(impl.id());
                 if (!alreadySoftDeleted) {
                     PaperRuntime.callEventAsync(plugin, () -> new IslandPostDeleteEvent(impl, true));
+        if (profiler != null) { profiler.recordIslandDelete(); }
+        recordAudit(impl.id(), AuditAction.DELETE, impl.owner(), null, "deleted");
                 }
             });
         });
@@ -1318,7 +1328,7 @@ public final class IslandManagerImpl implements IslandManager {
         if (world == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + worldName));
         }
-        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(impl, biome, impl.owner());
+        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(impl, biome, impl.owner(), PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(biomeEvent);
         if (biomeEvent.isCancelled()) {
             return CompletableFuture.completedFuture(null);
@@ -1678,6 +1688,7 @@ public final class IslandManagerImpl implements IslandManager {
         impl.recompilePermissions(templateService::getInternal);
         syncBus.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandMemberJoinEvent(impl, playerId, PaperRuntime.isCurrentThreadAsync()));
+        recordAudit(impl.id(), AuditAction.MEMBER_JOIN, impl.owner(), playerId, roleId != null ? "role=" + roleId : "default");
         return storage.upsertMember(impl.id(), member, TriStateBitSet.EMPTY);
     }
 
@@ -1699,6 +1710,7 @@ public final class IslandManagerImpl implements IslandManager {
         syncBus.publishPermissionChange(impl.id());
         syncBus.publishPlayerEvacuate(impl.id(), playerId);
         PaperRuntime.callEvent(new IslandMemberLeaveEvent(impl, playerId, kicked, PaperRuntime.isCurrentThreadAsync()));
+        recordAudit(impl.id(), kicked ? AuditAction.MEMBER_KICK : AuditAction.MEMBER_LEAVE, impl.owner(), playerId, kicked ? "kicked" : "left");
         return storage.deleteMember(impl.id(), playerId);
     }
 
@@ -1807,7 +1819,7 @@ public final class IslandManagerImpl implements IslandManager {
         impl.membership().putMember(updated);
         impl.recompilePermissions(templateService::getInternal);
                 UUID prevRole = impl.membership().member(memberId).map(IslandMember::roleId).orElse(null);
-        PaperRuntime.callEvent(new IslandMemberRoleChangeEvent(impl, memberId, prevRole, roleId));
+        PaperRuntime.callEvent(new IslandMemberRoleChangeEvent(impl, memberId, prevRole, roleId, PaperRuntime.isCurrentThreadAsync()));
         recordAudit(impl.id(), AuditAction.ROLE_CHANGE, impl.owner(), memberId, roleId != null ? roleId.toString() : "none");
         return storage.upsertMember(impl.id(), updated,
                 impl.memberOverrideBitsMap().getOrDefault(memberId, TriStateBitSet.EMPTY));

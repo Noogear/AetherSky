@@ -14,8 +14,8 @@ public final class IslandWarpTeleportEvent extends IslandEvent implements Cancel
     private final IslandWarp warp;
     private boolean cancelled;
 
-    public IslandWarpTeleportEvent(Island island, Player player, IslandWarp warp) {
-        super(island);
+    public IslandWarpTeleportEvent(Island island, Player player, IslandWarp warp, boolean async) {
+        super(island, async);
         this.player = player;
         this.warp = warp;
     }

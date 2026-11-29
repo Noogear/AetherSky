@@ -107,7 +107,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     private boolean fireLimitReached(Island island, IslandLimitReachedEvent.LimitKind kind, String key, int cur, int limit, @Nullable Player actor) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandLimitReachedEvent ev = new IslandLimitReachedEvent(island, kind, key, cur, limit, actor);
+                IslandLimitReachedEvent ev = new IslandLimitReachedEvent(island, kind, key, cur, limit, actor, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(ev);
                 if (ev.isCancelled()) {
                     return false;

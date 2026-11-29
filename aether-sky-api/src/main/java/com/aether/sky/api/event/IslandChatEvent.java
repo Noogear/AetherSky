@@ -13,8 +13,8 @@ public final class IslandChatEvent extends IslandEvent implements Cancellable {
     private String message;
     private boolean cancelled;
 
-    public IslandChatEvent(Island island, Player sender, String message) {
-        super(island);
+    public IslandChatEvent(Island island, Player sender, String message, boolean async) {
+        super(island, async);
         this.sender = sender;
         this.message = message;
     }

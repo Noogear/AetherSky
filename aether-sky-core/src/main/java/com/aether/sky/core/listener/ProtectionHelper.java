@@ -184,7 +184,7 @@ public final class ProtectionHelper {
     private boolean fireDenyEvent(@Nullable Island island, Player player, Location loc, IslandPermission permission) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission);
+                IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(denyEvent);
                 return !denyEvent.isCancelled();
             }

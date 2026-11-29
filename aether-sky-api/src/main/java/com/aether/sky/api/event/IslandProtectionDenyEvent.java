@@ -24,8 +24,10 @@ public final class IslandProtectionDenyEvent extends AetherSkyEvent implements C
             @Nullable Island island,
             Player player,
             Location location,
-            IslandPermission permission
+            IslandPermission permission,
+            boolean async
     ) {
+        super(async);
         this.island = island;
         this.player = player;
         this.location = location;
