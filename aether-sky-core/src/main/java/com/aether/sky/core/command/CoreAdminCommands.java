@@ -407,9 +407,11 @@ public final class CoreAdminCommands {
         UUID actorId = sender instanceof Player p ? p.getUniqueId() : null;
         core.snapshots().createSnapshot(islandOpt.get(), label, actorId).whenComplete((info, err) -> {
             if (err != null) {
-                sender.sendMessage(Component.text("Snapshot failed: " + err.getMessage()));
+                core.messages().send(sender, localeOf(sender), "admin.snapshot-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
             } else {
-                sender.sendMessage(Component.text("Created terrain snapshot: " + info.name() + " (" + info.sizeBytes() + " bytes)"));
+                core.messages().send(sender, localeOf(sender), "admin.snapshot-created",
+                        Placeholder.unparsed("name", info.name()),
+                        Placeholder.unparsed("bytes", String.valueOf(info.sizeBytes())));
             }
         });
         return 1;
@@ -422,9 +424,14 @@ public final class CoreAdminCommands {
             return 1;
         }
         List<IslandSnapshotService.SnapshotInfo> list = core.snapshots().listSnapshots(islandOpt.get().id());
-        sender.sendMessage(Component.text("=== Terrain Snapshots (" + playerName + ", " + list.size() + ") ==="));
+        core.messages().send(sender, localeOf(sender), "admin.snapshot-list-header",
+                Placeholder.unparsed("player", playerName),
+                Placeholder.unparsed("count", String.valueOf(list.size())));
         for (IslandSnapshotService.SnapshotInfo info : list) {
-            sender.sendMessage(Component.text(" - " + info.name() + " (" + info.sizeBytes() + " bytes, " + Instant.ofEpochMilli(info.createdAt()) + ")"));
+            core.messages().send(sender, localeOf(sender), "admin.snapshot-list-entry",
+                    Placeholder.unparsed("name", info.name()),
+                    Placeholder.unparsed("bytes", String.valueOf(info.sizeBytes())),
+                    Placeholder.unparsed("time", Instant.ofEpochMilli(info.createdAt()).toString()));
         }
         return 1;
     }
@@ -438,9 +445,11 @@ public final class CoreAdminCommands {
         UUID actorId = sender instanceof Player p ? p.getUniqueId() : null;
         core.snapshots().restoreSnapshot(islandOpt.get(), name, actorId).whenComplete((res, err) -> {
             if (err != null) {
-                sender.sendMessage(Component.text("Snapshot restore failed: " + err.getMessage()));
+                core.messages().send(sender, localeOf(sender), "admin.snapshot-restore-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
             } else {
-                sender.sendMessage(Component.text("Restored terrain snapshot '" + name + "' for " + playerName + "."));
+                core.messages().send(sender, localeOf(sender), "admin.snapshot-restored",
+                        Placeholder.unparsed("name", name),
+                        Placeholder.unparsed("player", playerName));
             }
         });
         return 1;
@@ -453,20 +462,20 @@ public final class CoreAdminCommands {
             return 1;
         }
         boolean ok = core.snapshots().deleteSnapshot(islandOpt.get().id(), name);
-        sender.sendMessage(Component.text(ok ? "Deleted snapshot '" + name + "'." : "Snapshot not found: " + name));
+        core.messages().send(sender, localeOf(sender), ok ? "admin.snapshot-deleted" : "admin.snapshot-not-found",
+                Placeholder.unparsed("name", name));
         return 1;
     }
-
 
     private static int runHousekeeping(AetherSkyCore core, CommandSender sender) {
         core.housekeeping().runOnce().whenComplete((res, err) -> {
             if (err != null) {
-                sender.sendMessage(Component.text("Housekeeping failed: " + err.getMessage()));
+                core.messages().send(sender, localeOf(sender), "admin.housekeeping-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
             } else {
-                sender.sendMessage(Component.text(
-                        "Housekeeping complete: audit=" + res.purgedAuditRows()
-                                + ", cooldowns=" + res.purgedCooldownRows()
-                                + ", staleTp=" + res.purgedStaleTpRows()));
+                core.messages().send(sender, localeOf(sender), "admin.housekeeping-done",
+                        Placeholder.unparsed("audit", String.valueOf(res.purgedAuditRows())),
+                        Placeholder.unparsed("cooldowns", String.valueOf(res.purgedCooldownRows())),
+                        Placeholder.unparsed("tp", String.valueOf(res.purgedStaleTpRows())));
             }
         });
         return 1;
@@ -475,21 +484,24 @@ public final class CoreAdminCommands {
     private static int regionsAction(AetherSkyCore core, CommandSender sender, String worldName, boolean purge) {
         World world = Bukkit.getWorld(worldName);
         if (world == null) {
-            sender.sendMessage(Component.text("World not loaded: " + worldName));
+            core.messages().send(sender, localeOf(sender), "admin.world-not-loaded", Placeholder.unparsed("world", worldName));
             return 1;
         }
         var extra = core.mutableIslands().softDeletedSnapshot();
         if (!purge) {
             var candidates = core.regionPurge().scanPurgeableRegions(world, extra);
             long bytes = candidates.stream().mapToLong(c -> c.sizeBytes()).sum();
-            sender.sendMessage(Component.text(
-                    "Scan for '" + worldName + "': " + candidates.size()
-                            + " empty .mca region(s) reclaimable (" + (bytes / 1024L) + " KB)."));
+            core.messages().send(sender, localeOf(sender), "admin.regions-scan",
+                    Placeholder.unparsed("world", worldName),
+                    Placeholder.unparsed("count", String.valueOf(candidates.size())),
+                    Placeholder.unparsed("kb", String.valueOf(bytes / 1024L)));
         } else {
             var report = core.regionPurge().purgeEmptyRegions(world, extra);
-            sender.sendMessage(Component.text(
-                    "Purged '" + worldName + "': deleted " + report.deletedRegions() + "/" + report.scannedRegions()
-                            + " regions, reclaimed " + (report.reclaimedBytes() / 1024L) + " KB."));
+            core.messages().send(sender, localeOf(sender), "admin.regions-purge",
+                    Placeholder.unparsed("world", worldName),
+                    Placeholder.unparsed("deleted", String.valueOf(report.deletedRegions())),
+                    Placeholder.unparsed("scanned", String.valueOf(report.scannedRegions())),
+                    Placeholder.unparsed("kb", String.valueOf(report.reclaimedBytes() / 1024L)));
         }
         return 1;
     }
@@ -497,16 +509,20 @@ public final class CoreAdminCommands {
     private static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkRadius) {
         Optional<GameModeAddon> gm = core.addons().getGameMode(gmId);
         if (gm.isEmpty()) {
-            sender.sendMessage(Component.text("Unknown game mode: " + gmId));
+            core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", gmId));
             return 1;
         }
-        sender.sendMessage(Component.text("Starting chunk pregen for '" + gmId + "' (" + slots + " slots)..."));
+        core.messages().send(sender, localeOf(sender), "admin.pregen-started",
+                Placeholder.unparsed("gamemode", gmId),
+                Placeholder.unparsed("slots", String.valueOf(slots)));
         core.chunkPregen().pregenUpcomingSlots(gm.get(), core.mutableIslands().allocatorFor(gmId), slots, chunkRadius)
                 .whenComplete((st, err) -> {
                     if (err != null) {
-                        sender.sendMessage(Component.text("Pregen failed: " + err.getMessage()));
+                        core.messages().send(sender, localeOf(sender), "admin.pregen-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
                     } else {
-                        sender.sendMessage(Component.text("Pregen finished: " + st.completedChunks() + "/" + st.totalChunks() + " chunks."));
+                        core.messages().send(sender, localeOf(sender), "admin.pregen-done",
+                                Placeholder.unparsed("completed", String.valueOf(st.completedChunks())),
+                                Placeholder.unparsed("total", String.valueOf(st.totalChunks())));
                     }
                 });
         return 1;
@@ -514,24 +530,26 @@ public final class CoreAdminCommands {
 
     private static int pregenStatus(AetherSkyCore core, CommandSender sender) {
         var st = core.chunkPregen().status();
-        sender.sendMessage(Component.text(
-                "Pregen running=" + st.running() + ", world=" + st.worldName()
-                        + ", progress=" + st.completedChunks() + "/" + st.totalChunks()));
+        core.messages().send(sender, localeOf(sender), "admin.pregen-status",
+                Placeholder.unparsed("running", String.valueOf(st.running())),
+                Placeholder.unparsed("world", st.worldName()),
+                Placeholder.unparsed("completed", String.valueOf(st.completedChunks())),
+                Placeholder.unparsed("total", String.valueOf(st.totalChunks())));
         return 1;
     }
 
     private static int pregenStop(AetherSkyCore core, CommandSender sender) {
         boolean stopped = core.chunkPregen().cancel();
-        sender.sendMessage(Component.text(stopped ? "Cancelled active chunk pregen." : "No chunk pregen is running."));
+        core.messages().send(sender, localeOf(sender), stopped ? "admin.pregen-stopped" : "admin.pregen-not-running");
         return 1;
     }
 
     private static int dumpDiagnostics(AetherSkyCore core, CommandSender sender) {
         core.diagnostics().writeDump().whenComplete((path, err) -> {
             if (err != null) {
-                sender.sendMessage(Component.text("Failed to export diagnostics dump: " + err.getMessage()));
+                core.messages().send(sender, localeOf(sender), "admin.dump-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
             } else {
-                sender.sendMessage(Component.text("Exported AetherSky diagnostics dump to " + path.getFileName()));
+                core.messages().send(sender, localeOf(sender), "admin.dump-done", Placeholder.unparsed("file", path.getFileName().toString()));
             }
         });
         return 1;
@@ -546,17 +564,22 @@ public final class CoreAdminCommands {
         Island island = islandOpt.get();
         core.auditLog().listRecent(island.id(), limit).whenComplete((entries, err) -> {
             if (err != null) {
-                sender.sendMessage(Component.text("Failed to query audit log: " + err.getMessage()));
+                core.messages().send(sender, localeOf(sender), "admin.audit-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
                 return;
             }
-            sender.sendMessage(Component.text("=== Audit Log (" + playerName + ", " + entries.size() + " entries) ==="));
+            core.messages().send(sender, localeOf(sender), "admin.audit-header",
+                    Placeholder.unparsed("player", playerName),
+                    Placeholder.unparsed("count", String.valueOf(entries.size())));
             for (AuditEntry entry : entries) {
                 String actor = entry.actorId() != null ? core.players().resolveName(entry.actorId()) : "SYSTEM";
                 String target = entry.targetId() != null ? " -> " + core.players().resolveName(entry.targetId()) : "";
-                sender.sendMessage(Component.text(
-                        "[" + Instant.ofEpochMilli(entry.createdAt()) + "] "
-                                + entry.action().name() + " by " + actor + target
-                                + (entry.detail().isBlank() ? "" : " (" + entry.detail() + ")")));
+                String detail = entry.detail().isBlank() ? "" : " (" + entry.detail() + ")";
+                core.messages().send(sender, localeOf(sender), "admin.audit-entry",
+                        Placeholder.unparsed("time", Instant.ofEpochMilli(entry.createdAt()).toString()),
+                        Placeholder.unparsed("action", entry.action().name()),
+                        Placeholder.unparsed("actor", actor),
+                        Placeholder.unparsed("target", target),
+                        Placeholder.unparsed("detail", detail));
             }
         });
         return 1;

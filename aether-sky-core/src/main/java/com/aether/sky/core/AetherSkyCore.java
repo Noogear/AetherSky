@@ -492,8 +492,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 if (msg.targetPlayerId() != null && msg.payload() != null) {
                     Player target = Bukkit.getPlayer(msg.targetPlayerId());
                     if (target != null && target.isOnline()) {
-                        target.sendMessage(net.kyori.adventure.text.Component.text(
-                                "You received a cross-server island invite from " + msg.payload() + "."));
+                        messageBundle.send(target, "cluster.invite-received",
+                                net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("player", msg.payload()));
                     }
                 }
             }

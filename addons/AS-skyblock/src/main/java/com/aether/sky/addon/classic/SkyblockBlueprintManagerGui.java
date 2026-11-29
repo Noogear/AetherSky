@@ -662,8 +662,8 @@ final class SkyblockBlueprintManagerGui implements Listener {
     ) {
         player.closeInventory();
         api.ui().openTextInput(player,
-                Component.text("Edit " + fieldTitle, NamedTextColor.GOLD),
-                Component.text("Enter new value for " + bundleId + "." + fieldTitle, NamedTextColor.GRAY),
+                addon.messages().render(player.locale(), "blueprint-editor.prompt-title", Placeholder.unparsed("field", fieldTitle)),
+                addon.messages().render(player.locale(), "blueprint-editor.prompt-body", Placeholder.unparsed("bundle", bundleId), Placeholder.unparsed("field", fieldTitle)),
                 initial,
                 onSubmit);
     }

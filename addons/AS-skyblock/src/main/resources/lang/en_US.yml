@@ -328,3 +328,7 @@ blueprint-gui:
   confirm-delete-title: "<dark_red>Delete Blueprint Bundle"
   confirm-delete-body: "<red>Delete bundle <white><id></white> from blueprints.yml?"
   invalid-schematic: "<red>Invalid schematic filename (only letters, numbers, '.', '_', '-' allowed; no paths)."
+
+blueprint-editor:
+  prompt-title: "<gold>Edit <field>"
+  prompt-body: "<gray>Enter new value for <white><bundle>.<field></white>"
