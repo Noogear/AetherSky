@@ -11,6 +11,8 @@ import com.aether.sky.api.visual.HologramHandle;
 import com.aether.sky.api.visual.HologramService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -40,7 +42,12 @@ public final class PacketHologramService implements HologramService, Listener {
     private volatile double viewDistance = 48.0;
     private volatile int chunkRadius = 3;
 
+    private final @Nullable Plugin plugin;
     private final HologramManager manager = new HologramManager();
+
+    public PacketHologramService(@Nullable Plugin plugin) {
+        this.plugin = plugin;
+    }
     private final Map<UUID, HologramEntry> entries = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> idsByIsland = new ConcurrentHashMap<>();
 
@@ -185,7 +192,13 @@ public final class PacketHologramService implements HologramService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        syncPlayer(event.getPlayer());
+        Player player = event.getPlayer();
+        manager.removePlayer(player.getUniqueId());
+        if (plugin != null && plugin.isEnabled()) {
+            player.getScheduler().runDelayed(plugin, ignored -> syncPlayer(player), null, 1L);
+        } else {
+            syncPlayer(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

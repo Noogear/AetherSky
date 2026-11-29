@@ -35,7 +35,7 @@ public final class PacketEventsVisualBridge {
             double npcViewDistance
     ) {
         try {
-            PacketHologramService holograms = new PacketHologramService();
+            PacketHologramService holograms = new PacketHologramService(plugin);
             holograms.setViewDistance(hologramViewDistance);
             PacketNpcService npcs = new PacketNpcService(plugin);
             npcs.setViewDistance(npcViewDistance);
