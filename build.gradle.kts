@@ -1,6 +1,6 @@
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "8.3.6" apply false
+    id("com.gradleup.shadow") version "9.4.1" apply false
 }
 
 allprojects {
@@ -67,5 +67,8 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        val sqliteTmp = layout.buildDirectory.dir("tmp/sqlite").get().asFile
+        doFirst { sqliteTmp.mkdirs() }
+        systemProperty("org.sqlite.tmpdir", sqliteTmp.absolutePath)
     }
 }

@@ -28,7 +28,7 @@ import com.aether.sky.api.spi.IslandScannerService;
 import com.aether.sky.core.audit.AuditLogServiceImpl;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.core.diagnostics.DiagnosticsService;
-import com.aether.sky.core.diagnostics.UpdateChecker;
+import com.aether.common.update.GitHubUpdateChecker;
 import com.aether.sky.core.maintenance.HousekeepingService;
 import com.aether.sky.core.sync.ClusterPresenceService;
 import com.aether.sky.core.sync.RedisClusterSyncBus;
@@ -148,7 +148,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final ChunkPregenService chunkPregenService;
     private final ClusterPresenceService clusterPresenceService;
     private final HousekeepingService housekeepingService;
-    private final UpdateChecker updateChecker;
+    private final GitHubUpdateChecker updateChecker;
     private @Nullable ScheduledTask housekeepingTask;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
@@ -307,7 +307,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.chunkPregenService = new ChunkPregenService(plugin);
         this.clusterPresenceService = new ClusterPresenceService(syncBus);
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
-        this.updateChecker = new UpdateChecker(plugin.getPluginMeta().getVersion(), executors.io());
+        this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
     }
 
     public void startup() throws Exception {
@@ -776,7 +776,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return housekeepingService;
     }
 
-    public UpdateChecker updateChecker() {
+    public GitHubUpdateChecker updateChecker() {
         return updateChecker;
     }
 

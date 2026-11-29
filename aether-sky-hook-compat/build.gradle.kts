@@ -1,5 +1,6 @@
 dependencies {
     compileOnly(project(":aether-sky-api"))
+    api(libs.aether.hook)
     compileOnly(libs.paper.api)
     compileOnly(libs.placeholderapi)
     compileOnly(libs.vault.api) {

@@ -1,5 +1,7 @@
 package com.aether.sky.hook.compat;
 
+import com.aether.hook.DeferredPluginHook;
+
 import com.aether.sky.api.economy.EconomyService;
 import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
@@ -25,7 +27,7 @@ public final class CompatHooksBridge {
     public static void registerAll(Plugin plugin, String pluginVersion, Consumer<Predicate<UUID>> afkSink) {
         // Each of these targets is a legacy plugin that Paper may enable after us, so a bare
         // isPluginEnabled() check here would silently drop the hook for the whole server lifetime.
-        DeferredPluginHook.install(plugin, "PlaceholderAPI", () -> {
+        DeferredPluginHook.whenEnabled(plugin, "PlaceholderAPI", () -> {
             try {
                 registerPlaceholderAPI(pluginVersion);
                 plugin.getComponentLogger().info("Registered PlaceholderAPI expansion (%aethersky_*%).");
@@ -43,7 +45,7 @@ public final class CompatHooksBridge {
         } catch (Throwable ex) {
             plugin.getComponentLogger().warn("Vault hook skipped: {}", ex.getMessage());
         }
-        DeferredPluginHook.install(plugin, "WorldGuard", () -> {
+        DeferredPluginHook.whenEnabled(plugin, "WorldGuard", () -> {
             try {
                 WorldGuardHook.install(plugin);
                 plugin.getComponentLogger().info("Hooked WorldGuard custom flag (aethersky-allow).");
@@ -51,7 +53,7 @@ public final class CompatHooksBridge {
                 plugin.getComponentLogger().warn("WorldGuard hook skipped: {}", String.valueOf(ex.getMessage()));
             }
         });
-        DeferredPluginHook.install(plugin, "BlueMap", () -> {
+        DeferredPluginHook.whenEnabled(plugin, "BlueMap", () -> {
             try {
                 BlueMapHook.install(plugin);
                 plugin.getComponentLogger().info("Hooked BlueMap island boundary markers.");

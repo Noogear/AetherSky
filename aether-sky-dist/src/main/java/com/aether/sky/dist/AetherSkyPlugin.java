@@ -6,7 +6,7 @@ import com.aether.sky.core.PaperRuntime;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.world.VoidChunkGenerator;
 import com.aether.sky.hook.compat.CompatHooksBridge;
-import com.aether.sky.hook.compat.DeferredPluginHook;
+import com.aether.hook.DeferredPluginHook;
 import com.aether.sky.hook.packetevents.PacketEventsVisualBridge;
 import com.aether.sky.ui.SparrowUiService;
 import com.aether.sky.world.fawe.FaweWorldEditEngine;
@@ -46,7 +46,7 @@ public final class AetherSkyPlugin extends JavaPlugin {
                 // before it, so the check above commonly runs too early. Stay dormant and hook the
                 // moment it enables instead of silently running without holograms/NPCs/overlays.
                 getComponentLogger().info("PacketEvents not enabled yet; will hook it when it enables.");
-                DeferredPluginHook.install(this, "packetevents", this::hookPacketEvents);
+                DeferredPluginHook.whenEnabled(this, "packetevents", this::hookPacketEvents);
             }
 
             CompatHooksBridge.registerAll(
@@ -65,7 +65,7 @@ public final class AetherSkyPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        DeferredPluginHook.detachAll();
+        DeferredPluginHook.detachAll(this);
         CompatHooksBridge.unregisterAll();
         if (core != null) {
             core.shutdown();

@@ -27,6 +27,9 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
         exclude(dependency("org.yaml:snakeyaml"))
     }
     relocate("net.momirealms.sparrow.ui", "com.aether.sky.libs.sparrow.ui")
+    relocate("com.aether.common", "com.aether.sky.libs.aether.common")
+    relocate("com.aether.runtime", "com.aether.sky.libs.aether.runtime")
+    relocate("com.aether.hook", "com.aether.sky.libs.aether.hook")
     // Note: com.aether.config is intentionally NOT relocated because AddonContext exposes it in aether-sky-api.
     mergeServiceFiles()
 }

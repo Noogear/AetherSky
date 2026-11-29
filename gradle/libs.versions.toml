@@ -2,7 +2,7 @@
 paper = "1.21.4-R0.1-SNAPSHOT"
 paperDialog = "1.21.8-R0.1-SNAPSHOT"
 sparrowUi = "beta.38"
-aetherConfig = "2.0.0-SNAPSHOT"
+aetherLib = "1.0.0-SNAPSHOT"
 fawe = "2.13.2"
 packetevents = "2.9.2"
 placeholderapi = "2.11.6"
@@ -22,9 +22,14 @@ mockito = "5.14.2"
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
 paper-api-dialog = { module = "io.papermc.paper:paper-api", version.ref = "paperDialog" }
 sparrow-ui = { module = "net.momirealms:sparrow-ui", version.ref = "sparrowUi" }
-aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherConfig" }
-aether-config-yaml = { module = "com.aether:aether-config-yaml", version.ref = "aetherConfig" }
-aether-config-paper = { module = "com.aether:aether-config-paper", version.ref = "aetherConfig" }
+aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherLib" }
+aether-config-yaml = { module = "com.aether:aether-config-yaml", version.ref = "aetherLib" }
+aether-config-paper = { module = "com.aether:aether-config-paper", version.ref = "aetherLib" }
+aether-common = { module = "com.aether:aether-common", version.ref = "aetherLib" }
+aether-runtime = { module = "com.aether:aether-runtime", version.ref = "aetherLib" }
+aether-hook = { module = "com.aether:aether-hook", version.ref = "aetherLib" }
+aether-database = { module = "com.aether:aether-database", version.ref = "aetherLib" }
+aether-command = { module = "com.aether:aether-command", version.ref = "aetherLib" }
 fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
 fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
