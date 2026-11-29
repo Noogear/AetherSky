@@ -6,6 +6,7 @@ import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.audit.AuditLogService;
+import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.player.CooldownService;
 import com.aether.sky.api.spi.IslandBankService;
@@ -124,5 +125,9 @@ public interface AetherSkyProvider {
 
     default IslandModifierService modifiers() {
         return IslandModifierService.NOOP;
+    }
+
+    default IslandSnapshotService snapshots() {
+        return IslandSnapshotService.NOOP;
     }
 }

@@ -497,7 +497,8 @@ final class ClassicSocialSubcommands {
             return 1;
         }
         messages.send(p, "warp.teleporting", Placeholder.unparsed("warp", match.name()));
-        h.teleportWithFeedback(p, api.teleports().teleportSafe(p, match.location()), "home.unsafe");
+        Optional<Island> targetIsland = api.spatial().getIslandById(match.islandId());
+        h.teleportWithFeedback(p, targetIsland.isPresent() ? api.teleports().teleportToWarp(p, targetIsland.get(), match) : api.teleports().teleportSafe(p, match.location()), "home.unsafe");
         return 1;
     }
 

@@ -27,6 +27,10 @@ import com.aether.sky.api.event.IslandWarpChangeEvent;
 import com.aether.sky.api.island.CoopGrantOptions;
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditLogService;
+import com.aether.sky.api.backup.IslandSnapshotService;
+import com.aether.sky.api.event.IslandBiomeChangeEvent;
+import com.aether.sky.api.event.IslandMemberRoleChangeEvent;
+import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.api.island.IslandCoop;
@@ -132,13 +136,15 @@ public final class IslandManagerImpl implements IslandManager {
     private volatile @Nullable PlayerDataService playerDataService;
     private volatile @Nullable BlueprintServiceImpl blueprintService;
     private volatile Supplier<CoreConfig.MaintenanceSection> maintenanceConfig =
-            () -> new CoreConfig.MaintenanceSection(true, 30, 0);
+            () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5);
     private volatile Supplier<CoreConfig.BlueprintSection> blueprintConfig =
             () -> CoreConfig.BlueprintSection.DEFAULTS;
     private volatile Supplier<CoreConfig.EconomySection> economyConfig =
             () -> CoreConfig.EconomySection.DEFAULTS;
     private volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
     private volatile AuditLogService auditLogService = AuditLogService.NOOP;
+    private volatile QuotaResolver quotaResolver = QuotaResolver.NOOP;
+    private volatile IslandSnapshotService snapshotService = IslandSnapshotService.NOOP;
     private volatile @Nullable CoreProfiler profiler;
 
     private final Map<String, SpiralSlotAllocator> allocators = new ConcurrentHashMap<>();
@@ -290,7 +296,7 @@ public final class IslandManagerImpl implements IslandManager {
     public void setMaintenanceConfig(Supplier<CoreConfig.MaintenanceSection> maintenanceConfig) {
         this.maintenanceConfig = maintenanceConfig != null
                 ? maintenanceConfig
-                : () -> new CoreConfig.MaintenanceSection(true, 30, 0);
+                : () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5);
     }
 
     public void setBlueprintService(@Nullable BlueprintServiceImpl blueprintService) {
@@ -303,6 +309,14 @@ public final class IslandManagerImpl implements IslandManager {
 
     public void setEconomyConfig(Supplier<CoreConfig.EconomySection> economyConfig) {
         this.economyConfig = economyConfig != null ? economyConfig : () -> CoreConfig.EconomySection.DEFAULTS;
+    }
+
+    public void setQuotaResolver(@Nullable QuotaResolver quotaResolver) {
+        this.quotaResolver = quotaResolver != null ? quotaResolver : QuotaResolver.NOOP;
+    }
+
+    public void setSnapshotService(@Nullable IslandSnapshotService snapshotService) {
+        this.snapshotService = snapshotService != null ? snapshotService : IslandSnapshotService.NOOP;
     }
 
     public void setAuditLogService(@Nullable AuditLogService auditLogService) {
@@ -506,7 +520,28 @@ public final class IslandManagerImpl implements IslandManager {
             SpiralSlotAllocator.ClaimedSlot slot = null;
             IslandImpl island = null;
             boolean indexed = false;
+            String clusterLockKey = "slot:" + gameMode.gameModeId();
+            boolean clusterLockHeld = false;
             try {
+                if (syncBus.isDistributed()) {
+                    boolean acquired = false;
+                    for (int attempt = 0; attempt < 5; attempt++) {
+                        if (Boolean.TRUE.equals(syncBus.tryAcquireLock(clusterLockKey, Duration.ofSeconds(15)).join())) {
+                            acquired = true;
+                            break;
+                        }
+                        try {
+                            Thread.sleep(150L);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    }
+                    if (!acquired) {
+                        throw new IllegalStateException("CLUSTER_LOCK_BUSY:" + clusterLockKey);
+                    }
+                    clusterLockHeld = true;
+                }
                 slot = allocator.claimNext();
                 int spacing = gameMode.islandSpacing();
                 int centerX = GridMath.gridToCenterBlock(slot.gridX(), spacing);
@@ -587,11 +622,13 @@ public final class IslandManagerImpl implements IslandManager {
                 island.recompilePermissions(templateService::getInternal);
 
                 storage.insertIsland(island, allocator.currentNextIndex(), slot.recycled()).join();
+                if (clusterLockHeld) { clusterLockHeld = false; syncBus.releaseLock(clusterLockKey); }
                 spatialIndex.index(island);
                 indexed = true;
 
                 return new Object[]{island, slot};
             } catch (Throwable ex) {
+                if (clusterLockHeld) { clusterLockHeld = false; syncBus.releaseLock(clusterLockKey); }
                 releasePermit.run();
                 if (indexed && island != null) {
                     spatialIndex.unindex(island);
@@ -713,6 +750,12 @@ public final class IslandManagerImpl implements IslandManager {
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
             return CompletableFuture.completedFuture(null);
+        }
+        if (maintenanceConfig.get().autoSnapshotBeforeReset()) {
+            try {
+                snapshotService.createSnapshot(impl, "auto-reset-" + System.currentTimeMillis(), actor != null ? actor.getUniqueId() : impl.owner());
+            } catch (Throwable ignored) {
+            }
         }
         World world = Bukkit.getWorld(impl.geometry().primaryWorld());
         if (world == null) {
@@ -958,6 +1001,12 @@ public final class IslandManagerImpl implements IslandManager {
         if (pre.isCancelled()) {
             return CompletableFuture.completedFuture(null);
         }
+        if (maintenanceConfig.get().autoSnapshotBeforeDelete()) {
+            try {
+                snapshotService.createSnapshot(impl, "auto-delete-" + System.currentTimeMillis(), impl.owner());
+            } catch (Throwable ignored) {
+            }
+        }
         Instant now = Instant.now();
         impl.identity().setStatus(IslandStatus.SOFT_DELETED);
         impl.identity().setDeletedAt(now);
@@ -1042,6 +1091,7 @@ public final class IslandManagerImpl implements IslandManager {
                         impl.id(), impl.identity().name(), impl.identity().description(), now, null))
                 .thenApply(v -> {
                     syncBus.publishIslandUpdate(impl.id());
+                    recordAudit(impl.id(), AuditAction.RESTORE, impl.owner(), null, "undeleted");
                     return true;
                 });
     }
@@ -1264,6 +1314,11 @@ public final class IslandManagerImpl implements IslandManager {
         if (world == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + worldName));
         }
+        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(impl, biome, impl.owner());
+        PaperRuntime.callEvent(biomeEvent);
+        if (biomeEvent.isCancelled()) {
+            return CompletableFuture.completedFuture(null);
+        }
         final double charged;
         try {
             charged = withdrawOrThrow(impl.owner(), economyConfig.get().changeBiomeCost());
@@ -1278,6 +1333,8 @@ public final class IslandManagerImpl implements IslandManager {
         ).whenComplete((v, err) -> {
             if (err != null) {
                 refundEconomy(impl.owner(), charged);
+            } else {
+                recordAudit(impl.id(), AuditAction.BIOME_CHANGE, impl.owner(), null, biome.key().value());
             }
         });
     }
@@ -1313,7 +1370,8 @@ public final class IslandManagerImpl implements IslandManager {
         String trimmed = name.trim();
         Optional<IslandWarp> prevWarp = impl.warp(trimmed);
         boolean updatingExisting = prevWarp.isPresent();
-        int maxWarps = islandDefaults.get().maxWarps();
+        Player warpOwner = Bukkit.getServer() != null ? Bukkit.getPlayer(impl.owner()) : null;
+        int maxWarps = quotaResolver.resolveQuota(warpOwner, impl, "warps", islandDefaults.get().maxWarps());
         if (!updatingExisting && impl.warpsSnapshot().size() >= maxWarps) {
             return CompletableFuture.failedFuture(new IllegalStateException("MAX_WARPS_REACHED:" + maxWarps));
         }
@@ -1341,6 +1399,7 @@ public final class IslandManagerImpl implements IslandManager {
                 refundEconomy(impl.owner(), charged);
             } else {
                 syncBus.publishIslandUpdate(impl.id());
+                recordAudit(impl.id(), AuditAction.WARP_CREATE, impl.owner(), null, warp.name());
             }
         }).thenApply(v -> warp);
     }
@@ -1358,6 +1417,7 @@ public final class IslandManagerImpl implements IslandManager {
         syncBus.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandWarpChangeEvent(
                 impl, IslandWarpChangeEvent.Action.DELETE, removed.name(), removed, PaperRuntime.isCurrentThreadAsync()));
+        recordAudit(impl.id(), AuditAction.WARP_DELETE, impl.owner(), null, removed.name());
         return storage.deleteWarp(impl.id(), removed.name()).thenApply(v -> true);
     }
 
@@ -1533,7 +1593,9 @@ public final class IslandManagerImpl implements IslandManager {
         GameModeAddon gm = gameModeLookup.apply(impl.gameModeId());
         int min = gm != null ? gm.minProtectionRadius() : 1;
         int initial = gm != null ? gm.defaultProtectionRadius() : impl.geometry().protectionRadius();
-        return RadiusBounds.resolve(min, initial, impl.geometry().maxRadius(), impl.geometry().spacing());
+        Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(impl.owner()) : null;
+        int effectiveMax = quotaResolver.resolveQuota(ownerPlayer, impl, "radius", impl.geometry().maxRadius());
+        return RadiusBounds.resolve(min, initial, effectiveMax, impl.geometry().spacing());
     }
 
     @Override
@@ -1665,6 +1727,7 @@ public final class IslandManagerImpl implements IslandManager {
         templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(templateService::getInternal);
         syncBus.publishIslandUpdate(impl.id());
+        recordAudit(impl.id(), AuditAction.OWNER_TRANSFER, oldOwner, newOwnerId, "owner_transferred");
         return storage.updateOwner(impl.id(), newOwnerId)
                 .thenCompose(v -> storage.deleteMember(impl.id(), newOwnerId))
                 .thenCompose(v -> storage.upsertMember(impl.id(), prevAsMember,
@@ -1694,6 +1757,7 @@ public final class IslandManagerImpl implements IslandManager {
         evacuateOrQueuePlayer(impl, targetId);
         syncBus.publishPermissionChange(impl.id());
         syncBus.publishPlayerEvacuate(impl.id(), targetId);
+        recordAudit(impl.id(), AuditAction.BAN, impl.owner(), targetId, "banned");
         return kickStep.thenCompose(v -> storage.addBan(impl.id(), targetId));
     }
 
@@ -1702,6 +1766,7 @@ public final class IslandManagerImpl implements IslandManager {
         IslandImpl impl = requireImpl(island);
         impl.membership().removeBan(targetId);
         PaperRuntime.callEvent(new IslandUnbanEvent(impl, targetId, PaperRuntime.isCurrentThreadAsync()));
+        recordAudit(impl.id(), AuditAction.UNBAN, impl.owner(), targetId, "unbanned");
         return storage.removeBan(impl.id(), targetId);
     }
 
@@ -1737,6 +1802,9 @@ public final class IslandManagerImpl implements IslandManager {
         IslandMember updated = new IslandMember(memberId, roleId, existing.joinedAt());
         impl.membership().putMember(updated);
         impl.recompilePermissions(templateService::getInternal);
+                UUID prevRole = impl.membership().member(memberId).map(IslandMember::roleId).orElse(null);
+        PaperRuntime.callEvent(new IslandMemberRoleChangeEvent(impl, memberId, prevRole, roleId));
+        recordAudit(impl.id(), AuditAction.ROLE_CHANGE, impl.owner(), memberId, roleId != null ? roleId.toString() : "none");
         return storage.upsertMember(impl.id(), updated,
                 impl.memberOverrideBitsMap().getOrDefault(memberId, TriStateBitSet.EMPTY));
     }
@@ -1911,6 +1979,7 @@ public final class IslandManagerImpl implements IslandManager {
         syncBus.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandCoopChangeEvent(
                 impl, IslandCoopChangeEvent.Action.ADD, targetId, coop, PaperRuntime.isCurrentThreadAsync()));
+        recordAudit(impl.id(), AuditAction.COOP_GRANT, grantedBy, targetId, "coop_granted");
         return CompletableFuture.completedFuture(coop);
     }
 
@@ -1977,6 +2046,7 @@ public final class IslandManagerImpl implements IslandManager {
             syncBus.publishPermissionChange(impl.id());
             PaperRuntime.callEvent(new IslandCoopChangeEvent(
                     impl, IslandCoopChangeEvent.Action.REMOVE, targetId, removed, PaperRuntime.isCurrentThreadAsync()));
+            recordAudit(impl.id(), AuditAction.COOP_REVOKE, impl.owner(), targetId, "coop_revoked");
             if (Bukkit.getServer() != null && !impl.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW)) {
                 evacuateOrQueuePlayer(impl, targetId);
             }

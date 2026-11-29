@@ -13,6 +13,10 @@ import com.aether.sky.core.player.CooldownServiceImpl;
 import com.aether.sky.core.spi.DefaultIslandModifierService;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
+import com.aether.sky.core.world.IslandSnapshotServiceImpl;
+import com.aether.sky.api.backup.IslandSnapshotService;
+import com.aether.sky.api.world.WorldEditEngine;
+import java.nio.file.Files;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
@@ -175,5 +179,28 @@ class SchemaV5AndCoreInfraTest {
         assertEquals(2L, profiler.protectionChecks());
         assertEquals(1L, profiler.protectionDenies());
         assertEquals(10.0, profiler.avgProtectionMicros(), 0.01);
+    }
+
+    @Test
+    void snapshotServiceListsAndDeletesSnapshots(@TempDir Path tempDir) throws Exception {
+        UUID islandId = UUID.randomUUID();
+        Path islandDir = tempDir.resolve("snapshots").resolve(islandId.toString());
+        Files.createDirectories(islandDir);
+        Files.writeString(islandDir.resolve("snap-1.schem"), "dummy1");
+        Thread.sleep(20L);
+        Files.writeString(islandDir.resolve("snap-2.schem"), "dummy2");
+
+        WorldEditEngine mockEngine = mock(WorldEditEngine.class);
+        CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, true, true, 2);
+        IslandSnapshotServiceImpl svc = new IslandSnapshotServiceImpl(
+                tempDir, () -> mockEngine, () -> maint, com.aether.sky.api.audit.AuditLogService.NOOP
+        );
+
+        List<IslandSnapshotService.SnapshotInfo> list = svc.listSnapshots(islandId);
+        assertEquals(2, list.size());
+        assertEquals("snap-2.schem", list.get(0).name());
+        assertTrue(svc.deleteSnapshot(islandId, "snap-1"));
+        assertEquals(1, svc.listSnapshots(islandId).size());
+        assertFalse(svc.deleteSnapshot(islandId, "nonexistent"));
     }
 }

@@ -4,6 +4,7 @@ import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.CommandRegistrar;
 import com.aether.sky.api.audit.AuditEntry;
+import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.island.Island;
 import java.time.Instant;
 import com.aether.sky.api.island.IslandPoint;
@@ -102,6 +103,23 @@ public final class CoreAdminCommands {
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
                 .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))
+                .then(Commands.literal("snapshot")
+                        .then(Commands.literal("create")
+                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
+                                        .executes(ctx -> snapshotCreate(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), null))
+                                        .then(Commands.argument("label", StringArgumentType.word())
+                                                .executes(ctx -> snapshotCreate(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "label"))))))
+                        .then(Commands.literal("list")
+                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
+                                        .executes(ctx -> snapshotList(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))))
+                        .then(Commands.literal("restore")
+                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
+                                        .then(Commands.argument("name", StringArgumentType.word())
+                                                .executes(ctx -> snapshotRestore(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "name"))))))
+                        .then(Commands.literal("delete")
+                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
+                                        .then(Commands.argument("name", StringArgumentType.word())
+                                                .executes(ctx -> snapshotDelete(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "name")))))))
                 .then(Commands.literal("audit")
                         .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
                                 .executes(ctx -> showAudit(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), 10))
@@ -362,6 +380,66 @@ public final class CoreAdminCommands {
         return 1;
     }
 
+
+
+    private static int snapshotCreate(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String label) {
+        Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
+        if (islandOpt.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
+            return 1;
+        }
+        UUID actorId = sender instanceof Player p ? p.getUniqueId() : null;
+        core.snapshots().createSnapshot(islandOpt.get(), label, actorId).whenComplete((info, err) -> {
+            if (err != null) {
+                sender.sendMessage(Component.text("Snapshot failed: " + err.getMessage()));
+            } else {
+                sender.sendMessage(Component.text("Created terrain snapshot: " + info.name() + " (" + info.sizeBytes() + " bytes)"));
+            }
+        });
+        return 1;
+    }
+
+    private static int snapshotList(AetherSkyCore core, CommandSender sender, String playerName) {
+        Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
+        if (islandOpt.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
+            return 1;
+        }
+        List<IslandSnapshotService.SnapshotInfo> list = core.snapshots().listSnapshots(islandOpt.get().id());
+        sender.sendMessage(Component.text("=== Terrain Snapshots (" + playerName + ", " + list.size() + ") ==="));
+        for (IslandSnapshotService.SnapshotInfo info : list) {
+            sender.sendMessage(Component.text(" - " + info.name() + " (" + info.sizeBytes() + " bytes, " + Instant.ofEpochMilli(info.createdAt()) + ")"));
+        }
+        return 1;
+    }
+
+    private static int snapshotRestore(AetherSkyCore core, CommandSender sender, String playerName, String name) {
+        Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
+        if (islandOpt.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
+            return 1;
+        }
+        UUID actorId = sender instanceof Player p ? p.getUniqueId() : null;
+        core.snapshots().restoreSnapshot(islandOpt.get(), name, actorId).whenComplete((res, err) -> {
+            if (err != null) {
+                sender.sendMessage(Component.text("Snapshot restore failed: " + err.getMessage()));
+            } else {
+                sender.sendMessage(Component.text("Restored terrain snapshot '" + name + "' for " + playerName + "."));
+            }
+        });
+        return 1;
+    }
+
+    private static int snapshotDelete(AetherSkyCore core, CommandSender sender, String playerName, String name) {
+        Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
+        if (islandOpt.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
+            return 1;
+        }
+        boolean ok = core.snapshots().deleteSnapshot(islandOpt.get().id(), name);
+        sender.sendMessage(Component.text(ok ? "Deleted snapshot '" + name + "'." : "Snapshot not found: " + name));
+        return 1;
+    }
 
     private static int dumpDiagnostics(AetherSkyCore core, CommandSender sender) {
         core.diagnostics().writeDump().whenComplete((path, err) -> {

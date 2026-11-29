@@ -477,8 +477,9 @@ final class ClassicIslandCommand {
         }
         Island isl = islOpt.get();
         Map<String, IslandPoint> homes = isl.geometry().homes();
-        if (!homes.containsKey(home) && homes.size() >= addon.config().maxHomes() && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
-            messages.send(p, "home.max-homes", Placeholder.unparsed("max", String.valueOf(addon.config().maxHomes())));
+        int maxHomes = api.quotas().resolveQuota(p, isl, "homes", addon.config().maxHomes());
+        if (!homes.containsKey(home) && homes.size() >= maxHomes && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
+            messages.send(p, "home.max-homes", Placeholder.unparsed("max", String.valueOf(maxHomes)));
             return 1;
         }
         api.islands().setHome(isl, home, IslandPoint.of(p.getLocation())).whenComplete((v, err) -> {

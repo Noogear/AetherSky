@@ -1,7 +1,11 @@
 package com.aether.sky.core.world;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.event.IslandWarpTeleportEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandWarp;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.world.WorldManager;
@@ -533,5 +537,48 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         } catch (NumberFormatException ex) {
             return null;
         }
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportToWarp(Player player, Island island, IslandWarp warp) {
+        try {
+            if (Bukkit.getServer() != null) {
+                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp);
+                Bukkit.getPluginManager().callEvent(event);
+                if (event.isCancelled()) {
+                    return CompletableFuture.completedFuture(false);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return teleportSafe(player, warp.location());
+    }
+
+    @Override
+    public CompletableFuture<Boolean> transferToServer(Player player, String targetServer, IslandPoint destination) {
+        if (targetServer == null || targetServer.isBlank() || storage == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return storage.saveCrossServerTeleport(player.getUniqueId(), destination).thenCompose(v -> {
+            CompletableFuture<Boolean> result = new CompletableFuture<>();
+            player.getScheduler().run(plugin, task -> {
+                if (!player.isOnline()) {
+                    result.complete(false);
+                    return;
+                }
+                try {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    try (DataOutputStream out = new DataOutputStream(baos)) {
+                        out.writeUTF("Connect");
+                        out.writeUTF(targetServer.trim());
+                    }
+                    player.sendPluginMessage(plugin, "BungeeCord", baos.toByteArray());
+                    result.complete(true);
+                } catch (Throwable ex) {
+                    result.completeExceptionally(ex);
+                }
+            }, () -> result.complete(false));
+            return result;
+        });
     }
 }

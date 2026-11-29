@@ -17,6 +17,8 @@ import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.audit.AuditLogService;
+import com.aether.sky.api.backup.IslandSnapshotService;
+import com.aether.sky.core.world.IslandSnapshotServiceImpl;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.player.CooldownService;
@@ -135,6 +137,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final QuotaResolverImpl quotaResolver;
     private final CoreProfiler profiler;
     private final DiagnosticsService diagnosticsService;
+    private final IslandSnapshotServiceImpl snapshotService;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
     private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
@@ -275,11 +278,18 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.teamChatService.setSyncBus(syncBus);
         this.islandManager.setAuditLogService(auditLogService);
         this.islandManager.setProfiler(profiler);
+        this.snapshotService = new IslandSnapshotServiceImpl(dataDir, this::worldEdit, () -> configHandle.get().maintenance(), auditLogService);
+        this.islandManager.setQuotaResolver(quotaResolver);
+        this.islandManager.setSnapshotService(snapshotService);
     }
 
     public void startup() throws Exception {
         AetherSkyAPI.setProvider(this);
         Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, ServicePriority.Normal);
+        try {
+            Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, "BungeeCord");
+        } catch (Throwable ignored) {
+        }
 
         // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
         addonManager.discoverAndLoadAll(configHandle.get().effectiveAddons().extractBundledAddons());
@@ -629,6 +639,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return economyService;
     }
 
+
+    @Override
+    public IslandSnapshotService snapshots() {
+        return snapshotService;
+    }
 
     @Override
     public AuditLogService auditLog() {

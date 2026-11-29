@@ -38,4 +38,18 @@ public interface TeleportService {
     ) {
         return action.get();
     }
+
+    /**
+     * Teleports a player to a named island warp, firing {@link com.aether.sky.api.event.IslandWarpTeleportEvent}.
+     */
+    default CompletableFuture<Boolean> teleportToWarp(Player player, Island island, IslandWarp warp) {
+        return teleportSafe(player, warp.location());
+    }
+
+    /**
+     * Persists a cross-server destination and initiates a BungeeCord/Velocity proxy transfer to {@code targetServer}.
+     */
+    default CompletableFuture<Boolean> transferToServer(Player player, String targetServer, IslandPoint destination) {
+        return CompletableFuture.completedFuture(false);
+    }
 }

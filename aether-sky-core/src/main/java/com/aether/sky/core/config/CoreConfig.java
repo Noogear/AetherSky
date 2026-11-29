@@ -394,7 +394,14 @@ public record CoreConfig(
             @Range(min = 1, max = 365)
             @Default("30") int softDeleteRetentionDays,
             @Range(min = 0, max = 3650)
-            @Default("0") int autoPurgeInactiveDays
+            @Default("0") int autoPurgeInactiveDays,
+            @Comment({"Automatically capture a terrain schematic snapshot before resetting an island."})
+            @Default("false") boolean autoSnapshotBeforeReset,
+            @Comment({"Automatically capture a terrain schematic snapshot before deleting an island."})
+            @Default("false") boolean autoSnapshotBeforeDelete,
+            @Comment({"Maximum terrain snapshots retained per island (oldest pruned automatically; 0 disables pruning)."})
+            @Range(min = 0, max = 50)
+            @Default("5") int maxSnapshotsPerIsland
     ) {
     }
 
