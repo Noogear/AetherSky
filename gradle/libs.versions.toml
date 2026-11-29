@@ -30,6 +30,7 @@ aether-runtime = { module = "com.aether:aether-runtime", version.ref = "aetherLi
 aether-hook = { module = "com.aether:aether-hook", version.ref = "aetherLib" }
 aether-database = { module = "com.aether:aether-database", version.ref = "aetherLib" }
 aether-command = { module = "com.aether:aether-command", version.ref = "aetherLib" }
+aether-gui = { module = "com.aether:aether-gui", version.ref = "aetherLib" }
 fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
 fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
