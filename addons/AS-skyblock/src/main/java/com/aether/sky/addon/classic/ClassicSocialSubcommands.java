@@ -162,7 +162,7 @@ final class ClassicSocialSubcommands {
         int total = 1 + isl.membership().members().size();
         messages.send(p, "members.header",
                 Placeholder.unparsed("total", String.valueOf(total)),
-                Placeholder.unparsed("max", String.valueOf(addon.config().maxMembers())));
+                Placeholder.unparsed("max", String.valueOf(api.quotas().resolveQuota(p, isl, "members", addon.config().maxMembers()))));
         messages.send(p, "members.owner-line", Placeholder.unparsed("owner", h.resolveDisplayName(isl.owner())));
         for (IslandMember member : isl.membership().members()) {
             String roleName = member.roleId() != null
@@ -182,8 +182,9 @@ final class ClassicSocialSubcommands {
             return 1;
         }
         int teamSize = 1 + isl.get().membership().members().size();
-        if (teamSize >= addon.config().maxMembers() && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
-            messages.send(p, "invite.team-full", Placeholder.unparsed("max", String.valueOf(addon.config().maxMembers())));
+        int maxMembers = api.quotas().resolveQuota(p, isl.get(), "members", addon.config().maxMembers());
+        if (teamSize >= maxMembers && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
+            messages.send(p, "invite.team-full", Placeholder.unparsed("max", String.valueOf(maxMembers)));
             return 1;
         }
         Player target = Bukkit.getPlayerExact(targetName);
@@ -220,8 +221,9 @@ final class ClassicSocialSubcommands {
         }
         Island isl = islOpt.get();
         int teamSize = 1 + isl.membership().members().size();
-        if (teamSize >= addon.config().maxMembers() && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
-            messages.send(p, "invite.team-full", Placeholder.unparsed("max", String.valueOf(addon.config().maxMembers())));
+        int maxMembers = api.quotas().resolveQuota(Bukkit.getPlayer(isl.owner()), isl, "members", addon.config().maxMembers());
+        if (teamSize >= maxMembers && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
+            messages.send(p, "invite.team-full", Placeholder.unparsed("max", String.valueOf(maxMembers)));
             return 1;
         }
         api.islands().addMember(isl, p.getUniqueId(), null);

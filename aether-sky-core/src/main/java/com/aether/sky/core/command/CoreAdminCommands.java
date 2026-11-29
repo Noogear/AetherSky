@@ -3,7 +3,9 @@ package com.aether.sky.core.command;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.CommandRegistrar;
+import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.island.Island;
+import java.time.Instant;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandSetting;
@@ -99,6 +101,12 @@ public final class CoreAdminCommands {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aethersky")
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
+                .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))
+                .then(Commands.literal("audit")
+                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
+                                .executes(ctx -> showAudit(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), 10))
+                                .then(Commands.argument("limit", IntegerArgumentType.integer(1, 50))
+                                        .executes(ctx -> showAudit(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), IntegerArgumentType.getInteger(ctx, "limit"))))))
                 .then(Commands.literal("addons").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
                 .then(Commands.literal("addon")
                         .then(Commands.literal("list").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
@@ -351,6 +359,43 @@ public final class CoreAdminCommands {
                     Placeholder.unparsed("state", addon.state().name()),
                     Placeholder.component("gamemode", gmTag));
         }
+        return 1;
+    }
+
+
+    private static int dumpDiagnostics(AetherSkyCore core, CommandSender sender) {
+        core.diagnostics().writeDump().whenComplete((path, err) -> {
+            if (err != null) {
+                sender.sendMessage(Component.text("Failed to export diagnostics dump: " + err.getMessage()));
+            } else {
+                sender.sendMessage(Component.text("Exported AetherSky diagnostics dump to " + path.getFileName()));
+            }
+        });
+        return 1;
+    }
+
+    private static int showAudit(AetherSkyCore core, CommandSender sender, String playerName, int limit) {
+        Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
+        if (islandOpt.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
+            return 1;
+        }
+        Island island = islandOpt.get();
+        core.auditLog().listRecent(island.id(), limit).whenComplete((entries, err) -> {
+            if (err != null) {
+                sender.sendMessage(Component.text("Failed to query audit log: " + err.getMessage()));
+                return;
+            }
+            sender.sendMessage(Component.text("=== Audit Log (" + playerName + ", " + entries.size() + " entries) ==="));
+            for (AuditEntry entry : entries) {
+                String actor = entry.actorId() != null ? core.players().resolveName(entry.actorId()) : "SYSTEM";
+                String target = entry.targetId() != null ? " -> " + core.players().resolveName(entry.targetId()) : "";
+                sender.sendMessage(Component.text(
+                        "[" + Instant.ofEpochMilli(entry.createdAt()) + "] "
+                                + entry.action().name() + " by " + actor + target
+                                + (entry.detail().isBlank() ? "" : " (" + entry.detail() + ")")));
+            }
+        });
         return 1;
     }
 

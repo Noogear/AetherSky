@@ -1,7 +1,11 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.event.IslandLimitReachedEvent;
 import com.aether.sky.api.event.IslandPermissionChangeEvent;
+import com.aether.sky.api.limit.QuotaResolver;
+import com.aether.sky.core.diagnostics.CoreProfiler;
+import org.bukkit.entity.EntityType;
 import com.aether.sky.api.event.IslandSettingChangeEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMember;
@@ -59,9 +63,6 @@ import java.util.function.Supplier;
  */
 public final class IslandEnvironmentAndFlyListener implements Listener {
 
-    private static final IslandMetaKey<Integer> KEY_PISTON_COUNT =
-            IslandMetaKey.ofInt(new NamespacedKey("aethersky", "limit_piston_count"));
-
     private final Plugin plugin;
     private final SpatialIndex spatial;
     private final WorldManager worlds;
@@ -72,6 +73,8 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     private final Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
     private final Set<UUID> managedFlyPlayers = ConcurrentHashMap.newKeySet();
     private volatile Predicate<UUID> afkChecker = id -> false;
+    private volatile QuotaResolver quotaResolver = QuotaResolver.NOOP;
+    private volatile @Nullable CoreProfiler profiler;
 
     public IslandEnvironmentAndFlyListener(
             Plugin plugin,
@@ -91,6 +94,35 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
         this.helper = helper;
         this.limitsConfig = limitsConfig;
         this.lifecycleConfig = lifecycleConfig;
+    }
+
+    public void setQuotaResolver(@Nullable QuotaResolver quotaResolver) {
+        this.quotaResolver = quotaResolver != null ? quotaResolver : QuotaResolver.NOOP;
+    }
+
+    public void setProfiler(@Nullable CoreProfiler profiler) {
+        this.profiler = profiler;
+    }
+
+    private boolean fireLimitReached(Island island, IslandLimitReachedEvent.LimitKind kind, String key, int cur, int limit, @Nullable Player actor) {
+        try {
+            if (Bukkit.getServer() != null) {
+                IslandLimitReachedEvent ev = new IslandLimitReachedEvent(island, kind, key, cur, limit, actor);
+                Bukkit.getPluginManager().callEvent(ev);
+                if (ev.isCancelled()) {
+                    return false;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (profiler != null) {
+            profiler.recordLimitBlock();
+        }
+        return true;
+    }
+
+    private static IslandMetaKey<Integer> blockLimitMetaKey(Material type) {
+        return IslandMetaKey.ofInt(new NamespacedKey("aethersky", "limit_block_" + type.name().toLowerCase(Locale.ROOT)));
     }
 
     public void setAfkChecker(@Nullable Predicate<UUID> afkChecker) {
@@ -341,34 +373,41 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCreatureSpawn(CreatureSpawnEvent event) {
-        int max = limitsConfig.get().maxEntitiesPerIsland();
-        if (max <= 0) {
-            return;
-        }
         Location loc = event.getLocation();
         if (loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
+            return;
+        }
+        int maxTotal = limitsConfig.get().maxEntitiesPerIsland();
+        boolean hasTypedLimits = !limitsConfig.get().effectiveEntityLimits().isEmpty();
+        if (maxTotal <= 0 && !hasTypedLimits) {
             return;
         }
         Optional<Island> islandOpt = spatial.getIslandAt(loc);
         if (islandOpt.isEmpty()) {
             return;
         }
-        int current = countLoadedEntities(loc.getWorld(), islandOpt.get());
-        if (current >= max) {
-            event.setCancelled(true);
+        Island island = islandOpt.get();
+        if (maxTotal > 0) {
+            int current = countLoadedEntities(loc.getWorld(), island, null);
+            if (current >= maxTotal && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, "ALL", current, maxTotal, null)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        if (hasTypedLimits) {
+            EntityType entityType = event.getEntityType();
+            int typeLimit = quotaResolver.resolveEntityLimit(island, null, entityType);
+            if (typeLimit > 0) {
+                int typeCount = countLoadedEntities(loc.getWorld(), island, entityType);
+                if (typeCount >= typeLimit && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, entityType.name(), typeCount, typeLimit, null)) {
+                    event.setCancelled(true);
+                }
+            }
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockLimitPlace(BlockPlaceEvent event) {
-        CoreConfig.LimitsSection limits = limitsConfig.get();
-        Material type = event.getBlockPlaced().getType();
-        boolean isHopper = type == Material.HOPPER;
-        boolean isSpawner = type == Material.SPAWNER;
-        boolean isPiston = type == Material.PISTON || type == Material.STICKY_PISTON;
-        if (!isHopper && !isSpawner && !isPiston) {
-            return;
-        }
         Location loc = event.getBlockPlaced().getLocation();
         if (!worlds.isIslandWorld(loc.getWorld().getName())) {
             return;
@@ -378,37 +417,42 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
             return;
         }
         Island island = islandOpt.get();
-        if (isHopper && limits.maxHoppersPerIsland() > 0) {
+        Material type = event.getBlockPlaced().getType();
+        Player actor = event.getPlayer();
+        int effectiveLimit = quotaResolver.resolveBlockLimit(island, actor, type);
+        if (effectiveLimit <= 0) {
+            return;
+        }
+        if (type == Material.HOPPER) {
             int count = countTileEntities(loc.getWorld(), island, Hopper.class);
-            if (count >= limits.maxHoppersPerIsland()) {
+            if (count >= effectiveLimit && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.BLOCK, type.name(), count, effectiveLimit, actor)) {
                 event.setCancelled(true);
-                messages.send(event.getPlayer(), "protection.limit-reached");
-                return;
+                messages.send(actor, "protection.limit-reached");
             }
+            return;
         }
-        if (isSpawner && limits.maxSpawnersPerIsland() > 0) {
+        if (type == Material.SPAWNER) {
             int count = countTileEntities(loc.getWorld(), island, CreatureSpawner.class);
-            if (count >= limits.maxSpawnersPerIsland()) {
+            if (count >= effectiveLimit && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.BLOCK, type.name(), count, effectiveLimit, actor)) {
                 event.setCancelled(true);
-                messages.send(event.getPlayer(), "protection.limit-reached");
-                return;
+                messages.send(actor, "protection.limit-reached");
             }
+            return;
         }
-        if (isPiston && limits.maxPistonsPerIsland() > 0) {
-            int cur = island.meta().get(KEY_PISTON_COUNT).orElse(0);
-            if (cur >= limits.maxPistonsPerIsland()) {
-                event.setCancelled(true);
-                messages.send(event.getPlayer(), "protection.limit-reached");
-                return;
-            }
-            island.meta().set(KEY_PISTON_COUNT, cur + 1);
+        IslandMetaKey<Integer> key = blockLimitMetaKey(type);
+        int cur = island.meta().get(key).orElse(0);
+        if (cur >= effectiveLimit && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.BLOCK, type.name(), cur, effectiveLimit, actor)) {
+            event.setCancelled(true);
+            messages.send(actor, "protection.limit-reached");
+            return;
         }
+        island.meta().set(key, cur + 1);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonBreak(BlockBreakEvent event) {
         Material type = event.getBlock().getType();
-        if (type != Material.PISTON && type != Material.STICKY_PISTON) {
+        if (type == Material.HOPPER || type == Material.SPAWNER) {
             return;
         }
         Location loc = event.getBlock().getLocation();
@@ -416,9 +460,10 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
             return;
         }
         spatial.getIslandAt(loc).ifPresent(isl -> {
-            int cur = isl.meta().get(KEY_PISTON_COUNT).orElse(0);
+            IslandMetaKey<Integer> key = blockLimitMetaKey(type);
+            int cur = isl.meta().get(key).orElse(0);
             if (cur > 0) {
-                isl.meta().set(KEY_PISTON_COUNT, cur - 1);
+                isl.meta().set(key, cur - 1);
             }
         });
     }
@@ -440,7 +485,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
         return online != null && online.isOnline() && !afkChecker.test(playerId);
     }
 
-    private static int countLoadedEntities(World world, Island island) {
+    private static int countLoadedEntities(World world, Island island, @Nullable EntityType filterType) {
         int minCx = island.geometry().minBlockX() >> 4;
         int maxCx = island.geometry().maxBlockX() >> 4;
         int minCz = island.geometry().minBlockZ() >> 4;
@@ -453,7 +498,10 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
                 }
                 Chunk chunk = world.getChunkAt(cx, cz);
                 for (var entity : chunk.getEntities()) {
-                    if (!(entity instanceof Player)) {
+                    if (entity instanceof Player) {
+                        continue;
+                    }
+                    if (filterType == null || entity.getType() == filterType) {
                         count++;
                     }
                 }

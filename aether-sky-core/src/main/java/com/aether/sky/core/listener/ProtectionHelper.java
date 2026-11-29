@@ -1,7 +1,9 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.event.IslandProtectionDenyEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.permission.BuiltInFlagGroups;
 import com.aether.sky.api.permission.BuiltInPermissions;
@@ -50,6 +52,7 @@ public final class ProtectionHelper {
     private final Set<UUID> bypassToggledOff = ConcurrentHashMap.newKeySet();
     private final Set<UUID> bypassToggledOn = ConcurrentHashMap.newKeySet();
     private final Set<UUID> diagnosticPlayers = ConcurrentHashMap.newKeySet();
+    private volatile @Nullable CoreProfiler profiler;
 
     public ProtectionHelper(
             SpatialIndex spatial,
@@ -142,6 +145,22 @@ public final class ProtectionHelper {
         diagnosticPlayers.remove(playerId);
     }
 
+    public void setProfiler(@Nullable CoreProfiler profiler) {
+        this.profiler = profiler;
+    }
+
+    private boolean fireDenyEvent(@Nullable Island island, Player player, Location loc, IslandPermission permission) {
+        try {
+            if (Bukkit.getServer() != null) {
+                IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission);
+                Bukkit.getPluginManager().callEvent(denyEvent);
+                return !denyEvent.isCancelled();
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
     public boolean isAllowed(Player player, Location loc, IslandPermission permission) {
         if (loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
             return true;
@@ -166,18 +185,24 @@ public final class ProtectionHelper {
         if (loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
             return;
         }
+        long startNs = profiler != null ? System.nanoTime() : 0L;
         Optional<Island> islOpt = spatial.getIslandAt(loc);
         if (islOpt.isEmpty()) {
             boolean allowed = isOffIslandAllowed(player, permission);
             emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
                     hasEffectiveBypass(player) ? "BYPASS" : "OFF_ISLAND");
-            if (!allowed) {
+            boolean denied = false;
+            if (!allowed && fireDenyEvent(null, player, loc, permission)) {
                 event.setCancelled(true);
                 notifyDenied(player, permission);
+                denied = true;
+            }
+            if (profiler != null) {
+                profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
             }
             return;
         }
-        checkOnIsland(event, player, islOpt.get(), permission);
+        checkOnIsland(event, player, islOpt.get(), permission, loc, startNs);
     }
 
     private boolean isOffIslandAllowed(Player player, IslandPermission permission) {
@@ -199,16 +224,30 @@ public final class ProtectionHelper {
     }
 
     public void checkOnIsland(Cancellable event, Player player, Island island, IslandPermission permission) {
+        checkOnIsland(event, player, island, permission, player.getLocation(), profiler != null ? System.nanoTime() : 0L);
+    }
+
+    private void checkOnIsland(Cancellable event, Player player, Island island, IslandPermission permission, Location loc, long startNs) {
         boolean permAllowed = island.permissions().hasPermission(player.getUniqueId(), permission);
         boolean bypass = hasEffectiveBypass(player);
         boolean allowed = permAllowed || bypass;
         emitDiagnosticIfActive(player, Optional.of(island), permission, allowed,
                 bypass && !permAllowed ? "BYPASS" : relationOf(island, player.getUniqueId()));
         if (allowed) {
+            if (profiler != null) {
+                profiler.recordProtectionCheck(false, System.nanoTime() - startNs);
+            }
             return;
         }
-        event.setCancelled(true);
-        notifyDenied(player, permission);
+        boolean denied = false;
+        if (fireDenyEvent(island, player, loc, permission)) {
+            event.setCancelled(true);
+            notifyDenied(player, permission);
+            denied = true;
+        }
+        if (profiler != null) {
+            profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
+        }
     }
 
     private void emitDiagnosticIfActive(

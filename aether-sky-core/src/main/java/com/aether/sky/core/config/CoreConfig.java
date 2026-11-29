@@ -365,13 +365,18 @@ public record CoreConfig(
     public record LimitsSection(
             @Range(min = 0, max = 10000)
             @Default("0") int maxEntitiesPerIsland,
-            @Range(min = 0, max = 10000)
-            @Default("0") int maxHoppersPerIsland,
-            @Range(min = 0, max = 10000)
-            @Default("0") int maxSpawnersPerIsland,
-            @Range(min = 0, max = 10000)
-            @Default("0") int maxPistonsPerIsland
+            @Comment({"Per-material block caps per island (e.g. HOPPER: 32, SPAWNER: 16, OBSERVER: 64). 0 or absent disables cap."})
+            Map<String, Integer> blockLimits,
+            @Comment({"Per-entity-type caps per island (e.g. VILLAGER: 20, ARMOR_STAND: 16). 0 or absent disables cap."})
+            Map<String, Integer> entityLimits
     ) {
+        public Map<String, Integer> effectiveBlockLimits() {
+            return blockLimits != null ? blockLimits : Map.of();
+        }
+
+        public Map<String, Integer> effectiveEntityLimits() {
+            return entityLimits != null ? entityLimits : Map.of();
+        }
     }
 
     public record ClusterSection(

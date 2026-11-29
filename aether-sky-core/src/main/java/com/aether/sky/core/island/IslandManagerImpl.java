@@ -25,7 +25,10 @@ import com.aether.sky.api.event.IslandTransferOwnerEvent;
 import com.aether.sky.api.event.IslandUnbanEvent;
 import com.aether.sky.api.event.IslandWarpChangeEvent;
 import com.aether.sky.api.island.CoopGrantOptions;
+import com.aether.sky.api.audit.AuditAction;
+import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandCoopPolicy;
 import com.aether.sky.api.island.IslandManager;
@@ -135,6 +138,8 @@ public final class IslandManagerImpl implements IslandManager {
     private volatile Supplier<CoreConfig.EconomySection> economyConfig =
             () -> CoreConfig.EconomySection.DEFAULTS;
     private volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
+    private volatile AuditLogService auditLogService = AuditLogService.NOOP;
+    private volatile @Nullable CoreProfiler profiler;
 
     private final Map<String, SpiralSlotAllocator> allocators = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<Void>> dimensionPasteInFlight = new ConcurrentHashMap<>();
@@ -298,6 +303,21 @@ public final class IslandManagerImpl implements IslandManager {
 
     public void setEconomyConfig(Supplier<CoreConfig.EconomySection> economyConfig) {
         this.economyConfig = economyConfig != null ? economyConfig : () -> CoreConfig.EconomySection.DEFAULTS;
+    }
+
+    public void setAuditLogService(@Nullable AuditLogService auditLogService) {
+        this.auditLogService = auditLogService != null ? auditLogService : AuditLogService.NOOP;
+    }
+
+    public void setProfiler(@Nullable CoreProfiler profiler) {
+        this.profiler = profiler;
+    }
+
+    private void recordAudit(UUID islandId, AuditAction action, @Nullable UUID actorId, @Nullable UUID targetId, String detail) {
+        try {
+            auditLogService.record(islandId, action, actorId, targetId, detail);
+        } catch (Throwable ignored) {
+        }
     }
 
     public void setEconomySupplier(Supplier<EconomyService> economySupplier) {

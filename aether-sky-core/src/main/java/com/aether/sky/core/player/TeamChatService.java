@@ -1,7 +1,10 @@
 package com.aether.sky.core.player;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.event.IslandChatEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.sync.ClusterSyncBus;
+import org.jetbrains.annotations.Nullable;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.SpatialIndex;
 import io.papermc.paper.event.player.AsyncChatEvent;
@@ -32,10 +35,45 @@ public final class TeamChatService implements Listener {
     private final MessageBundle messages;
     private final Set<UUID> toggledPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> spyAdmins = ConcurrentHashMap.newKeySet();
+    private volatile @Nullable ClusterSyncBus syncBus;
 
     public TeamChatService(SpatialIndex spatial, MessageBundle messages) {
         this.spatial = spatial;
         this.messages = messages;
+    }
+
+    public void setSyncBus(@Nullable ClusterSyncBus syncBus) {
+        this.syncBus = syncBus;
+    }
+
+    public void deliverRemoteTeamMessage(UUID islandId, String payload) {
+        if (payload == null || payload.isBlank()) {
+            return;
+        }
+        int sep = payload.indexOf('|');
+        if (sep <= 0) {
+            return;
+        }
+        String senderName = payload.substring(0, sep);
+        String text = payload.substring(sep + 1);
+        spatial.getIslandById(islandId).ifPresent(island -> {
+            Set<UUID> recipients = new HashSet<>();
+            recipients.add(island.owner());
+            for (IslandMember member : island.membership().members()) {
+                recipients.add(member.playerId());
+            }
+            for (UUID memberId : recipients) {
+                Player online = Bukkit.getPlayer(memberId);
+                if (online != null && online.isOnline()) {
+                    online.sendMessage(messages.render(
+                            online.locale(),
+                            "chat.team-format",
+                            Placeholder.unparsed("player", senderName),
+                            Placeholder.unparsed("message", text)
+                    ));
+                }
+            }
+        });
     }
 
     public boolean isTeamChatEnabled(UUID playerId) {
@@ -70,6 +108,25 @@ public final class TeamChatService implements Listener {
         if (plainText == null || plainText.isBlank()) {
             return false;
         }
+        String effectiveText = plainText;
+        try {
+            if (Bukkit.getServer() != null) {
+                IslandChatEvent chatEvent = new IslandChatEvent(island, sender, plainText);
+                Bukkit.getPluginManager().callEvent(chatEvent);
+                if (chatEvent.isCancelled()) {
+                    return false;
+                }
+                effectiveText = chatEvent.message();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (effectiveText == null || effectiveText.isBlank()) {
+            return false;
+        }
+        if (syncBus != null && syncBus.isDistributed()) {
+            syncBus.publishTeamChat(island.id(), sender.getUniqueId(), sender.getName() + "|" + effectiveText);
+        }
+        plainText = effectiveText;
         Set<UUID> teamRecipients = new HashSet<>();
         teamRecipients.add(island.owner());
         for (IslandMember member : island.membership().members()) {

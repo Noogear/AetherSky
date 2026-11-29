@@ -16,7 +16,19 @@ import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.api.economy.EconomyService;
+import com.aether.sky.api.limit.QuotaResolver;
+import com.aether.sky.api.player.CooldownService;
+import com.aether.sky.api.spi.IslandBankService;
+import com.aether.sky.api.spi.IslandModifierService;
+import com.aether.sky.api.spi.IslandScannerService;
+import com.aether.sky.core.audit.AuditLogServiceImpl;
+import com.aether.sky.core.diagnostics.CoreProfiler;
+import com.aether.sky.core.diagnostics.DiagnosticsService;
+import com.aether.sky.core.limit.QuotaResolverImpl;
+import com.aether.sky.core.player.CooldownServiceImpl;
+import com.aether.sky.core.spi.DefaultIslandModifierService;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.island.IslandManager;
 import com.aether.sky.api.island.SpatialIndex;
@@ -117,6 +129,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final IslandVisualManager islandVisualManager;
     private volatile UiService uiService = UiService.NOOP;
     private volatile EconomyService economyService = EconomyService.NOOP;
+    private final AuditLogServiceImpl auditLogService;
+    private final CooldownServiceImpl cooldownService;
+    private final DefaultIslandModifierService modifierService;
+    private final QuotaResolverImpl quotaResolver;
+    private final CoreProfiler profiler;
+    private final DiagnosticsService diagnosticsService;
+    private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
+    private volatile IslandBankService bankService = IslandBankService.NOOP;
     private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
 
     private @Nullable ScheduledTask flushTask;
@@ -243,6 +263,18 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.islandManager.setBlueprintConfig(() -> configHandle.get().effectiveBlueprints());
         this.islandManager.setEconomyConfig(() -> configHandle.get().effectiveEconomy());
         this.islandManager.setEconomySupplier(this::economy);
+        this.auditLogService = new AuditLogServiceImpl(storage);
+        this.cooldownService = new CooldownServiceImpl(storage);
+        this.modifierService = new DefaultIslandModifierService();
+        this.quotaResolver = new QuotaResolverImpl(() -> configHandle.get().limits(), modifierService);
+        this.profiler = new CoreProfiler();
+        this.diagnosticsService = new DiagnosticsService(this, dataDir);
+        this.protectionHelper.setProfiler(profiler);
+        this.environmentAndFlyListener.setQuotaResolver(quotaResolver);
+        this.environmentAndFlyListener.setProfiler(profiler);
+        this.teamChatService.setSyncBus(syncBus);
+        this.islandManager.setAuditLogService(auditLogService);
+        this.islandManager.setProfiler(profiler);
     }
 
     public void startup() throws Exception {
@@ -255,6 +287,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 2. Hydrate registry IDs, templates, and active islands from DB
         HikariStorageEngine.HydratedData hydrated = storage.hydrateAll(permissionRegistry);
+        auditLogService.initializeSequenceSync();
+        cooldownService.loadAllSync();
         storage.persistRegistryEntries(permissionRegistry.snapshotEntries()).join();
         permissionRegistry.setPersistenceHook(entry -> storage.persistRegistryEntries(java.util.List.of(entry)));
 
@@ -314,7 +348,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         int flushSec = configHandle.get().performance().writeBehindFlushSeconds();
         this.flushTask = Bukkit.getAsyncScheduler().runAtFixedRate(
                 plugin,
-                task -> storage.flushWriteBehindAsync(),
+                task -> { storage.flushWriteBehindAsync(); profiler.recordDbFlush(); },
                 flushSec,
                 flushSec,
                 TimeUnit.SECONDS
@@ -336,6 +370,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                     plugin,
                     task -> {
                         sqlSync.pollOnce();
+                        profiler.recordSyncPoll();
                         sqlSync.pruneExpired();
                     },
                     pollMs,
@@ -384,6 +419,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 }
             }
             case TEMPLATE_UPDATED -> templateService.reloadPresets();
+            case TEAM_CHAT -> {
+                if (msg.islandId() != null && msg.payload() != null) {
+                    teamChatService.deliverRemoteTeamMessage(msg.islandId(), msg.payload());
+                }
+            }
+            case COOLDOWN_UPDATED -> cooldownService.loadAllSync();
             case PLAYER_EVACUATED -> {
                 if (msg.targetPlayerId() != null && msg.islandId() != null) {
                     Player online = Bukkit.getPlayer(msg.targetPlayerId());
@@ -586,6 +627,53 @@ public final class AetherSkyCore implements AetherSkyProvider {
     @Override
     public EconomyService economy() {
         return economyService;
+    }
+
+
+    @Override
+    public AuditLogService auditLog() {
+        return auditLogService;
+    }
+
+    @Override
+    public CooldownService cooldowns() {
+        return cooldownService;
+    }
+
+    @Override
+    public QuotaResolver quotas() {
+        return quotaResolver;
+    }
+
+    @Override
+    public IslandScannerService scanner() {
+        return scannerService;
+    }
+
+    @Override
+    public IslandBankService bank() {
+        return bankService;
+    }
+
+    @Override
+    public IslandModifierService modifiers() {
+        return modifierService;
+    }
+
+    public void installScannerService(@Nullable IslandScannerService scannerService) {
+        this.scannerService = scannerService != null ? scannerService : IslandScannerService.NOOP;
+    }
+
+    public void installBankService(@Nullable IslandBankService bankService) {
+        this.bankService = bankService != null ? bankService : IslandBankService.NOOP;
+    }
+
+    public CoreProfiler profiler() {
+        return profiler;
+    }
+
+    public DiagnosticsService diagnostics() {
+        return diagnosticsService;
     }
 
     public void installUiService(UiService uiService) {

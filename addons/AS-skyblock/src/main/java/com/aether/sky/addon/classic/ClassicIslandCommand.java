@@ -25,11 +25,10 @@ import org.bukkit.block.Biome;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Brigadier {@code /is} command tree for the Classic Skyblock game mode, delegating
@@ -43,8 +42,6 @@ final class ClassicIslandCommand {
     private final AetherSkyProvider api;
     private final MessageBundle messages;
     private final CommandHelpers h;
-    private final Map<UUID, Long> createCooldowns = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> resetCooldowns = new ConcurrentHashMap<>();
 
     ClassicIslandCommand(AddonContext ctx, ClassicSkyblockAddon addon) {
         this.ctx = ctx;
@@ -291,14 +288,23 @@ final class ClassicIslandCommand {
             messages.send(p, "create.already-has-island");
             return 1;
         }
-        if (!h.checkCooldown(p, createCooldowns, addon.config().createCooldownSeconds(), "actions.create")) {
-            return 1;
+        if (!p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
+            long rem = api.cooldowns().remainingSeconds(p.getUniqueId(), "classic:create");
+            if (rem > 0L) {
+                messages.send(p, "common.cooldown",
+                        Placeholder.unparsed("action", "create"),
+                        Placeholder.unparsed("seconds", String.valueOf(rem)));
+                return 1;
+            }
         }
-        CommandHelpers.recordCooldown(p, createCooldowns);
+        int createCdSec = addon.config().createCooldownSeconds();
+        if (createCdSec > 0) {
+            api.cooldowns().setCooldown(p.getUniqueId(), "classic:create", Duration.ofSeconds(createCdSec));
+        }
         messages.send(p, "create.starting");
         api.islands().createIsland(p.getUniqueId(), addon, schem).whenComplete((island, err) -> {
             if (err != null) {
-                createCooldowns.remove(p.getUniqueId());
+                api.cooldowns().clearCooldown(p.getUniqueId(), "classic:create");
                 String notFound = CommandHelpers.extractCauseValue(err, "BLUEPRINT_NOT_FOUND:");
                 String noPerm = CommandHelpers.extractCauseValue(err, "BLUEPRINT_NO_PERMISSION:");
                 String maxUses = CommandHelpers.extractCauseValue(err, "BLUEPRINT_MAX_USES:");
@@ -379,14 +385,26 @@ final class ClassicIslandCommand {
             return 1;
         }
         Optional<Island> isl = h.requireOwnerIsland(p);
-        if (isl.isEmpty() || !h.checkCooldown(p, resetCooldowns, addon.config().resetCooldownSeconds(), "actions.reset")) {
+        if (isl.isEmpty()) {
             return 1;
         }
-        CommandHelpers.recordCooldown(p, resetCooldowns);
+        if (!p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
+            long rem = api.cooldowns().remainingSeconds(p.getUniqueId(), "classic:reset");
+            if (rem > 0L) {
+                messages.send(p, "common.cooldown",
+                        Placeholder.unparsed("action", "reset"),
+                        Placeholder.unparsed("seconds", String.valueOf(rem)));
+                return 1;
+            }
+        }
+        int resetCdSec = addon.config().resetCooldownSeconds();
+        if (resetCdSec > 0) {
+            api.cooldowns().setCooldown(p.getUniqueId(), "classic:reset", Duration.ofSeconds(resetCdSec));
+        }
         messages.send(p, "reset.starting");
         api.islands().resetIsland(isl.get(), p, blueprintId).whenComplete((v, err) -> {
             if (err != null) {
-                resetCooldowns.remove(p.getUniqueId());
+                api.cooldowns().clearCooldown(p.getUniqueId(), "classic:reset");
                 String max = CommandHelpers.extractCauseValue(err, "MAX_RESETS_EXCEEDED:");
                 String notFound = CommandHelpers.extractCauseValue(err, "BLUEPRINT_NOT_FOUND:");
                 String missingSchem = CommandHelpers.extractCauseValue(err, "SCHEMATIC_NOT_FOUND:");

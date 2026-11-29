@@ -5,6 +5,12 @@ import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.blueprint.BlueprintService;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.EconomyService;
+import com.aether.sky.api.audit.AuditLogService;
+import com.aether.sky.api.limit.QuotaResolver;
+import com.aether.sky.api.player.CooldownService;
+import com.aether.sky.api.spi.IslandBankService;
+import com.aether.sky.api.spi.IslandModifierService;
+import com.aether.sky.api.spi.IslandScannerService;
 import com.aether.sky.api.island.IslandManager;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
@@ -94,5 +100,29 @@ public interface AetherSkyProvider {
 
     default boolean sendTeamChat(Player player, com.aether.sky.api.island.Island island, String message) {
         return false;
+    }
+
+    default AuditLogService auditLog() {
+        return AuditLogService.NOOP;
+    }
+
+    default CooldownService cooldowns() {
+        return CooldownService.NOOP;
+    }
+
+    default QuotaResolver quotas() {
+        return QuotaResolver.NOOP;
+    }
+
+    default IslandScannerService scanner() {
+        return IslandScannerService.NOOP;
+    }
+
+    default IslandBankService bank() {
+        return IslandBankService.NOOP;
+    }
+
+    default IslandModifierService modifiers() {
+        return IslandModifierService.NOOP;
     }
 }

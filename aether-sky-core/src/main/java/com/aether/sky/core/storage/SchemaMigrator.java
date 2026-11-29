@@ -12,7 +12,7 @@ import java.sql.Statement;
  */
 final class SchemaMigrator {
 
-    private static final int CURRENT_VERSION = 4;
+    private static final int CURRENT_VERSION = 5;
 
     private SchemaMigrator() {
     }
@@ -53,6 +53,11 @@ final class SchemaMigrator {
             applyV4(conn, dialect, prefix);
             upsertVersion(conn, verTable, 4);
             current = 4;
+        }
+        if (current < 5) {
+            applyV5(conn, dialect, prefix);
+            upsertVersion(conn, verTable, 5);
+            current = 5;
         }
         if (current < CURRENT_VERSION) {
             upsertVersion(conn, verTable, CURRENT_VERSION);
@@ -264,6 +269,41 @@ final class SchemaMigrator {
                     + "yaw " + flt + " NOT NULL, "
                     + "pitch " + flt + " NOT NULL, "
                     + "created_at " + bigint + " NOT NULL"
+                    + ")");
+        }
+    }
+
+    
+    private static void applyV5(Connection conn, SqlDialect dialect, String p) throws SQLException {
+        String uuid = dialect.uuidType();
+        String text = dialect.textType();
+        String bigint = dialect.bigIntType();
+
+        addColumnIfMissing(conn, p + "cluster_sync_log", "payload", text + " NULL");
+
+        try (Statement st = conn.createStatement()) {
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_audit_log ("
+                    + "id " + bigint + " PRIMARY KEY, "
+                    + "island_id " + uuid + " NOT NULL, "
+                    + "action VARCHAR(32) NOT NULL, "
+                    + "actor_uuid " + uuid + " NULL, "
+                    + "target_uuid " + uuid + " NULL, "
+                    + "detail " + text + " NOT NULL, "
+                    + "created_at " + bigint + " NOT NULL"
+                    + ")");
+            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "audit_island_time ON " + p + "island_audit_log (island_id, created_at)");
+
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "player_cooldowns ("
+                    + "player_uuid " + uuid + " NOT NULL, "
+                    + "cooldown_key VARCHAR(64) NOT NULL, "
+                    + "expires_at " + bigint + " NOT NULL, "
+                    + "PRIMARY KEY (player_uuid, cooldown_key)"
+                    + ")");
+
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "cluster_locks ("
+                    + "lock_key VARCHAR(128) PRIMARY KEY, "
+                    + "owner_node VARCHAR(64) NOT NULL, "
+                    + "expires_at " + bigint + " NOT NULL"
                     + ")");
         }
     }

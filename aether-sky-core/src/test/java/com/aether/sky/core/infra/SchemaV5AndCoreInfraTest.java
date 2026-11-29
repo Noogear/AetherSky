@@ -1,0 +1,179 @@
+package com.aether.sky.core.infra;
+
+import com.aether.sky.api.audit.AuditAction;
+import com.aether.sky.api.audit.AuditEntry;
+import com.aether.sky.api.island.Island;
+import com.aether.sky.api.spi.IslandModifierService;
+import com.aether.sky.api.sync.ClusterSyncBus;
+import com.aether.sky.core.audit.AuditLogServiceImpl;
+import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.diagnostics.CoreProfiler;
+import com.aether.sky.core.limit.QuotaResolverImpl;
+import com.aether.sky.core.player.CooldownServiceImpl;
+import com.aether.sky.core.spi.DefaultIslandModifierService;
+import com.aether.sky.core.storage.HikariStorageEngine;
+import com.aether.sky.core.sync.SqlClusterSyncBus;
+import org.bukkit.Material;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class SchemaV5AndCoreInfraTest {
+
+    @Test
+    void auditLogAndPersistentCooldownsRoundTripAcrossRestart(@TempDir Path tempDir) throws Exception {
+        ExecutorService io = Executors.newSingleThreadExecutor();
+        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
+                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_v5", "root", "", 4, "aethersky_"
+        );
+        UUID islandId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+
+        HikariStorageEngine storage1 = new HikariStorageEngine(dbCfg, tempDir, io);
+        try {
+            AuditLogServiceImpl audit = new AuditLogServiceImpl(storage1);
+            audit.initializeSequenceSync();
+            audit.record(islandId, AuditAction.CREATE, actorId, null, "gamemode=classic").join();
+            audit.record(islandId, AuditAction.MEMBER_JOIN, actorId, targetId, "role=member").join();
+
+            List<AuditEntry> recent = audit.listRecent(islandId, 10).join();
+            assertEquals(2, recent.size());
+            assertEquals(AuditAction.MEMBER_JOIN, recent.get(0).action());
+            assertEquals(targetId, recent.get(0).targetId());
+            assertEquals(AuditAction.CREATE, recent.get(1).action());
+
+            CooldownServiceImpl cd1 = new CooldownServiceImpl(storage1);
+            cd1.loadAllSync();
+            cd1.setCooldown(actorId, "classic:create", Duration.ofSeconds(120)).join();
+            assertTrue(cd1.isOnCooldown(actorId, "classic:create"));
+            assertTrue(cd1.remainingSeconds(actorId, "classic:create") > 100);
+        } finally {
+            storage1.close();
+        }
+
+        // Reopen DB to verify persistence across server restarts
+        HikariStorageEngine storage2 = new HikariStorageEngine(dbCfg, tempDir, io);
+        try {
+            CooldownServiceImpl cd2 = new CooldownServiceImpl(storage2);
+            cd2.loadAllSync();
+            assertTrue(cd2.isOnCooldown(actorId, "classic:create"));
+            cd2.clearCooldown(actorId, "classic:create").join();
+            assertFalse(cd2.isOnCooldown(actorId, "classic:create"));
+
+            AuditLogServiceImpl audit2 = new AuditLogServiceImpl(storage2);
+            audit2.initializeSequenceSync();
+            assertEquals(2, audit2.listRecent(islandId, 10).join().size());
+            int purged = audit2.purgeOlderThan(System.currentTimeMillis() + 60_000L).join();
+            assertEquals(2, purged);
+            assertEquals(0, audit2.listRecent(islandId, 10).join().size());
+        } finally {
+            storage2.close();
+            io.shutdownNow();
+        }
+    }
+
+    @Test
+    void clusterDistributedLocksAndTeamChatPayloadSync(@TempDir Path tempDir) throws Exception {
+        ExecutorService io = Executors.newSingleThreadExecutor();
+        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
+                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_sync_v5", "root", "", 4, "aethersky_"
+        );
+        HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
+        try {
+            SqlClusterSyncBus nodeA = new SqlClusterSyncBus(storage, "node-A", 60);
+            SqlClusterSyncBus nodeB = new SqlClusterSyncBus(storage, "node-B", 60);
+            nodeA.initializeCursorSync();
+            nodeB.initializeCursorSync();
+
+            // Distributed lease lock exclusion
+            assertTrue(nodeA.tryAcquireLock("slot:classic", Duration.ofSeconds(30)).join());
+            assertFalse(nodeB.tryAcquireLock("slot:classic", Duration.ofSeconds(30)).join());
+            nodeA.releaseLock("slot:classic").join();
+            assertTrue(nodeB.tryAcquireLock("slot:classic", Duration.ofSeconds(30)).join());
+            nodeB.releaseLock("slot:classic").join();
+
+            // Cross-node TEAM_CHAT payload delivery
+            List<ClusterSyncBus.SyncMessage> received = new ArrayList<>();
+            nodeB.subscribe(received::add);
+            UUID islandId = UUID.randomUUID();
+            UUID senderId = UUID.randomUUID();
+            nodeA.publishTeamChat(islandId, senderId, "Steve|Hello cluster!").join();
+
+            assertEquals(1, nodeB.pollOnce().join());
+            assertEquals(1, received.size());
+            assertEquals(ClusterSyncBus.SyncAction.TEAM_CHAT, received.get(0).action());
+            assertEquals("Steve|Hello cluster!", received.get(0).payload());
+        } finally {
+            storage.close();
+            io.shutdownNow();
+        }
+    }
+
+    @Test
+    void quotaResolverCombinesConfigPermissionsAndModifierBonuses() {
+        CoreConfig.LimitsSection limits = new CoreConfig.LimitsSection(
+                100,
+                Map.of("OBSERVER", 64, "HOPPER", 16),
+                Map.of("VILLAGER", 12)
+        );
+        DefaultIslandModifierService modifiers = new DefaultIslandModifierService();
+        modifiers.registerProvider("upgrade-addon", new IslandModifierService.ModifierProvider() {
+            @Override
+            public double multiplier(Island island, String modifierKey) {
+                return "crop_growth".equals(modifierKey) ? 1.5 : 1.0;
+            }
+
+            @Override
+            public int additiveBonus(Island island, String modifierKey) {
+                if ("limit.members".equals(modifierKey)) return 4;
+                if ("limit.block.observer".equals(modifierKey)) return 16;
+                return 0;
+            }
+        });
+
+        QuotaResolverImpl resolver = new QuotaResolverImpl(() -> limits, modifiers);
+        Island island = mock(Island.class);
+        Player vip = mock(Player.class);
+        PermissionAttachmentInfo pMembers = mock(PermissionAttachmentInfo.class);
+        when(pMembers.getValue()).thenReturn(true);
+        when(pMembers.getPermission()).thenReturn("aethersky.limit.members.12");
+        PermissionAttachmentInfo pObs = mock(PermissionAttachmentInfo.class);
+        when(pObs.getValue()).thenReturn(true);
+        when(pObs.getPermission()).thenReturn("aethersky.limit.block.observer.96");
+        when(vip.getEffectivePermissions()).thenReturn(Set.of(pMembers, pObs));
+
+        // Base 8 -> perm 12 -> +4 modifier = 16
+        assertEquals(16, resolver.resolveQuota(vip, island, "members", 8));
+        // Base 64 -> perm 96 -> +16 modifier = 112
+        assertEquals(112, resolver.resolveBlockLimit(island, vip, Material.OBSERVER));
+        // Legacy fallback: hopper = 16
+        assertEquals(16, resolver.resolveBlockLimit(island, vip, Material.HOPPER));
+        // Typed entity limit: villager = 12
+        assertEquals(12, resolver.resolveEntityLimit(island, vip, EntityType.VILLAGER));
+        // Multiplier resolution
+        assertEquals(1.5, modifiers.resolveMultiplier(island, "crop_growth", 1.0), 0.0001);
+
+        CoreProfiler profiler = new CoreProfiler();
+        profiler.recordProtectionCheck(true, 5_000L);
+        profiler.recordProtectionCheck(false, 15_000L);
+        assertEquals(2L, profiler.protectionChecks());
+        assertEquals(1L, profiler.protectionDenies());
+        assertEquals(10.0, profiler.avgProtectionMicros(), 0.01);
+    }
+}

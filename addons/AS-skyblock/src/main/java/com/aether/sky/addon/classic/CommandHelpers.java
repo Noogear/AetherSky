@@ -319,28 +319,6 @@ final class CommandHelpers {
         return sec >= 60 ? Component.text((sec / 60) + "m") : Component.text(sec + "s");
     }
 
-    boolean checkCooldown(Player player, Map<UUID, Long> cooldowns, int cooldownSeconds, String actionKey) {
-        if (cooldownSeconds <= 0 || player.hasPermission(BYPASS_PERMISSION)) {
-            return true;
-        }
-        Long lastMs = cooldowns.get(player.getUniqueId());
-        if (lastMs == null) {
-            return true;
-        }
-        long remaining = cooldownSeconds - ((System.currentTimeMillis() - lastMs) / 1000L);
-        if (remaining > 0) {
-            messages.send(player, "common.cooldown",
-                    Placeholder.unparsed("seconds", String.valueOf(remaining)),
-                    Placeholder.component("action", messages.render(player.locale(), actionKey)));
-            return false;
-        }
-        return true;
-    }
-
-    static void recordCooldown(Player player, Map<UUID, Long> cooldowns) {
-        cooldowns.put(player.getUniqueId(), System.currentTimeMillis());
-    }
-
     static String extractTemplateKey(NamespacedKey key) {
         return "minecraft".equals(key.getNamespace()) ? key.getKey() : key.asString();
     }
