@@ -31,6 +31,8 @@ tasks.named<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("shadowJ
     relocate("com.aether.runtime", "com.aether.sky.libs.aether.runtime")
     relocate("com.aether.hook", "com.aether.sky.libs.aether.hook")
     relocate("com.aether.gui", "com.aether.sky.libs.aether.gui")
+    relocate("com.aether.hologram", "com.aether.sky.libs.aether.hologram")
+    relocate("com.aether.packet", "com.aether.sky.libs.aether.packet")
     // Note: com.aether.config is intentionally NOT relocated because AddonContext exposes it in aether-sky-api.
     mergeServiceFiles()
 }

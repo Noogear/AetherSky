@@ -1,19 +1,15 @@
 package com.aether.sky.hook.packetevents;
 
 import com.aether.config.paper.MessageTemplate;
+import com.aether.hologram.HologramDisplayOptions;
+import com.aether.hologram.HologramManager;
+import com.aether.hologram.TextHologram;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.HologramHandle;
 import com.aether.sky.api.visual.HologramService;
-import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
-import com.github.retrooper.packetevents.util.Vector3d;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -22,6 +18,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -30,38 +27,44 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Packet-based zero-tick TextDisplay hologram service backed by PacketEvents.
+ * Packet-based zero-tick TextDisplay hologram service powered by AetherLib's {@link HologramManager}:
+ * chunk-indexed O(1) viewer sync, atomic bundle spawning, diff-skipped updates, and zero-copy broadcasts.
  */
 public final class PacketHologramService implements HologramService, Listener {
 
-    private volatile double viewDistanceSq = 48.0 * 48.0;
+    private static final HologramDisplayOptions DEFAULT_OPTIONS = HologramDisplayOptions.DEFAULT
+            .withInterpolation(2, 2);
 
-    private final AtomicInteger nextEntityId = new AtomicInteger(2_000_000_000);
-    private final Map<UUID, HologramEntry> holograms = new ConcurrentHashMap<>();
+    private volatile double viewDistance = 48.0;
+    private volatile int chunkRadius = 3;
+
+    private final HologramManager manager = new HologramManager();
+    private final Map<UUID, HologramEntry> entries = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<UUID>> idsByIsland = new ConcurrentHashMap<>();
 
     public void setViewDistance(double blocks) {
         double clamped = Math.max(8.0, blocks);
-        this.viewDistanceSq = clamped * clamped;
+        this.viewDistance = clamped;
+        this.chunkRadius = Math.max(1, (int) Math.ceil(clamped / 16.0));
+        for (HologramEntry entry : entries.values()) {
+            entry.hologram.viewDistance(clamped);
+        }
     }
 
     private final class HologramEntry implements HologramHandle {
         final UUID id;
         final UUID islandId;
-        final int entityId;
-        final UUID entityUuid;
         final IslandPoint point;
+        final TextHologram hologram;
         volatile List<MessageTemplate> lines;
-        final Set<UUID> viewers = ConcurrentHashMap.newKeySet();
 
-        HologramEntry(UUID id, UUID islandId, int entityId, IslandPoint point, List<MessageTemplate> lines) {
+        HologramEntry(UUID id, UUID islandId, IslandPoint point, TextHologram hologram, List<MessageTemplate> lines) {
             this.id = id;
             this.islandId = islandId;
-            this.entityId = entityId;
-            this.entityUuid = UUID.randomUUID();
             this.point = point;
+            this.hologram = hologram;
             this.lines = List.copyOf(lines);
         }
 
@@ -86,16 +89,9 @@ public final class PacketHologramService implements HologramService, Listener {
         }
 
         @Override
-        public void updateLines(List<MessageTemplate> lines) {
-            this.lines = List.copyOf(lines);
-            Component merged = renderMerged(this.lines);
-            WrapperPlayServerEntityMetadata metaPacket = buildMetadataPacket(entityId, merged);
-            for (UUID viewerId : viewers) {
-                Player p = Bukkit.getPlayer(viewerId);
-                if (p != null) {
-                    PacketEvents.getAPI().getPlayerManager().sendPacket(p, metaPacket);
-                }
-            }
+        public void updateLines(List<MessageTemplate> newLines) {
+            this.lines = List.copyOf(newLines);
+            hologram.setText(renderMerged(this.lines), manager.dispatcher());
         }
 
         @Override
@@ -112,52 +108,70 @@ public final class PacketHologramService implements HologramService, Listener {
     @Override
     public HologramHandle create(UUID islandId, IslandPoint point, List<MessageTemplate> lines) {
         UUID id = UUID.randomUUID();
-        int entityId = nextEntityId.getAndIncrement();
-        HologramEntry entry = new HologramEntry(id, islandId, entityId, point, lines);
-        holograms.put(id, entry);
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            if (isInRange(player, point)) {
-                spawnFor(player, entry);
-            }
-        }
+        List<MessageTemplate> snapshot = List.copyOf(lines);
+        TextHologram hologram = new TextHologram(
+                id.toString(),
+                manager.allocateEntityId(),
+                point.worldName(),
+                point.x(),
+                point.y(),
+                point.z(),
+                DEFAULT_OPTIONS,
+                renderMerged(snapshot)
+        );
+        hologram.viewDistance(viewDistance);
+
+        HologramEntry entry = new HologramEntry(id, islandId, point, hologram, snapshot);
+        entries.put(id, entry);
+        idsByIsland.computeIfAbsent(islandId, ignored -> ConcurrentHashMap.newKeySet()).add(id);
+        manager.register(hologram);
+        manager.syncOnlinePlayersFor(hologram);
         return entry;
     }
 
     @Override
     public Optional<HologramHandle> get(UUID hologramId) {
-        return Optional.ofNullable(holograms.get(hologramId));
+        return Optional.ofNullable(entries.get(hologramId));
     }
 
     @Override
     public void remove(UUID hologramId) {
-        HologramEntry removed = holograms.remove(hologramId);
+        HologramEntry removed = entries.remove(hologramId);
         if (removed == null) {
             return;
         }
-        WrapperPlayServerDestroyEntities destroy = new WrapperPlayServerDestroyEntities(removed.entityId);
-        for (UUID viewerId : removed.viewers) {
-            Player p = Bukkit.getPlayer(viewerId);
-            if (p != null) {
-                PacketEvents.getAPI().getPlayerManager().sendPacket(p, destroy);
+        Set<UUID> islandSet = idsByIsland.get(removed.islandId);
+        if (islandSet != null) {
+            islandSet.remove(hologramId);
+            if (islandSet.isEmpty()) {
+                idsByIsland.remove(removed.islandId, islandSet);
             }
         }
-        removed.viewers.clear();
+        manager.unregister(hologramId.toString());
     }
 
     @Override
     public void removeAllForIsland(UUID islandId) {
-        for (HologramEntry entry : List.copyOf(holograms.values())) {
-            if (entry.islandId.equals(islandId)) {
-                remove(entry.id);
-            }
+        Set<UUID> islandSet = idsByIsland.remove(islandId);
+        if (islandSet == null || islandSet.isEmpty()) {
+            return;
+        }
+        for (UUID id : List.copyOf(islandSet)) {
+            entries.remove(id);
+            manager.unregister(id.toString());
         }
     }
 
     @Override
     public Collection<HologramHandle> listForIsland(UUID islandId) {
-        List<HologramHandle> out = new java.util.ArrayList<>();
-        for (HologramEntry entry : holograms.values()) {
-            if (entry.islandId.equals(islandId)) {
+        Set<UUID> islandSet = idsByIsland.get(islandId);
+        if (islandSet == null || islandSet.isEmpty()) {
+            return List.of();
+        }
+        List<HologramHandle> out = new ArrayList<>(islandSet.size());
+        for (UUID id : islandSet) {
+            HologramEntry entry = entries.get(id);
+            if (entry != null) {
                 out.add(entry);
             }
         }
@@ -186,50 +200,11 @@ public final class PacketHologramService implements HologramService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        UUID pid = event.getPlayer().getUniqueId();
-        for (HologramEntry entry : holograms.values()) {
-            entry.viewers.remove(pid);
-        }
+        manager.removePlayer(event.getPlayer().getUniqueId());
     }
 
     public void syncPlayer(Player player) {
-        for (HologramEntry entry : holograms.values()) {
-            boolean shouldSee = isInRange(player, entry.point);
-            boolean seeing = entry.viewers.contains(player.getUniqueId());
-            if (shouldSee && !seeing) {
-                spawnFor(player, entry);
-            } else if (!shouldSee && seeing) {
-                despawnFor(player, entry);
-            }
-        }
-    }
-
-    private void spawnFor(Player player, HologramEntry entry) {
-        entry.viewers.add(player.getUniqueId());
-        var pm = PacketEvents.getAPI().getPlayerManager();
-        WrapperPlayServerSpawnEntity spawn = new WrapperPlayServerSpawnEntity(
-                entry.entityId,
-                Optional.of(entry.entityUuid),
-                EntityTypes.TEXT_DISPLAY,
-                new Vector3d(entry.point.x(), entry.point.y(), entry.point.z()),
-                0.0f,
-                0.0f,
-                0.0f,
-                0,
-                Optional.empty()
-        );
-        pm.sendPacket(player, spawn);
-        pm.sendPacket(player, buildMetadataPacket(entry.entityId, renderMerged(entry.lines)));
-    }
-
-    private void despawnFor(Player player, HologramEntry entry) {
-        entry.viewers.remove(player.getUniqueId());
-        PacketEvents.getAPI().getPlayerManager().sendPacket(
-                player, new WrapperPlayServerDestroyEntities(entry.entityId));
-    }
-
-    private static WrapperPlayServerEntityMetadata buildMetadataPacket(int entityId, Component text) {
-        return new WrapperPlayServerEntityMetadata(entityId, EntityMetadataLayout.textDisplayCenter(text));
+        manager.syncPlayer(player, player.getLocation(), chunkRadius);
     }
 
     private static Component renderMerged(List<MessageTemplate> lines) {
@@ -241,16 +216,5 @@ public final class PacketHologramService implements HologramService, Listener {
             out = out.appendNewline().append(lines.get(i).render());
         }
         return out;
-    }
-
-    private boolean isInRange(Player player, IslandPoint point) {
-        if (!player.getWorld().getName().equals(point.worldName())) {
-            return false;
-        }
-        var loc = player.getLocation();
-        double dx = loc.getX() - point.x();
-        double dy = loc.getY() - point.y();
-        double dz = loc.getZ() - point.z();
-        return (dx * dx + dy * dy + dz * dz) <= viewDistanceSq;
     }
 }
