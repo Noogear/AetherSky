@@ -61,13 +61,13 @@ jobs:
       - name: Run tests and build plugin jar
         run: |
           chmod +x gradlew
-          ./gradlew check :aether-sky-dist:shadowJar --no-daemon --stacktrace
+          ./gradlew check :plugin:shadowJar --no-daemon --stacktrace
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
         with:
           name: AetherSky-jar
-          path: aether-sky-dist/build/libs/AetherSky-*.jar
+          path: plugin/build/libs/AetherSky-*.jar
           if-no-files-found: error
           retention-days: 7
 
