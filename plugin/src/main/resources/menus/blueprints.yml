@@ -22,6 +22,17 @@ Icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  .:
+    display:
+      material: '{blueprint_material}'
+      name: <gradient:#38bdf8:#60a5fa>{blueprint_name}</gradient>
+      lore:
+      - <gray>{description}
+      - <green>点击选择该岛屿蓝图
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: select_blueprint'
   <:
     display:
       material: ARROW
@@ -29,6 +40,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     display:
       material: ARROW
@@ -36,6 +48,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   B:
     display:
       material: DARK_OAK_DOOR
@@ -43,3 +56,4 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - back

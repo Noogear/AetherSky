@@ -1,5 +1,12 @@
 package com.aether.sky.ui;
 
+import com.aether.gui.item.GuiItemSpec;
+import com.aether.gui.item.GuiItems;
+import com.aether.gui.menu.MenuAction;
+import com.aether.gui.menu.MenuIconSpec;
+import com.aether.gui.menu.MenuRegistry;
+import com.aether.gui.menu.MenuSession;
+import com.aether.gui.menu.MenuSpec;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -39,56 +46,37 @@ final class PaginatedMenuBuilder {
             List<Item> entries,
             @Nullable Item topExtraLeft,
             @Nullable Item topExtraRight,
-            @Nullable Runnable onBack
-    ) {
-        open(player, title, entries, topExtraLeft, topExtraRight, onBack,
-                Material.GRAY_STAINED_GLASS_PANE,
-                UiItems.plain("Back", NamedTextColor.RED),
-                UiItems.plain("Close", NamedTextColor.RED));
-    }
-
-    static void open(
-            Player player,
-            Component title,
-            List<Item> entries,
-            @Nullable Item topExtraLeft,
-            @Nullable Item topExtraRight,
-            @Nullable Runnable onBack,
-            Material fillerMaterial,
-            Component backLabel,
-            Component closeLabel
-    ) {
-        open(player, title, entries, topExtraLeft, topExtraRight, onBack,
-                null, fillerMaterial, backLabel, closeLabel);
-    }
-
-    static void open(
-            Player player,
-            Component title,
-            List<Item> entries,
-            @Nullable Item topExtraLeft,
-            @Nullable Item topExtraRight,
             @Nullable Runnable onBack,
             @Nullable MenuConfig menuConfig,
+            @Nullable MenuSpec menuSpec,
             Material fillerMaterial,
             Component backLabel,
             Component closeLabel
     ) {
         MenuItemConfig primaryFillerCfg = menuConfig != null ? menuConfig.item("#") : null;
         Material resolvedFiller = fillerMaterial != null ? fillerMaterial : Material.GRAY_STAINED_GLASS_PANE;
-        Item cachedBorder = SHARED_CACHE.staticItem(UiItems.toSpec(primaryFillerCfg), resolvedFiller);
+        GuiItemSpec borderSpec = menuSpec != null && menuSpec.icon('#') != null && menuSpec.icon('#').display() != null
+                ? menuSpec.icon('#').display()
+                : UiItems.toSpec(primaryFillerCfg);
+        Item cachedBorder = SHARED_CACHE.staticItem(borderSpec, resolvedFiller);
         Item border = cachedBorder != null ? cachedBorder : Item.simple(UiItems.fromConfig(primaryFillerCfg, resolvedFiller, Component.text(" "), List.of(), false, null));
 
-        List<String> layoutRows = menuConfig != null && !menuConfig.layout().isEmpty()
-                ? menuConfig.layout()
-                : List.of(
-                        topExtraRight != null ? "L#######R" : "L########",
-                        "#.......#",
-                        "#.......#",
-                        "#.......#",
-                        "#.......#",
-                        "###<B>###"
-                );
+        List<String> layoutRows = menuSpec != null && !menuSpec.layout().isEmpty()
+                ? menuSpec.layout()
+                : (menuConfig != null && !menuConfig.layout().isEmpty()
+                        ? menuConfig.layout()
+                        : List.of(
+                                topExtraRight != null ? "L#######R" : "L########",
+                                "#.......#",
+                                "#.......#",
+                                "#.......#",
+                                "#.......#",
+                                "###<B>###"
+                        ));
+        long throttleMs = menuSpec != null && menuSpec.minClickDelayMs() > 0 ? menuSpec.minClickDelayMs() : NAV_THROTTLE_MS;
+        Component effectiveTitle = menuSpec != null && !menuSpec.primaryTitle().isBlank()
+                ? GuiItems.mm(menuSpec.primaryTitle())
+                : title;
         int dotCount = 0;
         for (String row : layoutRows) {
             for (int i = 0; i < row.length(); i++) {
@@ -108,6 +96,17 @@ final class PaginatedMenuBuilder {
                 .setItemProvider(ctx -> {
                     int cur = page.page().get() + 1;
                     int total = Math.max(1, page.count().get());
+                    GuiItemSpec prevSpec = menuSpec != null && menuSpec.icon('<') != null ? menuSpec.icon('<').display() : null;
+                    if (prevSpec != null) {
+                        return GuiItems.fromSpec(
+                                prevSpec,
+                                cur > 1 ? Material.ARROW : Material.GRAY_DYE,
+                                UiItems.plain("<< " + cur + "/" + total, cur > 1 ? NamedTextColor.YELLOW : NamedTextColor.DARK_GRAY),
+                                List.of(), false, null,
+                                Placeholder.unparsed("current", String.valueOf(cur)),
+                                Placeholder.unparsed("total", String.valueOf(total))
+                        );
+                    }
                     return UiItems.fromConfig(
                             prevCfg,
                             cur > 1 ? Material.ARROW : Material.GRAY_DYE,
@@ -120,13 +119,19 @@ final class PaginatedMenuBuilder {
                     );
                 })
                 .dependsOn(page.page(), page.count())
-                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
+                .addClickGuard(ItemGuards.throttle(throttleMs))
                 .addClickHandler(click -> {
                     if (page.page().get() <= 0) {
                         return;
                     }
-                    UiItems.playClickSound(click.player(), prevCfg);
-                    page.advance(-1);
+                    MenuIconSpec prevIcon = menuSpec != null ? menuSpec.icon('<') : null;
+                    if (prevIcon != null && !prevIcon.actions().isEmpty()) {
+                        MenuRegistry reg = new MenuRegistry().registerAction("page:prev", (c, s) -> page.advance(-1));
+                        MenuAction.executeIconActions(prevIcon, click, MenuSession.EMPTY, reg);
+                    } else {
+                        UiItems.playClickSound(click.player(), prevCfg);
+                        page.advance(-1);
+                    }
                 })
                 .build();
 
@@ -134,6 +139,17 @@ final class PaginatedMenuBuilder {
                 .setItemProvider(ctx -> {
                     int cur = page.page().get() + 1;
                     int total = Math.max(1, page.count().get());
+                    GuiItemSpec nextSpec = menuSpec != null && menuSpec.icon('>') != null ? menuSpec.icon('>').display() : null;
+                    if (nextSpec != null) {
+                        return GuiItems.fromSpec(
+                                nextSpec,
+                                cur < total ? Material.ARROW : Material.GRAY_DYE,
+                                UiItems.plain(cur + "/" + total + " >>", cur < total ? NamedTextColor.YELLOW : NamedTextColor.DARK_GRAY),
+                                List.of(), false, null,
+                                Placeholder.unparsed("current", String.valueOf(cur)),
+                                Placeholder.unparsed("total", String.valueOf(total))
+                        );
+                    }
                     return UiItems.fromConfig(
                             nextCfg,
                             cur < total ? Material.ARROW : Material.GRAY_DYE,
@@ -146,34 +162,51 @@ final class PaginatedMenuBuilder {
                     );
                 })
                 .dependsOn(page.page(), page.count())
-                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
+                .addClickGuard(ItemGuards.throttle(throttleMs))
                 .addClickHandler(click -> {
                     int cur = page.page().get() + 1;
                     int total = Math.max(1, page.count().get());
                     if (cur >= total) {
                         return;
                     }
-                    UiItems.playClickSound(click.player(), nextCfg);
-                    page.advance(1);
+                    MenuIconSpec nextIcon = menuSpec != null ? menuSpec.icon('>') : null;
+                    if (nextIcon != null && !nextIcon.actions().isEmpty()) {
+                        MenuRegistry reg = new MenuRegistry().registerAction("page:next", (c, s) -> page.advance(1));
+                        MenuAction.executeIconActions(nextIcon, click, MenuSession.EMPTY, reg);
+                    } else {
+                        UiItems.playClickSound(click.player(), nextCfg);
+                        page.advance(1);
+                    }
                 })
                 .build();
 
         Item backOrCloseBtn = Item.builder()
-                .setItemProviderConstant(UiItems.fromConfig(
-                        backCfg,
-                        onBack != null ? Material.BARRIER : Material.OAK_DOOR,
-                        onBack != null ? backLabel : closeLabel,
-                        List.of(),
-                        false,
-                        null
-                ))
-                .addClickGuard(ItemGuards.throttle(NAV_THROTTLE_MS))
+                .setItemProviderConstant(
+                        menuSpec != null && menuSpec.icon('B') != null && menuSpec.icon('B').display() != null
+                                ? GuiItems.fromSpec(menuSpec.icon('B').display(), onBack != null ? Material.BARRIER : Material.OAK_DOOR, onBack != null ? backLabel : closeLabel, List.of(), false, null)
+                                : UiItems.fromConfig(
+                                        backCfg,
+                                        onBack != null ? Material.BARRIER : Material.OAK_DOOR,
+                                        onBack != null ? backLabel : closeLabel,
+                                        List.of(),
+                                        false,
+                                        null
+                                ))
+                .addClickGuard(ItemGuards.throttle(throttleMs))
                 .addClickHandler(click -> {
-                    UiItems.playClickSound(click.player(), backCfg);
-                    if (onBack != null) {
-                        onBack.run();
+                    MenuIconSpec backIcon = menuSpec != null ? menuSpec.icon('B') : null;
+                    if (backIcon != null && !backIcon.actions().isEmpty()) {
+                        MenuAction.executeIconActions(backIcon, click, MenuSession.EMPTY, new MenuRegistry());
+                        if (onBack != null) {
+                            onBack.run();
+                        }
                     } else {
-                        click.window().close();
+                        UiItems.playClickSound(click.player(), backCfg);
+                        if (onBack != null) {
+                            onBack.run();
+                        } else {
+                            click.window().close();
+                        }
                     }
                 })
                 .build();
@@ -196,9 +229,18 @@ final class PaginatedMenuBuilder {
             pane.addIngredient('=', cachedSec != null ? cachedSec : Item.simple(UiItems.fromConfig(secCfg, resolvedFiller, Component.text(" "), List.of(), false, null)));
         }
 
-        Window.builder(pane.build())
-                .setTitle(title)
-                .open(player);
+        MenuRegistry extraReg = new MenuRegistry()
+                .registerAction("page:prev", (c, s) -> { if (page.page().get() > 0) page.advance(-1); })
+                .registerAction("page:next", (c, s) -> {
+                    int cur = page.page().get() + 1;
+                    int total = Math.max(1, page.count().get());
+                    if (cur < total) page.advance(1);
+                });
+        MenuAction.populateExtraIcons(pane, menuSpec, java.util.Set.of('#', '.', '<', '>', 'B', 'L', 'R', '='), MenuSession.EMPTY, extraReg);
+        var winBuilder = Window.builder(pane.build())
+                .setTitle(effectiveTitle);
+        MenuAction.applyWindowEvents(winBuilder, menuSpec, player, MenuSession.EMPTY, extraReg);
+        winBuilder.open(player);
     }
 
     private static boolean containsSymbol(List<String> rows, char symbol) {

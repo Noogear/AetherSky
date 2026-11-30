@@ -20,6 +20,76 @@ Icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  H:
+    display:
+      material: OAK_DOOR
+      name: <aqua>传送与家园
+      lore:
+      - <green>左键 <gray>» 传送回默认家园
+      - <yellow>右键 <gray>» 打开家园列表
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport_home'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: homes'
+  M:
+    display:
+      material: PLAYER_HEAD
+      name: <aqua>成员管理
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: members'
+  P:
+    display:
+      material: SHIELD
+      name: <aqua>权限矩阵
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: permissions'
+  S:
+    display:
+      material: COMPARATOR
+      name: <aqua>岛屿设置
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: settings'
+  W:
+    display:
+      material: ENDER_PEARL
+      name: <light_purple>公共传送点
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: warps'
+  B:
+    display:
+      material: BEACON
+      name: <aqua>岛屿边界与群系
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: biomes'
+  C:
+    display:
+      material: CLOCK
+      name: <green>临时协作者
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: coops'
+  R:
+    display:
+      material: GRASS_BLOCK
+      name: <gold>岛屿蓝图
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: blueprints'
   Q:
     display:
       material: BARRIER

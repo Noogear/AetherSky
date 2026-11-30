@@ -22,6 +22,18 @@ Icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  .:
+    display:
+      material: '{status_material}'
+      name: <aqua>{permission} <gray>({state}<gray>)
+      lore:
+      - <gray>{description}
+      - <yellow>点击切换该权限开关
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle_permission'
+      - refresh
   <:
     display:
       material: ARROW
@@ -29,6 +41,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     display:
       material: ARROW
@@ -36,6 +49,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   B:
     display:
       material: DARK_OAK_DOOR
@@ -43,3 +57,4 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - back

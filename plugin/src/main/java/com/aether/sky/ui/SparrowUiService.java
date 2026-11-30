@@ -513,8 +513,10 @@ public final class SparrowUiService implements UiService, Listener {
             @Nullable Item topExtraRight,
             @Nullable Runnable onBack
     ) {
+        CompiledMenu compiled = menuRegistry.menu(menuId);
         PaginatedMenuBuilder.open(player, title, entries, topExtraLeft, topExtraRight, onBack,
-                uiConfig.menu(menuId), uiConfig.fillerMaterial(), msg(player, "ui.btn-back"), msg(player, "ui.btn-close"));
+                uiConfig.menu(menuId), compiled != null ? compiled.spec() : null,
+                uiConfig.fillerMaterial(), msg(player, "ui.btn-back"), msg(player, "ui.btn-close"));
     }
 
     private void sendAsyncError(Player player, Throwable err) {

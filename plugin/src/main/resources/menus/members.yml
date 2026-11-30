@@ -22,6 +22,20 @@ Icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  .:
+    display:
+      material: head:{player_head}
+      name: <aqua>{player} <gray>[<yellow>{role}<gray>]
+      lore:
+      - <green>左键 <gray>» 调整成员职位
+      - <red>右键 <gray>» 移出岛屿
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: promote_member'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: kick_member'
   <:
     display:
       material: ARROW
@@ -29,6 +43,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     display:
       material: ARROW
@@ -36,6 +51,7 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   B:
     display:
       material: DARK_OAK_DOOR
@@ -43,3 +59,4 @@ Icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
+      - back
