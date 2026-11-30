@@ -102,6 +102,7 @@ public final class CoreAdminCommands {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aethersky")
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
+                .then(Commands.literal("save").executes(ctx -> dbFlush(core, ctx.getSource().getSender())))
                 .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))
                 .then(Commands.literal("housekeeping")
                         .then(Commands.literal("run").executes(ctx -> runHousekeeping(core, ctx.getSource().getSender()))))
@@ -356,7 +357,7 @@ public final class CoreAdminCommands {
                                                 StringArgumentType.getString(ctx, "file"))))));
 
         CoreAdminExtendedCommands.attachAll(root, core, onlinePlayers);
-        registrar.register(root, "AetherSky core administration command", List.of("asky"));
+        registrar.register(root, "AetherSky core administration command", List.of("as", "asky"));
     }
 
     private static int reloadAll(AetherSkyCore core, CommandSender sender) {

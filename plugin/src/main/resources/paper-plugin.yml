@@ -5,7 +5,7 @@ loader: com.aether.sky.dist.AetherSkyLoader
 api-version: '1.21.4'
 folia-supported: true
 load: STARTUP
-description: Native Paper & Folia Skyblock infrastructure with addon architecture and FAWE/PacketEvents support
+description: 适配 Paper & Folia 1.21.4+ 的原生高性能模块化空岛核心与扩展框架
 authors:
   - AetherSky
 dependencies:

@@ -120,9 +120,10 @@ public record CoreConfig(
             @Default("root") String username,
             @Default("") String password,
             @Range(min = 1, max = 64)
-            @Default("10") int poolSize,
+            @Default("10") int maxPoolSize,
             @Default("aethersky_") String tablePrefix
     ) {
+        public int poolSize() { return maxPoolSize; }
     }
 
     public record WorldEngineSection(
