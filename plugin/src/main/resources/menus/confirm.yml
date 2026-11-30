@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (confirm) - Aether 声明式 YAML 格式
+# 危险操作二次确认菜单：用于重置、删除与清空传送点等操作确认
 title: ""
 title-update: 0
 options:

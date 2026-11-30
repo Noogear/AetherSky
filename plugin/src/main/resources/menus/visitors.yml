@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (visitors) - Aether 声明式 YAML 格式
+# 空岛访客管理菜单：查看当前在岛访客、一键驱离或锁定访客访问
 title: ""
 title-update: 0
 options:

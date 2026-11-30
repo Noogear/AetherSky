@@ -192,7 +192,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
 
         this.messageBundle = MessageBundle.builder(configManager, dataDir.resolve("lang"))
-                .defaultLocale(cfg.defaultLocale())
+                .defaultLocale(cfg.locale())
                 .defaults(coreResources, DirectoryConfig.DefaultSeedPolicy.FILL_MISSING, "lang/en_US.yml", "lang/zh_CN.yml")
                 .load();
 
@@ -574,7 +574,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     public CompletableFuture<Void> reloadAll() {
         return configHandle.reloadAsync(executors.io())
                 .thenCompose(r -> {
-                    messageBundle.setDefaultLocale(configHandle.get().defaultLocale());
+                    messageBundle.setDefaultLocale(configHandle.get().locale());
                     return protectionRulesHandle.reloadAsync(executors.io());
                 })
                 .thenCompose(r -> {

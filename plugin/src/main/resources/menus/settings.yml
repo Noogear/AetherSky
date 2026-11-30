@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (settings) - Aether 声明式 YAML 格式
+# 空岛规则开关菜单：切换访客准入、PvP、怪物生成等岛屿全局设置
 title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置
 title-update: 0
 options:

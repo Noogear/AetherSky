@@ -5,7 +5,6 @@ import com.aether.config.common.DatabaseConfigSection;
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
-import com.aether.config.annotation.Key;
 import com.aether.config.annotation.Range;
 import com.aether.config.annotation.Version;
 import com.aether.sky.api.visual.BorderColor;
@@ -21,8 +20,7 @@ import java.util.Map;
 @Version(value = 2, key = "config-version", autoBackup = true)
 public record CoreConfig(
         @Comment({"Default language locale for core messages (e.g. zh_CN, en_US)."})
-        @Key("locale")
-        @Default("zh_CN") Locale defaultLocale,
+        @Default("zh_CN") Locale locale,
 
         @Comment({"Database backend and connection pool settings."})
         DatabaseConfigSection database,
@@ -68,7 +66,7 @@ public record CoreConfig(
 ) {
 
     public CoreConfig(
-            Locale defaultLocale,
+            Locale locale,
             DatabaseConfigSection database,
             WorldEngineSection worldEngine,
             ProtectionSection protection,
@@ -80,7 +78,7 @@ public record CoreConfig(
             ClusterSection cluster,
             MaintenanceSection maintenance
     ) {
-        this(defaultLocale, database, worldEngine, protection, islandDefaults, coop,
+        this(locale, database, worldEngine, protection, islandDefaults, coop,
                 playerLifecycle, performance, limits, cluster, maintenance,
                 EconomySection.DEFAULTS, BlueprintSection.DEFAULTS, VisualSection.DEFAULTS, AddonSection.DEFAULTS);
     }

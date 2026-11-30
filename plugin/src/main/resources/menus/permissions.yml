@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (permissions) - Aether 声明式 YAML 格式
+# 空岛权限矩阵菜单：按角色或成员配置三态交互权限
 title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>权限矩阵配置
 title-update: 0
 options:

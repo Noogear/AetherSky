@@ -292,13 +292,6 @@ public record ClassicBlueprintsConfig(
         if (resolved.isEmpty()) {
             resolved.putAll(defaultBundles(cfg));
         }
-        for (Map.Entry<String, String> legacy : cfg.effectiveSchematics().entrySet()) {
-            resolved.putIfAbsent(legacy.getKey(), simpleEntry(
-                    legacy.getKey(),
-                    legacy.getValue(),
-                    cfg
-            ));
-        }
         Map<String, BlueprintBundle> out = new LinkedHashMap<>();
         for (Map.Entry<String, BundleEntry> e : resolved.entrySet()) {
             if (e.getKey() != null && !e.getKey().isBlank() && e.getValue() != null) {

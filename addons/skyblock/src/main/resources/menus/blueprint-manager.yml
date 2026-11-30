@@ -1,4 +1,4 @@
-# AetherSky 蓝图管理菜单配置 - Aether 声明式 YAML v2 格式
+# Skyblock 管理员蓝图包管理菜单：配置蓝图图标、费用、权限与维度结构
 title: <gradient:#38bdf8:#818cf8>AetherSky</gradient> <dark_gray>» <white>蓝图管理
 title-update: 0
 options:

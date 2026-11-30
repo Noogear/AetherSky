@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (members) - Aether 声明式 YAML 格式
+# 空岛成员与角色管理菜单：查看团队成员、调整职位或移出空岛
 title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>成员与角色管理
 title-update: 0
 options:
@@ -32,7 +32,7 @@ icons:
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: promote_member'
+      - 'call: promote-member'
       right:
       - 'sound: minecraft:ui.button.click'
       - 'call: kick-member'

@@ -1,4 +1,4 @@
-# AetherSky 菜单配置 (main) - Aether 声明式 YAML 格式
+# 空岛主控制面板：汇总传送、成员、权限、规则、地标、边界、群系与重置入口
 title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛控制面板
 title-update: 0
 options:
