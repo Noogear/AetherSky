@@ -41,7 +41,7 @@ public record BlueprintBundle(
 ) {
 
     /**
-     * Legacy constructor without per-blueprint radius or dimension height overrides.
+     * Convenience constructor without per-blueprint radius or dimension height overrides.
      */
     public BlueprintBundle(
             String id,
@@ -71,7 +71,7 @@ public record BlueprintBundle(
     }
 
     /**
-     * Legacy constructor without per-dimension height overrides.
+     * Convenience constructor without per-dimension height overrides.
      */
     public BlueprintBundle(
             String id,

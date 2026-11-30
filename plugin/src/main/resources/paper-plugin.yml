@@ -1,7 +1,6 @@
 name: AetherSky
-version: 1.0.0-SNAPSHOT
+version: '${version}'
 main: com.aether.sky.dist.AetherSkyPlugin
-loader: com.aether.sky.dist.AetherSkyLoader
 api-version: '1.21.4'
 folia-supported: true
 load: STARTUP
@@ -48,8 +47,8 @@ dependencies:
       join-classpath: true
 permissions:
   aethersky.admin:
-    description: Access to AetherSky administration commands
+    description: 拥有 AetherSky 全部管理命令权限
     default: op
   aethersky.admin.bypass:
-    description: Bypass island protection checks
+    description: 绕过空岛保护规则检测
     default: op

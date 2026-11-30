@@ -225,7 +225,7 @@ class PermissionBitSetAndTemplateTest {
             island.recompilePermissions(tplSvc::getInternal);
             spatial.index(island);
 
-            // Verify refined BentoBox/SuperiorSkyblock2/Dominion 4-tier preset semantics
+            // Verify 4-tier permission preset semantics
             var guestTpl = tplSvc.findTemplate("roles/guest", null).orElseThrow();
             assertEquals(com.aether.sky.api.permission.TemplateScope.GUEST, guestTpl.scope());
             var coopTpl = tplSvc.findTemplate("roles/coop", null).orElseThrow();

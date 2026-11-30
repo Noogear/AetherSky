@@ -3,6 +3,7 @@ package com.aether.sky.core.config;
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
+import com.aether.config.annotation.Key;
 import com.aether.config.annotation.Range;
 import com.aether.config.annotation.Version;
 import com.aether.sky.api.visual.BorderColor;
@@ -123,7 +124,6 @@ public record CoreConfig(
             @Default("10") int maxPoolSize,
             @Default("aethersky_") String tablePrefix
     ) {
-        public int poolSize() { return maxPoolSize; }
     }
 
     public record WorldEngineSection(

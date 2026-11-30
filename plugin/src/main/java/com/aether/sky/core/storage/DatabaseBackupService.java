@@ -1,5 +1,6 @@
 package com.aether.sky.core.storage;
 import com.aether.config.core.AetherDataLayout;
+import com.aether.database.DatabaseBackupHelper;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -56,12 +57,7 @@ public final class DatabaseBackupService {
     }
 
     public CompletableFuture<Path> exportSnapshot(String optionalName) {
-        String name = (optionalName != null && !optionalName.isBlank())
-                ? optionalName.trim().replaceAll("[^a-zA-Z0-9._-]", "_")
-                : "aethersky-" + FILE_TS.format(Instant.now()) + ".json";
-        if (!name.endsWith(".json")) {
-            name = name + ".json";
-        }
+        String name = DatabaseBackupHelper.resolveBackupFileName("aethersky", optionalName, ".json");
         Path target = backupsDir.resolve(name);
         String p = storage.tablePrefix();
 
@@ -305,26 +301,7 @@ public final class DatabaseBackupService {
     }
 
     private static List<Map<String, Object>> queryRows(java.sql.Connection conn, String sql) throws java.sql.SQLException {
-        List<Map<String, Object>> rows = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            var meta = rs.getMetaData();
-            int cols = meta.getColumnCount();
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= cols; i++) {
-                    String col = meta.getColumnLabel(i);
-                    Object val = rs.getObject(i);
-                    if (val instanceof byte[] bytes) {
-                        row.put(col, Base64.getEncoder().encodeToString(bytes));
-                    } else {
-                        row.put(col, val);
-                    }
-                }
-                rows.add(row);
-            }
-        }
-        return rows;
+        return DatabaseBackupHelper.queryRowsAsMaps(conn, sql);
     }
 
     private static String asStr(Object o) {

@@ -1,4 +1,9 @@
 package com.aether.sky.ui;
+import com.aether.gui.menu.MenuRegistry;
+import com.aether.gui.menu.CompiledMenu;
+import com.aether.config.paper.PaperDiagnostics;
+import com.aether.config.core.DirectoryConfig;
+import com.aether.config.core.AetherDataLayout;
 
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.ConfigManager;
@@ -84,7 +89,17 @@ public final class SparrowUiService implements UiService, Listener {
     );
 
     private static final long CLICK_THROTTLE_MS = 100L;
+    private static final String[] DEFAULT_MENU_RESOURCES = {
+            "menus/main.yml",
+            "menus/members.yml",
+            "menus/settings.yml",
+            "menus/permissions.yml",
+            "menus/biomes.yml",
+            "menus/blueprints.yml"
+    };
     private final GuiSharedCache sharedCache = new GuiSharedCache();
+    private final MenuRegistry menuRegistry = new MenuRegistry();
+    private @Nullable DirectoryConfig<CompiledMenu> menusDirectory;
     private final Plugin plugin;
     private final AetherSkyProvider provider;
     private final @Nullable DialogAdapter dialogAdapter;
@@ -125,12 +140,27 @@ public final class SparrowUiService implements UiService, Listener {
             cfg = handle.get();
         }
         SparrowUiService service = new SparrowUiService(plugin, provider, adapter, handle, cfg);
+        if (configManager != null) {
+            Path menusDir = AetherDataLayout.of(plugin.getDataPath()).menusDir();
+            service.menusDirectory = configManager.directory(menusDir)
+                    .factory(service.menuRegistry::loadAndCompile)
+                    .defaults(PaperDiagnostics.resourceProvider(plugin), DirectoryConfig.DefaultSeedPolicy.FILL_MISSING, DEFAULT_MENU_RESOURCES)
+                    .load();
+        }
         Bukkit.getPluginManager().registerEvents(service, plugin);
         return service;
     }
 
     @Override
     public void reload() {
+        if (menusDirectory != null) {
+            try {
+                menuRegistry.clearMenus();
+                menusDirectory.reload();
+            } catch (Throwable ex) {
+                plugin.getComponentLogger().warn("Failed to reload menus/*.yml", ex);
+            }
+        }
         if (uiConfigHandle != null) {
             try {
                 uiConfigHandle.reload();
@@ -192,11 +222,15 @@ public final class SparrowUiService implements UiService, Listener {
         return Item.builder()
                 .setItemProviderConstant(UiItems.button(icon, name, lore, glow))
                 .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
-                .addClickHandler(click -> action.accept(click.player()))
+                .addClickHandler(click -> { click.player().playSound(click.player().getLocation(), "minecraft:ui.button.click", 0.5f, 1.0f); action.accept(click.player()); })
                 .build();
     }
 
     private Component resolveTitle(Player player, String menuId, String langKey, TagResolver... resolvers) {
+        CompiledMenu compiled = menuRegistry.menu(menuId);
+        if (compiled != null && compiled.spec().primaryTitle() != null && !compiled.spec().primaryTitle().isBlank()) {
+            return UiItems.mm(compiled.spec().primaryTitle(), resolvers);
+        }
         MenuConfig menu = uiConfig.menu(menuId);
         if (menu != null && menu.title() != null && !menu.title().isBlank()) {
             return UiItems.mm(menu.title(), resolvers);

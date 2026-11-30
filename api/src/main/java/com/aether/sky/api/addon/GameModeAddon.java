@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Specialized {@link AetherAddon} defining a Skyblock game mode (e.g. Classic Skyblock, OneBlock, AcidIsland).
+ * Specialized {@link AetherAddon} defining a Skyblock game mode (e.g. Classic Skyblock, OneBlock, CaveBlock).
  */
 public abstract class GameModeAddon extends AetherAddon {
 

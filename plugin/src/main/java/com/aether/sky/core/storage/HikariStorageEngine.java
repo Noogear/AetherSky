@@ -136,7 +136,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
             hikari.setJdbcUrl("jdbc:" + scheme + "://" + cfg.host() + ":" + cfg.port() + "/" + cfg.database());
             hikari.setUsername(cfg.username());
             hikari.setPassword(cfg.password());
-            hikari.setMaximumPoolSize(Math.max(2, cfg.poolSize()));
+            hikari.setMaximumPoolSize(Math.max(2, cfg.maxPoolSize()));
             this.ownedSqliteExecutor = null;
             this.dbExecutor = sharedIoExecutor;
         }
