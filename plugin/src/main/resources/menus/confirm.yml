@@ -1,0 +1,23 @@
+# AetherSky 菜单配置 (confirm) - Aether 声明式 YAML 格式
+title: ""
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+layout:
+- '`#########`'
+- '`##Y###N##`'
+- '`#########`'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'Y':
+    display:
+      material: LIME_WOOL
+      glow: true
+  'N':
+    display:
+      material: RED_WOOL

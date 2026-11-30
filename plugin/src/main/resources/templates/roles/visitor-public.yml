@@ -1,0 +1,16 @@
+display-name: "Public Shop Visitor"
+scope: GUEST
+flags:
+  "aethersky:teleport-home": ALLOW
+  "aethersky:door": ALLOW
+  "aethersky:trapdoor": ALLOW
+  "aethersky:fence-gate": ALLOW
+  "aethersky:button": ALLOW
+  "aethersky:pressure-plate": ALLOW
+  "aethersky:workstation": ALLOW
+  "aethersky:ender-chest": ALLOW
+  "aethersky:villager-trade": ALLOW
+  "aethersky:elytra-glide": ALLOW
+  "aethersky:container-open": DENY
+  "aethersky:block-break": DENY
+  "aethersky:block-place": DENY

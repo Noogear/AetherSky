@@ -9,14 +9,14 @@ import java.util.Map;
 
 @Header({
         "AetherSky Protection Rules Override Configuration",
-        "Maps Bukkit Material names or Block Tags to permission keys (e.g. 'redstone', 'interact_block',",
-        "'container_open', 'block_break', or 'none' to exempt from automatic interact/projectile protection)."
+        "Maps Bukkit Material names or Block Tags to permission keys (e.g. 'redstone', 'interact-block',",
+        "'container-open', 'block-break', or 'none' to exempt from automatic interact/projectile protection)."
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record ProtectionRulesConfig(
         @Comment({
                 "Custom right-click block interaction rules: MATERIAL_NAME: permission_key (or 'none' to exempt).",
-                "Example: BEACON: admin_override"
+                "Example: BEACON: admin-override"
         })
         Map<String, String> interactBlocks,
 
@@ -34,7 +34,7 @@ public record ProtectionRulesConfig(
 
         @Comment({
                 "Custom right-click block Tag rules: TAG_KEY: permission_key (or 'none' to exempt).",
-                "Example: minecraft:candles: candle_cake"
+                "Example: minecraft:candles: candle-cake"
         })
         Map<String, String> interactTags,
 

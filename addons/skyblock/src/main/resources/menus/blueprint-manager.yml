@@ -1,0 +1,55 @@
+# AetherSky 蓝图管理菜单配置 - Aether 声明式 YAML v2 格式
+title: <gradient:#38bdf8:#818cf8>AetherSky</gradient> <dark_gray>» <white>蓝图管理
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
+    - 'sound: minecraft:block.chest.open'
+  close:
+    - 'sound: minecraft:block.chest.close'
+layout:
+  - '`#########`'
+  - '`#.......#`'
+  - '`#.......#`'
+  - '`#.......#`'
+  - '`#.......#`'
+  - '`###<B>C#`'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '<':
+    display:
+      material: ARROW
+      name: <yellow>上一页
+    actions:
+      all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: <yellow>下一页
+    actions:
+      all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+  B:
+    display:
+      material: OAK_DOOR
+      name: <gray>返回
+    actions:
+      all:
+        - 'sound: minecraft:ui.button.click'
+        - back
+  C:
+    display:
+      material: BARRIER
+      name: <red>关闭
+    actions:
+      all:
+        - close

@@ -1,37 +1,37 @@
 display-name: "Temporary Coop Helper"
 scope: ROLE
 flags:
-  block_break: ALLOW
-  break_spawner: DENY
-  break_hopper: DENY
-  block_place: ALLOW
+  block-break: ALLOW
+  break-spawner: DENY
+  break-hopper: DENY
+  block-place: ALLOW
   ignite: DENY
-  bucket_use: ALLOW
-  bucket_lava: DENY
-  container_open: ALLOW
+  bucket-use: ALLOW
+  bucket-lava: DENY
+  container-open: ALLOW
   hopper: DENY
-  shulker_box: DENY
-  interact_block: ALLOW
+  shulker-box: DENY
+  interact-block: ALLOW
   beacon: DENY
-  dragon_egg: DENY
+  dragon-egg: DENY
   redstone: ALLOW
-  interact_entity: ALLOW
-  vehicle_use: ALLOW
-  damage_passive: ALLOW
-  damage_hostile: ALLOW
-  damage_player: DENY
-  item_drop: ALLOW
-  item_pickup: ALLOW
-  teleport_home: ALLOW
-  ender_pearl: ALLOW
-  chorus_fruit: ALLOW
-  elytra_glide: ALLOW
-  portal_use: ALLOW
-  invite_member: DENY
-  kick_member: DENY
-  ban_player: DENY
-  manage_roles: DENY
-  manage_templates: DENY
-  manage_settings: DENY
-  manage_border: DENY
-  admin_override: DENY
+  interact-entity: ALLOW
+  vehicle-use: ALLOW
+  damage-passive: ALLOW
+  damage-hostile: ALLOW
+  damage-player: DENY
+  item-drop: ALLOW
+  item-pickup: ALLOW
+  teleport-home: ALLOW
+  ender-pearl: ALLOW
+  chorus-fruit: ALLOW
+  elytra-glide: ALLOW
+  portal-use: ALLOW
+  invite-member: DENY
+  kick-member: DENY
+  ban-player: DENY
+  manage-roles: DENY
+  manage-templates: DENY
+  manage-settings: DENY
+  manage-border: DENY
+  admin-override: DENY

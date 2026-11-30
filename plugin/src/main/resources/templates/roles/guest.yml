@@ -1,42 +1,42 @@
 display-name: "Guest"
 scope: GUEST
 flags:
-  block_break: DENY
-  block_place: DENY
-  bucket_use: DENY
-  container_open: DENY
-  interact_block: DENY
+  block-break: DENY
+  block-place: DENY
+  bucket-use: DENY
+  container-open: DENY
+  interact-block: DENY
   door: ALLOW
   trapdoor: ALLOW
-  fence_gate: ALLOW
+  fence-gate: ALLOW
   workstation: ALLOW
   enchanting: ALLOW
-  ender_chest: ALLOW
+  ender-chest: ALLOW
   anvil: DENY
   bed: DENY
-  sign_edit: DENY
-  flower_pot: DENY
+  sign-edit: DENY
+  flower-pot: DENY
   lectern: DENY
-  candle_cake: DENY
-  cauldron_composter: DENY
-  dragon_egg: DENY
+  candle-cake: DENY
+  cauldron-composter: DENY
+  dragon-egg: DENY
   redstone: DENY
   button: ALLOW
-  pressure_plate: ALLOW
-  sculk_trigger: DENY
-  interact_entity: DENY
-  villager_trade: ALLOW
+  pressure-plate: ALLOW
+  sculk-trigger: DENY
+  interact-entity: DENY
+  villager-trade: ALLOW
   fishing: ALLOW
-  vehicle_use: DENY
-  ride_entity: DENY
-  damage_passive: DENY
-  damage_hostile: DENY
-  damage_player: DENY
-  item_drop: DENY
-  item_pickup: DENY
-  experience_pickup: DENY
-  teleport_home: ALLOW
-  ender_pearl: DENY
-  chorus_fruit: DENY
-  elytra_glide: ALLOW
-  portal_use: DENY
+  vehicle-use: DENY
+  ride-entity: DENY
+  damage-passive: DENY
+  damage-hostile: DENY
+  damage-player: DENY
+  item-drop: DENY
+  item-pickup: DENY
+  experience-pickup: DENY
+  teleport-home: ALLOW
+  ender-pearl: DENY
+  chorus-fruit: DENY
+  elytra-glide: ALLOW
+  portal-use: DENY

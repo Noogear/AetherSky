@@ -1,19 +1,24 @@
 package com.aether.sky.ui;
 
 import com.aether.config.bind.SyncMode;
-import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.ConfigManager;
+import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.node.ConfigNode;
 import com.aether.config.paper.PaperCodecs;
+import com.aether.config.view.ConfigSection;
 import com.aether.config.yaml.YamlFormat;
+import com.aether.gui.menu.MenuParser;
+import com.aether.gui.menu.MenuSpec;
 import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,73 +50,37 @@ class UiConfigTest {
         assertFalse(cfg.curatedBiomes().isEmpty());
         assertTrue(cfg.showBlueprintCostInLore());
         assertTrue(cfg.showBlueprintPreviewHint());
-
-        List<String> expectedMenus = List.of(
-                "main", "create", "reset", "members", "permissions", "settings",
-                "warps", "border", "radius", "homes", "biome", "coops",
-                "templates", "bans", "visitors", "confirm"
-        );
-        for (String id : expectedMenus) {
-            assertNotNull(cfg.menu(id), "Missing menu config for " + id);
-        }
-        assertEquals(3, cfg.menu("confirm").layout().size());
-        assertTrue(cfg.menuItem("confirm", "Y").glow());
     }
 
     @Test
-    void menusConfigRoundTripsCustomTitleLayoutAndItems(@TempDir Path tempDir) throws Exception {
+    void allBundledDeclarativeMenusParseCleanly() throws Exception {
         ConfigManager manager = ConfigManager.builder()
                 .format(YamlFormat.create())
                 .codecs(PaperCodecs::registerDefaults)
                 .syncMode(SyncMode.PATCH_MISSING)
                 .build();
-
-        Path uiPath = tempDir.resolve("ui-custom.yml");
-        ConfigHandle<UiConfig> handle = manager.load(UiConfig.class, uiPath);
-        UiConfig base = handle.get();
-
-        Map<String, MenuConfig> updatedMenus = new LinkedHashMap<>(base.menus());
-        updatedMenus.put("confirm", new MenuConfig(
-                "<red>Custom Confirm",
-                List.of("#########", "#Y#####N#", "#########"),
-                Map.of(
-                        "#", new MenuItemConfig("BLACK_STAINED_GLASS_PANE", 1, " ", List.of(), false, true, null, null, null, null, List.of(), null),
-                        "Y", new MenuItemConfig("EMERALD_BLOCK", 3, "<green>Go", List.of("<gray>Confirm action"), true, false,
-                                "my_pack:yes_icon", 2001, "base64:dGVzdA==", "#11AA22", List.of("HIDE_ATTRIBUTES"), "minecraft:ui.button.click"),
-                        "N", MenuItemConfig.simple("BARRIER")
-                )
-        ));
-
-        handle.save(new UiConfig(
-                base.fillerMaterial(),
-                base.secondaryFillerMaterial(),
-                base.mainPanelLayout(),
-                base.mainPanelIcons(),
-                base.curatedBiomes(),
-                base.biomeIcons(),
-                base.showBlueprintCostInLore(),
-                base.showBlueprintPreviewHint(),
-                updatedMenus
-        ));
-        handle.reload();
-        UiConfig reloaded = handle.get();
-
-        MenuConfig confirm = reloaded.menu("confirm");
-        assertNotNull(confirm);
-        assertEquals("<red>Custom Confirm", confirm.title());
-        assertEquals(List.of("#########", "#Y#####N#", "#########"), confirm.layout());
-        MenuItemConfig yes = confirm.item("Y");
-        assertNotNull(yes);
-        assertEquals("EMERALD_BLOCK", yes.material());
-        assertEquals(3, yes.amount());
-        assertEquals("<green>Go", yes.name());
-        assertEquals(List.of("<gray>Confirm action"), yes.lore());
-        assertTrue(yes.glow());
-        assertEquals("my_pack:yes_icon", yes.itemModel());
-        assertEquals(2001, yes.customModelData());
-        assertEquals("base64:dGVzdA==", yes.head());
-        assertEquals("#11AA22", yes.color());
-        assertEquals(List.of("HIDE_ATTRIBUTES"), yes.itemFlags());
-        assertEquals("minecraft:ui.button.click", yes.clickSound());
+        List<String> expectedMenus = List.of(
+                "main", "create", "reset", "members", "permissions", "settings",
+                "warps", "border", "radius", "homes", "biomes", "blueprints",
+                "coops", "templates", "bans", "visitors", "confirm"
+        );
+        MenuSpec confirmSpec = null;
+        for (String id : expectedMenus) {
+            try (InputStream in = getClass().getClassLoader().getResourceAsStream("menus/" + id + ".yml")) {
+                assertNotNull(in, "Missing bundled resource menus/" + id + ".yml");
+                ConfigDiagnostics diag = new ConfigDiagnostics();
+                ConfigSection section = manager.parseSection(id + ".yml", new InputStreamReader(in, StandardCharsets.UTF_8), diag);
+                assertFalse(diag.hasErrors(), () -> "YAML errors in " + id + ": " + diag.formatAll());
+                MenuSpec spec = MenuParser.parse(id, section);
+                assertNotNull(spec, "Failed to parse menu " + id);
+                assertFalse(spec.layout().isEmpty(), "Empty layout for menu " + id);
+                if ("confirm".equals(id)) {
+                    confirmSpec = spec;
+                }
+            }
+        }
+        assertNotNull(confirmSpec);
+        assertEquals(3, confirmSpec.layout().size());
+        assertTrue(confirmSpec.icon('Y').display().glow());
     }
 }

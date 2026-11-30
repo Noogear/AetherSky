@@ -1,79 +1,47 @@
 package com.aether.sky.core.storage;
 
+import com.aether.database.AetherDatabase;
+import com.aether.database.SchemaMigration;
+import com.aether.database.SchemaMigrator;
+import com.aether.database.SqlDialect;
+
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 
 /**
- * Versioned DDL schema initializer and migrator across SQLite, MySQL, MariaDB, and PostgreSQL.
+ * AetherSky versioned DDL migrations (v1-v5) executed via {@link SchemaMigrator} in {@code aether-database}.
  */
-final class SchemaMigrator {
+final class SkySchemaMigrations {
 
-    private static final int CURRENT_VERSION = 5;
+    static final List<SchemaMigration> ALL = List.of(
+            step(1, SkySchemaMigrations::applyV1),
+            step(2, SkySchemaMigrations::applyV2),
+            step(3, SkySchemaMigrations::applyV3),
+            step(4, SkySchemaMigrations::applyV4),
+            step(5, SkySchemaMigrations::applyV5)
+    );
 
-    private SchemaMigrator() {
+    @FunctionalInterface
+    private interface StepApplier {
+        void apply(Connection conn, SqlDialect dialect, String prefix) throws SQLException;
     }
 
-    static void migrate(Connection conn, SqlDialect dialect, String prefix) throws SQLException {
-        String verTable = prefix + "schema_version";
-        try (Statement st = conn.createStatement()) {
-            st.execute("CREATE TABLE IF NOT EXISTS " + verTable + " ("
-                    + "id INT PRIMARY KEY, "
-                    + "version INT NOT NULL"
-                    + ")");
-        }
-
-        int current = 0;
-        try (PreparedStatement ps = conn.prepareStatement("SELECT version FROM " + verTable + " WHERE id = 1");
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) {
-                current = rs.getInt(1);
+    private static SchemaMigration step(int version, StepApplier applier) {
+        return new SchemaMigration() {
+            @Override public int version() { return version; }
+            @Override public void apply(Connection conn, SqlDialect dialect, String tablePrefix) throws SQLException {
+                applier.apply(conn, dialect, tablePrefix);
             }
-        }
-
-        if (current < 1) {
-            applyV1(conn, dialect, prefix);
-            upsertVersion(conn, verTable, 1);
-            current = 1;
-        }
-        if (current < 2) {
-            applyV2(conn, dialect, prefix);
-            upsertVersion(conn, verTable, 2);
-            current = 2;
-        }
-        if (current < 3) {
-            applyV3(conn, dialect, prefix);
-            upsertVersion(conn, verTable, 3);
-            current = 3;
-        }
-        if (current < 4) {
-            applyV4(conn, dialect, prefix);
-            upsertVersion(conn, verTable, 4);
-            current = 4;
-        }
-        if (current < 5) {
-            applyV5(conn, dialect, prefix);
-            upsertVersion(conn, verTable, 5);
-            current = 5;
-        }
-        if (current < CURRENT_VERSION) {
-            upsertVersion(conn, verTable, CURRENT_VERSION);
-        }
+        };
     }
 
-    private static void upsertVersion(Connection conn, String verTable, int version) throws SQLException {
-        try (PreparedStatement update = conn.prepareStatement("UPDATE " + verTable + " SET version = ? WHERE id = 1")) {
-            update.setInt(1, version);
-            if (update.executeUpdate() == 0) {
-                try (PreparedStatement insert = conn.prepareStatement("INSERT INTO " + verTable + " (id, version) VALUES (1, ?)")) {
-                    insert.setInt(1, version);
-                    insert.executeUpdate();
-                }
-            }
-        }
+    private SkySchemaMigrations() {
+    }
+
+    static int migrate(AetherDatabase database) throws SQLException {
+        return SchemaMigrator.migrate(database, ALL);
     }
 
     private static void applyV1(Connection conn, SqlDialect dialect, String p) throws SQLException {
@@ -309,17 +277,7 @@ final class SchemaMigrator {
     }
 
     private static void addColumnIfMissing(Connection conn, String tableName, String colName, String colDef) throws SQLException {
-        DatabaseMetaData meta = conn.getMetaData();
-        boolean exists = false;
-        try (ResultSet rs = meta.getColumns(null, null, tableName, colName)) {
-            exists = rs.next();
-        }
-        if (!exists) {
-            try (ResultSet rs = meta.getColumns(null, null, tableName.toUpperCase(), colName.toUpperCase())) {
-                exists = rs.next();
-            }
-        }
-        if (!exists) {
+        if (!SchemaMigrator.columnExists(conn, tableName, colName)) {
             try (Statement st = conn.createStatement()) {
                 st.execute("ALTER TABLE " + tableName + " ADD COLUMN " + colName + " " + colDef);
             }

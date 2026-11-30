@@ -1,5 +1,7 @@
 package com.aether.sky.core.permission;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
@@ -71,9 +73,8 @@ class PermissionBitSetAndTemplateTest {
     void linkedTemplatesPropagateUpdatesWhileSnapshotRemainsIsolated(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "perm_test", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "perm_test" + ".db", "127.0.0.1", 3306, "perm_test", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
 
         try (var io = Executors.newSingleThreadExecutor();
              HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io)) {
@@ -159,9 +160,8 @@ class PermissionBitSetAndTemplateTest {
     void fourTierPresetsLoadAndTemporaryCoopExpiresAndRevokesOnOwnerOffline(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "coop_test", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "coop_test" + ".db", "127.0.0.1", 3306, "coop_test", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
         ConfigManager cfgMgr = ConfigManager.builder()
                 .format(YamlFormat.create())
                 .codecs(PaperCodecs::registerDefaults)
@@ -179,7 +179,7 @@ class PermissionBitSetAndTemplateTest {
             tplSvc.loadHydrated(hydrated.templates(), List.of());
 
             assertEquals(9, tplSvc.listPresets().size());
-            assertTrue(tplSvc.findTemplate("roles/co_owner", null).isPresent());
+            assertTrue(tplSvc.findTemplate("roles/co-owner", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/member", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/coop", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/guest", null).isPresent());
@@ -283,9 +283,8 @@ class PermissionBitSetAndTemplateTest {
     void playerConfigurableCoopPolicyAndAllMembersOfflineAndLiveUpdate(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "coop_policy_test", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "coop_policy_test" + ".db", "127.0.0.1", 3306, "coop_policy_test", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
         ConfigManager cfgMgr = ConfigManager.builder()
                 .format(YamlFormat.create())
                 .codecs(PaperCodecs::registerDefaults)

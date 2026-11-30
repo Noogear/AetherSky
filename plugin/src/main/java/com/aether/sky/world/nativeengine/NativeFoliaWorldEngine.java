@@ -94,7 +94,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class NativeFoliaWorldEngine implements WorldEditEngine {
 
-    private record CachedSchematic(
+    private final NativeRegionOps regionOps = new NativeRegionOps(this);
+
+    record CachedSchematic(
             FileTime lastModified,
             SpongeSchematicReader.ParsedSchematic parsed,
             Map<String, Integer> blockCounts
@@ -107,7 +109,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     private record PlacedBlockEntity(int worldX, int worldY, int worldZ, String id, Map<String, Object> nbt) {
     }
 
-    private record PlacedEntity(double worldX, double worldY, double worldZ, String id, Map<String, Object> nbt) {
+    record PlacedEntity(double worldX, double worldY, double worldZ, String id, Map<String, Object> nbt) {
     }
 
     private record PlacedBiome(int worldX, int worldY, int worldZ, Biome biome) {
@@ -129,11 +131,11 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private final Plugin plugin;
-    private final AetherExecutors executors;
-    private final int chunksPerTick;
-    private final int pasteTimeBudgetMs;
-    private final Map<Path, CachedSchematic> cache;
+    final Plugin plugin;
+    final AetherExecutors executors;
+    final int chunksPerTick;
+    final int pasteTimeBudgetMs;
+    final Map<Path, CachedSchematic> cache;
 
     public NativeFoliaWorldEngine(Plugin plugin, AetherExecutors executors, int chunksPerTick, int cacheCapacity) {
         this(plugin, executors, chunksPerTick, cacheCapacity, 8);
@@ -357,7 +359,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     ) {
     }
 
-    private void drainPhase1Batch(
+    void drainPhase1Batch(
             World world,
             SchematicPasteOptions opts,
             Deque<Map.Entry<Long, ChunkBucket>> phase1Queue,
@@ -431,7 +433,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         });
     }
 
-    private void placeVoxelSlices(
+    void placeVoxelSlices(
             World world,
             int cx,
             int cz,
@@ -466,7 +468,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         sliceDone.complete(null);
     }
 
-    private void drainPhase2Batch(
+    void drainPhase2Batch(
             World world,
             SchematicPasteOptions opts,
             Deque<Map.Entry<Long, ChunkBucket>> phase2Queue,
@@ -531,7 +533,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         });
     }
 
-    private static void applyChunkBiomes(World world, List<PlacedBiome> biomes) {
+    static void applyChunkBiomes(World world, List<PlacedBiome> biomes) {
         int minY = world.getMinHeight();
         int maxY = world.getMaxHeight();
         for (PlacedBiome pb : biomes) {
@@ -545,7 +547,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private void applyBlockEntity(World world, PlacedBlockEntity be, Map<String, String> signPlaceholders) {
+    void applyBlockEntity(World world, PlacedBlockEntity be, Map<String, String> signPlaceholders) {
         try {
             Block block = world.getBlockAt(be.worldX(), be.worldY(), be.worldZ());
             BlockState state = block.getState();
@@ -557,7 +559,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                     if (!(rawItem instanceof Map<?, ?> itemMap)) {
                         continue;
                     }
-                    ItemStack stack = deserializeItemMap(itemMap);
+                    ItemStack stack = SchematicBlockEntityNbtHelper.deserializeItemMap(itemMap);
                     if (stack == null || stack.getType() == Material.AIR) {
                         continue;
                     }
@@ -593,7 +595,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                 }
                 trial.update(true, false);
             } else if (state instanceof CreatureSpawner spawner) {
-                String entityId = extractSpawnerEntityId(nbt);
+                String entityId = SchematicBlockEntityNbtHelper.extractSpawnerEntityId(nbt);
                 EntityType entityType = entityId != null ? matchEntityType(entityId) : null;
                 if (entityType != null) {
                     spawner.setSpawnedType(entityType);
@@ -647,7 +649,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private void applyTrialSpawnerConfig(TrialSpawnerConfiguration cfg, Map<?, ?> map) {
+    void applyTrialSpawnerConfig(TrialSpawnerConfiguration cfg, Map<?, ?> map) {
         if (map.get("ticks_between_spawn") instanceof Number n) {
             cfg.setDelay(n.intValue());
         }
@@ -730,365 +732,29 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private static void applySkullProfile(Skull skull, Map<String, Object> nbt) {
-        if (nbt.get("AetherSkullProfile") instanceof Map<?, ?> aetherMap) {
-            PlayerProfile profile = buildSkullProfile(
-                    aetherMap.get("uuid") != null ? String.valueOf(aetherMap.get("uuid")) : null,
-                    aetherMap.get("name") != null ? String.valueOf(aetherMap.get("name")) : null,
-                    aetherMap.get("texture") != null ? String.valueOf(aetherMap.get("texture")) : null,
-                    aetherMap.get("signature") != null ? String.valueOf(aetherMap.get("signature")) : null
-            );
-            if (profile != null) {
-                skull.setPlayerProfile(profile);
-                skull.update(true, false);
-                return;
-            }
-        }
-        if (nbt.get("profile") instanceof Map<?, ?> profMap) {
-            String name = profMap.get("name") != null ? String.valueOf(profMap.get("name")) : null;
-            String texture = null;
-            String signature = null;
-            if (profMap.get("properties") instanceof List<?> props) {
-                for (Object rawProp : props) {
-                    if (rawProp instanceof Map<?, ?> prop && "textures".equals(String.valueOf(prop.get("name")))) {
-                        texture = prop.get("value") != null ? String.valueOf(prop.get("value")) : null;
-                        signature = prop.get("signature") != null ? String.valueOf(prop.get("signature")) : null;
-                        break;
-                    }
-                }
-            }
-            PlayerProfile profile = buildSkullProfile(null, name, texture, signature);
-            if (profile != null) {
-                skull.setPlayerProfile(profile);
-                skull.update(true, false);
-                return;
-            }
-        }
-        Object ownerObj = nbt.get("SkullOwner");
-        if (ownerObj instanceof String name && !name.isBlank()) {
-            skull.setPlayerProfile(Bukkit.createProfile(name));
-            skull.update(true, false);
-        } else if (ownerObj instanceof Map<?, ?> ownerMap && ownerMap.get("Name") != null) {
-            skull.setPlayerProfile(Bukkit.createProfile(String.valueOf(ownerMap.get("Name"))));
-            skull.update(true, false);
-        }
+    static void applySkullProfile(Skull skull, Map<String, Object> nbt) {
+        SchematicBlockEntityNbtHelper.applySkullProfile(skull, nbt);
     }
 
-    private static @Nullable PlayerProfile buildSkullProfile(
-            @Nullable String uuidStr,
-            @Nullable String name,
-            @Nullable String texture,
-            @Nullable String signature
-    ) {
-        UUID uuid = null;
-        if (uuidStr != null && !uuidStr.isBlank()) {
-            try {
-                uuid = UUID.fromString(uuidStr);
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        String cleanName = (name != null && !name.isBlank()) ? name : null;
-        if (uuid == null && cleanName == null && (texture == null || texture.isBlank())) {
-            return null;
-        }
-        PlayerProfile profile = Bukkit.createProfile(
-                uuid != null ? uuid : (texture != null ? UUID.nameUUIDFromBytes(texture.getBytes()) : UUID.randomUUID()),
-                cleanName
-        );
-        if (texture != null && !texture.isBlank()) {
-            if (signature != null && !signature.isBlank()) {
-                profile.setProperty(new ProfileProperty("textures", texture, signature));
-            } else {
-                profile.setProperty(new ProfileProperty("textures", texture));
-            }
-        }
-        return profile;
-    }
-
-    private static @Nullable ItemStack deserializeItemMap(Map<?, ?> itemMap) {
-        if (itemMap.get("AetherItemBytes") instanceof String b64 && !b64.isBlank()) {
-            try {
-                byte[] bytes = Base64.getDecoder().decode(b64);
-                return ItemStack.deserializeBytes(bytes);
-            } catch (Throwable ignored) {
-            }
-        }
-        Object rawId = itemMap.get("id");
-        if (rawId == null) {
-            return null;
-        }
-        String idStr = String.valueOf(rawId);
-        int count = Math.max(1, asInt(itemMap.get("count"), asInt(itemMap.get("Count"), 1)));
-        if (itemMap.get("components") instanceof Map<?, ?> components && !components.isEmpty()) {
-            try {
-                String spec = SnbtConverter.toItemComponentSpec(idStr, components);
-                ItemStack created = Bukkit.getItemFactory().createItemStack(spec);
-                created.setAmount(Math.min(created.getMaxStackSize(), count));
-                return created;
-            } catch (Throwable ignored) {
-            }
-        }
-        Material mat = matchMaterial(idStr);
-        if (mat == null || mat == Material.AIR) {
-            return null;
-        }
-        return new ItemStack(mat, Math.min(mat.getMaxStackSize(), count));
-    }
-
-    private static @Nullable Map<String, Object> serializeItemMap(int slot, ItemStack stack) {
-        if (stack == null || stack.getType() == Material.AIR) {
-            return null;
-        }
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("Slot", (byte) slot);
-        m.put("id", stack.getType().getKey().asString());
-        m.put("count", stack.getAmount());
-        try {
-            m.put("AetherItemBytes", Base64.getEncoder().encodeToString(stack.serializeAsBytes()));
-        } catch (Throwable ignored) {
-        }
-        return m;
-    }
-
-    private static void applySignLines(
+    static void applySignLines(
             Sign sign,
             Side side,
             @Nullable Object sideObj,
             @Nullable Map<String, Object> legacyRoot,
             Map<String, String> placeholders
     ) {
-        if (sideObj instanceof Map<?, ?> sideMap) {
-            SignSide signSide = sign.getSide(side);
-            if (sideMap.get("messages") instanceof List<?> msgs) {
-                for (int i = 0; i < Math.min(4, msgs.size()); i++) {
-                    Component comp = parseJsonOrPlainComponent(String.valueOf(msgs.get(i)));
-                    signSide.line(i, applySignPlaceholders(comp, placeholders));
-                }
-            }
-            if (sideMap.get("has_glowing_text") instanceof Number n && n.intValue() != 0) {
-                signSide.setGlowingText(true);
-            }
-            if (sideMap.get("color") instanceof String colorStr) {
-                DyeColor dc = parseDyeColor(colorStr);
-                if (dc != null) {
-                    signSide.setColor(dc);
-                }
-            }
-            return;
-        }
-        if (side == Side.FRONT && legacyRoot != null) {
-            SignSide signSide = sign.getSide(Side.FRONT);
-            for (int i = 0; i < 4; i++) {
-                Object raw = legacyRoot.get("Text" + (i + 1));
-                if (raw != null) {
-                    Component comp = parseJsonOrPlainComponent(String.valueOf(raw));
-                    signSide.line(i, applySignPlaceholders(comp, placeholders));
-                }
-            }
-        }
-    }
-
-    private static Component applySignPlaceholders(Component comp, Map<String, String> placeholders) {
-        if (placeholders == null || placeholders.isEmpty()) {
-            return comp;
-        }
-        Component out = comp;
-        for (Map.Entry<String, String> entry : placeholders.entrySet()) {
-            out = out.replaceText(b -> b.matchLiteral(entry.getKey()).replacement(entry.getValue()));
-        }
-        return out;
-    }
-
-    private static Component parseJsonOrPlainComponent(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return Component.empty();
-        }
-        String trimmed = raw.trim();
-        if (trimmed.startsWith("{")) {
-            try {
-                return GsonComponentSerializer.gson().deserialize(trimmed);
-            } catch (Throwable ignored) {
-            }
-        }
-        return Component.text(extractPlainSignText(raw));
+        SchematicBlockEntityNbtHelper.applySignLines(sign, side, sideObj, legacyRoot, placeholders);
     }
 
     static String extractPlainSignText(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return "";
-        }
-        String trimmed = raw.trim();
-        if (trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length() >= 2) {
-            trimmed = trimmed.substring(1, trimmed.length() - 1);
-        }
-        if (trimmed.startsWith("{") && trimmed.contains("\"text\"")) {
-            int idx = trimmed.indexOf("\"text\"");
-            int colon = trimmed.indexOf(':', idx);
-            if (colon >= 0) {
-                int q1 = trimmed.indexOf('"', colon + 1);
-                int q2 = q1 >= 0 ? trimmed.indexOf('"', q1 + 1) : -1;
-                if (q1 >= 0 && q2 > q1) {
-                    return trimmed.substring(q1 + 1, q2);
-                }
-            }
-        }
-        return trimmed;
+        return SchematicBlockEntityNbtHelper.extractPlainSignText(raw);
     }
 
-    private static @Nullable String extractSpawnerEntityId(Map<String, Object> nbt) {
-        if (nbt.get("SpawnData") instanceof Map<?, ?> spawnData) {
-            if (spawnData.get("entity") instanceof Map<?, ?> entityMap && entityMap.get("id") != null) {
-                return String.valueOf(entityMap.get("id"));
-            }
-            if (spawnData.get("id") != null) {
-                return String.valueOf(spawnData.get("id"));
-            }
-        }
-        return null;
-    }
-
-    @SuppressWarnings("UnstableApiUsage")
     private boolean spawnParsedEntity(World world, PlacedEntity ent, int rotationDegrees) {
-        try {
-            Map<String, Object> nbt = ent.nbt();
-            float yaw = 0.0f;
-            float pitch = 0.0f;
-            if (nbt.get("Rotation") instanceof List<?> rotList && rotList.size() >= 2) {
-                yaw = asFloat(rotList.get(0), 0.0f) + rotationDegrees;
-                pitch = asFloat(rotList.get(1), 0.0f);
-            }
-            Location loc = new Location(world, ent.worldX(), ent.worldY(), ent.worldZ(), yaw, pitch);
-
-            if (nbt.get("AetherSnapshot") instanceof String snapStr && !snapStr.isBlank()) {
-                try {
-                    EntitySnapshot snap = Bukkit.getEntityFactory().createEntitySnapshot(snapStr);
-                    Entity spawned = snap.createEntity(loc);
-                    if (rotationDegrees != 0) {
-                        spawned.setRotation(spawned.getYaw() + rotationDegrees, spawned.getPitch());
-                    }
-                    return true;
-                } catch (Throwable ignored) {
-                }
-            }
-            if (!nbt.isEmpty()) {
-                try {
-                    String snbt = SnbtConverter.toEntitySnbt(ent.id(), nbt);
-                    EntitySnapshot snap = Bukkit.getEntityFactory().createEntitySnapshot(snbt);
-                    Entity spawned = snap.createEntity(loc);
-                    if (rotationDegrees != 0) {
-                        spawned.setRotation(spawned.getYaw() + rotationDegrees, spawned.getPitch());
-                    }
-                    return true;
-                } catch (Throwable ignored) {
-                }
-            }
-
-            EntityType type = matchEntityType(ent.id());
-            if (type == null || !type.isSpawnable()) {
-                return false;
-            }
-            Entity spawned = world.spawnEntity(loc, type);
-
-            if (nbt.get("CustomName") != null) {
-                spawned.customName(parseJsonOrPlainComponent(String.valueOf(nbt.get("CustomName"))));
-                if (nbt.get("CustomNameVisible") instanceof Number n && n.intValue() != 0) {
-                    spawned.setCustomNameVisible(true);
-                }
-            }
-            if (nbt.get("Silent") instanceof Number n && n.intValue() != 0) {
-                spawned.setSilent(true);
-            }
-            if (nbt.get("Invulnerable") instanceof Number n && n.intValue() != 0) {
-                spawned.setInvulnerable(true);
-            }
-            if (nbt.get("Glowing") instanceof Number n && n.intValue() != 0) {
-                spawned.setGlowing(true);
-            }
-            if (nbt.get("NoGravity") instanceof Number n && n.intValue() != 0) {
-                spawned.setGravity(false);
-            }
-            if (spawned instanceof Mob mob && nbt.get("NoAI") instanceof Number n && n.intValue() != 0) {
-                mob.setAware(false);
-            }
-            if (spawned instanceof Ageable ageable) {
-                if (nbt.get("Age") instanceof Number n) {
-                    ageable.setAge(n.intValue());
-                } else if (nbt.get("IsBaby") instanceof Number n && n.intValue() != 0) {
-                    ageable.setBaby();
-                }
-            }
-            if (spawned instanceof Colorable colorable && nbt.get("Color") instanceof Number n) {
-                DyeColor[] values = DyeColor.values();
-                int idx = n.intValue();
-                if (idx >= 0 && idx < values.length) {
-                    colorable.setColor(values[idx]);
-                }
-            }
-            if (spawned instanceof Tameable tameable && nbt.get("Tamed") instanceof Number n) {
-                tameable.setTamed(n.intValue() != 0);
-            }
-            if (spawned instanceof Villager villager) {
-                if (nbt.get("VillagerProfession") instanceof String profKey) {
-                    Villager.Profession prof = matchRegistry(RegistryKey.VILLAGER_PROFESSION, profKey);
-                    if (prof != null) {
-                        villager.setProfession(prof);
-                    }
-                }
-                if (nbt.get("VillagerType") instanceof String typeKey) {
-                    Villager.Type vType = matchRegistry(RegistryKey.VILLAGER_TYPE, typeKey);
-                    if (vType != null) {
-                        villager.setVillagerType(vType);
-                    }
-                }
-                if (nbt.get("VillagerLevel") instanceof Number lvl) {
-                    villager.setVillagerLevel(Math.max(1, Math.min(5, lvl.intValue())));
-                }
-            }
-            if (spawned instanceof ArmorStand stand) {
-                if (nbt.get("Small") instanceof Number n) stand.setSmall(n.intValue() != 0);
-                if (nbt.get("ShowArms") instanceof Number n) stand.setArms(n.intValue() != 0);
-                if (nbt.get("NoBasePlate") instanceof Number n) stand.setBasePlate(n.intValue() == 0);
-                if (nbt.get("Marker") instanceof Number n) stand.setMarker(n.intValue() != 0);
-                if (nbt.get("Invisible") instanceof Number n) stand.setVisible(n.intValue() == 0);
-                if (nbt.get("AetherEquipment") instanceof Map<?, ?> eqMap) {
-                    EntityEquipment eq = stand.getEquipment();
-                    if (eq != null) {
-                        for (Map.Entry<?, ?> e : eqMap.entrySet()) {
-                            try {
-                                EquipmentSlot slot = EquipmentSlot.valueOf(String.valueOf(e.getKey()));
-                                if (e.getValue() instanceof String b64 && !b64.isBlank()) {
-                                    eq.setItem(slot, ItemStack.deserializeBytes(Base64.getDecoder().decode(b64)));
-                                }
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }
-                }
-            }
-            if (spawned instanceof ItemFrame frame) {
-                if (nbt.get("AetherItemBytes") instanceof String b64 && !b64.isBlank()) {
-                    try {
-                        frame.setItem(ItemStack.deserializeBytes(Base64.getDecoder().decode(b64)), false);
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (nbt.get("ItemRotation") instanceof Number n) {
-                    Rotation[] rots = Rotation.values();
-                    int rIdx = Math.floorMod(n.intValue(), rots.length);
-                    frame.setRotation(rots[rIdx]);
-                }
-                if (nbt.get("Fixed") instanceof Number n) frame.setFixed(n.intValue() != 0);
-                if (nbt.get("Invisible") instanceof Number n) frame.setVisible(n.intValue() == 0);
-            }
-            return true;
-        } catch (Throwable ex) {
-            plugin.getComponentLogger().warn("Failed to spawn schematic entity '{}' at {},{},{}: {}",
-                    ent.id(), ent.worldX(), ent.worldY(), ent.worldZ(), ex.getMessage());
-            return false;
-        }
+        return regionOps.spawnParsedEntity(world, ent, rotationDegrees);
     }
 
-    private static @Nullable Material matchMaterial(String rawId) {
+    static @Nullable Material matchMaterial(String rawId) {
         String cleaned = rawId.trim();
         Material direct = Material.matchMaterial(cleaned);
         if (direct != null) {
@@ -1100,7 +766,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         return null;
     }
 
-    private static @Nullable EntityType matchEntityType(String rawId) {
+    static @Nullable EntityType matchEntityType(String rawId) {
         if (rawId == null || rawId.isBlank()) {
             return null;
         }
@@ -1112,7 +778,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     }
 
     @SuppressWarnings("UnstableApiUsage")
-    private static @Nullable Biome matchBiome(String rawId) {
+    static @Nullable Biome matchBiome(String rawId) {
         if (rawId == null || rawId.isBlank() || Bukkit.getServer() == null) {
             return null;
         }
@@ -1124,7 +790,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     }
 
     @SuppressWarnings("UnstableApiUsage")
-    private static @Nullable PatternType matchPatternType(String raw) {
+    static @Nullable PatternType matchPatternType(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -1136,7 +802,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     }
 
     @SuppressWarnings("UnstableApiUsage")
-    private static <T extends org.bukkit.Keyed> @Nullable T matchRegistry(RegistryKey<T> registryKey, String raw) {
+    static <T extends org.bukkit.Keyed> @Nullable T matchRegistry(RegistryKey<T> registryKey, String raw) {
         NamespacedKey key = NamespacedKey.fromString(raw.trim().toLowerCase(Locale.ROOT));
         if (key == null) {
             return null;
@@ -1144,7 +810,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         return RegistryAccess.registryAccess().getRegistry(registryKey).get(key);
     }
 
-    private static @Nullable DyeColor parseDyeColor(String raw) {
+    static @Nullable DyeColor parseDyeColor(String raw) {
         try {
             return DyeColor.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
@@ -1152,629 +818,42 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private static int asInt(@Nullable Object obj, int fallback) {
+    static int asInt(@Nullable Object obj, int fallback) {
         return obj instanceof Number n ? n.intValue() : fallback;
     }
 
-    private static float asFloat(@Nullable Object obj, float fallback) {
+    static float asFloat(@Nullable Object obj, float fallback) {
         return obj instanceof Number n ? n.floatValue() : fallback;
     }
 
     @Override
-    public CompletableFuture<Void> clearRegion(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            @Nullable Collection<Long> dirtyChunks
-    ) {
-        Deque<Long> queue = new ArrayDeque<>();
-        if (dirtyChunks != null && !dirtyChunks.isEmpty()) {
-            queue.addAll(dirtyChunks);
-        } else {
-            int minCx = minBlockX >> 4;
-            int maxCx = maxBlockX >> 4;
-            int minCz = minBlockZ >> 4;
-            int maxCz = maxBlockZ >> 4;
-            for (int cx = minCx; cx <= maxCx; cx++) {
-                for (int cz = minCz; cz <= maxCz; cz++) {
-                    queue.add(packChunk(cx, cz));
-                }
-            }
-        }
-        if (queue.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
-        }
-
-        CompletableFuture<Void> done = new CompletableFuture<>();
-        drainClearBatch(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, queue, done);
-        return done;
-    }
-
-    private void drainClearBatch(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            Deque<Long> queue,
-            CompletableFuture<Void> done
-    ) {
-        List<CompletableFuture<Void>> batch = new ArrayList<>(chunksPerTick);
-        for (int i = 0; i < chunksPerTick && !queue.isEmpty(); i++) {
-            long key = queue.poll();
-            int cx = (int) (key >> 32);
-            int cz = (int) key;
-            batch.add(world.getChunkAtAsync(cx, cz, false).thenAccept(chunk -> {
-                if (chunk == null) {
-                    return;
-                }
-                clearChunkWithinBounds(world, chunk, minBlockX, maxBlockX, minBlockZ, maxBlockZ);
-            }));
-        }
-
-        CompletableFuture.allOf(batch.toArray(CompletableFuture[]::new)).whenComplete((v, err) -> {
-            if (err != null) {
-                done.completeExceptionally(err);
-                return;
-            }
-            if (queue.isEmpty()) {
-                done.complete(null);
-            } else {
-                Bukkit.getGlobalRegionScheduler().runDelayed(
-                        plugin,
-                        task -> drainClearBatch(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, queue, done),
-                        1L
-                );
-            }
-        });
-    }
-
-    private static void clearChunkWithinBounds(
-            World world,
-            Chunk chunk,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ
-    ) {
-        for (Entity entity : chunk.getEntities()) {
-            if (!(entity instanceof Player)) {
-                int ex = entity.getLocation().getBlockX();
-                int ez = entity.getLocation().getBlockZ();
-                if (ex >= minBlockX && ex <= maxBlockX && ez >= minBlockZ && ez <= maxBlockZ) {
-                    entity.remove();
-                }
-            }
-        }
-
-        ChunkSnapshot snapshot = chunk.getChunkSnapshot(false, false, false);
-        int minY = world.getMinHeight();
-        int maxY = world.getMaxHeight();
-        int sectionCount = (maxY - minY) >> 4;
-        int baseX = chunk.getX() << 4;
-        int baseZ = chunk.getZ() << 4;
-        BlockData air = Material.AIR.createBlockData();
-
-        for (int s = 0; s < sectionCount; s++) {
-            if (snapshot.isSectionEmpty(s)) {
-                continue;
-            }
-            int sy0 = minY + (s << 4);
-            int sy1 = Math.min(maxY, sy0 + 16);
-            for (int lx = 0; lx < 16; lx++) {
-                int wx = baseX + lx;
-                if (wx < minBlockX || wx > maxBlockX) {
-                    continue;
-                }
-                for (int lz = 0; lz < 16; lz++) {
-                    int wz = baseZ + lz;
-                    if (wz < minBlockZ || wz > maxBlockZ) {
-                        continue;
-                    }
-                    for (int wy = sy0; wy < sy1; wy++) {
-                        if (!snapshot.getBlockType(lx, wy, lz).isAir()) {
-                            Block b = chunk.getBlock(lx, wy, lz);
-                            b.setBlockData(air, false);
-                        }
-                    }
-                }
-            }
-        }
+    public CompletableFuture<Void> clearRegion(World world, int minBlockX, int maxBlockX, int minBlockZ, int maxBlockZ, @Nullable Collection<Long> dirtyChunks) {
+        return regionOps.clearRegion(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, dirtyChunks);
     }
 
     @Override
-    public CompletableFuture<Void> setBiome(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            Biome biome
-    ) {
-        int minCx = minBlockX >> 4;
-        int maxCx = maxBlockX >> 4;
-        int minCz = minBlockZ >> 4;
-        int maxCz = maxBlockZ >> 4;
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        int minY = world.getMinHeight();
-        int maxY = world.getMaxHeight();
-
-        for (int cx = minCx; cx <= maxCx; cx++) {
-            for (int cz = minCz; cz <= maxCz; cz++) {
-                final int fcx = cx;
-                final int fcz = cz;
-                futures.add(world.getChunkAtAsync(fcx, fcz, true).thenAccept(chunk -> {
-                    int bx0 = Math.max(minBlockX, fcx << 4);
-                    int bx1 = Math.min(maxBlockX, (fcx << 4) + 15);
-                    int bz0 = Math.max(minBlockZ, fcz << 4);
-                    int bz1 = Math.min(maxBlockZ, (fcz << 4) + 15);
-                    for (int x = bx0; x <= bx1; x += 4) {
-                        for (int z = bz0; z <= bz1; z += 4) {
-                            for (int y = minY; y < maxY; y += 4) {
-                                world.setBiome(x, y, z, biome);
-                            }
-                        }
-                    }
-                }));
-            }
-        }
-        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
+    public CompletableFuture<Void> setBiome(World world, int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ, Biome biome) {
+        return regionOps.setBiome(world, minBlockX, minBlockZ, maxBlockX, maxBlockZ, biome);
     }
 
     @Override
-    public CompletableFuture<Void> captureRegion(
-            World world,
-            int minBlockX,
-            int minBlockY,
-            int minBlockZ,
-            int maxBlockX,
-            int maxBlockY,
-            int maxBlockZ,
-            Path targetFile
-    ) {
-        return captureRegion(world, minBlockX, minBlockY, minBlockZ, maxBlockX, maxBlockY, maxBlockZ,
-                targetFile, SchematicCaptureOptions.DEFAULT);
+    public CompletableFuture<Void> captureRegion(World world, int minBlockX, int minBlockY, int minBlockZ, int maxBlockX, int maxBlockY, int maxBlockZ, Path outputFile) {
+        return regionOps.captureRegion(world, minBlockX, minBlockY, minBlockZ, maxBlockX, maxBlockY, maxBlockZ, outputFile);
     }
 
     @Override
-    public CompletableFuture<Void> captureRegion(
-            World world,
-            int minBlockX,
-            int minBlockY,
-            int minBlockZ,
-            int maxBlockX,
-            int maxBlockY,
-            int maxBlockZ,
-            Path targetFile,
-            SchematicCaptureOptions options
-    ) {
-        SchematicCaptureOptions opts = options != null ? options : SchematicCaptureOptions.DEFAULT;
-        int width = maxBlockX - minBlockX + 1;
-        int height = maxBlockY - minBlockY + 1;
-        int length = maxBlockZ - minBlockZ + 1;
-        long totalVolume = (long) width * (long) height * (long) length;
-        if (width <= 0 || height <= 0 || length <= 0 || totalVolume <= 0 || totalVolume > 64_000_000L) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid region bounds"));
-        }
-        int volInt = (int) totalVolume;
-        String[] capturedStates = new String[volInt];
-        String[] capturedBiomes = opts.captureBiomes() ? new String[volInt] : null;
-        List<SpongeSchematicReader.ParsedBlockEntity> blockEntities = Collections.synchronizedList(new ArrayList<>());
-        List<SpongeSchematicReader.ParsedEntity> entities = Collections.synchronizedList(new ArrayList<>());
-
-        int minCx = minBlockX >> 4;
-        int maxCx = maxBlockX >> 4;
-        int minCz = minBlockZ >> 4;
-        int maxCz = maxBlockZ >> 4;
-        List<CompletableFuture<Void>> chunkReads = new ArrayList<>();
-
-        for (int cx = minCx; cx <= maxCx; cx++) {
-            for (int cz = minCz; cz <= maxCz; cz++) {
-                final int fcx = cx;
-                final int fcz = cz;
-                CompletableFuture<Void> chunkFuture = new CompletableFuture<>();
-                world.getChunkAtAsync(fcx, fcz, true).whenComplete((chunk, err) -> {
-                    if (err != null || chunk == null) {
-                        chunkFuture.completeExceptionally(err != null ? err : new IllegalStateException("Chunk load failed"));
-                        return;
-                    }
-                    Location anchor = new Location(world, (fcx << 4) + 8, minBlockY, (fcz << 4) + 8);
-                    Bukkit.getRegionScheduler().run(plugin, anchor, task -> {
-                        try {
-                            int bx0 = Math.max(minBlockX, fcx << 4);
-                            int bx1 = Math.min(maxBlockX, (fcx << 4) + 15);
-                            int bz0 = Math.max(minBlockZ, fcz << 4);
-                            int bz1 = Math.min(maxBlockZ, (fcz << 4) + 15);
-                            for (int y = minBlockY; y <= maxBlockY; y++) {
-                                int dy = y - minBlockY;
-                                int yBase = dy * width * length;
-                                for (int z = bz0; z <= bz1; z++) {
-                                    int dz = z - minBlockZ;
-                                    int zBase = yBase + dz * width;
-                                    for (int x = bx0; x <= bx1; x++) {
-                                        Block block = world.getBlockAt(x, y, z);
-                                        int dx = x - minBlockX;
-                                        Material mat = block.getType();
-                                        capturedStates[zBase + dx] = (!opts.saveAir() && mat.isAir())
-                                                ? "minecraft:air"
-                                                : block.getBlockData().getAsString();
-                                        if (opts.captureBiomes() && capturedBiomes != null) {
-                                            capturedBiomes[zBase + dx] = world.getBiome(x, y, z).getKey().asString();
-                                        }
-                                        if (opts.captureBlockEntities() && !mat.isAir()) {
-                                            captureBlockEntity(block, dx + opts.offsetX(), dy + opts.offsetY(), dz + opts.offsetZ(), blockEntities);
-                                        }
-                                    }
-                                }
-                            }
-                            if (opts.captureEntities()) {
-                                for (Entity e : chunk.getEntities()) {
-                                    if (e instanceof Player) {
-                                        continue;
-                                    }
-                                    Location el = e.getLocation();
-                                    if (el.getX() < minBlockX || el.getX() > maxBlockX + 1
-                                            || el.getY() < minBlockY || el.getY() > maxBlockY + 1
-                                            || el.getZ() < minBlockZ || el.getZ() > maxBlockZ + 1) {
-                                        continue;
-                                    }
-                                    captureEntity(e, el, minBlockX - opts.offsetX(), minBlockY - opts.offsetY(),
-                                            minBlockZ - opts.offsetZ(), entities);
-                                }
-                            }
-                            chunkFuture.complete(null);
-                        } catch (Throwable ex) {
-                            chunkFuture.completeExceptionally(ex);
-                        }
-                    });
-                });
-                chunkReads.add(chunkFuture);
-            }
-        }
-
-        return CompletableFuture.allOf(chunkReads.toArray(CompletableFuture[]::new))
-                .thenRunAsync(() -> {
-                    try {
-                        int trimMinX = 0, trimMaxX = width - 1;
-                        int trimMinY = 0, trimMaxY = height - 1;
-                        int trimMinZ = 0, trimMaxZ = length - 1;
-                        if (!opts.saveAir()) {
-                            int tMinX = width, tMinY = height, tMinZ = length;
-                            int tMaxX = -1, tMaxY = -1, tMaxZ = -1;
-                            for (int dy = 0; dy < height; dy++) {
-                                int yBase = dy * width * length;
-                                for (int dz = 0; dz < length; dz++) {
-                                    int zBase = yBase + dz * width;
-                                    for (int dx = 0; dx < width; dx++) {
-                                        String st = capturedStates[zBase + dx];
-                                        if (st != null && !SpongeSchematicReader.isAirState(st)) {
-                                            tMinX = Math.min(tMinX, dx);
-                                            tMinY = Math.min(tMinY, dy);
-                                            tMinZ = Math.min(tMinZ, dz);
-                                            tMaxX = Math.max(tMaxX, dx);
-                                            tMaxY = Math.max(tMaxY, dy);
-                                            tMaxZ = Math.max(tMaxZ, dz);
-                                        }
-                                    }
-                                }
-                            }
-                            if (tMaxX >= tMinX && tMaxY >= tMinY && tMaxZ >= tMinZ) {
-                                trimMinX = tMinX;
-                                trimMaxX = tMaxX;
-                                trimMinY = tMinY;
-                                trimMaxY = tMaxY;
-                                trimMinZ = tMinZ;
-                                trimMaxZ = tMaxZ;
-                            }
-                        }
-
-                        int outW = trimMaxX - trimMinX + 1;
-                        int outH = trimMaxY - trimMinY + 1;
-                        int outL = trimMaxZ - trimMinZ + 1;
-                        int outOffX = opts.offsetX() + trimMinX;
-                        int outOffY = opts.offsetY() + trimMinY;
-                        int outOffZ = opts.offsetZ() + trimMinZ;
-
-                        Map<String, Integer> palette = new LinkedHashMap<>();
-                        palette.put("minecraft:air", 0);
-                        ByteArrayOutputStream blockBytes = new ByteArrayOutputStream(outW * outH * outL);
-
-                        Map<String, Integer> biomePalette = capturedBiomes != null ? new LinkedHashMap<>() : null;
-                        ByteArrayOutputStream bOut = capturedBiomes != null ? new ByteArrayOutputStream(outW * outH * outL) : null;
-
-                        for (int dy = trimMinY; dy <= trimMaxY; dy++) {
-                            int yBase = dy * width * length;
-                            for (int dz = trimMinZ; dz <= trimMaxZ; dz++) {
-                                int zBase = yBase + dz * width;
-                                for (int dx = trimMinX; dx <= trimMaxX; dx++) {
-                                    String state = capturedStates[zBase + dx];
-                                    String key = state != null ? state : "minecraft:air";
-                                    int pid = palette.computeIfAbsent(key, k -> palette.size());
-                                    writeVarInt(blockBytes, pid);
-
-                                    if (capturedBiomes != null && biomePalette != null && bOut != null) {
-                                        String bKey = capturedBiomes[zBase + dx];
-                                        String bk = bKey != null ? bKey : "minecraft:plains";
-                                        int bid = biomePalette.computeIfAbsent(bk, ignored -> biomePalette.size());
-                                        writeVarInt(bOut, bid);
-                                    }
-                                }
-                            }
-                        }
-
-                        byte[] biomeBytes = bOut != null ? bOut.toByteArray() : null;
-
-                        Map<String, Object> metadata = new LinkedHashMap<>();
-                        metadata.put("AetherSpawnYaw", opts.yaw());
-                        metadata.put("AetherSpawnPitch", opts.pitch());
-
-                        SpongeSchematicReader.writeSpongeV3(
-                                targetFile, outW, outH, outL,
-                                outOffX, outOffY, outOffZ,
-                                palette, blockBytes.toByteArray(),
-                                List.copyOf(blockEntities), List.copyOf(entities),
-                                biomePalette, biomeBytes, metadata
-                        );
-                    } catch (IOException ex) {
-                        throw new RuntimeException("Failed to write captured schematic", ex);
-                    }
-                }, executors.compute());
-    }
-
-    private static void captureBlockEntity(
-            Block block,
-            int relX,
-            int relY,
-            int relZ,
-            List<SpongeSchematicReader.ParsedBlockEntity> out
-    ) {
-        BlockState state = block.getState(false);
-        if (state instanceof InventoryHolder holder) {
-            Inventory inv = holder.getInventory();
-            List<Map<String, Object>> items = new ArrayList<>();
-            for (int slot = 0; slot < inv.getSize(); slot++) {
-                ItemStack stack = inv.getItem(slot);
-                Map<String, Object> itemMap = serializeItemMap(slot, stack);
-                if (itemMap != null) {
-                    items.add(itemMap);
-                }
-            }
-            if (!items.isEmpty()) {
-                out.add(new SpongeSchematicReader.ParsedBlockEntity(
-                        relX, relY, relZ, block.getType().getKey().asString(), Map.of("Items", items)));
-            }
-        } else if (state instanceof Sign sign) {
-            Map<String, Object> nbt = new LinkedHashMap<>();
-            nbt.put("front_text", captureSignSide(sign.getSide(Side.FRONT)));
-            nbt.put("back_text", captureSignSide(sign.getSide(Side.BACK)));
-            nbt.put("is_waxed", sign.isWaxed() ? (byte) 1 : (byte) 0);
-            out.add(new SpongeSchematicReader.ParsedBlockEntity(relX, relY, relZ, "minecraft:sign", nbt));
-        } else if (state instanceof TrialSpawner trial) {
-            Map<String, Object> nbt = new LinkedHashMap<>();
-            nbt.put("is_ominous", trial.isOminous() ? (byte) 1 : (byte) 0);
-            nbt.put("target_cooldown_length", trial.getCooldownLength());
-            nbt.put("required_player_range", trial.getRequiredPlayerRange());
-            nbt.put("normal_config", captureTrialSpawnerConfig(trial.getNormalConfiguration()));
-            nbt.put("ominous_config", captureTrialSpawnerConfig(trial.getOminousConfiguration()));
-            out.add(new SpongeSchematicReader.ParsedBlockEntity(relX, relY, relZ, "minecraft:trial_spawner", nbt));
-        } else if (state instanceof CreatureSpawner spawner && spawner.getSpawnedType() != null) {
-            Map<String, Object> nbt = new LinkedHashMap<>();
-            nbt.put("SpawnData", Map.of("entity", Map.of("id", spawner.getSpawnedType().getKey().asString())));
-            nbt.put("Delay", (short) spawner.getDelay());
-            nbt.put("MinSpawnDelay", (short) spawner.getMinSpawnDelay());
-            nbt.put("MaxSpawnDelay", (short) spawner.getMaxSpawnDelay());
-            nbt.put("SpawnCount", (short) spawner.getSpawnCount());
-            nbt.put("MaxNearbyEntities", (short) spawner.getMaxNearbyEntities());
-            nbt.put("RequiredPlayerRange", (short) spawner.getRequiredPlayerRange());
-            nbt.put("SpawnRange", (short) spawner.getSpawnRange());
-            out.add(new SpongeSchematicReader.ParsedBlockEntity(relX, relY, relZ, "minecraft:mob_spawner", nbt));
-        } else if (state instanceof Banner banner && !banner.getPatterns().isEmpty()) {
-            List<Map<String, Object>> patterns = new ArrayList<>();
-            for (Pattern pat : banner.getPatterns()) {
-                NamespacedKey patKey = RegistryAccess.registryAccess().getRegistry(RegistryKey.BANNER_PATTERN).getKey(pat.getPattern());
-                if (patKey != null) {
-                    patterns.add(Map.of(
-                            "color", pat.getColor().name().toLowerCase(Locale.ROOT),
-                            "pattern", patKey.asString()
-                    ));
-                }
-            }
-            out.add(new SpongeSchematicReader.ParsedBlockEntity(
-                    relX, relY, relZ, "minecraft:banner", Map.of("patterns", patterns)));
-        } else if (state instanceof Skull skull && skull.getPlayerProfile() != null) {
-            PlayerProfile profile = skull.getPlayerProfile();
-            Map<String, Object> profileMap = new LinkedHashMap<>();
-            if (profile.getId() != null) {
-                profileMap.put("uuid", profile.getId().toString());
-            }
-            if (profile.getName() != null) {
-                profileMap.put("name", profile.getName());
-            }
-            for (ProfileProperty prop : profile.getProperties()) {
-                if ("textures".equals(prop.getName())) {
-                    profileMap.put("texture", prop.getValue());
-                    if (prop.getSignature() != null) {
-                        profileMap.put("signature", prop.getSignature());
-                    }
-                    break;
-                }
-            }
-            if (!profileMap.isEmpty()) {
-                Map<String, Object> nbt = new LinkedHashMap<>();
-                nbt.put("AetherSkullProfile", profileMap);
-                if (profile.getName() != null) {
-                    nbt.put("SkullOwner", profile.getName());
-                }
-                out.add(new SpongeSchematicReader.ParsedBlockEntity(relX, relY, relZ, "minecraft:skull", nbt));
-            }
-        }
-    }
-
-    private static Map<String, Object> captureTrialSpawnerConfig(TrialSpawnerConfiguration cfg) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("ticks_between_spawn", cfg.getDelay());
-        map.put("spawn_range", cfg.getSpawnRange());
-        map.put("total_mobs", cfg.getBaseSpawnsBeforeCooldown());
-        map.put("simultaneous_mobs", cfg.getBaseSimultaneousEntities());
-        map.put("total_mobs_added_per_player", cfg.getAdditionalSpawnsBeforeCooldown());
-        map.put("simultaneous_mobs_added_per_player", cfg.getAdditionalSimultaneousEntities());
-        if (!cfg.getPossibleRewards().isEmpty()) {
-            List<Map<String, Object>> rewards = new ArrayList<>();
-            for (Map.Entry<LootTable, Integer> e : cfg.getPossibleRewards().entrySet()) {
-                rewards.add(Map.of(
-                        "data", e.getKey().getKey().asString(),
-                        "weight", e.getValue()
-                ));
-            }
-            map.put("loot_tables_to_eject", rewards);
-        }
-        List<SpawnerEntry> potentials = cfg.getPotentialSpawns();
-        if (!potentials.isEmpty()) {
-            List<Map<String, Object>> list = new ArrayList<>(potentials.size());
-            for (SpawnerEntry se : potentials) {
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("snapshot", se.getSnapshot().getAsString());
-                entry.put("weight", se.getSpawnWeight());
-                if (se.getSpawnRule() != null) {
-                    entry.put("spawn_rule", se.getSpawnRule().serialize());
-                }
-                list.add(entry);
-            }
-            map.put("spawn_potentials", list);
-        } else if (cfg.getSpawnedType() != null) {
-            map.put("spawned_type", cfg.getSpawnedType().getKey().asString());
-        }
-        return map;
-    }
-
-    private static Map<String, Object> captureSignSide(SignSide side) {
-        List<String> msgs = new ArrayList<>(4);
-        for (int i = 0; i < 4; i++) {
-            msgs.add(GsonComponentSerializer.gson().serialize(side.line(i)));
-        }
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("messages", msgs);
-        map.put("has_glowing_text", side.isGlowingText() ? (byte) 1 : (byte) 0);
-        if (side.getColor() != null) {
-            map.put("color", side.getColor().name().toLowerCase(Locale.ROOT));
-        }
-        return map;
-    }
-
-    private static void captureEntity(
-            Entity e,
-            Location el,
-            double originBaseX,
-            double originBaseY,
-            double originBaseZ,
-            List<SpongeSchematicReader.ParsedEntity> out
-    ) {
-        Map<String, Object> nbt = new LinkedHashMap<>();
-        try {
-            EntitySnapshot snapshot = e.createSnapshot();
-            if (snapshot != null) {
-                nbt.put("AetherSnapshot", snapshot.getAsString());
-            }
-        } catch (Throwable ignored) {
-        }
-        nbt.put("Rotation", List.of(el.getYaw(), el.getPitch()));
-        Component customName = e.customName();
-        if (customName != null) {
-            nbt.put("CustomName", GsonComponentSerializer.gson().serialize(customName));
-            nbt.put("CustomNameVisible", e.isCustomNameVisible() ? (byte) 1 : (byte) 0);
-        }
-        if (e.isSilent()) nbt.put("Silent", (byte) 1);
-        if (e.isInvulnerable()) nbt.put("Invulnerable", (byte) 1);
-        if (e.isGlowing()) nbt.put("Glowing", (byte) 1);
-        if (!e.hasGravity()) nbt.put("NoGravity", (byte) 1);
-        if (e instanceof Mob mob && !mob.isAware()) nbt.put("NoAI", (byte) 1);
-        if (e instanceof Ageable ageable) {
-            nbt.put("Age", ageable.getAge());
-            nbt.put("IsBaby", !ageable.isAdult() ? (byte) 1 : (byte) 0);
-        }
-        if (e instanceof Colorable colorable && colorable.getColor() != null) {
-            nbt.put("Color", (byte) colorable.getColor().ordinal());
-        }
-        if (e instanceof Tameable tameable && tameable.isTamed()) {
-            nbt.put("Tamed", (byte) 1);
-        }
-        if (e instanceof Villager villager) {
-            nbt.put("VillagerProfession", villager.getProfession().getKey().asString());
-            nbt.put("VillagerType", villager.getVillagerType().getKey().asString());
-            nbt.put("VillagerLevel", villager.getVillagerLevel());
-        }
-        if (e instanceof ArmorStand stand) {
-            nbt.put("Small", stand.isSmall() ? (byte) 1 : (byte) 0);
-            nbt.put("ShowArms", stand.hasArms() ? (byte) 1 : (byte) 0);
-            nbt.put("NoBasePlate", !stand.hasBasePlate() ? (byte) 1 : (byte) 0);
-            nbt.put("Marker", stand.isMarker() ? (byte) 1 : (byte) 0);
-            nbt.put("Invisible", !stand.isVisible() ? (byte) 1 : (byte) 0);
-            EntityEquipment eq = stand.getEquipment();
-            if (eq != null) {
-                Map<String, String> eqMap = new LinkedHashMap<>();
-                for (EquipmentSlot slot : EquipmentSlot.values()) {
-                    try {
-                        ItemStack item = eq.getItem(slot);
-                        if (item != null && item.getType() != Material.AIR) {
-                            eqMap.put(slot.name(), Base64.getEncoder().encodeToString(item.serializeAsBytes()));
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (!eqMap.isEmpty()) {
-                    nbt.put("AetherEquipment", eqMap);
-                }
-            }
-        }
-        if (e instanceof ItemFrame frame) {
-            ItemStack item = frame.getItem();
-            if (item != null && item.getType() != Material.AIR) {
-                nbt.put("AetherItemBytes", Base64.getEncoder().encodeToString(item.serializeAsBytes()));
-            }
-            nbt.put("ItemRotation", (byte) frame.getRotation().ordinal());
-            nbt.put("Fixed", frame.isFixed() ? (byte) 1 : (byte) 0);
-            nbt.put("Invisible", !frame.isVisible() ? (byte) 1 : (byte) 0);
-        }
-
-        out.add(new SpongeSchematicReader.ParsedEntity(
-                el.getX() - originBaseX,
-                el.getY() - originBaseY,
-                el.getZ() - originBaseZ,
-                e.getType().getKey().asString(),
-                nbt
-        ));
-    }
-
-    private static void writeVarInt(ByteArrayOutputStream out, int value) {
-        int v = value;
-        while ((v & ~0x7F) != 0) {
-            out.write((v & 0x7F) | 0x80);
-            v >>>= 7;
-        }
-        out.write(v);
+    public CompletableFuture<Void> captureRegion(World world, int minBlockX, int minBlockY, int minBlockZ, int maxBlockX, int maxBlockY, int maxBlockZ, Path outputFile, SchematicCaptureOptions options) {
+        return regionOps.captureRegion(world, minBlockX, minBlockY, minBlockZ, maxBlockX, maxBlockY, maxBlockZ, outputFile, options);
     }
 
     @Override
     public CompletableFuture<List<PreviewBlock>> readPreviewBlocks(Path schematicFile, int maxBlocks) {
-        return CompletableFuture.supplyAsync(() -> {
-            SpongeSchematicReader.ParsedSchematic parsed = loadCachedSchematic(schematicFile).parsed();
-            int limit = Math.max(1, maxBlocks);
-            List<PreviewBlock> out = new ArrayList<>(Math.min(limit, parsed.nonAirVoxels().size()));
-            for (SpongeSchematicReader.Voxel v : parsed.nonAirVoxels()) {
-                if (out.size() >= limit) {
-                    break;
-                }
-                out.add(new PreviewBlock(v.dx(), v.dy(), v.dz(), v.blockDataString()));
-            }
-            return Collections.unmodifiableList(out);
-        }, executors.compute());
+        return regionOps.readPreviewBlocks(schematicFile, maxBlocks);
     }
 
     @Override
     public CompletableFuture<Map<String, Integer>> analyzeBlockCounts(Path schematicFile) {
-        return CompletableFuture.supplyAsync(() -> loadCachedSchematic(schematicFile).blockCounts(), executors.compute());
+        return regionOps.analyzeBlockCounts(schematicFile);
     }
 
     @Override
@@ -1784,7 +863,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private CachedSchematic loadCachedSchematic(Path file) {
+    CachedSchematic loadCachedSchematic(Path file) {
         Path norm = file.toAbsolutePath().normalize();
         try {
             FileTime mtime = Files.getLastModifiedTime(norm);
@@ -1812,7 +891,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         }
     }
 
-    private static StructureRotation toStructureRotation(int degrees) {
+    static StructureRotation toStructureRotation(int degrees) {
         int normalized = ((degrees % 360) + 360) % 360;
         return switch (normalized) {
             case 90 -> StructureRotation.CLOCKWISE_90;
@@ -1822,7 +901,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         };
     }
 
-    private static int[] rotate(int dx, int dz, int degrees) {
+    static int[] rotate(int dx, int dz, int degrees) {
         int normalized = ((degrees % 360) + 360) % 360;
         return switch (normalized) {
             case 90 -> new int[]{-dz, dx};
@@ -1832,7 +911,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         };
     }
 
-    private static double[] rotateDouble(double dx, double dz, int degrees) {
+    static double[] rotateDouble(double dx, double dz, int degrees) {
         int normalized = ((degrees % 360) + 360) % 360;
         return switch (normalized) {
             case 90 -> new double[]{-dz, dx};
@@ -1842,7 +921,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
         };
     }
 
-    private static long packChunk(int cx, int cz) {
+    static long packChunk(int cx, int cz) {
         return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
     }
 }

@@ -54,6 +54,24 @@ import java.util.regex.Pattern;
 final class SkyblockBlueprintManagerGui implements Listener {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final int MM_CACHE_LIMIT = 512;
+    private static final java.util.concurrent.ConcurrentHashMap<String, Component> MM_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Component mm(String input) {
+        if (input == null || input.isEmpty()) {
+            return Component.empty();
+        }
+        Component cached = MM_CACHE.get(input);
+        if (cached != null) {
+            return cached;
+        }
+        Component parsed = mm(input);
+        if (MM_CACHE.size() >= MM_CACHE_LIMIT) {
+            MM_CACHE.clear();
+        }
+        MM_CACHE.putIfAbsent(input, parsed);
+        return parsed;
+    }
     private static final int BUNDLES_PER_PAGE = 36;
     private static final Pattern VALID_SCHEM_NAME = Pattern.compile("^[a-zA-Z0-9._-]+$");
 
@@ -138,17 +156,17 @@ final class SkyblockBlueprintManagerGui implements Listener {
                             ClassicBlueprintsConfig.BundleEntry entry = cfg.bundles().get(id);
                             bundleBySlot.put(slot, id);
                             List<Component> lore = List.of(
-                                    MM.deserialize("<gray>ID: <white>" + id),
+                                    mm("<gray>ID: <white>" + id),
                                     MM.deserialize("<gray>Overworld: <white>" + nonNullOr(entry.overworld(), "-")),
                                     MM.deserialize("<gray>Nether: <white>" + nonNullOr(entry.nether(), "-")),
                                     MM.deserialize("<gray>End: <white>" + nonNullOr(entry.end(), "-")),
-                                    MM.deserialize("<gray>Cost: <gold>" + entry.cost() + " <gray>| Slot: <white>" + entry.slot()),
+                                    mm("<gray>Cost: <gold>" + entry.cost() + " <gray>| Slot: <white>" + entry.slot()),
                                     MM.deserialize("<gray>Perm: <white>" + (entry.requirePermission()
                                             ? nonNullOr(entry.permission(), "aethersky.blueprint.classic." + id) : "None")),
                                     addon.messages().render(player.locale(), "blueprint-gui.list-entry-hint")
                             );
                             inv.setItem(slot, itemFromConfig(entrySpec, entry.icon(), Material.GRASS_BLOCK,
-                                    MM.deserialize(entry.displayName()), lore,
+                                    mm(entry.displayName()), lore,
                                     Placeholder.unparsed("id", id),
                                     Placeholder.unparsed("cost", String.valueOf(entry.cost()))));
                         } else {
@@ -229,93 +247,93 @@ final class SkyblockBlueprintManagerGui implements Listener {
                 String key = String.valueOf(sym);
                 ItemStack rendered = switch (sym) {
                     case 'F' -> itemFromConfig(gui.item("F"), entry.icon(), Material.GRASS_BLOCK,
-                            MM.deserialize(entry.displayName()),
-                            List.of(MM.deserialize("<gray>Bundle ID: <yellow>" + bundleId)));
+                            mm(entry.displayName()),
+                            List.of(mm("<gray>Bundle ID: <yellow>" + bundleId)));
                     case 'N' -> itemFromConfig(gui.item("N"), null, Material.NAME_TAG,
-                            MM.deserialize("<gold>Display Name"),
-                            List.of(MM.deserialize("<gray>Current: " + entry.displayName()),
-                                    MM.deserialize("<yellow>Click to edit via text input")));
+                            mm("<gold>Display Name"),
+                            List.of(mm("<gray>Current: " + entry.displayName()),
+                                    mm("<yellow>Click to edit via text input")));
                     case 'I' -> itemFromConfig(gui.item("I"), entry.icon(), Material.ITEM_FRAME,
-                            MM.deserialize("<aqua>GUI Icon"),
-                            List.of(MM.deserialize("<gray>Current: <white>" + entry.icon()),
-                                    MM.deserialize("<yellow>Left-click with item: Use held/cursor item"),
-                                    MM.deserialize("<aqua>Right-click: Enter head:/model spec")));
+                            mm("<aqua>GUI Icon"),
+                            List.of(mm("<gray>Current: <white>" + entry.icon()),
+                                    mm("<yellow>Left-click with item: Use held/cursor item"),
+                                    mm("<aqua>Right-click: Enter head:/model spec")));
                     case 'O' -> itemFromConfig(gui.item("O"), null, Material.GRASS_BLOCK,
-                            MM.deserialize("<green>Overworld Schematic"),
+                            mm("<green>Overworld Schematic"),
                             List.of(MM.deserialize("<gray>File: <white>" + nonNullOr(entry.overworld(), "-")),
-                                    MM.deserialize("<yellow>Left-click: Cycle .schem | Right-click: Type name")));
+                                    mm("<yellow>Left-click: Cycle .schem | Right-click: Type name")));
                     case 'H' -> itemFromConfig(gui.item("H"), null, Material.NETHERRACK,
-                            MM.deserialize("<red>Nether Schematic"),
+                            mm("<red>Nether Schematic"),
                             List.of(MM.deserialize("<gray>File: <white>" + nonNullOr(entry.nether(), "(none)")),
-                                    MM.deserialize("<yellow>Left-click: Cycle .schem | Right-click: Clear")));
+                                    mm("<yellow>Left-click: Cycle .schem | Right-click: Clear")));
                     case 'E' -> itemFromConfig(gui.item("E"), null, Material.END_STONE,
-                            MM.deserialize("<light_purple>End Schematic"),
+                            mm("<light_purple>End Schematic"),
                             List.of(MM.deserialize("<gray>File: <white>" + nonNullOr(entry.end(), "(none)")),
-                                    MM.deserialize("<yellow>Left-click: Cycle .schem | Right-click: Clear")));
+                                    mm("<yellow>Left-click: Cycle .schem | Right-click: Clear")));
                     case 'C' -> itemFromConfig(gui.item("C"), null, Material.GOLD_INGOT,
-                            MM.deserialize("<gold>Vault Cost"),
-                            List.of(MM.deserialize("<gray>Current: <white>" + entry.cost()),
-                                    MM.deserialize("<yellow>Click to edit")));
+                            mm("<gold>Vault Cost"),
+                            List.of(mm("<gray>Current: <white>" + entry.cost()),
+                                    mm("<yellow>Click to edit")));
                     case 'P' -> {
                         key = entry.requirePermission() ? "P" : "P_off";
                         yield itemFromConfig(gui.item(key), null,
                                 entry.requirePermission() ? Material.REDSTONE_TORCH : Material.LEVER,
-                                MM.deserialize("<light_purple>Permission Gate"),
+                                mm("<light_purple>Permission Gate"),
                                 List.of(MM.deserialize("<gray>Required: " + boolBadge(entry.requirePermission())),
                                         MM.deserialize("<gray>Node: <white>" + nonNullOr(entry.permission(), "aethersky.blueprint.classic." + bundleId)),
-                                        MM.deserialize("<yellow>Left-click: Toggle | Right-click: Edit node")));
+                                        mm("<yellow>Left-click: Toggle | Right-click: Edit node")));
                     }
                     case 'S' -> itemFromConfig(gui.item("S"), null, Material.CHEST,
-                            MM.deserialize("<aqua>GUI Slot"),
-                            List.of(MM.deserialize("<gray>Current: <white>" + entry.slot() + " <dark_gray>(-1 = auto)"),
-                                    MM.deserialize("<yellow>Click to edit")));
+                            mm("<aqua>GUI Slot"),
+                            List.of(mm("<gray>Current: <white>" + entry.slot() + " <dark_gray>(-1 = auto)"),
+                                    mm("<yellow>Click to edit")));
                     case 'U' -> itemFromConfig(gui.item("U"), null, Material.REPEATER,
-                            MM.deserialize("<yellow>Max Uses Per Player"),
-                            List.of(MM.deserialize("<gray>Current: <white>" + entry.maxUses() + " <dark_gray>(0 = unlimited)"),
-                                    MM.deserialize("<yellow>Click to edit")));
+                            mm("<yellow>Max Uses Per Player"),
+                            List.of(mm("<gray>Current: <white>" + entry.maxUses() + " <dark_gray>(0 = unlimited)"),
+                                    mm("<yellow>Click to edit")));
                     case 'D' -> itemFromConfig(gui.item("D"), null, Material.PISTON,
-                            MM.deserialize("<aqua>Radius Overrides"),
-                            List.of(MM.deserialize("<gray>Initial: <white>" + entry.initialRadius() + " <gray>| Max: <white>" + entry.maxRadius()),
-                                    MM.deserialize("<yellow>Left-click: Initial | Right-click: Max")));
+                            mm("<aqua>Radius Overrides"),
+                            List.of(mm("<gray>Initial: <white>" + entry.initialRadius() + " <gray>| Max: <white>" + entry.maxRadius()),
+                                    mm("<yellow>Left-click: Initial | Right-click: Max")));
                     case 'G' -> itemFromConfig(gui.item("G"), null, Material.OAK_SAPLING,
-                            MM.deserialize("<green>Default Biome"),
+                            mm("<green>Default Biome"),
                             List.of(MM.deserialize("<gray>Current: <white>" + nonNullOr(entry.defaultBiome(), "(inherit)")),
-                                    MM.deserialize("<yellow>Left-click: Edit | Right-click: Clear")));
+                                    mm("<yellow>Left-click: Edit | Right-click: Clear")));
                     case 'Y' -> itemFromConfig(gui.item("Y"), null, Material.LADDER,
-                            MM.deserialize("<yellow>Overworld Paste Y"),
+                            mm("<yellow>Overworld Paste Y"),
                             List.of(MM.deserialize("<gray>Current: <white>" + (entry.overworldY() != null ? entry.overworldY() : "(inherit)")),
-                                    MM.deserialize("<yellow>Left-click: Edit | Right-click: Clear")));
+                                    mm("<yellow>Left-click: Edit | Right-click: Clear")));
                     case 'V' -> itemFromConfig(gui.item("V"), null, Material.SPYGLASS,
-                            MM.deserialize("<aqua>Preview Enabled"),
+                            mm("<aqua>Preview Enabled"),
                             List.of(MM.deserialize("<gray>Enabled: " + boolBadge(entry.previewEnabled())),
-                                    MM.deserialize("<yellow>Click to toggle")));
+                                    mm("<yellow>Click to toggle")));
                     case 'A' -> itemFromConfig(gui.item("A"), null, Material.BEDROCK,
-                            MM.deserialize("<gray>Detect Bedrock Anchor"),
+                            mm("<gray>Detect Bedrock Anchor"),
                             List.of(MM.deserialize("<gray>Enabled: " + boolBadge(entry.detectBedrockAnchor())),
-                                    MM.deserialize("<yellow>Click to toggle")));
+                                    mm("<yellow>Click to toggle")));
                     case 'W' -> itemFromConfig(gui.item("W"), null, Material.GLASS,
-                            MM.deserialize("<white>Ignore Air"),
+                            mm("<white>Ignore Air"),
                             List.of(MM.deserialize("<gray>Enabled: " + boolBadge(entry.ignoreAir())),
-                                    MM.deserialize("<yellow>Click to toggle")));
+                                    mm("<yellow>Click to toggle")));
                     case 'K' -> itemFromConfig(gui.item("K"), null, Material.ARMOR_STAND,
-                            MM.deserialize("<gold>Copy Entities"),
+                            mm("<gold>Copy Entities"),
                             List.of(MM.deserialize("<gray>Enabled: " + boolBadge(entry.copyEntities())),
-                                    MM.deserialize("<yellow>Click to toggle")));
+                                    mm("<yellow>Click to toggle")));
                     case 'T' -> itemFromConfig(gui.item("T"), null, Material.MOSS_BLOCK,
-                            MM.deserialize("<green>Copy Biomes"),
+                            mm("<green>Copy Biomes"),
                             List.of(MM.deserialize("<gray>Enabled: " + boolBadge(entry.copyBiomes())),
-                                    MM.deserialize("<yellow>Click to toggle")));
+                                    mm("<yellow>Click to toggle")));
                     case 'J' -> itemFromConfig(gui.item("J"), null, Material.COMPASS,
-                            MM.deserialize("<aqua>Rotation"),
-                            List.of(MM.deserialize("<gray>Current: <white>" + entry.rotation() + "°"),
-                                    MM.deserialize("<yellow>Click to cycle (0/90/180/270)")));
+                            mm("<aqua>Rotation"),
+                            List.of(mm("<gray>Current: <white>" + entry.rotation() + "°"),
+                                    mm("<yellow>Click to cycle (0/90/180/270)")));
                     case 'Q' -> itemFromConfig(gui.item("Q"), null, Material.ENDER_EYE,
-                            MM.deserialize("<aqua>Preview Blueprint"),
-                            List.of(MM.deserialize("<gray>Test client preview right now")));
+                            mm("<aqua>Preview Blueprint"),
+                            List.of(mm("<gray>Test client preview right now")));
                     case 'M' -> !"default".equalsIgnoreCase(bundleId)
                             ? itemFromConfig(gui.item("M"), null, Material.TNT,
-                                    MM.deserialize("<red>Delete Bundle"),
-                                    List.of(MM.deserialize("<red>Click to delete '" + bundleId + "' from blueprints.yml")))
+                                    mm("<red>Delete Bundle"),
+                                    List.of(mm("<red>Click to delete '" + bundleId + "' from blueprints.yml")))
                             : filler;
                     case 'B' -> itemFromConfig(gui.item("B"), null, Material.OAK_DOOR,
                             addon.messages().render(player.locale(), "blueprint-gui.btn-back"), List.of());

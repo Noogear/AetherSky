@@ -177,7 +177,7 @@ class SpongeSchematicNbtTest {
                 Map.of("Profession", "minecraft:farmer", "CustomName", "\"Guide\"")
         );
         var stand = new SpongeSchematicReader.ParsedEntity(
-                1.5, 1.0, 1.5, "minecraft:armor_stand",
+                1.5, 1.0, 1.5, "minecraft:armor-stand",
                 Map.of("ShowArms", (byte) 1, "NoGravity", (byte) 1)
         );
 

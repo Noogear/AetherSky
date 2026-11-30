@@ -1,24 +1,24 @@
 display-name: "Admin"
 scope: ROLE
 flags:
-  "aethersky:admin_override": ALLOW
-  "aethersky:block_break": ALLOW
-  "aethersky:block_place": ALLOW
-  "aethersky:bucket_use": ALLOW
-  "aethersky:container_open": ALLOW
-  "aethersky:interact_block": ALLOW
-  "aethersky:interact_entity": ALLOW
+  "aethersky:admin-override": ALLOW
+  "aethersky:block-break": ALLOW
+  "aethersky:block-place": ALLOW
+  "aethersky:bucket-use": ALLOW
+  "aethersky:container-open": ALLOW
+  "aethersky:interact-block": ALLOW
+  "aethersky:interact-entity": ALLOW
   "aethersky:redstone": ALLOW
-  "aethersky:vehicle_use": ALLOW
-  "aethersky:damage_passive": ALLOW
-  "aethersky:damage_hostile": ALLOW
-  "aethersky:item_drop": ALLOW
-  "aethersky:item_pickup": ALLOW
-  "aethersky:teleport_home": ALLOW
-  "aethersky:invite_member": ALLOW
-  "aethersky:kick_member": ALLOW
-  "aethersky:ban_player": ALLOW
-  "aethersky:manage_roles": ALLOW
-  "aethersky:manage_templates": ALLOW
-  "aethersky:manage_settings": ALLOW
-  "aethersky:manage_border": ALLOW
+  "aethersky:vehicle-use": ALLOW
+  "aethersky:damage-passive": ALLOW
+  "aethersky:damage-hostile": ALLOW
+  "aethersky:item-drop": ALLOW
+  "aethersky:item-pickup": ALLOW
+  "aethersky:teleport-home": ALLOW
+  "aethersky:invite-member": ALLOW
+  "aethersky:kick-member": ALLOW
+  "aethersky:ban-player": ALLOW
+  "aethersky:manage-roles": ALLOW
+  "aethersky:manage-templates": ALLOW
+  "aethersky:manage-settings": ALLOW
+  "aethersky:manage-border": ALLOW

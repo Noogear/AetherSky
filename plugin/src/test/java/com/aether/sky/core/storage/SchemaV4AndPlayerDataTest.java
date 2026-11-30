@@ -1,5 +1,7 @@
 package com.aether.sky.core.storage;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.IslandWarp;
@@ -26,9 +28,8 @@ class SchemaV4AndPlayerDataTest {
     @Test
     void schemaV4PersistsProfilesWarpsSoftDeleteMetaAndCrossServerTp(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "test", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "test" + ".db", "127.0.0.1", 3306, "test", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
 
         UUID islandId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();

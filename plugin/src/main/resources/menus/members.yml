@@ -1,22 +1,22 @@
 # AetherSky 菜单配置 (members) - Aether 声明式 YAML 格式
-Title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>成员与角色管理
-Title-Update: 0
-Options:
-  Min-Click-Delay: 100
-  Shared-Pane: false
-Events:
-  Open:
+title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>成员与角色管理
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
   - 'sound: minecraft:block.chest.open'
-  Close:
+  close:
   - 'sound: minecraft:block.chest.close'
-Layout:
+layout:
 - '`#########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
 - '`<###B###>`'
-Icons:
+icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
@@ -35,7 +35,7 @@ Icons:
       - 'call: promote_member'
       right:
       - 'sound: minecraft:ui.button.click'
-      - 'call: kick_member'
+      - 'call: kick-member'
   <:
     display:
       material: ARROW

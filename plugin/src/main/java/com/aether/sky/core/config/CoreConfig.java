@@ -1,5 +1,7 @@
 package com.aether.sky.core.config;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
@@ -16,13 +18,14 @@ import java.util.Map;
         "AetherSky Core Configuration",
         "Native Paper & Folia Skyblock Infrastructure (1.21.4 - 26.3)"
 })
-@Version(value = 1, key = "config-version", autoBackup = true)
+@Version(value = 2, key = "config-version", autoBackup = true)
 public record CoreConfig(
-        @Comment({"Default language locale for core messages (e.g. en_US, zh_CN)."})
-        @Default("en_US") Locale defaultLocale,
+        @Comment({"Default language locale for core messages (e.g. zh_CN, en_US)."})
+        @Key("locale")
+        @Default("zh_CN") Locale defaultLocale,
 
         @Comment({"Database backend and connection pool settings."})
-        DatabaseSection database,
+        DatabaseConfigSection database,
 
         @Comment({"World editing engine selection and Folia behavior."})
         WorldEngineSection worldEngine,
@@ -66,7 +69,7 @@ public record CoreConfig(
 
     public CoreConfig(
             Locale defaultLocale,
-            DatabaseSection database,
+            DatabaseConfigSection database,
             WorldEngineSection worldEngine,
             ProtectionSection protection,
             IslandDefaultsSection islandDefaults,
@@ -98,12 +101,6 @@ public record CoreConfig(
         return addons != null ? addons : AddonSection.DEFAULTS;
     }
 
-    public enum DatabaseType {
-        SQLITE,
-        MYSQL,
-        MARIADB,
-        POSTGRESQL
-    }
 
     public enum EngineMode {
         AUTO,
@@ -111,20 +108,6 @@ public record CoreConfig(
         NATIVE_FOLIA
     }
 
-    public record DatabaseSection(
-            @Comment({"Supported backends: SQLITE, MYSQL, MARIADB, POSTGRESQL"})
-            @Default("SQLITE") DatabaseType type,
-            @Default("127.0.0.1") String host,
-            @Range(min = 1, max = 65535)
-            @Default("3306") int port,
-            @Default("aethersky") String database,
-            @Default("root") String username,
-            @Default("") String password,
-            @Range(min = 1, max = 64)
-            @Default("10") int maxPoolSize,
-            @Default("aethersky_") String tablePrefix
-    ) {
-    }
 
     public record WorldEngineSection(
             @Comment({"AUTO uses FAWE on Paper and NativeFoliaWorldEngine on Folia."})
@@ -139,9 +122,6 @@ public record CoreConfig(
             @Range(min = 0, max = 50)
             @Default("8") int nativePasteTimeBudgetMs
     ) {
-        public WorldEngineSection(EngineMode mode, boolean allowFaweOnFolia, int nativeChunksPerTick, int clipboardCacheSize) {
-            this(mode, allowFaweOnFolia, nativeChunksPerTick, clipboardCacheSize, 8);
-        }
     }
 
     public record ProtectionSection(
@@ -213,14 +193,14 @@ public record CoreConfig(
             @Comment({"Preset template key linked to the default member role on new islands."})
             @Default("roles/member") String defaultMemberPreset,
             @Comment({"Role name created by default for island administrators (co-owners) on newly created islands."})
-            @Default("co_owner") String defaultAdminRoleName,
+            @Default("co-owner") String defaultAdminRoleName,
             @Comment({"Preset template key linked to the default co-owner role on new islands."})
-            @Default("roles/co_owner") String defaultAdminPreset,
+            @Default("roles/co-owner") String defaultAdminPreset,
             @Comment({"Optional template key linked to guest permissions on newly created islands (leave blank to skip)."})
             @Default("roles/guest") String defaultGuestTemplate,
             @Comment({"Optional template key linked to environment settings on newly created islands (leave blank to skip)."})
             @Default("settings/default") String defaultSettingTemplate,
-            @Comment({"Initial per-setting boolean overrides applied on newly created islands (e.g. fire_spread: false)."})
+            @Comment({"Initial per-setting boolean overrides applied on newly created islands (e.g. fire-spread: false)."})
             Map<String, Boolean> defaultSettings,
             @Comment({"Bypass startup grid spacing mismatch safety check (dangerous on existing worlds!)."})
             @Default("false") boolean overrideSpacingSafetyCheck,

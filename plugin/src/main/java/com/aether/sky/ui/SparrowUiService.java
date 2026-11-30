@@ -1,5 +1,12 @@
 package com.aether.sky.ui;
+
+import com.aether.gui.menu.PaginatedMenuBuilder;
+import com.aether.gui.menu.MenuDirectoryLoader;
 import com.aether.gui.menu.MenuRegistry;
+import com.aether.gui.menu.MenuSpec;
+import com.aether.gui.menu.MenuIconSpec;
+import com.aether.gui.item.GuiItemSpec;
+import com.aether.gui.item.GuiItems;
 import com.aether.gui.menu.CompiledMenu;
 import com.aether.config.paper.PaperDiagnostics;
 import com.aether.config.core.DirectoryConfig;
@@ -81,31 +88,31 @@ public final class SparrowUiService implements UiService, Listener {
     private static final String DIALOG_CLASS = "io.papermc.paper.dialog.Dialog";
     private static final String DIALOG_BACKEND_CLASS = "com.aether.sky.ui.dialog.PaperDialogBackend";
 
-    private static final List<Biome> CURATED_BIOMES = List.of(
+    static final List<Biome> CURATED_BIOMES = List.of(
             Biome.PLAINS, Biome.FOREST, Biome.TAIGA, Biome.JUNGLE,
             Biome.SAVANNA, Biome.DESERT, Biome.SNOWY_PLAINS, Biome.SWAMP,
             Biome.MUSHROOM_FIELDS, Biome.CHERRY_GROVE, Biome.MEADOW, Biome.BEACH,
             Biome.RIVER, Biome.DEEP_OCEAN, Biome.NETHER_WASTES, Biome.THE_END
     );
 
-    private static final long CLICK_THROTTLE_MS = 100L;
+    static final long CLICK_THROTTLE_MS = 100L;
     private static final String[] DEFAULT_MENU_RESOURCES = {
-            "menus/main.yml",
-            "menus/members.yml",
-            "menus/settings.yml",
-            "menus/permissions.yml",
-            "menus/biomes.yml",
-            "menus/blueprints.yml"
+            "menus/main.yml", "menus/create.yml", "menus/reset.yml", "menus/members.yml",
+            "menus/settings.yml", "menus/permissions.yml", "menus/warps.yml", "menus/border.yml",
+            "menus/radius.yml", "menus/homes.yml", "menus/biomes.yml", "menus/blueprints.yml",
+            "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml",
+            "menus/confirm.yml"
     };
-    private final GuiSharedCache sharedCache = new GuiSharedCache();
-    private final MenuRegistry menuRegistry = new MenuRegistry();
-    private @Nullable DirectoryConfig<CompiledMenu> menusDirectory;
-    private final Plugin plugin;
-    private final AetherSkyProvider provider;
-    private final @Nullable DialogAdapter dialogAdapter;
+    final GuiSharedCache sharedCache = new GuiSharedCache();
+    final MenuRegistry menuRegistry = new MenuRegistry();
+    private @Nullable MenuDirectoryLoader menusLoader;
+    final Plugin plugin;
+    final AetherSkyProvider provider;
+    final @Nullable DialogAdapter dialogAdapter;
     private final @Nullable ConfigHandle<UiConfig> uiConfigHandle;
-    private volatile UiConfig uiConfig;
+    volatile UiConfig uiConfig;
     private final Map<UUID, Consumer<String>> chatPrompts = new ConcurrentHashMap<>();
+    private final SparrowSecondaryMenus secondaryMenus = new SparrowSecondaryMenus(this);
 
     private SparrowUiService(
             Plugin plugin,
@@ -142,10 +149,14 @@ public final class SparrowUiService implements UiService, Listener {
         SparrowUiService service = new SparrowUiService(plugin, provider, adapter, handle, cfg);
         if (configManager != null) {
             Path menusDir = AetherDataLayout.of(plugin.getDataPath()).menusDir();
-            service.menusDirectory = configManager.directory(menusDir)
-                    .factory(service.menuRegistry::loadAndCompile)
-                    .defaults(PaperDiagnostics.resourceProvider(plugin), DirectoryConfig.DefaultSeedPolicy.FILL_MISSING, DEFAULT_MENU_RESOURCES)
-                    .load();
+            service.menusLoader = new MenuDirectoryLoader(
+                    menusDir,
+                    configManager,
+                    service.menuRegistry,
+                    PaperDiagnostics.resourceProvider(plugin),
+                    List.of(DEFAULT_MENU_RESOURCES)
+            );
+            service.menusLoader.loadAll();
         }
         Bukkit.getPluginManager().registerEvents(service, plugin);
         return service;
@@ -153,10 +164,10 @@ public final class SparrowUiService implements UiService, Listener {
 
     @Override
     public void reload() {
-        if (menusDirectory != null) {
+        if (menusLoader != null) {
             try {
                 menuRegistry.clearMenus();
-                menusDirectory.reload();
+                menusLoader.loadAll();
             } catch (Throwable ex) {
                 plugin.getComponentLogger().warn("Failed to reload menus/*.yml", ex);
             }
@@ -191,7 +202,7 @@ public final class SparrowUiService implements UiService, Listener {
         return dialogAdapter != null;
     }
 
-    private Locale locale(Player player) {
+    Locale locale(Player player) {
         String custom = provider.players().getOrDefault(player.getUniqueId()).preferredLocale();
         if (custom != null && !custom.isBlank()) {
             Locale parsed = Locale.forLanguageTag(custom.replace('_', '-'));
@@ -202,43 +213,61 @@ public final class SparrowUiService implements UiService, Listener {
         return player.locale();
     }
 
-    private Component msg(Player player, String key, TagResolver... placeholders) {
+    Component msg(Player player, String key, TagResolver... placeholders) {
         return provider.messages().render(locale(player), key, placeholders);
     }
 
-    private boolean canManage(Player player, Island island, IslandPermission perm) {
+    boolean canManage(Player player, Island island, IslandPermission perm) {
         return island.owner().equals(player.getUniqueId())
                 || provider.isBypassing(player)
                 || island.permissions().hasPermission(player.getUniqueId(), BuiltInPermissions.ADMIN_OVERRIDE)
                 || island.permissions().hasPermission(player.getUniqueId(), perm);
     }
 
-    private GameModeAddon resolveGameMode(Island island) {
+    GameModeAddon resolveGameMode(Island island) {
         return provider.addons().getGameMode(island.gameModeId())
                 .orElseGet(() -> provider.addons().gameModes().iterator().next());
     }
 
     private static Item actionButton(Material icon, Component name, List<Component> lore, boolean glow, Consumer<Player> action) {
         return Item.builder()
-                .setItemProviderConstant(UiItems.button(icon, name, lore, glow))
+                .setItemProviderConstant(GuiItems.button(icon, name, lore, glow))
                 .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> { click.player().playSound(click.player().getLocation(), "minecraft:ui.button.click", 0.5f, 1.0f); action.accept(click.player()); })
                 .build();
     }
 
-    private Component resolveTitle(Player player, String menuId, String langKey, TagResolver... resolvers) {
+    @Nullable MenuSpec menuSpec(String menuId) {
         CompiledMenu compiled = menuRegistry.menu(menuId);
-        if (compiled != null && compiled.spec().primaryTitle() != null && !compiled.spec().primaryTitle().isBlank()) {
-            return UiItems.mm(compiled.spec().primaryTitle(), resolvers);
+        if (compiled == null && "biome".equals(menuId)) {
+            compiled = menuRegistry.menu("biomes");
         }
-        MenuConfig menu = uiConfig.menu(menuId);
-        if (menu != null && menu.title() != null && !menu.title().isBlank()) {
-            return UiItems.mm(menu.title(), resolvers);
+        return compiled != null ? compiled.spec() : null;
+    }
+
+    @Nullable GuiItemSpec menuItemSpec(String menuId, String key) {
+        MenuSpec spec = menuSpec(menuId);
+        if (spec == null || key == null || key.length() != 1) {
+            return null;
+        }
+        MenuIconSpec icon = spec.icon(key.charAt(0));
+        return icon != null ? icon.display() : null;
+    }
+
+    List<String> menuLayout(String menuId, List<String> fallback) {
+        MenuSpec spec = menuSpec(menuId);
+        return (spec != null && !spec.layout().isEmpty()) ? spec.layout() : fallback;
+    }
+
+    Component resolveTitle(Player player, String menuId, String langKey, TagResolver... resolvers) {
+        MenuSpec spec = menuSpec(menuId);
+        if (spec != null && spec.primaryTitle() != null && !spec.primaryTitle().isBlank() && !spec.primaryTitle().equals(spec.id())) {
+            return GuiItems.mm(spec.primaryTitle(), resolvers);
         }
         return msg(player, langKey, resolvers);
     }
 
-    private Item configuredButton(
+    Item configuredButton(
             String menuId,
             String itemKey,
             Material fallbackIcon,
@@ -248,18 +277,18 @@ public final class SparrowUiService implements UiService, Listener {
             Consumer<Player> action,
             TagResolver... resolvers
     ) {
-        MenuItemConfig cfg = uiConfig.menuItem(menuId, itemKey);
+        GuiItemSpec cfg = menuItemSpec(menuId, itemKey);
         return Item.builder()
-                .setItemProviderConstant(UiItems.fromConfig(cfg, fallbackIcon, fallbackName, fallbackLore, fallbackGlow, null, resolvers))
+                .setItemProviderConstant(GuiItems.fromConfig(cfg, fallbackIcon, fallbackName, fallbackLore, fallbackGlow, null, resolvers))
                 .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> {
-                    UiItems.playClickSound(click.player(), cfg);
+                    GuiItems.playClickSound(click.player(), cfg);
                     action.accept(click.player());
                 })
                 .build();
     }
 
-    private Item configuredHeadButton(
+    Item configuredHeadButton(
             String menuId,
             String itemKey,
             UUID headOwner,
@@ -269,19 +298,19 @@ public final class SparrowUiService implements UiService, Listener {
             Consumer<Player> action,
             TagResolver... resolvers
     ) {
-        MenuItemConfig cfg = uiConfig.menuItem(menuId, itemKey);
+        GuiItemSpec cfg = menuItemSpec(menuId, itemKey);
         return Item.builder()
-                .setItemProviderConstant(UiItems.fromConfig(cfg, Material.PLAYER_HEAD, fallbackName, fallbackLore, fallbackGlow, headOwner, resolvers))
+                .setItemProviderConstant(GuiItems.fromConfig(cfg, Material.PLAYER_HEAD, fallbackName, fallbackLore, fallbackGlow, headOwner, resolvers))
                 .addClickGuard(ItemGuards.throttle(CLICK_THROTTLE_MS))
                 .addClickHandler(click -> {
-                    UiItems.playClickSound(click.player(), cfg);
+                    GuiItems.playClickSound(click.player(), cfg);
                     action.accept(click.player());
                 })
                 .build();
     }
 
     private static org.bukkit.inventory.ItemStack resolveBundleItem(
-            @Nullable MenuItemConfig entryCfg,
+            @Nullable GuiItemSpec entryCfg,
             @Nullable String bundleIconSpec,
             Material fallbackIcon,
             Component fallbackTitle,
@@ -297,12 +326,12 @@ public final class SparrowUiService implements UiService, Listener {
                         || !entryCfg.lore().isEmpty()
         );
         if (!hasOverride && bundleIconSpec != null && !bundleIconSpec.isBlank()) {
-            return UiItems.iconButton(bundleIconSpec, fallbackIcon, fallbackTitle, fallbackLore, fallbackGlow);
+            return GuiItems.iconButton(bundleIconSpec, fallbackIcon, fallbackTitle, fallbackLore, fallbackGlow);
         }
-        return UiItems.fromConfig(entryCfg, fallbackIcon, fallbackTitle, fallbackLore, fallbackGlow, null);
+        return GuiItems.fromConfig(entryCfg, fallbackIcon, fallbackTitle, fallbackLore, fallbackGlow, null);
     }
 
-    private static boolean hasLayoutChar(List<String> layout, char ch) {
+    static boolean hasLayoutChar(List<String> layout, char ch) {
         for (String row : layout) {
             if (row != null && row.indexOf(ch) >= 0) {
                 return true;
@@ -311,7 +340,7 @@ public final class SparrowUiService implements UiService, Listener {
         return false;
     }
 
-    private static String[] sanitizeLayout(List<String> rows, List<String> fallback) {
+    static String[] sanitizeLayout(List<String> rows, List<String> fallback) {
         if (rows != null && rows.size() >= 1 && rows.size() <= 6
                 && rows.stream().allMatch(r -> r != null && r.length() == 9)) {
             return rows.toArray(String[]::new);
@@ -322,7 +351,7 @@ public final class SparrowUiService implements UiService, Listener {
     @Override
     public void openMainPanel(Player player, Island island, GameModeAddon gameMode) {
         UiConfig cfg = this.uiConfig;
-        MenuConfig mainMenu = cfg.menu("main");
+        MenuSpec mainMenu = menuSpec("main");
         PlayerProfile profile = provider.players().getOrDefault(player.getUniqueId());
         String displayName = island.identity().name() != null && !island.identity().name().isBlank()
                 ? island.identity().name()
@@ -331,15 +360,15 @@ public final class SparrowUiService implements UiService, Listener {
                 ? island.identity().description()
                 : "-";
 
-        Item border = Item.simple(UiItems.fromConfig(mainMenu != null ? mainMenu.item("#") : null,
+        Item border = Item.simple(GuiItems.fromConfig(menuItemSpec("main", "#"),
                 cfg.secondaryFillerMaterial(), Component.text(" "), List.of(), false, null));
-        MenuItemConfig homeCfg = mainMenu != null ? mainMenu.item("H") : null;
+        GuiItemSpec homeCfg = menuItemSpec("main", "H");
         Item homeBtn = Item.builder()
-                .setItemProviderConstant(UiItems.fromConfig(homeCfg, cfg.icon("home", Material.OAK_DOOR),
+                .setItemProviderConstant(GuiItems.fromConfig(homeCfg, cfg.icon("home", Material.OAK_DOOR),
                         msg(player, "ui.btn-home"),
                         List.of(msg(player, "ui.lore-home"), msg(player, "ui.lore-home-actions")), false, null))
                 .addClickHandler(click -> {
-                    UiItems.playClickSound(click.player(), homeCfg);
+                    GuiItems.playClickSound(click.player(), homeCfg);
                     Player p = click.player();
                     if (click.clickType().isRightClick()) {
                         openHomesMenu(p, island);
@@ -350,29 +379,29 @@ public final class SparrowUiService implements UiService, Listener {
                 })
                 .build();
         Item membersBtn = configuredButton("main", "M", cfg.icon("members", Material.PLAYER_HEAD), msg(player, "ui.btn-members"),
-                List.of(UiItems.plain(String.valueOf(island.membership().members().size() + 1), NamedTextColor.AQUA)),
+                List.of(GuiItems.plain(String.valueOf(island.membership().members().size() + 1), NamedTextColor.AQUA)),
                 false, p -> openMembersMenu(p, island));
         Item permsBtn = configuredButton("main", "P", cfg.icon("perms", Material.SHIELD), msg(player, "ui.btn-permissions"),
                 List.of(msg(player, "ui.lore-permissions")), false, p -> openPermissionsMenu(p, island, null));
         Item settingsBtn = configuredButton("main", "S", cfg.icon("settings", Material.COMPARATOR), msg(player, "ui.btn-settings"),
                 List.of(msg(player, "ui.lore-settings")), false, p -> openSettingsMenu(p, island));
         Item warpsBtn = configuredButton("main", "W", cfg.icon("warps", Material.ENDER_PEARL), msg(player, "ui.btn-warps"),
-                List.of(UiItems.plain(String.valueOf(provider.islands().getWarps(island).size()), NamedTextColor.LIGHT_PURPLE)),
+                List.of(GuiItems.plain(String.valueOf(provider.islands().getWarps(island).size()), NamedTextColor.LIGHT_PURPLE)),
                 false, p -> openWarpsMenu(p, island));
         Item borderBtn = configuredButton("main", "B", cfg.icon("border", Material.BEACON), msg(player, "ui.btn-border"),
-                List.of(UiItems.plain(profile.effectiveBorderColor().name(), NamedTextColor.AQUA)),
+                List.of(GuiItems.plain(profile.effectiveBorderColor().name(), NamedTextColor.AQUA)),
                 false, p -> openBorderMenu(p, island));
         Item biomeBtn = configuredButton("main", "G", cfg.icon("biome", Material.GRASS_BLOCK), msg(player, "ui.btn-biome"),
                 List.of(msg(player, "ui.lore-biome")), false, p -> openBiomeMenu(p, island));
         long activeCoops = island.membership().coops().stream()
                 .filter(c -> !c.isExpired(Instant.now())).count();
         Item coopsBtn = configuredButton("main", "O", cfg.icon("coops", Material.CLOCK), msg(player, "ui.btn-coops"),
-                List.of(UiItems.plain(String.valueOf(activeCoops), NamedTextColor.GREEN), msg(player, "ui.lore-coops")),
+                List.of(GuiItems.plain(String.valueOf(activeCoops), NamedTextColor.GREEN), msg(player, "ui.lore-coops")),
                 false, p -> openCoopsMenu(p, island));
         Item visitorsBtn = configuredButton("main", "V", cfg.icon("visitors", Material.COMPASS), msg(player, "ui.btn-visitors"),
                 List.of(msg(player, "ui.lore-visitors")), false, p -> openVisitorsMenu(p, island));
         Item bansBtn = configuredButton("main", "X", cfg.icon("banlist", Material.IRON_BARS), msg(player, "ui.btn-bans"),
-                List.of(UiItems.plain(String.valueOf(island.membership().banned().size()), NamedTextColor.RED)),
+                List.of(GuiItems.plain(String.valueOf(island.membership().banned().size()), NamedTextColor.RED)),
                 false, p -> openBansMenu(p, island));
 
         boolean flyOn = profile.flyEnabled();
@@ -396,15 +425,15 @@ public final class SparrowUiService implements UiService, Listener {
                     }, null, 2L);
                 });
 
-        MenuItemConfig renameCfg = mainMenu != null ? mainMenu.item("N") : null;
+        GuiItemSpec renameCfg = menuItemSpec("main", "N");
         Item renameBtn = Item.builder()
-                .setItemProviderConstant(UiItems.fromConfig(renameCfg, cfg.icon("rename", Material.NAME_TAG),
+                .setItemProviderConstant(GuiItems.fromConfig(renameCfg, cfg.icon("rename", Material.NAME_TAG),
                         msg(player, "ui.btn-rename"),
-                        List.of(UiItems.plain(displayName, NamedTextColor.GOLD),
-                                UiItems.plain(description, NamedTextColor.GRAY),
+                        List.of(GuiItems.plain(displayName, NamedTextColor.GOLD),
+                                GuiItems.plain(description, NamedTextColor.GRAY),
                                 msg(player, "ui.lore-rename-desc")), false, null))
                 .addClickHandler(click -> {
-                    UiItems.playClickSound(click.player(), renameCfg);
+                    GuiItems.playClickSound(click.player(), renameCfg);
                     Player p = click.player();
                     if (!canManage(p, island, BuiltInPermissions.MANAGE_SETTINGS)) {
                         provider.messages().send(p, "addon.error-no-perm");
@@ -492,7 +521,7 @@ public final class SparrowUiService implements UiService, Listener {
                 .addIngredient('C', closeBtn);
         List<String> sanitizedList = List.of(layout);
         if (hasLayoutChar(sanitizedList, '=')) {
-            paneBuilder.addIngredient('=', Item.simple(UiItems.fromConfig(mainMenu != null ? mainMenu.item("=") : null,
+            paneBuilder.addIngredient('=', Item.simple(GuiItems.fromConfig(menuItemSpec("main", "="),
                     cfg.secondaryFillerMaterial(), Component.text(" "), List.of(), false, null)));
         }
         if (hasLayoutChar(sanitizedList, '.')) {
@@ -504,7 +533,7 @@ public final class SparrowUiService implements UiService, Listener {
                 .open(player);
     }
 
-    private void openPaginated(
+    void openPaginated(
             Player player,
             String menuId,
             Component title,
@@ -515,11 +544,11 @@ public final class SparrowUiService implements UiService, Listener {
     ) {
         CompiledMenu compiled = menuRegistry.menu(menuId);
         PaginatedMenuBuilder.open(player, title, entries, topExtraLeft, topExtraRight, onBack,
-                uiConfig.menu(menuId), compiled != null ? compiled.spec() : null,
+                compiled != null ? compiled.spec() : null,
                 uiConfig.fillerMaterial(), msg(player, "ui.btn-back"), msg(player, "ui.btn-close"));
     }
 
-    private void sendAsyncError(Player player, Throwable err) {
+    void sendAsyncError(Player player, Throwable err) {
         Throwable root = err instanceof CompletionException && err.getCause() != null ? err.getCause() : err;
         String text = root.getMessage();
         if (text != null && text.startsWith("INSUFFICIENT_FUNDS:")) {
@@ -558,17 +587,17 @@ public final class SparrowUiService implements UiService, Listener {
                     .thenComparing(BlueprintBundle::id));
             for (BlueprintBundle bundle : bundles) {
                 Material icon = resolveMaterial(bundle.icon(), Material.GRASS_BLOCK);
-                Component title = UiItems.mm(bundle.displayName());
+                Component title = GuiItems.mm(bundle.displayName());
                 List<Component> lore = buildBundleLore(player, gameMode, bundle, cfg, true);
                 boolean unlocked = !bundle.requirePermission()
                         || player.hasPermission("aethersky.admin.bypass")
                         || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId()));
-                MenuItemConfig entryCfg = cfg.menuItem("create", unlocked ? "entry" : "locked_entry");
+                GuiItemSpec entryCfg = menuItemSpec("create", unlocked ? "entry" : "locked_entry");
                 entries.add(Item.builder()
                         .setItemProviderConstant(resolveBundleItem(
                                 entryCfg, bundle.icon(), icon, title, lore, "default".equalsIgnoreCase(bundle.id())))
                         .addClickHandler(click -> {
-                            UiItems.playClickSound(click.player(), entryCfg);
+                            GuiItems.playClickSound(click.player(), entryCfg);
                             Player p = click.player();
                             if (click.clickType().isRightClick()) {
                                 p.closeInventory();
@@ -591,7 +620,7 @@ public final class SparrowUiService implements UiService, Listener {
             } else {
                 for (String key : schematics.keySet()) {
                     entries.add(configuredButton("create", "entry", Material.GRASS_BLOCK,
-                            UiItems.plain(key, NamedTextColor.GREEN),
+                            GuiItems.plain(key, NamedTextColor.GREEN),
                             List.of(msg(player, "ui.lore-click-create")),
                             key.equalsIgnoreCase("default"),
                             p -> {
@@ -623,17 +652,17 @@ public final class SparrowUiService implements UiService, Listener {
         List<Item> entries = new ArrayList<>(bundles.size());
         for (BlueprintBundle bundle : bundles) {
             Material fallback = resolveMaterial(bundle.icon(), Material.GRASS_BLOCK);
-            Component title = UiItems.mm(bundle.displayName());
+            Component title = GuiItems.mm(bundle.displayName());
             List<Component> lore = buildBundleLore(player, gameMode, bundle, cfg, false);
             boolean unlocked = !bundle.requirePermission()
                     || player.hasPermission("aethersky.admin.bypass")
                     || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId()));
-            MenuItemConfig entryCfg = cfg.menuItem("reset", unlocked ? "entry" : "locked_entry");
+            GuiItemSpec entryCfg = menuItemSpec("reset", unlocked ? "entry" : "locked_entry");
             entries.add(Item.builder()
                     .setItemProviderConstant(resolveBundleItem(
                             entryCfg, bundle.icon(), fallback, title, lore, "default".equalsIgnoreCase(bundle.id())))
                     .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), entryCfg);
+                        GuiItems.playClickSound(click.player(), entryCfg);
                         Player p = click.player();
                         if (click.clickType().isRightClick()) {
                             p.closeInventory();
@@ -661,7 +690,7 @@ public final class SparrowUiService implements UiService, Listener {
     ) {
         List<Component> lore = new ArrayList<>();
         for (String line : bundle.description()) {
-            lore.add(UiItems.mm(line));
+            lore.add(GuiItems.mm(line));
         }
         if (bundle.initialRadius() > 0 || bundle.maxRadius() > 0) {
             int dispInit = bundle.initialRadius() > 0 ? bundle.initialRadius() : gameMode.defaultProtectionRadius();
@@ -726,10 +755,10 @@ public final class SparrowUiService implements UiService, Listener {
 
         List<Item> entries = new ArrayList<>();
         String ownerName = provider.players().resolveName(island.owner());
-        entries.add(Item.simple(UiItems.fromConfig(
-                uiConfig.menuItem("members", "owner_entry"),
+        entries.add(Item.simple(GuiItems.fromConfig(
+                menuItemSpec("members", "owner_entry"),
                 Material.PLAYER_HEAD,
-                UiItems.plain(ownerName, NamedTextColor.GOLD),
+                GuiItems.plain(ownerName, NamedTextColor.GOLD),
                 List.of(msg(player, "ui.role-owner")),
                 false,
                 island.owner(),
@@ -739,7 +768,7 @@ public final class SparrowUiService implements UiService, Listener {
         List<IslandRole> roles = new ArrayList<>(island.membership().roles());
         roles.sort(Comparator.comparingInt(IslandRole::priority).reversed());
 
-        MenuItemConfig memberCfg = uiConfig.menuItem("members", "entry");
+        GuiItemSpec memberCfg = menuItemSpec("members", "entry");
         for (IslandMember member : island.membership().members()) {
             String mName = provider.players().resolveName(member.playerId());
             String roleName = member.roleId() != null
@@ -755,14 +784,14 @@ public final class SparrowUiService implements UiService, Listener {
             }
             ItemStackHolder holder = new ItemStackHolder(member, mName, lore);
             entries.add(Item.builder()
-                    .setItemProviderConstant(UiItems.fromConfig(
+                    .setItemProviderConstant(GuiItems.fromConfig(
                             memberCfg, Material.PLAYER_HEAD,
-                            UiItems.plain(holder.name, NamedTextColor.AQUA), holder.lore,
+                            GuiItems.plain(holder.name, NamedTextColor.AQUA), holder.lore,
                             false, member.playerId(),
                             Placeholder.unparsed("player", holder.name),
                             Placeholder.unparsed("role", roleName)))
                     .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), memberCfg);
+                        GuiItems.playClickSound(click.player(), memberCfg);
                         Player actor = click.player();
                         if (click.clickType().isShiftClick() && canKick) {
                             openConfirm(actor, msg(actor, "ui.confirm-kick-title"),
@@ -834,7 +863,7 @@ public final class SparrowUiService implements UiService, Listener {
             String flagKey = "permissions." + perm.key().value();
             Component name = provider.messages().hasKey(loc, flagKey)
                     ? provider.messages().render(loc, flagKey)
-                    : UiItems.plain(perm.key().value(), NamedTextColor.WHITE);
+                    : GuiItems.plain(perm.key().value(), NamedTextColor.WHITE);
             List<Component> lore = List.of(
                     msg(player, "ui.flag-state", Placeholder.unparsed("state", cur.name())),
                     canEdit ? msg(player, "ui.lore-click-toggle") : msg(player, "ui.lore-read-only")
@@ -893,718 +922,17 @@ public final class SparrowUiService implements UiService, Listener {
                 () -> openMainPanel(player, island, resolveGameMode(island)));
     }
 
-    @Override
-    public void openSettingsMenu(Player player, Island island) {
-        boolean canEdit = canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS);
-        List<Item> entries = new ArrayList<>();
-        for (IslandSetting setting : provider.permissions().allSettings()) {
-            boolean cur = island.permissions().getSetting(setting);
-            Locale loc = locale(player);
-            String flagKey = "settings." + setting.key().value();
-            Component name = provider.messages().hasKey(loc, flagKey)
-                    ? provider.messages().render(loc, flagKey)
-                    : UiItems.plain(setting.key().value(), NamedTextColor.WHITE);
-            List<Component> lore = List.of(
-                    msg(player, cur ? "ui.state-enabled" : "ui.state-disabled"),
-                    canEdit ? msg(player, "ui.lore-click-toggle") : msg(player, "ui.lore-read-only")
-            );
-            entries.add(configuredButton("settings", cur ? "enabled" : "disabled",
-                    cur ? Material.LIME_CONCRETE : Material.RED_CONCRETE, name, lore, cur, p -> {
-                if (!canEdit) {
-                    return;
-                }
-                provider.islands().setSetting(island, setting, !cur).thenRun(() ->
-                        p.getScheduler().run(plugin, t -> openSettingsMenu(p, island), null));
-            }));
-        }
-        openPaginated(player, "settings", resolveTitle(player, "settings", "ui.settings-title"), entries, null, null,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    @Override
-    public void openWarpsMenu(Player player, @Nullable Island island) {
-        boolean canManageWarps = island != null && canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS);
-        List<IslandWarp> list = new ArrayList<>(
-                island != null ? provider.islands().getWarps(island) : provider.islands().allPublicWarps()
-        );
-        list.sort(Comparator.comparing(IslandWarp::name, String.CASE_INSENSITIVE_ORDER));
-        List<Item> entries = new ArrayList<>(list.size());
-        for (IslandWarp warp : list) {
-            String ownerName = provider.spatial().getIslandById(warp.islandId())
-                    .map(isl -> provider.players().resolveName(isl.owner()))
-                    .orElse("Unknown");
-            List<Component> lore = new ArrayList<>();
-            lore.add(UiItems.plain(ownerName, NamedTextColor.GRAY));
-            lore.add(msg(player, warp.isPublic() ? "ui.warp-public" : "ui.warp-private"));
-            if (canManageWarps) {
-                lore.add(msg(player, "ui.lore-warp-manage"));
-            }
-            MenuItemConfig warpCfg = uiConfig.menuItem("warps", warp.isPublic() ? "entry" : "private_entry");
-            entries.add(Item.builder()
-                    .setItemProviderConstant(UiItems.fromConfig(
-                            warpCfg,
-                            warp.isPublic() ? Material.ENDER_EYE : Material.ENDER_PEARL,
-                            UiItems.plain(warp.name(), NamedTextColor.LIGHT_PURPLE),
-                            lore,
-                            warp.isPublic(),
-                            null,
-                            Placeholder.unparsed("warp", warp.name()),
-                            Placeholder.unparsed("owner", ownerName)))
-                    .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), warpCfg);
-                        Player p = click.player();
-                        if (canManageWarps && click.clickType().isShiftClick()) {
-                            openConfirm(p, msg(p, "ui.confirm-delete-warp-title"),
-                                    msg(p, "ui.confirm-delete-warp-body", Placeholder.unparsed("warp", warp.name())),
-                                    () -> provider.islands().deleteWarp(island, warp.name()).whenComplete((ok, err) -> {
-                                        if (err != null) {
-                                            p.getScheduler().run(plugin, t -> sendAsyncError(p, err), null);
-                                        } else {
-                                            p.getScheduler().run(plugin, t -> openWarpsMenu(p, island), null);
-                                        }
-                                    }));
-                            return;
-                        }
-                        if (canManageWarps && click.clickType().isRightClick()) {
-                            provider.islands().setWarp(island, warp.name(), warp.location(), !warp.isPublic())
-                                    .whenComplete((w, err) -> {
-                                        if (err != null) {
-                                            p.getScheduler().run(plugin, t -> sendAsyncError(p, err), null);
-                                        } else {
-                                            p.getScheduler().run(plugin, t -> openWarpsMenu(p, island), null);
-                                        }
-                                    });
-                            return;
-                        }
-                        p.closeInventory();
-                        provider.teleports().teleportWithWarmup(p,
-                                () -> provider.teleports().teleportSafe(p, warp.location()));
-                    })
-                    .build());
-        }
-        Item addWarpBtn = canManageWarps
-                ? configuredButton("warps", "L", Material.ANVIL, msg(player, "ui.btn-add-warp"),
-                        List.of(msg(player, "ui.lore-add-warp")), true, p ->
-                                openTextInput(p, msg(p, "ui.warp-create-title"), msg(p, "ui.warp-create-prompt"), "", name -> {
-                                    if (name.isBlank()) {
-                                        return;
-                                    }
-                                    if (!island.geometry().contains(p.getLocation().getBlockX(), p.getLocation().getBlockZ())) {
-                                        provider.messages().send(p, "ui.must-stand-inside");
-                                        return;
-                                    }
-                                    IslandPoint here = IslandPoint.of(p.getLocation());
-                                    provider.islands().setWarp(island, name.trim(), here, true).whenComplete((w, err) -> {
-                                        if (err != null) {
-                                            p.getScheduler().run(plugin, t -> sendAsyncError(p, err), null);
-                                        } else {
-                                            p.getScheduler().run(plugin, t -> openWarpsMenu(p, island), null);
-                                        }
-                                    });
-                                }))
-                : null;
-        Item switchGlobalBtn = island != null
-                ? configuredButton("warps", "R", Material.COMPASS, msg(player, "ui.btn-public-warps"),
-                        List.of(), false, p -> openWarpsMenu(p, null))
-                : null;
-
-        openPaginated(player, "warps",
-                resolveTitle(player, "warps", island != null ? "ui.warps-title" : "ui.public-warps-title"),
-                entries, addWarpBtn, switchGlobalBtn,
-                island != null ? () -> openMainPanel(player, island, resolveGameMode(island)) : null);
-    }
-
-    @Override
-    public void openBorderMenu(Player player, Island island) {
-        UiConfig cfg = this.uiConfig;
-        MenuConfig borderMenu = cfg.menu("border");
-        PlayerProfile cur = provider.players().getOrDefault(player.getUniqueId());
-        Item filler = Item.simple(UiItems.fromConfig(borderMenu != null ? borderMenu.item("#") : null,
-                cfg.fillerMaterial(), Component.text(" "), List.of(), false, null));
-
-        Item blueBtn = borderColorButton(player, island, BorderColor.BLUE, "1", Material.BLUE_STAINED_GLASS, cur);
-        Item greenBtn = borderColorButton(player, island, BorderColor.GREEN, "2", Material.GREEN_STAINED_GLASS, cur);
-        Item redBtn = borderColorButton(player, island, BorderColor.RED, "3", Material.RED_STAINED_GLASS, cur);
-        Item offBtn = borderColorButton(player, island, BorderColor.OFF, "4", Material.BARRIER, cur);
-        Item radiusLink = configuredButton("border", "D", cfg.icon("radius", Material.PISTON), msg(player, "ui.btn-radius"),
-                List.of(msg(player, "ui.lore-radius",
-                        Placeholder.unparsed("radius", String.valueOf(island.geometry().protectionRadius())),
-                        Placeholder.unparsed("max_radius", String.valueOf(island.geometry().maxRadius())),
-                        Placeholder.unparsed("diameter", String.valueOf(island.geometry().protectionRadius() * 2 + 1)))),
-                false, p -> openRadiusMenu(p, island));
-        Item backBtn = configuredButton("border", "B", Material.ARROW, msg(player, "ui.btn-back"),
-                List.of(), false, p -> openMainPanel(p, island, resolveGameMode(island)));
-
-        String[] layout = sanitizeLayout(
-                borderMenu != null ? borderMenu.layout() : List.of(),
-                List.of("#########", "#.1.2.3.#", "##4###D##", "####B####"));
-        Pane.Builder<NormalPane, ?> pane = Pane.builder(sharedCache.structure(layout))
-                .addIngredient('#', filler)
-                .addIngredient('1', blueBtn)
-                .addIngredient('2', greenBtn)
-                .addIngredient('3', redBtn)
-                .addIngredient('4', offBtn)
-                .addIngredient('D', radiusLink)
-                .addIngredient('B', backBtn);
-        if (hasLayoutChar(List.of(layout), '.')) {
-            pane.addIngredient('.', Item.simple(UiItems.fromConfig(borderMenu != null ? borderMenu.item(".") : null,
-                    cfg.fillerMaterial(), Component.text(" "), List.of(), false, null)));
-        }
-
-        Window.builder(pane.build()).setTitle(resolveTitle(player, "border", "ui.border-title")).open(player);
-    }
-
-    @Override
-    public void openRadiusMenu(Player player, Island island) {
-        UiConfig cfg = this.uiConfig;
-        MenuConfig radiusMenu = cfg.menu("radius");
-        RadiusBounds bounds = provider.islands().radiusBounds(island);
-        int current = island.geometry().protectionRadius();
-        boolean canEdit = canManage(player, island, BuiltInPermissions.MANAGE_BORDER);
-
-        Item filler = Item.simple(UiItems.fromConfig(radiusMenu != null ? radiusMenu.item("#") : null,
-                cfg.fillerMaterial(), Component.text(" "), List.of(), false, null));
-        double stepUnitCost = current < bounds.max() ? provider.islands().radiusChangeCost(island, current + 1) : 0.0;
-        List<Component> infoLore = new ArrayList<>();
-        infoLore.add(msg(player, "ui.radius-info-current",
-                Placeholder.unparsed("radius", String.valueOf(current)),
-                Placeholder.unparsed("diameter", String.valueOf(current * 2 + 1))));
-        infoLore.add(msg(player, "ui.radius-info-bounds",
-                Placeholder.unparsed("min", String.valueOf(bounds.min())),
-                Placeholder.unparsed("initial", String.valueOf(bounds.initial())),
-                Placeholder.unparsed("max", String.valueOf(bounds.max()))));
-        infoLore.add(msg(player, "ui.radius-info-remaining",
-                Placeholder.unparsed("remaining", String.valueOf(Math.max(0, bounds.max() - current)))));
-        if (stepUnitCost > 0.0) {
-            infoLore.add(msg(player, "ui.radius-info-cost", Placeholder.unparsed("cost", formatMoney(stepUnitCost))));
-        } else {
-            infoLore.add(msg(player, "ui.radius-info-free"));
-        }
-        Item infoBtn = Item.simple(UiItems.fromConfig(radiusMenu != null ? radiusMenu.item("I") : null,
-                cfg.icon("radius", Material.BEACON),
-                msg(player, "ui.radius-info-title"), infoLore, true, null));
-
-        Item sub16 = radiusStepButton(player, island, bounds, -16, "-16", "1", Material.RED_CONCRETE, canEdit);
-        Item sub5 = radiusStepButton(player, island, bounds, -5, "-5", "2", Material.ORANGE_CONCRETE, canEdit);
-        Item sub1 = radiusStepButton(player, island, bounds, -1, "-1", "3", Material.YELLOW_CONCRETE, canEdit);
-        Item add1 = radiusStepButton(player, island, bounds, 1, "+1", "4", Material.LIME_CONCRETE, canEdit);
-        Item add5 = radiusStepButton(player, island, bounds, 5, "+5", "5", Material.GREEN_CONCRETE, canEdit);
-        Item add16 = radiusStepButton(player, island, bounds, 16, "+16", "6", Material.EMERALD_BLOCK, canEdit);
-        Item maxBtn = radiusTargetButton(player, island, bounds, bounds.max(),
-                msg(player, "ui.radius-max-btn", Placeholder.unparsed("max", String.valueOf(bounds.max()))),
-                "M", Material.GOLD_BLOCK, canEdit);
-
-        Item customBtn = configuredButton("radius", "C", Material.ANVIL, msg(player, "ui.radius-custom-btn"),
-                List.of(canEdit ? msg(player, "ui.lore-click-toggle") : msg(player, "ui.lore-read-only")),
-                false, p -> {
-                    if (!canEdit) {
-                        provider.messages().send(p, "addon.error-no-perm");
-                        return;
-                    }
-                    openTextInput(p, msg(p, "ui.radius-custom-title"),
-                            msg(p, "ui.radius-custom-prompt",
-                                    Placeholder.unparsed("min", String.valueOf(bounds.min())),
-                                    Placeholder.unparsed("max", String.valueOf(bounds.max()))),
-                            String.valueOf(current), text -> {
-                                int parsed;
-                                try {
-                                    parsed = Integer.parseInt(text.trim());
-                                } catch (NumberFormatException ex) {
-                                    provider.messages().send(p, "ui.radius-invalid-number");
-                                    return;
-                                }
-                                applyRadiusFromUi(p, island, bounds, parsed);
-                            });
-                });
-
-        Item backBtn = configuredButton("radius", "B", Material.ARROW, msg(player, "ui.btn-back"),
-                List.of(), false, p -> openMainPanel(p, island, resolveGameMode(island)));
-
-        String[] layout = sanitizeLayout(
-                radiusMenu != null ? radiusMenu.layout() : List.of(),
-                List.of("####I####", "#123.456#", "##C###M##", "####B####"));
-        Pane.Builder<NormalPane, ?> pane = Pane.builder(sharedCache.structure(layout))
-                .addIngredient('#', filler)
-                .addIngredient('I', infoBtn)
-                .addIngredient('1', sub16)
-                .addIngredient('2', sub5)
-                .addIngredient('3', sub1)
-                .addIngredient('4', add1)
-                .addIngredient('5', add5)
-                .addIngredient('6', add16)
-                .addIngredient('C', customBtn)
-                .addIngredient('M', maxBtn)
-                .addIngredient('B', backBtn);
-        if (hasLayoutChar(List.of(layout), '.')) {
-            pane.addIngredient('.', Item.simple(UiItems.fromConfig(radiusMenu != null ? radiusMenu.item(".") : null,
-                    cfg.fillerMaterial(), Component.text(" "), List.of(), false, null)));
-        }
-
-        Window.builder(pane.build()).setTitle(resolveTitle(player, "radius", "ui.radius-title")).open(player);
-    }
-
-    private Item radiusStepButton(
-            Player viewer, Island island, RadiusBounds bounds, int delta, String label, String itemKey, Material activeMat, boolean canEdit
-    ) {
-        int current = island.geometry().protectionRadius();
-        int target = bounds.clamp(current + delta);
-        return radiusTargetButton(viewer, island, bounds, target,
-                msg(viewer, "ui.radius-step-btn",
-                        Placeholder.unparsed("label", label),
-                        Placeholder.unparsed("target", String.valueOf(target))),
-                itemKey, activeMat, canEdit);
-    }
-
-    private Item radiusTargetButton(
-            Player viewer, Island island, RadiusBounds bounds, int target, Component title, String itemKey, Material activeMat, boolean canEdit
-    ) {
-        int current = island.geometry().protectionRadius();
-        boolean unchanged = target == current;
-        double cost = provider.islands().radiusChangeCost(island, target);
-        List<Component> lore = new ArrayList<>();
-        lore.add(msg(viewer, "ui.radius-target-lore",
-                Placeholder.unparsed("diameter", String.valueOf(target * 2 + 1))));
-        if (cost > 0.0) {
-            lore.add(msg(viewer, "ui.radius-cost-lore", Placeholder.unparsed("cost", formatMoney(cost))));
-        }
-        if (unchanged) {
-            lore.add(msg(viewer, "ui.radius-limit-reached", Placeholder.unparsed("target", String.valueOf(target))));
-        } else if (!canEdit) {
-            lore.add(msg(viewer, "ui.lore-read-only"));
-        }
-        return configuredButton("radius", itemKey, unchanged ? Material.GRAY_DYE : activeMat, title, lore, false, p -> {
-            if (!canEdit) {
-                provider.messages().send(p, "addon.error-no-perm");
-                return;
-            }
-            if (unchanged) {
-                return;
-            }
-            applyRadiusFromUi(p, island, bounds, target);
-        }, Placeholder.unparsed("target", String.valueOf(target)));
-    }
-
-    private void applyRadiusFromUi(Player player, Island island, RadiusBounds bounds, int target) {
-        if (!bounds.contains(target)) {
-            provider.messages().send(player, "ui.radius-out-of-range",
-                    Placeholder.unparsed("min", String.valueOf(bounds.min())),
-                    Placeholder.unparsed("max", String.valueOf(bounds.max())));
-            return;
-        }
-        provider.islands().setProtectionRadius(island, target).whenComplete((v, err) -> {
-            if (err != null) {
-                player.getScheduler().run(plugin, t -> sendAsyncError(player, err), null);
-                return;
-            }
-            player.getScheduler().run(plugin, t -> {
-                int applied = island.geometry().protectionRadius();
-                provider.messages().send(player, "ui.radius-updated",
-                        Placeholder.unparsed("radius", String.valueOf(applied)),
-                        Placeholder.unparsed("max", String.valueOf(bounds.max())),
-                        Placeholder.unparsed("diameter", String.valueOf(applied * 2 + 1)));
-                if (provider.visuals().overlays().isAvailable() && player.getLocation().getWorld() != null) {
-                    var w = player.getLocation().getWorld();
-                    int cx = island.geometry().centerX();
-                    int cz = island.geometry().centerZ();
-                    int py = player.getLocation().getBlockY();
-                    provider.visuals().overlays().showCuboid(
-                            player,
-                            "radius_preview",
-                            new org.bukkit.Location(w, cx - applied, py - 4, cz - applied),
-                            new org.bukkit.Location(w, cx + applied + 1, py + 16, cz + applied + 1),
-                            Material.LIME_STAINED_GLASS,
-                            null,
-                            Component.text((applied * 2 + 1) + "x" + (applied * 2 + 1), NamedTextColor.GREEN),
-                            100L
-                    );
-                }
-                openRadiusMenu(player, island);
-            }, null);
-        });
-    }
-
-    @Override
-    public void openHomesMenu(Player player, Island island) {
-        UiConfig cfg = this.uiConfig;
-        boolean canManageHomes = canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS);
-        List<Map.Entry<String, IslandPoint>> sorted = new ArrayList<>(island.geometry().homes().entrySet());
-        sorted.sort((a, b) -> {
-            boolean ad = "default".equalsIgnoreCase(a.getKey());
-            boolean bd = "default".equalsIgnoreCase(b.getKey());
-            if (ad != bd) {
-                return ad ? -1 : 1;
-            }
-            return a.getKey().compareToIgnoreCase(b.getKey());
-        });
-
-        List<Item> entries = new ArrayList<>(sorted.size());
-        for (Map.Entry<String, IslandPoint> entry : sorted) {
-            String homeName = entry.getKey();
-            IslandPoint pt = entry.getValue();
-            boolean isDefault = "default".equalsIgnoreCase(homeName);
-            List<Component> lore = new ArrayList<>();
-            lore.add(UiItems.plain(String.format(Locale.ROOT, "%s (%d, %d, %d)",
-                    pt.worldName(), (int) Math.floor(pt.x()), (int) Math.floor(pt.y()), (int) Math.floor(pt.z())),
-                    NamedTextColor.GRAY));
-            if (isDefault) {
-                lore.add(msg(player, "ui.lore-home-default-only"));
-            } else if (canManageHomes) {
-                lore.add(msg(player, "ui.home-right-manage"));
-            }
-            MenuItemConfig homeEntryCfg = cfg.menuItem("homes", isDefault ? "main_entry" : "entry");
-            entries.add(Item.builder()
-                    .setItemProviderConstant(UiItems.fromConfig(
-                            homeEntryCfg,
-                            isDefault ? Material.RED_BED : Material.LIGHT_BLUE_BED,
-                            UiItems.plain(homeName, isDefault ? NamedTextColor.GOLD : NamedTextColor.AQUA),
-                            lore, isDefault, null, Placeholder.unparsed("home", homeName)))
-                    .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), homeEntryCfg);
-                        Player p = click.player();
-                        if (!isDefault && canManageHomes && click.clickType().isShiftClick()) {
-                            openConfirm(p, msg(p, "ui.confirm-delete-home-title"),
-                                    msg(p, "ui.confirm-delete-home-body", Placeholder.unparsed("home", homeName)),
-                                    () -> provider.islands().deleteHome(island, homeName).whenComplete((ok, err) ->
-                                            p.getScheduler().run(plugin, t -> openHomesMenu(p, island), null)));
-                            return;
-                        }
-                        if (!isDefault && canManageHomes && click.clickType().isRightClick()) {
-                            openTextInput(p, msg(p, "ui.home-rename-title", Placeholder.unparsed("home", homeName)),
-                                    msg(p, "ui.home-rename-prompt"), homeName, newName -> {
-                                        if (!newName.isBlank()) {
-                                            provider.islands().renameHome(island, homeName, newName.trim())
-                                                    .whenComplete((ok, err) ->
-                                                            p.getScheduler().run(plugin, t -> openHomesMenu(p, island), null));
-                                        }
-                                    });
-                            return;
-                        }
-                        p.closeInventory();
-                        provider.teleports().teleportWithWarmup(p,
-                                () -> provider.teleports().teleportToIsland(p, island, homeName));
-                    })
-                    .build());
-        }
-
-        Item addHomeBtn = canManageHomes
-                ? configuredButton("homes", "L", cfg.icon("homes", Material.LIME_BED), msg(player, "ui.btn-add-home"),
-                        List.of(msg(player, "ui.lore-add-home")), true, p ->
-                                openTextInput(p, msg(p, "ui.home-create-title"), msg(p, "ui.home-create-prompt"), "", name -> {
-                                    if (name.isBlank()) {
-                                        return;
-                                    }
-                                    if (!island.geometry().contains(p.getLocation().getBlockX(), p.getLocation().getBlockZ())) {
-                                        provider.messages().send(p, "ui.must-stand-inside");
-                                        return;
-                                    }
-                                    provider.islands().setHome(island, name.trim(), IslandPoint.of(p.getLocation()))
-                                            .whenComplete((v, err) -> {
-                                                if (err != null) {
-                                                    p.getScheduler().run(plugin, t -> sendAsyncError(p, err), null);
-                                                } else {
-                                                    p.getScheduler().run(plugin, t -> openHomesMenu(p, island), null);
-                                                }
-                                            });
-                                }))
-                : null;
-        Item resetHomesBtn = canManageHomes
-                ? configuredButton("homes", "R", Material.TNT, msg(player, "ui.btn-reset-homes"),
-                        List.of(msg(player, "ui.lore-reset-homes")), false, p ->
-                                openConfirm(p, msg(p, "ui.confirm-reset-homes-title"),
-                                        msg(p, "ui.confirm-reset-homes-body"),
-                                        () -> provider.islands().resetHomesToDefault(island).whenComplete((v, err) ->
-                                                p.getScheduler().run(plugin, t -> openHomesMenu(p, island), null))))
-                : null;
-
-        openPaginated(player, "homes", resolveTitle(player, "homes", "ui.homes-title"), entries, addHomeBtn, resetHomesBtn,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    private String formatMoney(double amount) {
-        return provider.economy().isAvailable()
-                ? provider.economy().format(amount)
-                : String.format(Locale.ROOT, "%.2f", amount);
-    }
-
-    private Item borderColorButton(Player viewer, Island island, BorderColor color, String itemKey, Material icon, PlayerProfile cur) {
-        boolean active = color == BorderColor.OFF ? !cur.borderEnabled() : (cur.borderEnabled() && cur.borderColor() == color);
-        return configuredButton("border", itemKey, icon, UiItems.plain(color.name(), NamedTextColor.AQUA),
-                List.of(msg(viewer, active ? "ui.state-enabled" : "ui.state-disabled")), active, p ->
-                        provider.players().updateBorder(p.getUniqueId(), color, color != BorderColor.OFF).thenRun(() ->
-                                p.getScheduler().run(plugin, t -> {
-                                    if (color == BorderColor.OFF) {
-                                        provider.visuals().borders().clearBorder(p);
-                                    } else {
-                                        provider.visuals().borders().applyBorder(p, island, color);
-                                    }
-                                    openBorderMenu(p, island);
-                                }, null)));
-    }
-
-    @Override
-    public void openBiomeMenu(Player player, Island island) {
-        UiConfig cfg = this.uiConfig;
-        boolean canEdit = canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS);
-        List<Biome> biomes = resolveConfiguredBiomes(cfg);
-        List<Item> entries = new ArrayList<>();
-        for (Biome biome : biomes) {
-            entries.add(configuredButton("biome", "entry", cfg.biomeIcon(biome),
-                    UiItems.plain(biome.getKey().getKey(), NamedTextColor.GREEN),
-                    List.of(canEdit ? msg(player, "ui.lore-click-biome") : msg(player, "ui.lore-read-only")),
-                    false, p -> {
-                        if (!canEdit) {
-                            provider.messages().send(p, "addon.error-no-perm");
-                            return;
-                        }
-                        p.closeInventory();
-                        provider.islands().setBiome(island, biome).whenComplete((v, err) ->
-                                p.getScheduler().run(plugin, t -> {
-                                    if (err != null) {
-                                        sendAsyncError(p, err);
-                                    } else {
-                                        provider.messages().send(p, "ui.biome-applied",
-                                                Placeholder.unparsed("biome", biome.getKey().getKey()));
-                                    }
-                                }, null));
-                    }, Placeholder.unparsed("biome", biome.getKey().getKey())));
-        }
-        openPaginated(player, "biome", resolveTitle(player, "biome", "ui.biome-title"), entries, null, null,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    private static List<Biome> resolveConfiguredBiomes(UiConfig cfg) {
-        var reg = RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME);
-        List<Biome> resolved = new ArrayList<>();
-        for (String key : cfg.curatedBiomes()) {
-            if (key == null || key.isBlank()) {
-                continue;
-            }
-            NamespacedKey ns = NamespacedKey.fromString(key.trim().toLowerCase(Locale.ROOT));
-            Biome b = ns != null ? reg.get(ns) : null;
-            if (b != null) {
-                resolved.add(b);
-            }
-        }
-        return resolved.isEmpty() ? CURATED_BIOMES : resolved;
-    }
-
-    @Override
-    public void openCoopsMenu(Player player, Island island) {
-        boolean canEdit = canManage(player, island, BuiltInPermissions.MANAGE_ROLES)
-                || canManage(player, island, BuiltInPermissions.KICK_MEMBER);
-        Instant now = Instant.now();
-        List<Item> entries = new ArrayList<>();
-        for (IslandCoop coop : island.membership().coops()) {
-            if (coop.isExpired(now)) {
-                continue;
-            }
-            String name = provider.players().resolveName(coop.playerId());
-            List<Component> lore = new ArrayList<>();
-            if (coop.expiresAt() != null) {
-                long mins = Math.max(1L, Duration.between(now, coop.expiresAt()).toMinutes());
-                lore.add(UiItems.plain(mins + "m remaining", NamedTextColor.AQUA));
-            } else {
-                lore.add(UiItems.plain("Permanent (until revoked)", NamedTextColor.AQUA));
-            }
-            if (canEdit) {
-                lore.add(msg(player, "ui.lore-coop-extend"));
-                lore.add(msg(player, "ui.lore-coop-revoke"));
-            } else {
-                lore.add(msg(player, "ui.lore-read-only"));
-            }
-            MenuItemConfig coopCfg = uiConfig.menuItem("coops", "entry");
-            entries.add(Item.builder()
-                    .setItemProviderConstant(UiItems.fromConfig(coopCfg, Material.PLAYER_HEAD,
-                            UiItems.plain(name, NamedTextColor.GREEN), lore, false, coop.playerId(),
-                            Placeholder.unparsed("player", name)))
-                    .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), coopCfg);
-                        if (!canEdit) {
-                            return;
-                        }
-                        Player actor = click.player();
-                        if (click.clickType().isShiftClick()) {
-                            provider.islands().removeCoop(island, coop.playerId()).thenRun(() ->
-                                    actor.getScheduler().run(plugin, t -> openCoopsMenu(actor, island), null));
-                            return;
-                        }
-                        Duration currentRemaining = coop.expiresAt() != null
-                                ? Duration.between(Instant.now(), coop.expiresAt())
-                                : Duration.ofMinutes(30);
-                        Duration nextDuration = (currentRemaining.isNegative() ? Duration.ZERO : currentRemaining)
-                                .plusMinutes(30);
-                        CoopGrantOptions nextOpts = new CoopGrantOptions(
-                                coop.templateId(),
-                                nextDuration,
-                                coop.revokeOnOwnerOffline(),
-                                coop.revokeOnAllMembersOffline(),
-                                coop.revokeOnCoopOffline()
-                        );
-                        provider.islands().updateCoop(island, coop.playerId(), nextOpts).thenRun(() ->
-                                actor.getScheduler().run(plugin, t -> openCoopsMenu(actor, island), null));
-                    })
-                    .build());
-        }
-        Item addCoopBtn = canEdit
-                ? configuredButton("coops", "L", Material.WRITABLE_BOOK, msg(player, "ui.btn-add-coop"),
-                        List.of(msg(player, "ui.lore-add-coop")), true, p ->
-                                openTextInput(p, msg(p, "ui.coop-add-title"), msg(p, "ui.coop-add-prompt"), "", target -> {
-                                    if (!target.isBlank()) {
-                                        p.performCommand("is coop add " + target.trim());
-                                    }
-                                }))
-                : null;
-        openPaginated(player, "coops", resolveTitle(player, "coops", "ui.coops-title"), entries, addCoopBtn, null,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    @Override
-    public void openTemplatesMenu(Player player, Island island) {
-        List<PermissionTemplate> templates = new ArrayList<>();
-        templates.addAll(provider.templates().listPresets());
-        templates.addAll(provider.templates().listOwnerTemplates(island.owner()));
-        List<Item> entries = new ArrayList<>();
-        for (PermissionTemplate tpl : templates) {
-            boolean isServer = tpl.source() == TemplateSource.SERVER_PRESET;
-            Material icon = isServer ? Material.WRITABLE_BOOK : Material.BOOK;
-            List<Component> lore = List.of(
-                    UiItems.plain("Key: " + tpl.key(), NamedTextColor.GRAY),
-                    UiItems.plain("Scope: " + tpl.scope().name() + " | Entries: " + tpl.entries().size(), NamedTextColor.AQUA),
-                    msg(player, "ui.lore-template-inspect")
-            );
-            entries.add(configuredButton("templates", isServer ? "preset_entry" : "entry", icon,
-                    UiItems.plain(tpl.displayName(), isServer ? NamedTextColor.GOLD : NamedTextColor.GREEN),
-                    lore, isServer, p -> {
-                        p.closeInventory();
-                        p.performCommand("is template info " + tpl.key());
-                    }, Placeholder.unparsed("key", tpl.key()), Placeholder.unparsed("name", tpl.displayName())));
-        }
-        openPaginated(player, "templates", resolveTitle(player, "templates", "ui.templates-title"), entries, null, null,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    @Override
-    public void openBansMenu(Player player, Island island) {
-        boolean canBan = canManage(player, island, BuiltInPermissions.BAN_PLAYER);
-        List<Item> entries = new ArrayList<>();
-        for (UUID bannedId : island.membership().banned()) {
-            String name = provider.players().resolveName(bannedId);
-            entries.add(configuredHeadButton("bans", "entry", bannedId, UiItems.plain(name, NamedTextColor.RED),
-                    List.of(canBan ? msg(player, "ui.lore-click-unban") : msg(player, "ui.lore-read-only")),
-                    false, p -> {
-                        if (!canBan) {
-                            return;
-                        }
-                        openConfirm(p, msg(p, "ui.confirm-unban-title"),
-                                msg(p, "ui.confirm-unban-body", Placeholder.unparsed("player", name)), () ->
-                                        provider.islands().unbanPlayer(island, bannedId).thenRun(() ->
-                                                p.getScheduler().run(plugin, t -> openBansMenu(p, island), null)));
-                    }, Placeholder.unparsed("player", name)));
-        }
-        Item addBanBtn = canBan
-                ? configuredButton("bans", "L", Material.ANVIL, msg(player, "ui.btn-add-ban"),
-                        List.of(msg(player, "ui.lore-add-ban")), true, p ->
-                                openTextInput(p, msg(p, "ui.ban-add-title"), msg(p, "ui.ban-add-prompt"), "", target -> {
-                                    if (!target.isBlank()) {
-                                        p.performCommand("is ban " + target.trim());
-                                    }
-                                }))
-                : null;
-        openPaginated(player, "bans", resolveTitle(player, "bans", "ui.bans-title"), entries, addBanBtn, null,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    @Override
-    public void openVisitorsMenu(Player player, Island island) {
-        boolean canManage = canManage(player, island, BuiltInPermissions.KICK_MEMBER);
-        List<Item> entries = new ArrayList<>();
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            if (island.membership().isTrusted(online.getUniqueId())) {
-                continue;
-            }
-            boolean onThisIsland = provider.spatial().getIslandAt(online.getLocation())
-                    .map(i -> i.id().equals(island.id())).orElse(false);
-            if (!onThisIsland) {
-                continue;
-            }
-            MenuItemConfig visitorCfg = uiConfig.menuItem("visitors", "entry");
-            entries.add(Item.builder()
-                    .setItemProviderConstant(UiItems.fromConfig(visitorCfg, Material.PLAYER_HEAD,
-                            UiItems.plain(online.getName(), NamedTextColor.YELLOW),
-                            canManage ? List.of(msg(player, "ui.lore-visitor-expel"), msg(player, "ui.lore-visitor-ban"))
-                                    : List.of(msg(player, "ui.lore-read-only")),
-                            false, online.getUniqueId(), Placeholder.unparsed("player", online.getName())))
-                    .addClickHandler(click -> {
-                        UiItems.playClickSound(click.player(), visitorCfg);
-                        if (!canManage) {
-                            return;
-                        }
-                        Player actor = click.player();
-                        if (click.clickType().isShiftClick()) {
-                            openConfirm(actor, msg(actor, "ui.confirm-ban-title"),
-                                    msg(actor, "ui.confirm-ban-body", Placeholder.unparsed("player", online.getName())), () ->
-                                            provider.islands().banPlayer(island, online.getUniqueId()).thenRun(() ->
-                                                    actor.getScheduler().run(plugin, t -> openVisitorsMenu(actor, island), null)));
-                        } else {
-                            provider.islands().expelPlayer(island, online.getUniqueId()).thenRun(() ->
-                                    actor.getScheduler().run(plugin, t -> openVisitorsMenu(actor, island), null));
-                        }
-                    })
-                    .build());
-        }
-        boolean allowVisitors = island.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW);
-        Item lockBtn = canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS)
-                ? configuredButton("visitors", allowVisitors ? "L" : "L_locked",
-                        allowVisitors ? Material.OAK_FENCE_GATE : Material.IRON_DOOR,
-                        msg(player, allowVisitors ? "ui.visitors-open" : "ui.visitors-locked"),
-                        List.of(msg(player, "ui.lore-click-toggle")), !allowVisitors, p ->
-                                provider.islands().setSetting(island, BuiltInSettings.VISITOR_ALLOW, !allowVisitors).thenRun(() ->
-                                        p.getScheduler().run(plugin, t -> openVisitorsMenu(p, island), null)))
-                : null;
-        Item expelAllBtn = canManage
-                ? configuredButton("visitors", "R", Material.TNT, msg(player, "ui.btn-expel-all"),
-                        List.of(msg(player, "ui.lore-expel-all")), false, p ->
-                                provider.islands().evacuateVisitors(island).thenAccept(count ->
-                                        p.getScheduler().run(plugin, t -> {
-                                            provider.messages().send(p, "ui.visitors-expelled-all",
-                                                    Placeholder.unparsed("count", String.valueOf(count)));
-                                            openVisitorsMenu(p, island);
-                                        }, null)))
-                : null;
-        openPaginated(player, "visitors", resolveTitle(player, "visitors", "ui.visitors-title"), entries, lockBtn, expelAllBtn,
-                () -> openMainPanel(player, island, resolveGameMode(island)));
-    }
-
-    @Override
-    public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
-        UiPreference pref = provider.players().getOrDefault(player.getUniqueId()).uiPreference();
-        if (dialogAdapter != null && pref != UiPreference.CHEST) {
-            dialogAdapter.showConfirm(plugin, player, title, body,
-                    msg(player, "ui.confirm-yes"), msg(player, "ui.confirm-no"), onConfirm);
-            return;
-        }
-        MenuConfig confirmMenu = uiConfig.menu("confirm");
-        Item filler = Item.simple(UiItems.fromConfig(confirmMenu != null ? confirmMenu.item("#") : null,
-                uiConfig.fillerMaterial(), Component.text(" "), List.of(), false, null));
-        Item yesBtn = configuredButton("confirm", "Y", Material.LIME_WOOL, msg(player, "ui.confirm-yes"), List.of(body), true, p -> {
-            p.closeInventory();
-            onConfirm.run();
-        });
-        Item noBtn = configuredButton("confirm", "N", Material.RED_WOOL, msg(player, "ui.confirm-no"), List.of(), false, Player::closeInventory);
-        String[] layout = sanitizeLayout(
-                confirmMenu != null ? confirmMenu.layout() : List.of(),
-                List.of("#########", "##Y###N##", "#########"));
-        NormalPane pane = Pane.builder(sharedCache.structure(layout))
-                .addIngredient('#', filler)
-                .addIngredient('Y', yesBtn)
-                .addIngredient('N', noBtn)
-                .build();
-        Component resolvedTitle = confirmMenu != null && confirmMenu.title() != null && !confirmMenu.title().isBlank()
-                ? UiItems.mm(confirmMenu.title(), Placeholder.component("title", title))
-                : title;
-        Window.builder(pane).setTitle(resolvedTitle).open(player);
-    }
-
+    @Override public void openSettingsMenu(Player player, Island island) { secondaryMenus.openSettingsMenu(player, island); }
+    @Override public void openWarpsMenu(Player player, @Nullable Island island) { secondaryMenus.openWarpsMenu(player, island); }
+    @Override public void openBorderMenu(Player player, Island island) { secondaryMenus.openBorderMenu(player, island); }
+    @Override public void openRadiusMenu(Player player, Island island) { secondaryMenus.openRadiusMenu(player, island); }
+    @Override public void openHomesMenu(Player player, Island island) { secondaryMenus.openHomesMenu(player, island); }
+    @Override public void openBiomeMenu(Player player, Island island) { secondaryMenus.openBiomeMenu(player, island); }
+    @Override public void openCoopsMenu(Player player, Island island) { secondaryMenus.openCoopsMenu(player, island); }
+    @Override public void openTemplatesMenu(Player player, Island island) { secondaryMenus.openTemplatesMenu(player, island); }
+    @Override public void openBansMenu(Player player, Island island) { secondaryMenus.openBansMenu(player, island); }
+    @Override public void openVisitorsMenu(Player player, Island island) { secondaryMenus.openVisitorsMenu(player, island); }
+    @Override public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) { secondaryMenus.openConfirm(player, title, body, onConfirm); }
     @Override
     public void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit) {
         UiPreference pref = provider.players().getOrDefault(player.getUniqueId()).uiPreference();

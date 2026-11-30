@@ -63,8 +63,8 @@ class BlueprintAndConfigCoverageTest {
         assertEquals(48.0, cfg.effectiveVisuals().npcViewDistance());
         assertTrue(cfg.effectiveAddons().extractBundledAddons());
 
-        Path rulesPath = tempDir.resolve("settings/protection_rules.yml");
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream("settings/protection_rules.yml")) {
+        Path rulesPath = tempDir.resolve("settings/protection-rules.yml");
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("settings/protection-rules.yml")) {
             assertNotNull(in, "Default protection-rules.yml resource must exist");
             Files.createDirectories(rulesPath.getParent()); Files.copy(in, rulesPath);
         }

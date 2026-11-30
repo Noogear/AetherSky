@@ -1,22 +1,22 @@
 # AetherSky 菜单配置 (settings) - Aether 声明式 YAML 格式
-Title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置
-Title-Update: 0
-Options:
-  Min-Click-Delay: 100
-  Shared-Pane: false
-Events:
-  Open:
+title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
   - 'sound: minecraft:block.chest.open'
-  Close:
+  close:
   - 'sound: minecraft:block.chest.close'
-Layout:
+layout:
 - '`#########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
 - '`<###B###>`'
-Icons:
+icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE

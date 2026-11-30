@@ -1,5 +1,7 @@
 package com.aether.sky.core.sync;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.storage.HikariStorageEngine;
@@ -18,9 +20,8 @@ class SqlClusterSyncBusTest {
 
     @Test
     void deliversPeerEventsFiltersSelfOriginAndPrunesOldEntries(@TempDir Path tempDir) throws Exception {
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "cluster", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "cluster" + ".db", "127.0.0.1", 3306, "cluster", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
 
         try (var io = Executors.newFixedThreadPool(2);
              HikariStorageEngine dbA = new HikariStorageEngine(dbCfg, tempDir, io);

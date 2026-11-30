@@ -298,7 +298,7 @@ class IslandLifecycleAndSafetyTest {
                 plugin, spatial, reg, templates, storage, directExecutors(),
                 () -> engine, id -> gm, 2, new NoOpClusterSyncBus("test"),
                 () -> new CoreConfig.IslandDefaultsSection(100, 0, false, "member", "roles/member",
-                        "co_owner", "roles/co_owner", "roles/guest", "settings/default", Map.of()),
+                        "co-owner", "roles/co-owner", "roles/guest", "settings/default", Map.of()),
                 () -> new CoreConfig.PlayerLifecycleSection(
                         new CoreConfig.ClearPolicy(false, false, false),
                         new CoreConfig.ClearPolicy(false, false, false),

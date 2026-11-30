@@ -257,7 +257,7 @@ class ProtectionCoverageTest {
         ProtectionRuleRegistryImpl rules = new ProtectionRuleRegistryImpl();
 
         ProtectionRulesConfig cfg = new ProtectionRulesConfig(
-                Map.of("BEACON", "admin_override", "LEVER", "none"),
+                Map.of("BEACON", "admin-override", "LEVER", "none"),
                 Map.of("TARGET", "none"),
                 List.of("RED_BED"),
                 List.of()
@@ -434,8 +434,8 @@ class ProtectionCoverageTest {
         assertEquals(100, coreCfg.islandDefaults().defaultCenterY());
         assertEquals("member", coreCfg.islandDefaults().defaultMemberRoleName());
         assertEquals("roles/member", coreCfg.islandDefaults().defaultMemberPreset());
-        assertEquals("co_owner", coreCfg.islandDefaults().defaultAdminRoleName());
-        assertEquals("roles/co_owner", coreCfg.islandDefaults().defaultAdminPreset());
+        assertEquals("co-owner", coreCfg.islandDefaults().defaultAdminRoleName());
+        assertEquals("roles/co-owner", coreCfg.islandDefaults().defaultAdminPreset());
         assertEquals("roles/guest", coreCfg.islandDefaults().defaultGuestTemplate());
         assertEquals("settings/default", coreCfg.islandDefaults().defaultSettingTemplate());
         assertEquals("roles/coop", coreCfg.coop().defaultTemplate());
@@ -446,8 +446,8 @@ class ProtectionCoverageTest {
         assertEquals(8, coreCfg.playerLifecycle().safeTeleportSearchRadiusY());
 
         // Verify packaged protection-rules.yml matches ProtectionRulesConfig schema with zero diagnostics warnings/errors (DEFECT-004)
-        Path rulesPath = tempDir.resolve("settings/protection_rules.yml");
-        try (var in = CoreConfig.class.getClassLoader().getResourceAsStream("settings/protection_rules.yml")) {
+        Path rulesPath = tempDir.resolve("settings/protection-rules.yml");
+        try (var in = CoreConfig.class.getClassLoader().getResourceAsStream("settings/protection-rules.yml")) {
             assertNotNull(in, "Missing packaged protection-rules.yml resource");
             Files.createDirectories(rulesPath.getParent()); Files.copy(in, rulesPath);
         }

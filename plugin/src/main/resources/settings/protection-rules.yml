@@ -1,6 +1,6 @@
 # AetherSky Protection Rules Override Configuration
 # Customize block-interaction and projectile-hit permission mappings (both individual Materials and Bukkit Block Tags).
-# Permission keys support short names (e.g. "redstone", "interact_block", "container_open", "block_break")
+# Permission keys support short names (e.g. "redstone", "interact-block", "container-open", "block-break")
 # or full namespaced keys (e.g. "aethersky:redstone", "addon:custom_perm"). Use "none" to exempt a block or tag.
 config-version: 1
 

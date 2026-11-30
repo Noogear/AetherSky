@@ -1,0 +1,52 @@
+# AetherSky 菜单配置 (radius) - Aether 声明式 YAML 格式
+title: ""
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+layout:
+- '`####I####`'
+- '`#123.456#`'
+- '`##C###M##`'
+- '`####B####`'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'I':
+    display:
+      material: BEACON
+  '1':
+    display:
+      material: RED_CONCRETE
+  '2':
+    display:
+      material: ORANGE_CONCRETE
+  '3':
+    display:
+      material: YELLOW_CONCRETE
+  '4':
+    display:
+      material: LIME_CONCRETE
+  '5':
+    display:
+      material: GREEN_CONCRETE
+  '6':
+    display:
+      material: EMERALD_BLOCK
+  'C':
+    display:
+      material: ANVIL
+  'M':
+    display:
+      material: GOLD_BLOCK
+  'B':
+    display:
+      material: ARROW

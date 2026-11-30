@@ -109,11 +109,11 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
                         resourceProvider,
                         DirectoryConfig.DefaultSeedPolicy.ONLY_WHEN_EMPTY,
                         "templates/roles/admin.yml",
-                        "templates/roles/co_owner.yml",
+                        "templates/roles/co-owner.yml",
                         "templates/roles/builder.yml",
                         "templates/roles/member.yml",
                         "templates/roles/coop.yml",
-                        "templates/roles/visitor_public.yml",
+                        "templates/roles/visitor-public.yml",
                         "templates/roles/guest.yml",
                         "templates/settings/default.yml",
                         "templates/settings/peaceful.yml"

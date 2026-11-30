@@ -1,0 +1,40 @@
+# AetherSky 菜单配置 (border) - Aether 声明式 YAML 格式
+title: ""
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+layout:
+- '`#########`'
+- '`#.1.2.3.#`'
+- '`##4###D##`'
+- '`####B####`'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '.':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '1':
+    display:
+      material: BLUE_STAINED_GLASS
+  '2':
+    display:
+      material: GREEN_STAINED_GLASS
+  '3':
+    display:
+      material: RED_STAINED_GLASS
+  '4':
+    display:
+      material: BARRIER
+  'D':
+    display:
+      material: PISTON
+  'B':
+    display:
+      material: ARROW

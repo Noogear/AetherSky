@@ -1,5 +1,7 @@
 package com.aether.sky.core.storage;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.IslandWarp;
@@ -29,9 +31,8 @@ class DatabaseBackupServiceTest {
         Files.createDirectories(db1Dir);
         Files.createDirectories(db2Dir);
 
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "backup", "root", "", 1, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "backup" + ".db", "127.0.0.1", 3306, "backup", "root", "", "aethersky_"
+        , false, true, 1, 1200L);
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         UUID islandId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();

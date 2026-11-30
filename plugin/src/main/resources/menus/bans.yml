@@ -1,0 +1,31 @@
+# AetherSky 菜单配置 (bans) - Aether 声明式 YAML 格式
+title: ""
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+layout:
+- '`L#######R`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`###<B>###`'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  '<':
+    display:
+      material: ARROW
+  '>':
+    display:
+      material: ARROW
+  'B':
+    display:
+      material: BARRIER
+  'L':
+    display:
+      material: ANVIL

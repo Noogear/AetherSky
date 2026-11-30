@@ -1,5 +1,7 @@
 package com.aether.sky.core.infra;
 
+import com.aether.config.common.DatabaseConfigSection;
+
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.island.Island;
@@ -48,9 +50,8 @@ class SchemaV5AndCoreInfraTest {
     @Test
     void auditLogAndPersistentCooldownsRoundTripAcrossRestart(@TempDir Path tempDir) throws Exception {
         ExecutorService io = Executors.newSingleThreadExecutor();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_v5", "root", "", 4, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_v5" + ".db", "127.0.0.1", 3306, "aethersky_v5", "root", "", "aethersky_"
+        , false, true, 4, 1200L);
         UUID islandId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
         UUID targetId = UUID.randomUUID();
@@ -101,9 +102,8 @@ class SchemaV5AndCoreInfraTest {
     @Test
     void clusterDistributedLocksAndTeamChatPayloadSync(@TempDir Path tempDir) throws Exception {
         ExecutorService io = Executors.newSingleThreadExecutor();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_sync_v5", "root", "", 4, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_sync_v5" + ".db", "127.0.0.1", 3306, "aethersky_sync_v5", "root", "", "aethersky_"
+        , false, true, 4, 1200L);
         HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
         try {
             SqlClusterSyncBus nodeA = new SqlClusterSyncBus(storage, "node-A", 60);
@@ -146,7 +146,7 @@ class SchemaV5AndCoreInfraTest {
         modifiers.registerProvider("upgrade-addon", new IslandModifierService.ModifierProvider() {
             @Override
             public double multiplier(Island island, String modifierKey) {
-                return "crop_growth".equals(modifierKey) ? 1.5 : 1.0;
+                return "crop-growth".equals(modifierKey) ? 1.5 : 1.0;
             }
 
             @Override
@@ -177,7 +177,7 @@ class SchemaV5AndCoreInfraTest {
         // Typed entity limit: villager = 12
         assertEquals(12, resolver.resolveEntityLimit(island, vip, EntityType.VILLAGER));
         // Multiplier resolution
-        assertEquals(1.5, modifiers.resolveMultiplier(island, "crop_growth", 1.0), 0.0001);
+        assertEquals(1.5, modifiers.resolveMultiplier(island, "crop-growth", 1.0), 0.0001);
 
         CoreProfiler profiler = new CoreProfiler();
         profiler.recordProtectionCheck(true, 5_000L);
@@ -253,9 +253,8 @@ class SchemaV5AndCoreInfraTest {
         assertEquals(0, presence.remoteOnlineCount());
 
         ExecutorService io = Executors.newSingleThreadExecutor();
-        CoreConfig.DatabaseSection dbCfg = new CoreConfig.DatabaseSection(
-                CoreConfig.DatabaseType.SQLITE, "127.0.0.1", 3306, "aethersky_hk", "root", "", 4, "aethersky_"
-        );
+        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_hk" + ".db", "127.0.0.1", 3306, "aethersky_hk", "root", "", "aethersky_"
+        , false, true, 4, 1200L);
         HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
         try {
             AuditLogServiceImpl audit = new AuditLogServiceImpl(storage);

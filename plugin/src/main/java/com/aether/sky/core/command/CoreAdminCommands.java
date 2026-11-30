@@ -102,7 +102,7 @@ public final class CoreAdminCommands {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aethersky")
                 .requires(src -> src.getSender().hasPermission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
-                .then(Commands.literal("save").executes(ctx -> dbFlush(core, ctx.getSource().getSender())))
+                .then(Commands.literal("save").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())))
                 .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))
                 .then(Commands.literal("housekeeping")
                         .then(Commands.literal("run").executes(ctx -> runHousekeeping(core, ctx.getSource().getSender()))))
@@ -147,15 +147,15 @@ public final class CoreAdminCommands {
                         .then(Commands.literal("list").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
                         .then(Commands.literal("info")
                                 .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> addonInfo(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.addonInfo(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "id")))))
                         .then(Commands.literal("reload")
                                 .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> addonReload(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.addonReload(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "id")))))
                         .then(Commands.literal("unload")
                                 .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> addonUnload(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.addonUnload(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "id"))))))
                 .then(Commands.literal("info")
                         .executes(ctx -> showSystemInfo(core, ctx.getSource().getSender()))
@@ -167,8 +167,8 @@ public final class CoreAdminCommands {
                 .then(Commands.literal("bypass").executes(ctx -> toggleBypass(core, ctx.getSource().getSender())))
                 .then(Commands.literal("why").executes(ctx -> toggleWhy(core, ctx.getSource().getSender())))
                 .then(Commands.literal("setspawn").executes(ctx -> setServerSpawn(core, ctx.getSource().getSender())))
-                .then(Commands.literal("clearspawn").executes(ctx -> clearServerSpawn(core, ctx.getSource().getSender())))
-                .then(Commands.literal("safeloc").executes(ctx -> checkSafeLocation(core, ctx.getSource().getSender())))
+                .then(Commands.literal("clearspawn").executes(ctx -> CoreAdminHandlers.clearServerSpawn(core, ctx.getSource().getSender())))
+                .then(Commands.literal("safeloc").executes(ctx -> CoreAdminHandlers.checkSafeLocation(core, ctx.getSource().getSender())))
                 .then(Commands.literal("spawn")
                         .executes(ctx -> spawnSelf(core, ctx.getSource().getSender()))
                         .then(Commands.argument("player", StringArgumentType.word())
@@ -220,25 +220,25 @@ public final class CoreAdminCommands {
                 .then(Commands.literal("evacuate")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
-                                .executes(ctx -> adminEvacuate(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminEvacuate(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "player")))))
                 .then(Commands.literal("resethomes")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
-                                .executes(ctx -> adminResetHomes(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminResetHomes(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "player")))))
                 .then(Commands.literal("setname")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .then(Commands.argument("name", StringArgumentType.greedyString())
-                                        .executes(ctx -> adminSetName(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.adminSetName(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "name"))))))
                 .then(Commands.literal("setdesc")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .then(Commands.argument("description", StringArgumentType.greedyString())
-                                        .executes(ctx -> adminSetDesc(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.adminSetDesc(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "description"))))))
                 .then(Commands.literal("setowner")
@@ -299,68 +299,68 @@ public final class CoreAdminCommands {
                                 .then(Commands.argument("setting", StringArgumentType.word())
                                         .suggests(settingSuggestions)
                                         .then(Commands.argument("value", BoolArgumentType.bool())
-                                                .executes(ctx -> adminSetSetting(core, ctx.getSource().getSender(),
+                                                .executes(ctx -> CoreAdminHandlers.adminSetSetting(core, ctx.getSource().getSender(),
                                                         StringArgumentType.getString(ctx, "player"),
                                                         StringArgumentType.getString(ctx, "setting"),
                                                         BoolArgumentType.getBool(ctx, "value")))))))
                 .then(Commands.literal("lock")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
-                                .executes(ctx -> adminSetLock(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminSetLock(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "player"), true))))
                 .then(Commands.literal("open")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
-                                .executes(ctx -> adminSetLock(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminSetLock(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "player"), false))))
                 .then(Commands.literal("undelete")
-                        .executes(ctx -> listSoftDeleted(core, ctx.getSource().getSender()))
+                        .executes(ctx -> CoreAdminHandlers.listSoftDeleted(core, ctx.getSource().getSender()))
                         .then(Commands.argument("islandId", StringArgumentType.word())
-                                .executes(ctx -> adminUndelete(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminUndelete(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "islandId")))))
                 .then(Commands.literal("purge")
                         .then(Commands.literal("protect")
-                                .executes(ctx -> togglePurgeProtectHere(core, ctx.getSource().getSender()))
+                                .executes(ctx -> CoreAdminHandlers.togglePurgeProtectHere(core, ctx.getSource().getSender()))
                                 .then(Commands.argument("player", StringArgumentType.word())
                                         .suggests(onlinePlayers)
-                                        .executes(ctx -> togglePurgeProtectPlayer(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.togglePurgeProtectPlayer(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player")))))
                         .then(Commands.argument("days", IntegerArgumentType.integer(1, 3650))
-                                .executes(ctx -> adminPurge(core, ctx.getSource().getSender(),
+                                .executes(ctx -> CoreAdminHandlers.adminPurge(core, ctx.getSource().getSender(),
                                         IntegerArgumentType.getInteger(ctx, "days")))))
                 .then(Commands.literal("setresets")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .then(Commands.argument("count", IntegerArgumentType.integer(0, 10000))
-                                        .executes(ctx -> adminSetResets(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.adminSetResets(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "player"),
                                                 IntegerArgumentType.getInteger(ctx, "count"))))))
                 .then(Commands.literal("spy")
-                        .executes(ctx -> toggleSpy(core, ctx.getSource().getSender())))
+                        .executes(ctx -> CoreAdminHandlers.toggleSpy(core, ctx.getSource().getSender())))
                 .then(CoreAdminBlueprintCommands.buildSchemBranch(core, gameModes))
                 .then(CoreAdminBlueprintCommands.buildBlueprintBranch(core, gameModes))
                 .then(Commands.literal("cluster")
-                        .then(Commands.literal("status").executes(ctx -> clusterStatus(core, ctx.getSource().getSender())))
-                        .then(Commands.literal("poll").executes(ctx -> clusterPoll(core, ctx.getSource().getSender())))
-                        .then(Commands.literal("prune").executes(ctx -> clusterPrune(core, ctx.getSource().getSender()))))
+                        .then(Commands.literal("status").executes(ctx -> CoreAdminHandlers.clusterStatus(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("poll").executes(ctx -> CoreAdminHandlers.clusterPoll(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("prune").executes(ctx -> CoreAdminHandlers.clusterPrune(core, ctx.getSource().getSender()))))
                 .then(Commands.literal("db")
-                        .then(Commands.literal("status").executes(ctx -> dbStatus(core, ctx.getSource().getSender())))
-                        .then(Commands.literal("flush").executes(ctx -> dbFlush(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("status").executes(ctx -> CoreAdminHandlers.dbStatus(core, ctx.getSource().getSender())))
+                        .then(Commands.literal("flush").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())))
                         .then(Commands.literal("export")
-                                .executes(ctx -> dbExport(core, ctx.getSource().getSender(), null))
+                                .executes(ctx -> CoreAdminHandlers.dbExport(core, ctx.getSource().getSender(), null))
                                 .then(Commands.argument("file", StringArgumentType.word())
-                                        .executes(ctx -> dbExport(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.dbExport(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "file")))))
                         .then(Commands.literal("import")
                                 .then(Commands.argument("file", StringArgumentType.word())
-                                        .executes(ctx -> dbImport(core, ctx.getSource().getSender(),
+                                        .executes(ctx -> CoreAdminHandlers.dbImport(core, ctx.getSource().getSender(),
                                                 StringArgumentType.getString(ctx, "file"))))));
 
         CoreAdminExtendedCommands.attachAll(root, core, onlinePlayers);
         registrar.register(root, "AetherSky core administration command", List.of("as", "asky"));
     }
 
-    private static int reloadAll(AetherSkyCore core, CommandSender sender) {
+    static int reloadAll(AetherSkyCore core, CommandSender sender) {
         Locale locale = localeOf(sender);
         long start = System.nanoTime();
         core.reloadAll().whenComplete((v, err) -> {
@@ -375,7 +375,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int listAddons(AetherSkyCore core, CommandSender sender) {
+    static int listAddons(AetherSkyCore core, CommandSender sender) {
         Locale locale = localeOf(sender);
         var addons = core.addons().addons();
         if (addons.isEmpty()) {
@@ -399,7 +399,7 @@ public final class CoreAdminCommands {
 
 
 
-    private static int snapshotCreate(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String label) {
+    static int snapshotCreate(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String label) {
         Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islandOpt.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
@@ -418,7 +418,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int snapshotList(AetherSkyCore core, CommandSender sender, String playerName) {
+    static int snapshotList(AetherSkyCore core, CommandSender sender, String playerName) {
         Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islandOpt.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
@@ -437,7 +437,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int snapshotRestore(AetherSkyCore core, CommandSender sender, String playerName, String name) {
+    static int snapshotRestore(AetherSkyCore core, CommandSender sender, String playerName, String name) {
         Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islandOpt.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
@@ -456,7 +456,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int snapshotDelete(AetherSkyCore core, CommandSender sender, String playerName, String name) {
+    static int snapshotDelete(AetherSkyCore core, CommandSender sender, String playerName, String name) {
         Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islandOpt.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
@@ -468,7 +468,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int runHousekeeping(AetherSkyCore core, CommandSender sender) {
+    static int runHousekeeping(AetherSkyCore core, CommandSender sender) {
         core.housekeeping().runOnce().whenComplete((res, err) -> {
             if (err != null) {
                 core.messages().send(sender, localeOf(sender), "admin.housekeeping-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
@@ -482,7 +482,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int regionsAction(AetherSkyCore core, CommandSender sender, String worldName, boolean purge) {
+    static int regionsAction(AetherSkyCore core, CommandSender sender, String worldName, boolean purge) {
         World world = Bukkit.getWorld(worldName);
         if (world == null) {
             core.messages().send(sender, localeOf(sender), "admin.world-not-loaded", Placeholder.unparsed("world", worldName));
@@ -507,7 +507,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkRadius) {
+    static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkRadius) {
         Optional<GameModeAddon> gm = core.addons().getGameMode(gmId);
         if (gm.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", gmId));
@@ -529,7 +529,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int pregenStatus(AetherSkyCore core, CommandSender sender) {
+    static int pregenStatus(AetherSkyCore core, CommandSender sender) {
         var st = core.chunkPregen().status();
         core.messages().send(sender, localeOf(sender), "admin.pregen-status",
                 Placeholder.unparsed("running", String.valueOf(st.running())),
@@ -539,13 +539,13 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int pregenStop(AetherSkyCore core, CommandSender sender) {
+    static int pregenStop(AetherSkyCore core, CommandSender sender) {
         boolean stopped = core.chunkPregen().cancel();
         core.messages().send(sender, localeOf(sender), stopped ? "admin.pregen-stopped" : "admin.pregen-not-running");
         return 1;
     }
 
-    private static int dumpDiagnostics(AetherSkyCore core, CommandSender sender) {
+    static int dumpDiagnostics(AetherSkyCore core, CommandSender sender) {
         core.diagnostics().writeDump().whenComplete((path, err) -> {
             if (err != null) {
                 core.messages().send(sender, localeOf(sender), "admin.dump-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
@@ -556,7 +556,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int showAudit(AetherSkyCore core, CommandSender sender, String playerName, int limit) {
+    static int showAudit(AetherSkyCore core, CommandSender sender, String playerName, int limit) {
         Optional<Island> islandOpt = resolveIslandByPlayer(core, sender, playerName);
         if (islandOpt.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.island-not-found", Placeholder.unparsed("player", playerName));
@@ -586,7 +586,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int showSystemInfo(AetherSkyCore core, CommandSender sender) {
+    static int showSystemInfo(AetherSkyCore core, CommandSender sender) {
         core.messages().send(sender, localeOf(sender), "admin.info",
                 Placeholder.unparsed("runtime", core.isFolia() ? "Folia" : "Paper"),
                 Placeholder.unparsed("engine", core.worldEdit().engineId()),
@@ -597,7 +597,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int toggleBypass(AetherSkyCore core, CommandSender sender) {
+    static int toggleBypass(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player != null) {
             core.messages().send(player, core.toggleBypass(player) ? "admin.bypass-enabled" : "admin.bypass-disabled");
@@ -605,7 +605,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int toggleWhy(AetherSkyCore core, CommandSender sender) {
+    static int toggleWhy(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player != null) {
             core.messages().send(player, core.toggleDebug(player) ? "admin.why-enabled" : "admin.why-disabled");
@@ -613,7 +613,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int setServerSpawn(AetherSkyCore core, CommandSender sender) {
+    static int setServerSpawn(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player == null) {
             return 1;
@@ -627,7 +627,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int spawnSelf(AetherSkyCore core, CommandSender sender) {
+    static int spawnSelf(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player != null) {
             core.teleports().teleportToSpawn(player).thenAccept(ok ->
@@ -636,7 +636,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int spawnOther(AetherSkyCore core, CommandSender sender, String name) {
+    static int spawnOther(AetherSkyCore core, CommandSender sender, String name) {
         Player target = Bukkit.getPlayerExact(name);
         if (target == null) {
             core.messages().send(sender, localeOf(sender), "admin.unknown-player", Placeholder.unparsed("player", name));
@@ -649,7 +649,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int inspectHere(AetherSkyCore core, CommandSender sender) {
+    static int inspectHere(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player == null) {
             return 1;
@@ -663,12 +663,12 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int inspectPlayerIsland(AetherSkyCore core, CommandSender sender, String playerName) {
+    static int inspectPlayerIsland(AetherSkyCore core, CommandSender sender, String playerName) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl -> sendIslandDetail(core, sender, isl));
         return 1;
     }
 
-    private static void sendIslandDetail(AetherSkyCore core, CommandSender sender, Island isl) {
+    static void sendIslandDetail(AetherSkyCore core, CommandSender sender, Island isl) {
         core.messages().send(sender, localeOf(sender), "admin.inspect-body",
                 Placeholder.unparsed("id", isl.id().toString()),
                 Placeholder.unparsed("gamemode", isl.gameModeId()),
@@ -689,7 +689,7 @@ public final class CoreAdminCommands {
                 Placeholder.unparsed("homes", String.valueOf(isl.geometry().homes().size())));
     }
 
-    private static int adminTp(AetherSkyCore core, CommandSender sender, String playerName, String dimRaw) {
+    static int adminTp(AetherSkyCore core, CommandSender sender, String playerName, String dimRaw) {
         Player admin = requirePlayer(core, sender);
         Optional<Island> islOpt = admin != null ? resolveIslandByPlayer(core, sender, playerName) : Optional.empty();
         if (admin == null || islOpt.isEmpty()) {
@@ -732,7 +732,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminCreate(AetherSkyCore core, CommandSender sender, String playerName,
+    static int adminCreate(AetherSkyCore core, CommandSender sender, String playerName,
                                    @Nullable String gameModeId, @Nullable String schematic) {
         UUID targetId = resolvePlayerUuid(core, sender, playerName);
         GameModeAddon gm = targetId != null ? resolveGameMode(core, sender, gameModeId) : null;
@@ -743,7 +743,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminDelete(AetherSkyCore core, CommandSender sender, String playerName, boolean hard) {
+    static int adminDelete(AetherSkyCore core, CommandSender sender, String playerName, boolean hard) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
                 runAsync(core, sender, localeOf(sender),
                         hard ? core.islands().hardDeleteIsland(isl) : core.islands().deleteIsland(isl),
@@ -751,7 +751,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminReset(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String schematic) {
+    static int adminReset(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String schematic) {
         Player actor = sender instanceof Player p ? p : null;
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
                 runAsync(core, sender, localeOf(sender), core.islands().resetIsland(isl, actor, schematic),
@@ -759,7 +759,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminSetOwner(AetherSkyCore core, CommandSender sender, String islandPlayer, String newOwnerName) {
+    static int adminSetOwner(AetherSkyCore core, CommandSender sender, String islandPlayer, String newOwnerName) {
         Optional<Island> islOpt = resolveIslandByPlayer(core, sender, islandPlayer);
         UUID newOwnerId = resolvePlayerUuid(core, sender, newOwnerName);
         if (islOpt.isPresent() && newOwnerId != null) {
@@ -769,7 +769,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminAddMember(AetherSkyCore core, CommandSender sender, String islandPlayer, String targetName) {
+    static int adminAddMember(AetherSkyCore core, CommandSender sender, String islandPlayer, String targetName) {
         Optional<Island> islOpt = resolveIslandByPlayer(core, sender, islandPlayer);
         UUID targetId = resolvePlayerUuid(core, sender, targetName);
         if (islOpt.isPresent() && targetId != null) {
@@ -779,7 +779,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminKickMember(AetherSkyCore core, CommandSender sender, String islandPlayer, String targetName) {
+    static int adminKickMember(AetherSkyCore core, CommandSender sender, String islandPlayer, String targetName) {
         Optional<Island> islOpt = resolveIslandByPlayer(core, sender, islandPlayer);
         UUID targetId = resolvePlayerUuid(core, sender, targetName);
         if (islOpt.isEmpty() || targetId == null) {
@@ -794,7 +794,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminSetRadius(AetherSkyCore core, CommandSender sender, String playerName, int radius) {
+    static int adminSetRadius(AetherSkyCore core, CommandSender sender, String playerName, int radius) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
                 runRadiusAsync(core, sender, core.islands().setProtectionRadius(isl, radius), () ->
                         core.messages().send(sender, localeOf(sender), "admin.radius-updated",
@@ -805,7 +805,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminSetMaxRadius(AetherSkyCore core, CommandSender sender, String playerName, int maxRadius) {
+    static int adminSetMaxRadius(AetherSkyCore core, CommandSender sender, String playerName, int maxRadius) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
                 runRadiusAsync(core, sender, core.islands().setMaxRadius(isl, maxRadius), () ->
                         core.messages().send(sender, localeOf(sender), "admin.max-radius-updated",
@@ -815,7 +815,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static void runRadiusAsync(AetherSkyCore core, CommandSender sender, CompletableFuture<Void> future, Runnable onSuccess) {
+    static void runRadiusAsync(AetherSkyCore core, CommandSender sender, CompletableFuture<Void> future, Runnable onSuccess) {
         Locale locale = localeOf(sender);
         future.whenComplete((v, err) -> {
             if (err == null) {
@@ -839,7 +839,7 @@ public final class CoreAdminCommands {
     }
 
     @SuppressWarnings("UnstableApiUsage")
-    private static int adminSetBiome(
+    static int adminSetBiome(
             AetherSkyCore core,
             CommandSender sender,
             String playerName,
@@ -868,322 +868,6 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private static int adminSetSetting(AetherSkyCore core, CommandSender sender, String playerName, String settingKey, boolean value) {
-        Locale locale = localeOf(sender);
-        Optional<Island> islOpt = resolveIslandByPlayer(core, sender, playerName);
-        if (islOpt.isEmpty()) {
-            return 1;
-        }
-        Optional<IslandSetting> setting = core.permissions().getSetting(settingKey);
-        if (setting.isEmpty()) {
-            core.messages().send(sender, locale, "admin.unknown-setting", Placeholder.unparsed("setting", settingKey));
-            return 1;
-        }
-        runAsync(core, sender, locale, core.islands().setSetting(islOpt.get(), setting.get(), value),
-                "admin.setting-updated", Placeholder.unparsed("player", playerName),
-                Placeholder.unparsed("setting", setting.get().key().getKey()), Placeholder.unparsed("value", String.valueOf(value)));
-        return 1;
-    }
-
-    private static int adminSetLock(AetherSkyCore core, CommandSender sender, String playerName, boolean lock) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().setSetting(isl, BuiltInSettings.VISITOR_ALLOW, !lock),
-                        lock ? "admin.island-locked" : "admin.island-opened", Placeholder.unparsed("player", playerName)));
-        return 1;
-    }
-
-    private static int listSoftDeleted(AetherSkyCore core, CommandSender sender) {
-        Locale locale = localeOf(sender);
-        var list = core.mutableIslands().softDeletedIslandsSnapshot();
-        if (list.isEmpty()) {
-            core.messages().send(sender, locale, "admin.undelete-empty");
-            return 1;
-        }
-        for (IslandImpl isl : list) {
-            core.messages().send(sender, locale, "admin.undelete-entry",
-                    Placeholder.unparsed("id", isl.id().toString()),
-                    Placeholder.unparsed("owner", core.players().resolveName(isl.owner())),
-                    Placeholder.unparsed("gamemode", isl.gameModeId()));
-        }
-        return 1;
-    }
-
-    private static int adminUndelete(AetherSkyCore core, CommandSender sender, String rawId) {
-        Locale locale = localeOf(sender);
-        UUID id;
-        try {
-            id = UUID.fromString(rawId.trim());
-        } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, locale, "admin.undelete-not-found", Placeholder.unparsed("id", rawId));
-            return 1;
-        }
-        core.islands().undeleteIsland(id).whenComplete((ok, err) -> {
-            if (err != null || !Boolean.TRUE.equals(ok)) {
-                core.messages().send(sender, locale, "admin.undelete-not-found", Placeholder.unparsed("id", id.toString()));
-            } else {
-                core.messages().send(sender, locale, "admin.undelete-done", Placeholder.unparsed("id", id.toString()));
-            }
-        });
-        return 1;
-    }
-
-    private static int adminPurge(AetherSkyCore core, CommandSender sender, int days) {
-        Locale locale = localeOf(sender);
-        core.islands().purgeInactiveIslands(Duration.ofDays(days)).whenComplete((count, err) -> {
-            if (err != null) {
-                core.messages().send(sender, locale, "admin.action-failed",
-                        Placeholder.unparsed("error", String.valueOf(err.getMessage())));
-            } else {
-                core.messages().send(sender, locale, "admin.purge-done",
-                        Placeholder.unparsed("count", String.valueOf(count)));
-            }
-        });
-        return 1;
-    }
-
-    private static int togglePurgeProtectHere(AetherSkyCore core, CommandSender sender) {
-        Player p = requirePlayer(core, sender);
-        if (p == null) {
-            return 1;
-        }
-        Optional<Island> isl = core.spatial().getIslandAt(p.getLocation());
-        if (isl.isEmpty()) {
-            core.messages().send(sender, localeOf(sender), "admin.no-island-here");
-            return 1;
-        }
-        return applyPurgeProtect(core, sender, isl.get(), core.players().resolveName(isl.get().owner()));
-    }
-
-    private static int togglePurgeProtectPlayer(AetherSkyCore core, CommandSender sender, String playerName) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl -> applyPurgeProtect(core, sender, isl, playerName));
-        return 1;
-    }
-
-    private static int applyPurgeProtect(AetherSkyCore core, CommandSender sender, Island isl, String ownerLabel) {
-        boolean next = !Boolean.TRUE.equals(isl.meta().get(IslandManagerImpl.KEY_PURGE_PROTECTED).orElse(false));
-        isl.meta().set(IslandManagerImpl.KEY_PURGE_PROTECTED, next);
-        core.messages().send(sender, localeOf(sender), "admin.purge-protect-toggled",
-                Placeholder.unparsed("player", ownerLabel),
-                Placeholder.unparsed("state", String.valueOf(next)));
-        return 1;
-    }
-
-    private static int adminSetResets(AetherSkyCore core, CommandSender sender, String playerName, int count) {
-        UUID pid = resolvePlayerUuid(core, sender, playerName);
-        if (pid != null) {
-            runAsync(core, sender, localeOf(sender), core.players().setResetCount(pid, count),
-                    "admin.setresets-done", Placeholder.unparsed("player", playerName),
-                    Placeholder.unparsed("count", String.valueOf(count)));
-        }
-        return 1;
-    }
-
-    private static int toggleSpy(AetherSkyCore core, CommandSender sender) {
-        Player p = requirePlayer(core, sender);
-        if (p != null) {
-            core.messages().send(p, core.teamChat().toggleSpy(p.getUniqueId()) ? "admin.spy-enabled" : "admin.spy-disabled");
-        }
-        return 1;
-    }
-
-    private static int clearServerSpawn(AetherSkyCore core, CommandSender sender) {
-        runAsync(core, sender, localeOf(sender), core.teleports().setServerSpawn(null), "admin.spawn-cleared");
-        return 1;
-    }
-
-    private static int checkSafeLocation(AetherSkyCore core, CommandSender sender) {
-        Player p = requirePlayer(core, sender);
-        if (p == null) return 1;
-        core.teleports().findSafeLocation(IslandPoint.of(p.getLocation())).thenAccept(opt -> {
-            if (opt.isPresent()) {
-                IslandPoint pt = opt.get();
-                core.messages().send(p, "admin.safeloc-found",
-                        Placeholder.unparsed("world", pt.worldName()),
-                        Placeholder.unparsed("x", String.format(Locale.ROOT, "%.1f", pt.x())),
-                        Placeholder.unparsed("y", String.format(Locale.ROOT, "%.1f", pt.y())),
-                        Placeholder.unparsed("z", String.format(Locale.ROOT, "%.1f", pt.z())));
-            } else {
-                core.messages().send(p, "admin.safeloc-none");
-            }
-        });
-        return 1;
-    }
-
-    private static int adminEvacuate(AetherSkyCore core, CommandSender sender, String playerName) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                core.islands().evacuateVisitors(isl).thenAccept(count ->
-                        core.messages().send(sender, localeOf(sender), "admin.evacuated",
-                                Placeholder.unparsed("player", playerName),
-                                Placeholder.unparsed("count", String.valueOf(count)))));
-        return 1;
-    }
-
-    private static int adminResetHomes(AetherSkyCore core, CommandSender sender, String playerName) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().resetHomesToDefault(isl),
-                        "admin.homes-reset", Placeholder.unparsed("player", playerName)));
-        return 1;
-    }
-
-    private static int adminSetName(AetherSkyCore core, CommandSender sender, String playerName, String name) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().setName(isl, name),
-                        "admin.name-updated", Placeholder.unparsed("player", playerName),
-                        Placeholder.unparsed("name", name)));
-        return 1;
-    }
-
-    private static int adminSetDesc(AetherSkyCore core, CommandSender sender, String playerName, String desc) {
-        resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runAsync(core, sender, localeOf(sender), core.islands().setDescription(isl, desc),
-                        "admin.desc-updated", Placeholder.unparsed("player", playerName)));
-        return 1;
-    }
-
-    private static int addonInfo(AetherSkyCore core, CommandSender sender, String id) {
-        Locale loc = localeOf(sender);
-        Optional<AetherAddon> opt = core.addons().getAddon(id);
-        if (opt.isEmpty()) {
-            core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
-            return 1;
-        }
-        var d = opt.get().context().description();
-        core.messages().send(sender, loc, "admin.addon-info",
-                Placeholder.unparsed("id", d.id()),
-                Placeholder.unparsed("name", d.name()),
-                Placeholder.unparsed("version", d.version()),
-                Placeholder.unparsed("state", opt.get().state().name()),
-                Placeholder.unparsed("authors", String.join(", ", d.authors())));
-        return 1;
-    }
-
-    private static int addonReload(AetherSkyCore core, CommandSender sender, String id) {
-        Locale loc = localeOf(sender);
-        core.addons().reloadAddonAsync(id).thenCompose(ok -> {
-            if (!Boolean.TRUE.equals(ok)) {
-                return java.util.concurrent.CompletableFuture.completedFuture(false);
-            }
-            return core.blueprints().reloadBundles().thenApply(c -> true);
-        }).whenComplete((ok, err) -> {
-            if (err != null) {
-                core.messages().send(sender, loc, "admin.reload-failed",
-                        Placeholder.unparsed("error", String.valueOf(err.getMessage())));
-            } else if (Boolean.TRUE.equals(ok)) {
-                core.messages().send(sender, loc, "admin.addon-reloaded", Placeholder.unparsed("id", id));
-            } else {
-                core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
-            }
-        });
-        return 1;
-    }
-
-    private static int addonUnload(AetherSkyCore core, CommandSender sender, String id) {
-        Locale loc = localeOf(sender);
-        if (core.addons().unloadAddon(id)) {
-            core.mutableBlueprints().syncFromAddons();
-            core.messages().send(sender, loc, "admin.addon-unloaded", Placeholder.unparsed("id", id));
-        } else {
-            core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));
-        }
-        return 1;
-    }
-
-    private static int clusterStatus(AetherSkyCore core, CommandSender sender) {
-        Locale loc = localeOf(sender);
-        long seq = core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql ? sql.lastSeenSeqId() : 0L;
-        int subs = core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql ? sql.subscriberCount() : 0;
-        core.messages().send(sender, loc, "admin.cluster-status",
-                Placeholder.unparsed("distributed", String.valueOf(core.syncBus().isDistributed())),
-                Placeholder.unparsed("node", core.syncBus().nodeId()),
-                Placeholder.unparsed("seq", String.valueOf(seq)),
-                Placeholder.unparsed("subscribers", String.valueOf(subs)));
-        return 1;
-    }
-
-    private static int clusterPoll(AetherSkyCore core, CommandSender sender) {
-        Locale loc = localeOf(sender);
-        if (!(core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql)) {
-            core.messages().send(sender, loc, "admin.cluster-local-only");
-            return 1;
-        }
-        sql.pollOnce().thenAccept(count ->
-                core.messages().send(sender, loc, "admin.cluster-polled", Placeholder.unparsed("count", String.valueOf(count))));
-        return 1;
-    }
-
-    private static int clusterPrune(AetherSkyCore core, CommandSender sender) {
-        Locale loc = localeOf(sender);
-        if (!(core.syncBus() instanceof com.aether.sky.core.sync.SqlClusterSyncBus sql)) {
-            core.messages().send(sender, loc, "admin.cluster-local-only");
-            return 1;
-        }
-        sql.pruneExpired().thenAccept(count ->
-                core.messages().send(sender, loc, "admin.cluster-pruned", Placeholder.unparsed("count", String.valueOf(count))));
-        return 1;
-    }
-
-    private static int dbStatus(AetherSkyCore core, CommandSender sender) {
-        var st = core.mutableStorage().poolStats();
-        core.messages().send(sender, localeOf(sender), "admin.db-status",
-                Placeholder.unparsed("dialect", st.dialect()),
-                Placeholder.unparsed("prefix", st.tablePrefix()),
-                Placeholder.unparsed("active", String.valueOf(st.activeConnections())),
-                Placeholder.unparsed("idle", String.valueOf(st.idleConnections())),
-                Placeholder.unparsed("total", String.valueOf(st.totalConnections())),
-                Placeholder.unparsed("awaiting", String.valueOf(st.threadsAwaitingConnection())),
-                Placeholder.unparsed("flags", String.valueOf(st.pendingFlagWrites())),
-                Placeholder.unparsed("chunks", String.valueOf(st.pendingChunkWrites())),
-                Placeholder.unparsed("roles", String.valueOf(st.pendingRoleWrites())),
-                Placeholder.unparsed("meta", String.valueOf(st.pendingMetaWrites())));
-        return 1;
-    }
-
-    private static int dbFlush(AetherSkyCore core, CommandSender sender) {
-        runAsync(core, sender, localeOf(sender), core.mutableStorage().flushWriteBehindAsync(), "admin.db-flushed");
-        return 1;
-    }
-
-    private static int dbExport(AetherSkyCore core, CommandSender sender, @Nullable String file) {
-        Locale locale = localeOf(sender);
-        core.backups().exportSnapshot(file).whenComplete((path, err) -> {
-            if (err != null) {
-                core.messages().send(sender, locale, "admin.action-failed",
-                        Placeholder.unparsed("error", String.valueOf(err.getMessage())));
-            } else {
-                core.messages().send(sender, locale, "admin.db-exported",
-                        Placeholder.unparsed("file", path.getFileName().toString()));
-            }
-        });
-        return 1;
-    }
-
-    private static int dbImport(AetherSkyCore core, CommandSender sender, String file) {
-        Locale locale = localeOf(sender);
-        core.backups().importSnapshot(file).whenComplete((count, err) -> {
-            if (err != null) {
-                if (String.valueOf(err.getMessage()).contains("BACKUP_NOT_FOUND")) {
-                    core.messages().send(sender, locale, "admin.db-not-found", Placeholder.unparsed("file", file));
-                } else {
-                    core.messages().send(sender, locale, "admin.action-failed",
-                            Placeholder.unparsed("error", String.valueOf(err.getMessage())));
-                }
-            } else {
-                core.messages().send(sender, locale, "admin.db-imported",
-                        Placeholder.unparsed("count", String.valueOf(count)),
-                        Placeholder.unparsed("file", file));
-            }
-        });
-        return 1;
-    }
-
-    static @Nullable Player requirePlayer(AetherSkyCore core, CommandSender sender) {
-        if (sender instanceof Player p) {
-            return p;
-        }
-        core.messages().send(sender, null, "admin.player-only");
-        return null;
-    }
-
     static void runAsync(AetherSkyCore core, CommandSender sender, @Nullable Locale locale,
                          CompletableFuture<?> future, String successKey, TagResolver... tags) {
         future.whenComplete((v, err) -> {
@@ -1196,7 +880,7 @@ public final class CoreAdminCommands {
         });
     }
 
-    private static @Nullable GameModeAddon resolveGameMode(AetherSkyCore core, CommandSender sender, @Nullable String gameModeId) {
+    static @Nullable GameModeAddon resolveGameMode(AetherSkyCore core, CommandSender sender, @Nullable String gameModeId) {
         Collection<GameModeAddon> gms = core.addons().gameModes();
         if (gms.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.no-gamemodes");
@@ -1237,5 +921,9 @@ public final class CoreAdminCommands {
 
     static @Nullable Locale localeOf(CommandSender sender) {
         return sender instanceof Player p ? p.locale() : null;
+    }
+
+    static @Nullable Player requirePlayer(AetherSkyCore core, CommandSender sender) {
+        return CoreAdminHandlers.requirePlayer(core, sender);
     }
 }

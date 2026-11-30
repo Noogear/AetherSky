@@ -1,16 +1,16 @@
 display-name: "Builder"
 scope: ROLE
 flags:
-  "aethersky:block_break": ALLOW
-  "aethersky:block_place": ALLOW
-  "aethersky:bucket_use": ALLOW
-  "aethersky:container_open": ALLOW
-  "aethersky:interact_block": ALLOW
-  "aethersky:interact_entity": ALLOW
+  "aethersky:block-break": ALLOW
+  "aethersky:block-place": ALLOW
+  "aethersky:bucket-use": ALLOW
+  "aethersky:container-open": ALLOW
+  "aethersky:interact-block": ALLOW
+  "aethersky:interact-entity": ALLOW
   "aethersky:redstone": ALLOW
-  "aethersky:vehicle_use": ALLOW
-  "aethersky:damage_passive": ALLOW
-  "aethersky:damage_hostile": ALLOW
-  "aethersky:item_drop": ALLOW
-  "aethersky:item_pickup": ALLOW
-  "aethersky:teleport_home": ALLOW
+  "aethersky:vehicle-use": ALLOW
+  "aethersky:damage-passive": ALLOW
+  "aethersky:damage-hostile": ALLOW
+  "aethersky:item-drop": ALLOW
+  "aethersky:item-pickup": ALLOW
+  "aethersky:teleport-home": ALLOW

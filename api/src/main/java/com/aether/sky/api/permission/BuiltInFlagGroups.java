@@ -17,7 +17,7 @@ public final class BuiltInFlagGroups {
     public static final FlagGroup REDSTONE = builtIn("redstone", "group.redstone", 25);
     public static final FlagGroup ENTITIES = builtIn("entities", "group.entities", 30);
     public static final FlagGroup COMBAT = builtIn("combat", "group.combat", 40);
-    public static final FlagGroup MOVEMENT_ITEMS = builtIn("movement_items", "group.movement_items", 50);
+    public static final FlagGroup MOVEMENT_ITEMS = builtIn("movement-items", "group.movement-items", 50);
     public static final FlagGroup MANAGEMENT = builtIn("management", "group.management", 60);
     public static final FlagGroup ENVIRONMENT = builtIn("environment", "group.environment", 70);
     public static final FlagGroup VISITORS = builtIn("visitors", "group.visitors", 80);
