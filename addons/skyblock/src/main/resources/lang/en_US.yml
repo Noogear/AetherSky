@@ -12,7 +12,7 @@ common:
   state-deny: "<red>DENY</red>"
   state-inherit: "<gray>INHERIT</gray>"
   group-tab: "<gray>[<name>]</gray>"
-  group-tab-active: "<aqua><bold>[<name>]</bold></aqua>"
+  group-tab-active: "<aqua>[<name>]</aqua>"
   state-yes: "<green>Yes</green>"
   state-no: "<gray>No</gray>"
   permanent: "Until Offline/Manual"
@@ -24,7 +24,7 @@ actions:
 
 root:
   teleporting: "<green>Teleporting to your island..."
-  no-island: "<yellow>You do not have an island yet! <click:run_command:'/is create'><aqua><bold>[Click to Create]</bold></aqua></click>"
+  no-island: "<yellow>You do not have an island yet! <click:run_command:'/is create'><aqua>[Click to Create]</aqua></click>"
   no-ui: "<red>GUI menus are currently unavailable."
 
 create:
@@ -47,7 +47,7 @@ home:
   not-found: "<red>Island home <white><home></white> does not exist."
   renamed: "<green>Renamed home <white><old></white> to <white><new></white>."
   rename-failed: "<red>Could not rename home (missing source, invalid target, or target already exists)."
-  list-header: "<aqua><bold>Island Homes (<count>):</bold>"
+  list-header: "<aqua>Island Homes (<count>):"
   list-entry: " <gray>- <yellow><home></yellow> <dark_gray>(<world> <x>, <y>, <z>)</dark_gray>"
   reset-all: "<green>Reset all island homes back to the default island center."
 
@@ -56,7 +56,7 @@ spawn:
 
 reset:
   confirm-title: "<dark_red>Confirm Island Reset"
-  confirm-prompt: "<red>Confirm island reset? <click:run_command:'/is reset confirm'><dark_red><bold>[CONFIRM RESET]</bold></dark_red></click>"
+  confirm-prompt: "<red>Confirm island reset? <click:run_command:'/is reset confirm'><dark_red>[CONFIRM RESET]</dark_red></click>"
   starting: "<yellow>Resetting your island..."
   done: "<green>Your island has been reset!"
   limit-reached: "<red>You have reached the maximum reset limit (<yellow><max></yellow>)."
@@ -68,7 +68,7 @@ reset:
 
 delete:
   confirm-title: "<dark_red>Confirm Island Delete"
-  confirm-prompt: "<red>Confirm permanent island deletion? <click:run_command:'/is delete confirm'><dark_red><bold>[CONFIRM DELETE]</bold></dark_red></click>"
+  confirm-prompt: "<red>Confirm permanent island deletion? <click:run_command:'/is delete confirm'><dark_red>[CONFIRM DELETE]</dark_red></click>"
   starting: "<yellow>Deleting your island..."
   done: "<green>Your island has been permanently deleted."
   has-members: "<red>Please kick or remove all other members before deleting this island."
@@ -76,14 +76,14 @@ delete:
 
 info:
   body:
-    - "<gradient:#55FFFF:#55AAFF><bold>=== Island Info ===</bold></gradient>"
+    - "<gradient:#38bdf8:#60a5fa>=== Island Info ===</gradient>"
     - "<gray>Owner: <white><owner></white>"
     - "<gray>Grid: <white>(<gx>, <gz>)</white> Center: <white>(<cx>, <cz>)</white>"
     - "<gray>Radius: <white><radius>/<max_radius></white> | Members: <white><members>/<max_members></white>"
     - "<click:run_command:'/is home'><green>[Teleport Home]</green></click> <click:run_command:'/is members'><white>[Members]</white></click> <click:run_command:'/is role list'><aqua>[Roles]</aqua></click> <click:run_command:'/is guest list'><light_purple>[Guest]</light_purple></click> <click:run_command:'/is coop list'><green>[Coop]</green></click> <click:run_command:'/is template list'><yellow>[Templates]</yellow></click> <click:run_command:'/is setting list'><gold>[Settings]</gold></click>"
 
 members:
-  header: "<aqua><bold>Island Team (<total>/<max>):</bold>"
+  header: "<aqua>Island Team (<total>/<max>):"
   owner-line: " <gold>★ Owner:</gold> <white><owner></white>"
   member-line: " <gray>- <white><player></white> <dark_gray>(<role>)</dark_gray>"
 
@@ -91,7 +91,7 @@ invite:
   team-full: "<red>Your island has reached the member limit (<yellow><max></yellow>)."
   self: "<red>You cannot invite yourself."
   sent: "<green>Invited <white><player></white> to your island."
-  received: "<aqua><player> invited you to their island! <click:run_command:'/is accept'><green><bold>[Click to Accept]</bold></green></click>"
+  received: "<aqua><player> invited you to their island! <click:run_command:'/is accept'><green>[Click to Accept]</green></click>"
   no-pending: "<red>You have no valid pending island invite."
   already-has-island: "<red>You already belong to an island. Leave or delete it first."
   island-missing: "<red>That island no longer exists."
@@ -119,7 +119,7 @@ ban:
   cannot-owner: "<red>Cannot ban the island owner."
   banned: "<red>Banned <white><player></white> from your island."
   unbanned: "<green>Unbanned <white><player></white>."
-  list-header: "<red><bold>Banned Players (<count>):</bold>"
+  list-header: "<red>Banned Players (<count>):"
   list-entry: " <gray>- <white><player></white>"
 
 visit:
@@ -130,7 +130,7 @@ visit:
   expel-failed: "<red>Could not expel <white><player></white> (not currently visiting your island)."
   expelled-all: "<green>Expelled <yellow><count></yellow> visitor(s) from your island."
   location-set: "<green>Visitor spawn point set to your current location."
-  visitors-header: "<aqua><bold>Current Island Visitors (<count>):</bold>"
+  visitors-header: "<aqua>Current Island Visitors (<count>):"
   visitors-entry: " <gray>- <white><player></white>"
   locked: "<yellow>Island locked to visitors."
   opened: "<green>Island opened to visitors."
@@ -147,7 +147,7 @@ border:
   updated: "<green>Island border updated to <yellow><color></yellow>."
 
 role:
-  list-header: "<aqua><bold>Island Permission Hierarchy:</bold>"
+  list-header: "<aqua>Island Permission Hierarchy:"
   owner-entry: " <gold>- Owner</gold> <white>(<owner>)</white> <dark_gray>(full authority)</dark_gray> <members>"
   list-entry: " <gray>- <white><role></white> <dark_gray>(priority=<priority>, template=<template>)</dark_gray> <inspect>"
   coop-entry: " <green>- Temporary Coop</green> <dark_gray>(tpl=<template>, timer=<duration>, ownerOff=<owner_offline>, teamOff=<team_offline>)</dark_gray> <manage> <policy>"
@@ -162,23 +162,23 @@ role:
   assigned: "<green>Assigned <white><player></white> to <aqua><role></aqua>."
   unknown-permission: "<red>Unknown permission."
   perm-updated: "<green>Updated <aqua><role></aqua> <white><perm></white> -> <state>."
-  info-header: "<aqua><bold>Role Permissions: <white><role></white></bold> <gray>(<group>)</gray>"
+  info-header: "<aqua>Role Permissions: <white><role></white> <gray>(<group>)</gray>"
   info-entry: " <gray>- <white><perm></white>: <state> <buttons>"
 
 guest:
-  list-header: "<light_purple><bold>Guest Permissions</bold> <gray>(<group>)</gray>"
+  list-header: "<light_purple>Guest Permissions <gray>(<group>)</gray>"
   list-entry: " <gray>- <white><perm></white>: <state> <dark_gray>(default:<default>)</dark_gray> <buttons>"
   perm-updated: "<green>Updated guest permission <white><perm></white> -> <state>."
   unknown-permission: "<red>Unknown permission."
 
 member:
   not-member: "<red><white><player></white> is not a permanent member of your island."
-  perm-header: "<aqua><bold>Member Overrides: <white><player></white></bold> <gray>(<group>)</gray>"
+  perm-header: "<aqua>Member Overrides: <white><player></white> <gray>(<group>)</gray>"
   perm-entry: " <gray>- <white><perm></white>: <state> <dark_gray>(effective:<effective>)</dark_gray> <buttons>"
   perm-updated: "<green>Updated member <white><player></white> permission <white><perm></white> -> <state>."
 
 coop:
-  list-header: "<green><bold>Temporary Coop Helpers (<count>):</bold> <policy>"
+  list-header: "<green>Temporary Coop Helpers (<count>): <policy>"
   list-empty: "<gray>No temporary coop helpers are currently active."
   list-entry: " <gray>- <white><player></white> <dark_gray>(tpl=<tpl>, left=<remaining>)</dark_gray> <owner_toggle> <team_toggle> <coop_toggle> <extend> <revoke>"
   policy-button: "<yellow>[Policy Settings]</yellow>"
@@ -201,20 +201,20 @@ coop:
   banned: "<red><white><player></white> is banned from your island."
   max-duration: "<red>Requested coop duration exceeds server limit of <yellow><max>m</yellow>."
   failed: "<red>Coop operation failed: <error>"
-  policy-header: "<green><bold>Island Coop Default Policy:</bold>"
+  policy-header: "<green>Island Coop Default Policy:"
   policy-template: " <gray>- Default Template: <yellow><template></yellow> <inspect>"
   policy-duration: " <gray>- Countdown Timer: <white><duration></white> <presets>"
   policy-no-timer: "<gray>[No Timer]</gray>"
-  policy-no-timer-active: "<aqua><bold>[No Timer]</bold></aqua>"
+  policy-no-timer-active: "<aqua>[No Timer]</aqua>"
   policy-owner-offline: " <gray>- Revoke on Owner Offline: <state> <toggle>"
   policy-team-offline: " <gray>- Revoke when All Members Offline: <state> <toggle>"
   policy-coop-offline: " <gray>- Revoke on Helper Offline: <state> <toggle>"
   policy-updated: "<green>Saved island temporary coop policy."
 
 template:
-  presets-header: "<aqua><bold>Server Presets:</bold>"
+  presets-header: "<aqua>Server Presets:"
   preset-entry: " <gray>- <yellow><key></yellow> <dark_gray>(<scope>)</dark_gray> <white><name></white> <view>"
-  own-header: "<aqua><bold>Your Templates:</bold>"
+  own-header: "<aqua>Your Templates:"
   own-entry: " <gray>- <green><key></green> <dark_gray>(<scope>)</dark_gray> <white><name></white> <view>"
   view-button: "<aqua>[Inspect]</aqua>"
   clone-button: "<yellow>[Clone to Edit]</yellow>"
@@ -224,7 +224,7 @@ template:
   unknown: "<red>Unknown template: <template>"
   invalid-mode: "<red>Invalid mode. Use: linked or snapshot."
   applied: "<green>Applied template <yellow><template></yellow> (<mode>) to <white><scope>:<target></white>."
-  info-header: "<yellow><bold>Template: <white><key></white></bold> <dark_gray>(<scope>, <source>)</dark_gray> <gray>(<group>)</gray> <actions>"
+  info-header: "<yellow>Template: <white><key></white> <dark_gray>(<scope>, <source>)</dark_gray> <gray>(<group>)</gray> <actions>"
   info-entry: " <gray>- <white><flag></white>: <state> <buttons>"
   info-entry-readonly: " <gray>- <white><flag></white>: <state>"
   updated: "<green>Updated template <yellow><key></yellow> <white><flag></white> -> <state>."
@@ -236,7 +236,7 @@ template:
   scope-mismatch: "<red>Source template scope (<source_scope>) does not match <scope>."
 
 setting:
-  list-header: "<aqua><bold>Island Settings</bold> <gray>(<group>)</gray>"
+  list-header: "<aqua>Island Settings <gray>(<group>)</gray>"
   list-entry: " <gray>- <white><setting></white>: <state> <toggle>"
   toggle-button: "<yellow>[Toggle]</yellow>"
   state-on: "<green>ON</green>"
@@ -245,7 +245,7 @@ setting:
   updated: "<green>Setting <white><setting></white> set to <yellow><value></yellow>."
 
 warp:
-  list-header: "<light_purple><bold>Island Warps (<count>):</bold>"
+  list-header: "<light_purple>Island Warps (<count>):"
   list-entry: " <gray>- <yellow><warp></yellow> <dark_gray>(<visibility>)</dark_gray>"
   teleporting: "<green>Teleporting to warp <light_purple><warp></light_purple>..."
   set: "<green>Saved warp <light_purple><warp></light_purple> at your location."
@@ -255,8 +255,8 @@ warp:
   failed: "<red>Warp operation failed: <error>"
 
 chat:
-  enabled: "<aqua>Team chat mode <bold>ENABLED</bold>."
-  disabled: "<yellow>Team chat mode <bold>DISABLED</bold>."
+  enabled: "<aqua>Team chat mode ENABLED."
+  disabled: "<yellow>Team chat mode DISABLED."
 
 name:
   updated: "<green>Island display name updated to <white><name></white>."
@@ -270,8 +270,8 @@ biome:
   updated: "<green>Changed your island biome to <aqua><biome></aqua>."
 
 fly:
-  enabled: "<green>Island flight <bold>ENABLED</bold>."
-  disabled: "<yellow>Island flight <bold>DISABLED</bold>."
+  enabled: "<green>Island flight ENABLED."
+  disabled: "<yellow>Island flight DISABLED."
 
 ui:
   invalid-mode: "<red>Invalid UI mode. Use: auto, chest, dialog."
@@ -296,7 +296,7 @@ visual:
   unavailable: "<red>Visual hologram/NPC service is not available (PacketEvents not enabled)."
 
 hologram:
-  list-header: "<aqua><bold>Island Holograms (<count>):</bold>"
+  list-header: "<aqua>Island Holograms (<count>):"
   list-entry: " <gray>- <yellow><id></yellow> <gray>@ (<x>, <y>, <z>)"
   limit-reached: "<red>Your island reached the hologram limit (<yellow><max></yellow>)."
   created: "<green>Created hologram <yellow><id></yellow> at your location."
@@ -305,7 +305,7 @@ hologram:
   cleared: "<yellow>Removed all holograms on your island."
 
 npc:
-  list-header: "<aqua><bold>Island NPCs (<count>):</bold>"
+  list-header: "<aqua>Island NPCs (<count>):"
   list-entry: " <gray>- <yellow><id></yellow> <white><name></white>"
   limit-reached: "<red>Your island reached the NPC limit (<yellow><max></yellow>)."
   spawned: "<green>Spawned island NPC <yellow><id></yellow> at your location."
