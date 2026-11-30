@@ -1,44 +1,45 @@
 # AetherSky 菜单配置 (settings) - Aether 声明式 YAML 格式
-Title: '<gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置'
+Title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置
 Title-Update: 0
-
 Options:
   Min-Click-Delay: 100
   Shared-Pane: false
-
-
 Events:
   Open:
-    - 'sound: minecraft:block.chest.open'
+  - 'sound: minecraft:block.chest.open'
   Close:
-    - 'sound: minecraft:block.chest.close'
-
+  - 'sound: minecraft:block.chest.close'
 Layout:
-  - '`#########`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`<###B###>`'
-
+- '`#########`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`<###B###>`'
 Icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  '<':
+  <:
     display:
       material: ARROW
-      name: '<yellow>◀ 上一页'
-      click-sound: 'minecraft:ui.button.click'
+      name: <yellow>◀ 上一页
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
   '>':
     display:
       material: ARROW
-      name: '<yellow>下一页 ▶'
-      click-sound: 'minecraft:ui.button.click'
+      name: <yellow>下一页 ▶
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
   B:
     display:
       material: DARK_OAK_DOOR
-      name: '<yellow>↩ 返回上级'
-      click-sound: 'minecraft:ui.button.click'
+      name: <yellow>↩ 返回上级
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'

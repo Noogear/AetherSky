@@ -1,24 +1,19 @@
 # AetherSky 菜单配置 (main) - Aether 声明式 YAML 格式
-Title: '<gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛控制面板'
+Title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛控制面板
 Title-Update: 0
-
 Options:
   Min-Click-Delay: 100
   Shared-Pane: false
-
-
 Events:
   Open:
-    - 'sound: minecraft:block.chest.open'
+  - 'sound: minecraft:block.chest.open'
   Close:
-    - 'sound: minecraft:block.chest.close'
-
+  - 'sound: minecraft:block.chest.close'
 Layout:
-  - '`#########`'
-  - '`#H#M#P#S#`'
-  - '`#W#B#C#R#`'
-  - '`####Q####`'
-
+- '`#########`'
+- '`#H#M#P#S#`'
+- '`#W#B#C#R#`'
+- '`####Q####`'
 Icons:
   '#':
     display:
@@ -26,8 +21,10 @@ Icons:
       name: ' '
       hide-tooltip: true
   Q:
-    action: close
     display:
       material: BARRIER
-      name: '<red>✖ 关闭菜单'
-      click-sound: 'minecraft:ui.button.click'
+      name: <red>✖ 关闭菜单
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - close
