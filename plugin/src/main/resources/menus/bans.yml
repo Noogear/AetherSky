@@ -1,11 +1,16 @@
-# 空岛黑名单管理菜单：封禁或解封禁止进入空岛的玩家
-title: ""
+# 空岛黑名单管理菜单
+title: '<lang:ui.bans-title>'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
+- '`L########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -17,26 +22,67 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  '<':
-    display:
-      material: ARROW
-  '>':
-    display:
-      material: ARROW
-  'B':
-    display:
-      material: BARRIER
-  'L':
-    display:
-      material: ANVIL
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: add-ban'
   '.':
+    source: 'sky:bans'
     display:
-      click-sound: 'minecraft:ui.button.click'
+      material: PLAYER_HEAD
+      name: '<lang:ui.ban-item-name>'
+      lore:
+      - '{edit_hint}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: unban-player'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  '>':
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
+    display:
+      material: DARK_OAK_DOOR
+      name: '<lang:ui.btn-back>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: main'
+  'L':
+    icons:
+    - condition: '{can_ban} == true'
+      display:
+        material: ANVIL
+        glow: true
+        name: '<lang:ui.btn-add-ban>'
+        lore:
+        - '<lang:ui.lore-add-ban>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: add-ban'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true

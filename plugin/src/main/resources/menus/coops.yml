@@ -1,11 +1,16 @@
-# 空岛临时协作（Coop）管理菜单：授予或撤销非成员玩家的临时协助权限
-title: ""
+# 空岛临时协作（Coop）管理菜单
+title: '<lang:ui.coops-title>'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
+- '`L########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -17,25 +22,14 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  '<':
-    display:
-      material: ARROW
-  '>':
-    display:
-      material: ARROW
-  'B':
-    display:
-      material: BARRIER
-  'L':
-    display:
-      material: WRITABLE_BOOK
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: add-coop'
   '.':
+    source: 'sky:coops'
     display:
-      click-sound: 'minecraft:ui.button.click'
+      material: PLAYER_HEAD
+      name: '<lang:ui.coop-item-name>'
+      lore:
+      - '{remaining}'
+      - '{coop.action_lore}'
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
@@ -49,3 +43,56 @@ icons:
       shift-right:
       - 'sound: minecraft:ui.button.click'
       - 'call: revoke-coop'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  '>':
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
+    display:
+      material: DARK_OAK_DOOR
+      name: '<lang:ui.btn-back>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: main'
+  'L':
+    icons:
+    - condition: '{can_edit} == true'
+      display:
+        material: WRITABLE_BOOK
+        glow: true
+        name: '<lang:ui.btn-add-coop>'
+        lore:
+        - '<lang:ui.lore-add-coop>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: add-coop'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true

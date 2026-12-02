@@ -108,7 +108,7 @@ final class NativeRegionOps {
             int maxCz = maxBlockZ >> 4;
             for (int cx = minCx; cx <= maxCx; cx++) {
                 for (int cz = minCz; cz <= maxCz; cz++) {
-                    queue.add(engine.packChunk(cx, cz));
+                    queue.add(com.aether.runtime.spatial.BlockPos.packChunkKey(cx, cz));
                 }
             }
         }
@@ -151,9 +151,8 @@ final class NativeRegionOps {
             if (queue.isEmpty()) {
                 done.complete(null);
             } else {
-                Bukkit.getGlobalRegionScheduler().runDelayed(
-                        engine.plugin,
-                        task -> drainClearBatch(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, queue, done),
+                engine.scheduler.runGlobalLater(
+                        () -> drainClearBatch(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, queue, done),
                         1L
                 );
             }
@@ -307,7 +306,7 @@ final class NativeRegionOps {
                         return;
                     }
                     Location anchor = new Location(world, (fcx << 4) + 8, minBlockY, (fcz << 4) + 8);
-                    Bukkit.getRegionScheduler().run(engine.plugin, anchor, task -> {
+                    engine.scheduler.runAtLocation(anchor, () -> {
                         try {
                             int bx0 = Math.max(minBlockX, fcx << 4);
                             int bx1 = Math.min(maxBlockX, (fcx << 4) + 15);
@@ -643,8 +642,9 @@ final class NativeRegionOps {
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     try {
                         ItemStack item = eq.getItem(slot);
-                        if (item != null && item.getType() != Material.AIR) {
-                            eqMap.put(slot.name(), Base64.getEncoder().encodeToString(item.serializeAsBytes()));
+                        byte[] bytes = com.aether.common.item.InventorySerializer.serializeItem(item);
+                        if (bytes != null) {
+                            eqMap.put(slot.name(), Base64.getEncoder().encodeToString(bytes));
                         }
                     } catch (Throwable ignored) {
                     }
@@ -656,8 +656,9 @@ final class NativeRegionOps {
         }
         if (e instanceof ItemFrame frame) {
             ItemStack item = frame.getItem();
-            if (item != null && item.getType() != Material.AIR) {
-                nbt.put("AetherItemBytes", Base64.getEncoder().encodeToString(item.serializeAsBytes()));
+            byte[] bytes = com.aether.common.item.InventorySerializer.serializeItem(item);
+            if (bytes != null) {
+                nbt.put("AetherItemBytes", Base64.getEncoder().encodeToString(bytes));
             }
             nbt.put("ItemRotation", (byte) frame.getRotation().ordinal());
             nbt.put("Fixed", frame.isFixed() ? (byte) 1 : (byte) 0);
@@ -813,7 +814,10 @@ final class NativeRegionOps {
                             try {
                                 EquipmentSlot slot = EquipmentSlot.valueOf(String.valueOf(e.getKey()));
                                 if (e.getValue() instanceof String b64 && !b64.isBlank()) {
-                                    eq.setItem(slot, ItemStack.deserializeBytes(Base64.getDecoder().decode(b64)));
+                                    ItemStack restored = com.aether.common.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
+                                    if (restored != null) {
+                                        eq.setItem(slot, restored);
+                                    }
                                 }
                             } catch (Throwable ignored) {
                             }
@@ -824,7 +828,10 @@ final class NativeRegionOps {
             if (spawned instanceof ItemFrame frame) {
                 if (nbt.get("AetherItemBytes") instanceof String b64 && !b64.isBlank()) {
                     try {
-                        frame.setItem(ItemStack.deserializeBytes(Base64.getDecoder().decode(b64)), false);
+                        ItemStack restored = com.aether.common.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
+                        if (restored != null) {
+                            frame.setItem(restored, false);
+                        }
                     } catch (Throwable ignored) {
                     }
                 }

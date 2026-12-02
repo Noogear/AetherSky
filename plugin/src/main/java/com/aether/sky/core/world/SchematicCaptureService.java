@@ -1,6 +1,7 @@
 package com.aether.sky.core.world;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.PasteResult;
@@ -59,6 +60,7 @@ public final class SchematicCaptureService implements Listener {
     private final Path schematicsDir;
     private final Supplier<WorldEditEngine> engineSupplier;
     private final @Nullable Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final Supplier<CoreConfig.BlueprintSection> blueprintConfig;
     private final @Nullable VisualService visualService;
     private final @Nullable MessageBundle messages;
@@ -92,6 +94,7 @@ public final class SchematicCaptureService implements Listener {
             @Nullable MessageBundle messages
     ) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.schematicsDir = dataDir.resolve("schematics");
         this.engineSupplier = engineSupplier;
         this.blueprintConfig = blueprintConfig != null ? blueprintConfig : () -> CoreConfig.BlueprintSection.DEFAULTS;
@@ -260,7 +263,7 @@ public final class SchematicCaptureService implements Listener {
             return true;
         }
         CoreConfig.BlueprintSection cfg = blueprintConfig.get();
-        if (plugin == null || !cfg.selectionParticleEnabled()) {
+        if (scheduler == null || !cfg.selectionParticleEnabled()) {
             return false;
         }
         ScheduledTask existing = particleTasks.remove(pid);
@@ -272,7 +275,7 @@ public final class SchematicCaptureService implements Listener {
         }
         activeOverlayPlayers.add(pid);
         long period = Math.max(5L, cfg.selectionParticleIntervalTicks());
-        ScheduledTask task = player.getScheduler().runAtFixedRate(plugin, t -> {
+        ScheduledTask task = scheduler.runForEntityTimer(player, t -> {
             if (!player.isOnline()) {
                 stopSelectionDisplay(pid);
                 return;

@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.command.CommandHelpers;
 import com.aether.sky.api.island.CoopGrantOptions;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
@@ -64,39 +65,17 @@ final class CoreAdminExtendedCommands {
             AetherSkyCore core,
             SuggestionProvider<CommandSourceStack> onlinePlayers
     ) {
-        SuggestionProvider<CommandSourceStack> permSuggestions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (IslandPermission p : core.permissions().allPermissions()) {
-                if (p.key().getKey().startsWith(rem)) {
-                    b.suggest(p.key().getKey());
-                }
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> stateSuggestions = (c, b) -> {
-            for (String s : List.of("allow", "deny", "inherit")) {
-                b.suggest(s);
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> presetSuggestions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (PermissionTemplate tpl : core.templates().listPresets()) {
-                if (tpl.key().toLowerCase(Locale.ROOT).startsWith(rem)) {
-                    b.suggest(tpl.key());
-                }
-            }
-            return b.buildFuture();
-        };
+        SuggestionProvider<CommandSourceStack> permSuggestions = (c, b) -> CommandHelpers.suggestMatching(
+                core.permissions().allPermissions().stream().map(p -> p.key().getKey()).toList(), b);
+        SuggestionProvider<CommandSourceStack> stateSuggestions = (c, b) -> CommandHelpers.suggestMatching(
+                List.of("allow", "deny", "inherit"), b);
+        SuggestionProvider<CommandSourceStack> presetSuggestions = (c, b) -> CommandHelpers.suggestMatching(
+                core.templates().listPresets().stream().map(PermissionTemplate::key).toList(), b);
         SuggestionProvider<CommandSourceStack> flagSuggestions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (IslandPermission p : core.permissions().allPermissions()) {
-                if (p.key().getKey().startsWith(rem)) b.suggest(p.key().getKey());
-            }
-            for (IslandSetting s : core.permissions().allSettings()) {
-                if (s.key().getKey().startsWith(rem)) b.suggest(s.key().getKey());
-            }
-            return b.buildFuture();
+            List<String> all = new ArrayList<>();
+            for (IslandPermission p : core.permissions().allPermissions()) all.add(p.key().getKey());
+            for (IslandSetting s : core.permissions().allSettings()) all.add(s.key().getKey());
+            return CommandHelpers.suggestMatching(all, b);
         };
 
         root

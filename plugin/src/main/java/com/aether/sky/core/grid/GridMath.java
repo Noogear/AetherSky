@@ -1,5 +1,7 @@
 package com.aether.sky.core.grid;
 
+import com.aether.runtime.spatial.BlockPos;
+
 /**
  * Zero-allocation arithmetic helpers for deterministic 2D island grids, packed {@code long} keys,
  * and O(1) outward square spiral coordinate calculation.
@@ -22,15 +24,15 @@ public final class GridMath {
     }
 
     public static long pack(int x, int z) {
-        return (((long) x) << 32) | (z & 0xFFFFFFFFL);
+        return BlockPos.packChunkKey(x, z);
     }
 
     public static int unpackX(long packed) {
-        return (int) (packed >> 32);
+        return BlockPos.unpackChunkX(packed);
     }
 
     public static int unpackZ(long packed) {
-        return (int) packed;
+        return BlockPos.unpackChunkZ(packed);
     }
 
     /**

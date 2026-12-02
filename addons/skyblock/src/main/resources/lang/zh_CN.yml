@@ -315,16 +315,25 @@ npc:
 
 blueprint-gui:
   list-title: "<dark_aqua>蓝图包管理 (<page>/<pages>)"
+  list-entry-id: "<gray>编号：<white><id>"
+  list-entry-overworld: "<gray>主世界：<white><overworld>"
+  list-entry-nether: "<gray>下界：<white><nether>"
+  list-entry-end: "<gray>末地：<white><end>"
+  list-entry-cost-slot: "<gray>费用：<gold><cost> <gray>| 槽位：<white><slot>"
+  list-entry-perm: "<gray>权限：<white><perm>"
   list-entry-hint: "<yellow>左键：编辑蓝图包 | <aqua>右键：预览蓝图"
   editor-title: "<dark_aqua>编辑蓝图：<yellow><id>"
   btn-new-bundle: "<green>新建蓝图包"
   lore-new-bundle: "<gray>点击在 blueprints.yml 中创建新的蓝图包。"
   btn-reload: "<yellow>重载蓝图配置"
   lore-reload: "<gray>从磁盘重新加载 blueprints.yml 与原理图文件。"
+  btn-prev-page: "<yellow>◀ 上一页 <gray>(<page_current>/<page_total>)"
+  btn-next-page: "<yellow>下一页 ▶ <gray>(<page_current>/<page_total>)"
   btn-close: "<red>关闭"
   btn-back: "<red>返回列表"
   new-id-title: "<green>新建蓝图包"
   new-id-prompt: "<gray>请输入新蓝图包 ID（支持字母、数字、_ 或 -）"
+  default-description: "<gray>自定义空岛蓝图：<id>"
   confirm-delete-title: "<dark_red>确认删除蓝图包"
   confirm-delete-body: "<red>确认从 blueprints.yml 中删除蓝图包 <white><id></white> 吗？"
   invalid-schematic: "<red>无效的原理图文件名（仅允许字母、数字、'.'、'_'、'-'，禁止路径分隔符）。"
@@ -332,3 +341,100 @@ blueprint-gui:
 blueprint-editor:
   prompt-title: "<gold>编辑 <field>"
   prompt-body: "<gray>请输入 <white><bundle>.<field></white> 的新值"
+  badge-true: "<green>开启"
+  badge-false: "<red>关闭"
+  val-none: "无"
+  val-inherit: "继承"
+  val-default: "默认"
+  info-lore-id: "<gray>蓝图编号：<yellow><id>"
+  btn-name: "<gold>显示名称"
+  lore-name:
+    - "<gray>当前：<bundle_display_name>"
+    - "<yellow>点击输入新的显示名称"
+  btn-icon: "<aqua>菜单图标"
+  lore-icon:
+    - "<gray>当前：<white><bundle_icon>"
+    - "<yellow>左键：使用手执/光标物品作为图标"
+    - "<aqua>右键：手动输入 head:/模型 规范"
+  btn-overworld: "<green>主世界原理图"
+  lore-overworld:
+    - "<gray>文件：<white><bundle_overworld>"
+    - "<yellow>左键：轮换 .schem | 右键：手动输入"
+  btn-nether: "<red>下界原理图"
+  lore-nether:
+    - "<gray>文件：<white><bundle_nether>"
+    - "<yellow>左键：轮换 .schem | 右键：清空"
+  btn-end: "<light_purple>末地原理图"
+  lore-end:
+    - "<gray>文件：<white><bundle_end>"
+    - "<yellow>左键：轮换 .schem | 右键：清空"
+  btn-cost: "<gold>创建费用"
+  lore-cost:
+    - "<gray>当前：<white><bundle_cost>"
+    - "<yellow>点击编辑费用"
+  btn-permission: "<light_purple>权限限制"
+  lore-permission:
+    - "<gray>需要权限：<bundle_require_perm_badge>"
+    - "<gray>权限节点：<white><bundle_perm_node>"
+    - "<yellow>左键：切换开关 | 右键：编辑节点"
+  btn-slot: "<aqua>菜单槽位"
+  lore-slot:
+    - "<gray>当前：<white><bundle_slot> <dark_gray>(-1 = 自动)"
+    - "<yellow>点击编辑槽位"
+  btn-max-uses: "<gold>单人最大使用次数"
+  lore-max-uses:
+    - "<gray>当前：<white><bundle_max_uses> <dark_gray>(0 = 不限)"
+    - "<yellow>点击编辑次数上限"
+  btn-radius: "<aqua>保护半径覆盖"
+  lore-radius:
+    - "<gray>初始：<white><bundle_initial_radius> <gray>| 上限：<white><bundle_max_radius>"
+    - "<yellow>左键：编辑初始半径 | 右键：编辑上限半径"
+  btn-biome: "<green>默认生物群系"
+  lore-biome:
+    - "<gray>当前：<white><bundle_default_biome>"
+    - "<yellow>左键：编辑群系 | 右键：恢复继承"
+  btn-paste-y: "<aqua>主世界粘贴高度 Y"
+  lore-paste-y:
+    - "<gray>当前：<white><bundle_paste_y>"
+    - "<yellow>左键：编辑高度 | 右键：恢复默认"
+  btn-preview: "<aqua>客户端蓝图预览"
+  lore-preview:
+    - "<gray>允许预览：<bundle_preview_badge>"
+    - "<yellow>点击切换"
+  btn-bedrock-anchor: "<gold>自动基岩锚点"
+  lore-bedrock-anchor:
+    - "<gray>识别基岩：<bundle_anchor_badge>"
+    - "<yellow>点击切换"
+  btn-ignore-air: "<gray>忽略空气方块"
+  lore-ignore-air:
+    - "<gray>当前：<bundle_ignore_air_badge>"
+    - "<yellow>点击切换"
+  btn-copy-entities: "<yellow>复制实体"
+  lore-copy-entities:
+    - "<gray>当前：<bundle_copy_entities_badge>"
+    - "<yellow>点击切换"
+  btn-copy-biomes: "<green>复制生物群系"
+  lore-copy-biomes:
+    - "<gray>当前：<bundle_copy_biomes_badge>"
+    - "<yellow>点击切换"
+  btn-rotation: "<aqua>旋转角度"
+  lore-rotation:
+    - "<gray>当前：<white><bundle_rotation>°"
+    - "<yellow>点击轮换（0/90/180/270）"
+  btn-preview-now: "<aqua>立即预览蓝图"
+  lore-preview-now:
+    - "<gray>立即测试该蓝图的客户端预览效果"
+  btn-delete: "<red>删除蓝图包"
+  lore-delete:
+    - "<red>点击从 blueprints.yml 中删除 '<id>'"
+  field-display-name: "显示名称"
+  field-gui-icon: "菜单图标（材质 / head:<b64> / MAT|ns:model）"
+  field-overworld-schem: "主世界原理图文件名"
+  field-vault-cost: "创建费用"
+  field-permission-node: "权限节点"
+  field-gui-slot: "菜单槽位（-1 为自动）"
+  field-max-uses: "最大使用次数（0 为不限）"
+  field-initial-radius: "初始保护半径（0 为继承）"
+  field-max-radius: "最大保护半径（0 为继承）"
+  field-default-biome: "默认群系（例如 plains）"
+  field-paste-y: "主世界粘贴高度 Y"

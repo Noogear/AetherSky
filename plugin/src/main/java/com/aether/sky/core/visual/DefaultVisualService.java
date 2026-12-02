@@ -1,6 +1,7 @@
 package com.aether.sky.core.visual;
 
 import com.aether.config.paper.MessageTemplate;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.BorderColor;
@@ -74,10 +75,10 @@ public final class DefaultVisualService implements VisualService {
     }
 
     public static final class PaperBorderService implements BorderService {
-        private final Plugin plugin;
+        private final AetherScheduler scheduler;
 
         public PaperBorderService(Plugin plugin) {
-            this.plugin = plugin;
+            this.scheduler = new AetherScheduler(plugin);
         }
 
         @Override
@@ -86,7 +87,7 @@ public final class DefaultVisualService implements VisualService {
                 clearBorder(player);
                 return;
             }
-            player.getScheduler().run(plugin, task -> {
+            scheduler.runForEntity(player, () -> {
                 WorldBorder border = Bukkit.createWorldBorder();
                 border.setCenter(island.geometry().centerX() + 0.5, island.geometry().centerZ() + 0.5);
                 double diameter = (island.geometry().protectionRadius() * 2.0) + 1.0;
@@ -99,7 +100,7 @@ public final class DefaultVisualService implements VisualService {
 
         @Override
         public void clearBorder(Player player) {
-            player.getScheduler().run(plugin, task -> player.setWorldBorder(null), null);
+            scheduler.runForEntity(player, () -> player.setWorldBorder(null), null);
         }
     }
 

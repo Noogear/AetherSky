@@ -5,7 +5,6 @@ aetherLib = "1.0.0-SNAPSHOT"
 fawe = "2.13.2"
 packetevents = "2.14.0"
 placeholderapi = "2.11.6"
-vault = "1.7.1"
 worldguard = "7.0.12"
 bluemap = "2.7.4"
 hikaricp = "6.2.1"
@@ -28,13 +27,14 @@ aether-runtime = { module = "com.aether:aether-runtime", version.ref = "aetherLi
 aether-hook = { module = "com.aether:aether-hook", version.ref = "aetherLib" }
 aether-database = { module = "com.aether:aether-database", version.ref = "aetherLib" }
 aether-command = { module = "com.aether:aether-command", version.ref = "aetherLib" }
+aether-item = { module = "com.aether:aether-item", version.ref = "aetherLib" }
 aether-gui = { module = "com.aether:aether-gui", version.ref = "aetherLib" }
+aether-packet = { module = "com.aether:aether-packet", version.ref = "aetherLib" }
 aether-hologram = { module = "com.aether:aether-hologram", version.ref = "aetherLib" }
 fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
 fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
-vault-api = { module = "com.github.MilkBowl:VaultAPI", version.ref = "vault" }
 worldguard-bukkit = { module = "com.sk89q.worldguard:worldguard-bukkit", version.ref = "worldguard" }
 bluemap-api = { module = "de.bluecolored:bluemap-api", version.ref = "bluemap" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }

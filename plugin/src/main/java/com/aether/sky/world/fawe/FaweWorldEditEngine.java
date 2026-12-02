@@ -1,5 +1,6 @@
 package com.aether.sky.world.fawe;
 
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicCaptureOptions;
@@ -95,12 +96,14 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
     private final boolean foliaSafe;
     private final Map<Path, CachedClipboard> clipboardCache;
     private final org.bukkit.plugin.Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
 
     public FaweWorldEditEngine(AetherExecutors executors, boolean isFolia, boolean allowFaweOnFolia,
                                int cacheCapacity, org.bukkit.plugin.Plugin plugin) {
         this.executors = executors;
         this.foliaSafe = !isFolia || allowFaweOnFolia;
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         int cap = Math.max(4, cacheCapacity);
         this.clipboardCache = new LinkedHashMap<>(cap, 0.75f, true) {
             @Override
@@ -137,11 +140,11 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                 result.completeExceptionally(error);
             }
         };
-        if (plugin == null || !plugin.isEnabled() || Bukkit.isPrimaryThread()) {
+        if (scheduler == null || !plugin.isEnabled() || Bukkit.isPrimaryThread()) {
             task.run();
             return result;
         }
-        Bukkit.getGlobalRegionScheduler().run(plugin, scheduled -> task.run());
+        scheduler.runGlobal(task);
         return result;
     }
 
@@ -492,7 +495,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
             if (opts.bounds() != null && !opts.bounds().contains(wx, wy, wz)) {
                 continue;
             }
-            long key = (((long) (wx >> 4)) << 32) | ((wz >> 4) & 0xFFFFFFFFL);
+            long key = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
             byChunk.computeIfAbsent(key, k -> new ArrayList<>()).add(new int[]{wx, wy, wz});
         }
         if (byChunk.isEmpty()) {
@@ -501,8 +504,8 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
         List<CompletableFuture<Void>> futures = new ArrayList<>(byChunk.size());
         for (Map.Entry<Long, List<int[]>> e : byChunk.entrySet()) {
             long key = e.getKey();
-            int cx = (int) (key >> 32);
-            int cz = (int) key;
+            int cx = com.aether.runtime.spatial.BlockPos.unpackChunkX(key);
+            int cz = com.aether.runtime.spatial.BlockPos.unpackChunkZ(key);
             List<int[]> coords = e.getValue();
             futures.add(world.getChunkAtAsync(cx, cz, false).thenAccept(chunk -> {
                 if (chunk == null) {
@@ -635,7 +638,7 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
         Set<Long> chunks = new LinkedHashSet<>();
         for (int cx = wxMin >> 4; cx <= wxMax >> 4; cx++) {
             for (int cz = wzMin >> 4; cz <= wzMax >> 4; cz++) {
-                chunks.add((((long) cx) << 32) | (cz & 0xFFFFFFFFL));
+                chunks.add(com.aether.runtime.spatial.BlockPos.packChunkKey(cx, cz));
             }
         }
         return Collections.unmodifiableSet(chunks);

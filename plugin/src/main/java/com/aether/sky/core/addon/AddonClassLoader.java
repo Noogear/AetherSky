@@ -28,11 +28,15 @@ public final class AddonClassLoader extends URLClassLoader {
                 }
                 return loaded;
             }
-            // Prefer parent for API, config, Bukkit/Paper, Adventure, and JDK classes
+            // Prefer parent for API, config, relocated GUI/Sparrow, Bukkit/Paper, Adventure, and JDK classes
             if (name.startsWith("java.")
                     || name.startsWith("javax.")
                     || name.startsWith("com.aether.sky.api.")
                     || name.startsWith("com.aether.config.")
+                    || name.startsWith("com.aether.sky.libs.aether.command.")
+                    || name.startsWith("com.aether.sky.libs.aether.item.")
+                    || name.startsWith("com.aether.sky.libs.aether.gui.")
+                    || name.startsWith("com.aether.sky.libs.sparrow.ui.")
                     || name.startsWith("org.bukkit.")
                     || name.startsWith("io.papermc.")
                     || name.startsWith("net.kyori.")

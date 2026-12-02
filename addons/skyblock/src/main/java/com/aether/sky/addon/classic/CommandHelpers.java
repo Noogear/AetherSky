@@ -56,60 +56,26 @@ final class CommandHelpers {
     }
 
     SuggestionProvider<CommandSourceStack> onlinePlayers() {
-        return (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (p.getName().toLowerCase(Locale.ROOT).startsWith(rem)) {
-                    b.suggest(p.getName());
-                }
-            }
-            return b.buildFuture();
-        };
+        return (c, b) -> com.aether.command.CommandHelpers.suggestOnlinePlayers(b);
     }
 
     SuggestionProvider<CommandSourceStack> permissionSuggestions() {
-        return (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (IslandPermission perm : api.permissions().allPermissions()) {
-                String k = perm.key().getKey();
-                if (k.startsWith(rem)) {
-                    b.suggest(k);
-                }
-            }
-            return b.buildFuture();
-        };
+        return (c, b) -> com.aether.command.CommandHelpers.suggestMatching(
+                api.permissions().allPermissions().stream().map(p -> p.key().getKey()).toList(), b);
     }
 
     SuggestionProvider<CommandSourceStack> settingSuggestions() {
-        return (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (IslandSetting s : api.permissions().allSettings()) {
-                String k = s.key().getKey();
-                if (k.startsWith(rem)) {
-                    b.suggest(k);
-                }
-            }
-            return b.buildFuture();
-        };
+        return (c, b) -> com.aether.command.CommandHelpers.suggestMatching(
+                api.permissions().allSettings().stream().map(s -> s.key().getKey()).toList(), b);
     }
 
     SuggestionProvider<CommandSourceStack> groupSuggestions(boolean forSettings) {
-        return (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (FlagGroup g : orderedGroups(forSettings)) {
-                if (g.id().getKey().startsWith(rem)) {
-                    b.suggest(g.id().getKey());
-                }
-            }
-            return b.buildFuture();
-        };
+        return (c, b) -> com.aether.command.CommandHelpers.suggestMatching(
+                orderedGroups(forSettings).stream().map(g -> g.id().getKey()).toList(), b);
     }
 
     SuggestionProvider<CommandSourceStack> stateSuggestions() {
-        return (c, b) -> {
-            b.suggest("allow").suggest("deny").suggest("inherit");
-            return b.buildFuture();
-        };
+        return (c, b) -> com.aether.command.CommandHelpers.suggestMatching(List.of("allow", "deny", "inherit"), b);
     }
 
     SuggestionProvider<CommandSourceStack> templateSuggestions() {

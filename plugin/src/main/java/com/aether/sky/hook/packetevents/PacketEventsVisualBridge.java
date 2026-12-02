@@ -1,5 +1,7 @@
 package com.aether.sky.hook.packetevents;
 
+import com.aether.packet.EntityIdAllocator;
+import com.aether.packet.PacketDispatcher;
 import com.aether.sky.api.visual.BorderService;
 import com.aether.sky.api.visual.DisplayOverlayService;
 import com.aether.sky.api.visual.HologramService;
@@ -35,17 +37,19 @@ public final class PacketEventsVisualBridge {
             double npcViewDistance
     ) {
         try {
-            PacketHologramService holograms = new PacketHologramService(plugin);
+            EntityIdAllocator entityIds = new EntityIdAllocator();
+            PacketDispatcher dispatcher = new PacketDispatcher();
+            PacketHologramService holograms = new PacketHologramService(plugin, entityIds);
             holograms.setViewDistance(hologramViewDistance);
-            PacketNpcService npcs = new PacketNpcService(plugin);
+            PacketNpcService npcs = new PacketNpcService(plugin, entityIds, dispatcher);
             npcs.setViewDistance(npcViewDistance);
             PacketBorderService borders = new PacketBorderService(plugin);
-            PacketDisplayOverlayService overlays = new PacketDisplayOverlayService(plugin);
+            PacketDisplayOverlayService overlays = new PacketDisplayOverlayService(plugin, entityIds, dispatcher);
 
             Bukkit.getPluginManager().registerEvents(holograms, plugin);
             Bukkit.getPluginManager().registerEvents(npcs, plugin);
             Bukkit.getPluginManager().registerEvents(overlays, plugin);
-            PacketEvents.getAPI().getEventManager().registerListener(npcs);
+            PacketEvents.getAPI().getEventManager().registerListener(npcs.interactionRouter());
 
             return new PacketVisualServices(holograms, npcs, borders, overlays);
         } catch (Throwable ex) {

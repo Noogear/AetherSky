@@ -1,5 +1,6 @@
 package com.aether.sky.core.world;
 
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.core.grid.GridMath;
 import com.aether.sky.core.grid.SpiralSlotAllocator;
@@ -22,7 +23,7 @@ public final class ChunkPregenService {
     public record PregenStatus(boolean running, String worldName, int completedChunks, int totalChunks) {
     }
 
-    private final Plugin plugin;
+    private final AetherScheduler scheduler;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private final AtomicInteger completed = new AtomicInteger(0);
@@ -30,7 +31,7 @@ public final class ChunkPregenService {
     private volatile String activeWorld = "";
 
     public ChunkPregenService(Plugin plugin) {
-        this.plugin = plugin;
+        this.scheduler = new AetherScheduler(plugin);
     }
 
     public PregenStatus status() {
@@ -100,7 +101,7 @@ public final class ChunkPregenService {
                     .whenComplete((chunk, err) -> completed.incrementAndGet());
         }
         CompletableFuture.allOf(futures).whenComplete((v, err) ->
-                Bukkit.getAsyncScheduler().runNow(plugin, task -> drainNextBatch(world, queue, batchSize, result))
+                scheduler.runAsync(() -> drainNextBatch(world, queue, batchSize, result))
         );
     }
 }

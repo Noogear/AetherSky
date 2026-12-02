@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.command.CommandHelpers;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.CommandRegistrar;
@@ -50,42 +51,13 @@ public final class CoreAdminCommands {
     }
 
     public static void register(CommandRegistrar registrar, AetherSkyCore core) {
-        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (Player p : Bukkit.getOnlinePlayers()) {
-                if (p.getName().toLowerCase(Locale.ROOT).startsWith(rem)) {
-                    b.suggest(p.getName());
-                }
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> gameModes = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (GameModeAddon gm : core.addons().gameModes()) {
-                if (gm.gameModeId().toLowerCase(Locale.ROOT).startsWith(rem)) {
-                    b.suggest(gm.gameModeId());
-                }
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> dimensions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (String d : List.of("overworld", "nether", "end")) {
-                if (d.startsWith(rem)) {
-                    b.suggest(d);
-                }
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> settingSuggestions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            for (IslandSetting s : core.permissions().allSettings()) {
-                if (s.key().getKey().startsWith(rem)) {
-                    b.suggest(s.key().getKey());
-                }
-            }
-            return b.buildFuture();
-        };
+        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> CommandHelpers.suggestOnlinePlayers(b);
+        SuggestionProvider<CommandSourceStack> gameModes = (c, b) -> CommandHelpers.suggestMatching(
+                core.addons().gameModes().stream().map(GameModeAddon::gameModeId).toList(), b);
+        SuggestionProvider<CommandSourceStack> dimensions = (c, b) -> CommandHelpers.suggestMatching(
+                List.of("overworld", "nether", "end"), b);
+        SuggestionProvider<CommandSourceStack> settingSuggestions = (c, b) -> CommandHelpers.suggestMatching(
+                core.permissions().allSettings().stream().map(s -> s.key().getKey()).toList(), b);
         SuggestionProvider<CommandSourceStack> biomeSuggestions = (c, b) -> {
             String rem = b.getRemainingLowerCase();
             try {
@@ -100,7 +72,7 @@ public final class CoreAdminCommands {
         };
 
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aethersky")
-                .requires(src -> src.getSender().hasPermission("aethersky.admin"))
+                .requires(CommandHelpers.permission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
                 .then(Commands.literal("save").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())))
                 .then(Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())))

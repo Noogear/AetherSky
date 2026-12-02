@@ -395,7 +395,6 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         this.compiledProjectile = next;
     }
 
-    @SuppressWarnings("deprecation")
     private static @Nullable IslandPermission classifyDefaultInteract(Material type, String name, boolean serverAvailable) {
         // Containers
         if (type == Material.CHEST || type == Material.TRAPPED_CHEST || name.endsWith("COPPER_CHEST")) {
@@ -413,7 +412,7 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         if (type == Material.HOPPER) {
             return BuiltInPermissions.HOPPER;
         }
-        if (type == Material.DISPENSER || type == Material.DROPPER || "CRAFTER".equals(name)) {
+        if (type == Material.DISPENSER || type == Material.DROPPER || type == Material.CRAFTER) {
             return BuiltInPermissions.DISPENSER_DROPPER;
         }
         if (type == Material.BREWING_STAND) {

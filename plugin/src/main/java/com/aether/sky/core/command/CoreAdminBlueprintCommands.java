@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.runtime.inventory.InventoryDrops;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.world.SchematicPasteOptions;
@@ -201,10 +202,7 @@ final class CoreAdminBlueprintCommands {
             return 1;
         }
         var wand = core.schematicCapture().createWandItem(p.locale());
-        var leftover = p.getInventory().addItem(wand);
-        if (!leftover.isEmpty()) {
-            p.getWorld().dropItemNaturally(p.getLocation(), wand);
-        }
+        InventoryDrops.giveOrDropAtPlayer(p, List.of(wand));
         core.messages().send(p, "admin.schem-wand-given");
         return 1;
     }

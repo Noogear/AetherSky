@@ -1,6 +1,7 @@
 package com.aether.sky.core.visual;
 
 import com.aether.config.paper.MessageTemplate;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.event.IslandNpcInteractEvent;
 import com.aether.sky.api.event.IslandPostCreateEvent;
@@ -77,7 +78,7 @@ public final class IslandVisualManager implements Listener {
     ) {
     }
 
-    private final Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final SpatialIndex spatialIndex;
     private final VisualService visuals;
     private final Supplier<CoreConfig.VisualSection> configSupplier;
@@ -92,7 +93,7 @@ public final class IslandVisualManager implements Listener {
             VisualService visuals,
             Supplier<CoreConfig.VisualSection> configSupplier
     ) {
-        this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.spatialIndex = spatialIndex;
         this.visuals = visuals;
         this.configSupplier = configSupplier;
@@ -309,7 +310,7 @@ public final class IslandVisualManager implements Listener {
         Player p = event.player();
         String clean = cmd.startsWith("/") ? cmd.substring(1) : cmd;
         String finalCmd = clean.replace("<player>", p.getName());
-        p.getScheduler().run(plugin, t -> {
+        scheduler.runForEntity(p, () -> {
             if (p.isOnline()) {
                 p.performCommand(finalCmd);
             }

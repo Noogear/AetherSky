@@ -111,7 +111,7 @@ public final class TeamChatService implements Listener {
         String effectiveText = plainText;
         try {
             if (Bukkit.getServer() != null) {
-                IslandChatEvent chatEvent = new IslandChatEvent(island, sender, plainText, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
+                IslandChatEvent chatEvent = new IslandChatEvent(island, sender, plainText, com.aether.runtime.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(chatEvent);
                 if (chatEvent.isCancelled()) {
                     return false;

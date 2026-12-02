@@ -3,7 +3,7 @@ import com.aether.config.core.AetherDataLayout;
 
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.core.AetherSkyCore;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import org.bukkit.Bukkit;
 
 import java.io.IOException;

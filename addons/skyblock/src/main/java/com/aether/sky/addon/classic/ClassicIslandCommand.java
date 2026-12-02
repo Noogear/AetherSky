@@ -66,18 +66,10 @@ final class ClassicIslandCommand {
             }
             return b.buildFuture();
         };
-        SuggestionProvider<CommandSourceStack> borderColors = (c, b) -> {
-            for (BorderColor col : BorderColor.values()) {
-                b.suggest(col.name().toLowerCase(Locale.ROOT));
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> uiModes = (c, b) -> {
-            for (UiPreference pref : UiPreference.values()) {
-                b.suggest(pref.name().toLowerCase(Locale.ROOT));
-            }
-            return b.buildFuture();
-        };
+        SuggestionProvider<CommandSourceStack> borderColors = (c, b) ->
+                com.aether.command.CommandHelpers.suggestEnum(BorderColor.values(), b);
+        SuggestionProvider<CommandSourceStack> uiModes = (c, b) ->
+                com.aether.command.CommandHelpers.suggestEnum(UiPreference.values(), b);
 
         ClassicSocialSubcommands social = new ClassicSocialSubcommands(h);
         ClassicPermissionSubcommands perms = new ClassicPermissionSubcommands(h);

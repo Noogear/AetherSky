@@ -1,6 +1,7 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.island.Island;
@@ -36,7 +37,7 @@ import java.util.function.Supplier;
  */
 public final class PlayerLifecycleListener implements Listener {
 
-    private final Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final HikariStorageEngine storage;
     private final MessageBundle messages;
     private final SpatialIndex spatial;
@@ -80,7 +81,7 @@ public final class PlayerLifecycleListener implements Listener {
             Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig,
             @Nullable Consumer<UUID> onPlayerQuit
     ) {
-        this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.storage = storage;
         this.messages = messages;
         this.spatial = spatial;
@@ -125,7 +126,7 @@ public final class PlayerLifecycleListener implements Listener {
                     pendingClear.resetHealth(),
                     pendingClear.resetHunger()
             );
-            player.getScheduler().run(plugin, task -> {
+            scheduler.runForEntity(player, () -> {
                 if (!player.isOnline()) {
                     return;
                 }
@@ -139,7 +140,7 @@ public final class PlayerLifecycleListener implements Listener {
                 return;
             }
             if (action != null && "EVACUATE".equals(action.action())) {
-                player.getScheduler().run(plugin, task -> {
+                scheduler.runForEntity(player, () -> {
                     if (!player.isOnline()) {
                         return;
                     }
@@ -187,7 +188,7 @@ public final class PlayerLifecycleListener implements Listener {
                     return;
                 }
                 if (teleports != null && cfg.teleportOnJoinToOwnIsland()) {
-                    player.getScheduler().run(plugin, task -> {
+                    scheduler.runForEntity(player, () -> {
                         if (!player.isOnline()) {
                             return;
                         }

@@ -3,7 +3,10 @@ package com.aether.sky.hook.packetevents;
 import com.aether.config.paper.MessageTemplate;
 import com.aether.hologram.HologramDisplayOptions;
 import com.aether.hologram.HologramManager;
+import com.aether.packet.EntityIdAllocator;
+import com.aether.packet.PacketDispatcher;
 import com.aether.hologram.TextHologram;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
 import com.aether.sky.api.island.IslandPoint;
@@ -43,10 +46,17 @@ public final class PacketHologramService implements HologramService, Listener {
     private volatile int chunkRadius = 3;
 
     private final @Nullable Plugin plugin;
-    private final HologramManager manager = new HologramManager();
+    private final @Nullable AetherScheduler scheduler;
+    private final HologramManager manager;
 
     public PacketHologramService(@Nullable Plugin plugin) {
+        this(plugin, new EntityIdAllocator());
+    }
+
+    public PacketHologramService(@Nullable Plugin plugin, EntityIdAllocator entityIds) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
+        this.manager = new HologramManager(entityIds, new PacketDispatcher());
     }
     private final Map<UUID, HologramEntry> entries = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> idsByIsland = new ConcurrentHashMap<>();
@@ -194,8 +204,8 @@ public final class PacketHologramService implements HologramService, Listener {
     public void onWorldChange(PlayerChangedWorldEvent event) {
         Player player = event.getPlayer();
         manager.removePlayer(player.getUniqueId());
-        if (plugin != null && plugin.isEnabled()) {
-            player.getScheduler().runDelayed(plugin, ignored -> syncPlayer(player), null, 1L);
+        if (scheduler != null && plugin != null && plugin.isEnabled()) {
+            scheduler.runForEntityLater(player, () -> syncPlayer(player), null, 1L);
         } else {
             syncPlayer(player);
         }

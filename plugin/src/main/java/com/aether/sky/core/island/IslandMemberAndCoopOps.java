@@ -54,7 +54,7 @@ import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;
@@ -604,7 +604,7 @@ final class IslandMemberAndCoopOps {
     private void notifyPlayerIfOnline(UUID targetId, String messageKey, String partnerName) {
         Player p = Bukkit.getPlayer(targetId);
         if (p != null && p.isOnline() && mgr.messages != null) {
-            p.getScheduler().run(mgr.plugin, task -> {
+            mgr.scheduler.runForEntity(p, () -> {
                 if (p.isOnline()) {
                     mgr.messages.send(p, messageKey, Placeholder.unparsed("player", partnerName));
                 }
@@ -680,7 +680,7 @@ final class IslandMemberAndCoopOps {
     }
 
     private void teleportToSpawnSafely(Player player, Location spawn) {
-        player.getScheduler().run(mgr.plugin, task -> {
+        mgr.scheduler.runForEntity(player, () -> {
             if (player.isOnline()) {
                 player.setFallDistance(0f);
                 player.teleportAsync(spawn);
@@ -708,7 +708,7 @@ final class IslandMemberAndCoopOps {
             mgr.storage.recordPendingPlayerClear(playerId, policy);
             return;
         }
-        online.getScheduler().run(mgr.plugin, task -> {
+        mgr.scheduler.runForEntity(online, () -> {
             if (!online.isOnline()) {
                 return;
             }

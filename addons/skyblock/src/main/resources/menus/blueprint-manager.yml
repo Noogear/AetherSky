@@ -1,5 +1,5 @@
-# Skyblock 管理员蓝图包列表菜单：浏览、新建、重载并进入蓝图编辑
-title: ''
+# Skyblock 管理员蓝图包列表菜单
+title: '<lang:blueprint-gui.list-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -23,7 +23,19 @@ icons:
       name: ' '
       hide-tooltip: true
   '.':
-    display: {}
+    source: 'skyblock:bundles'
+    display:
+      material: '{bundle.icon_material}'
+      head: '{bundle.icon_head}'
+      name: '{bundle.display_name}'
+      lore:
+      - '<lang:blueprint-gui.list-entry-id>'
+      - '<lang:blueprint-gui.list-entry-overworld>'
+      - '<lang:blueprint-gui.list-entry-nether>'
+      - '<lang:blueprint-gui.list-entry-end>'
+      - '<lang:blueprint-gui.list-entry-cost-slot>'
+      - '<lang:blueprint-gui.list-entry-perm>'
+      - '<lang:blueprint-gui.list-entry-hint>'
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
@@ -34,6 +46,9 @@ icons:
   'L':
     display:
       material: EMERALD_BLOCK
+      name: '<lang:blueprint-gui.btn-new-bundle>'
+      lore:
+      - '<lang:blueprint-gui.lore-new-bundle>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -41,19 +56,46 @@ icons:
   'R':
     display:
       material: SUNFLOWER
+      name: '<lang:blueprint-gui.btn-reload>'
+      lore:
+      - '<lang:blueprint-gui.lore-reload>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: reload-bundles'
   '<':
-    display:
-      material: ARROW
-      click-sound: 'minecraft:ui.button.click'
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:blueprint-gui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
-      click-sound: 'minecraft:ui.button.click'
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:blueprint-gui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'B':
     display:
       material: BARRIER
-      click-sound: 'minecraft:ui.button.click'
+      name: '<lang:blueprint-gui.btn-close>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - close

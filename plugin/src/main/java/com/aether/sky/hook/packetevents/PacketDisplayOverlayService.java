@@ -1,12 +1,20 @@
 package com.aether.sky.hook.packetevents;
 
+import com.aether.common.math.FastTrig;
+import com.aether.packet.EntityIdAllocator;
+import com.aether.packet.MetadataSchemaRegistry;
+import com.aether.packet.PacketDispatcher;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.visual.DisplayOverlayService;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
+import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Quaternion4f;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3f;
+import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
@@ -28,14 +36,14 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Zero-entity-overhead {@link DisplayOverlayService} sending pure client-side {@code BlockDisplay}
- * and {@code TextDisplay} packets via PacketEvents (Folia entity-scheduler safe).
+ * Zero-entity-overhead {@link DisplayOverlayService} sending flicker-free atomic bundles of
+ * {@code BlockDisplay} and {@code TextDisplay} packets via AetherLib's {@link PacketDispatcher}.
  */
 public final class PacketDisplayOverlayService implements DisplayOverlayService, Listener {
 
@@ -70,12 +78,23 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         }
     }
 
-    private final Plugin plugin;
-    private final AtomicInteger nextEntityId = new AtomicInteger(2_050_000_000);
+    private final AetherScheduler scheduler;
+    private final EntityIdAllocator entityIds;
+    private final PacketDispatcher dispatcher;
     private final Map<UUID, Map<String, OverlayGroup>> activeOverlays = new ConcurrentHashMap<>();
 
     public PacketDisplayOverlayService(Plugin plugin) {
-        this.plugin = plugin;
+        this(plugin, new EntityIdAllocator(), new PacketDispatcher());
+    }
+
+    public PacketDisplayOverlayService(Plugin plugin, EntityIdAllocator entityIds) {
+        this(plugin, entityIds, new PacketDispatcher());
+    }
+
+    public PacketDisplayOverlayService(Plugin plugin, EntityIdAllocator entityIds, PacketDispatcher dispatcher) {
+        this.scheduler = new AetherScheduler(plugin);
+        this.entityIds = Objects.requireNonNull(entityIds, "entityIds");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
     }
 
     @Override
@@ -97,6 +116,10 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         if (!player.isOnline() || minCorner.getWorld() == null) {
             return;
         }
+        User user = resolveUser(player);
+        if (user == null) {
+            return;
+        }
         hide(player, key);
 
         float sizeX = (float) Math.max(0.1, maxCornerExclusive.getX() - minCorner.getX());
@@ -109,33 +132,33 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         double az = minCorner.getZ();
 
         List<Integer> ids = new ArrayList<>(8);
-        var pm = PacketEvents.getAPI().getPlayerManager();
+        List<PacketWrapper<?>> packets = new ArrayList<>(16);
 
-        // 6 faces forming a semi-transparent illuminated cuboid (Dominion-style)
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(0.0f, 0.0f, 0.0f), new Vector3f(sizeX, WALL_THICKNESS, sizeZ), wallStateId);
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(0.0f, sizeY - WALL_THICKNESS, 0.0f), new Vector3f(sizeX, WALL_THICKNESS, sizeZ), wallStateId);
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(0.0f, 0.0f, 0.0f), new Vector3f(sizeX, sizeY, WALL_THICKNESS), wallStateId);
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(0.0f, 0.0f, sizeZ - WALL_THICKNESS), new Vector3f(sizeX, sizeY, WALL_THICKNESS), wallStateId);
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(0.0f, 0.0f, 0.0f), new Vector3f(WALL_THICKNESS, sizeY, sizeZ), wallStateId);
-        spawnBlockDisplay(pm, player, ids, ax, ay, az,
+        appendBlockDisplay(packets, ids, ax, ay, az,
                 new Vector3f(sizeX - WALL_THICKNESS, 0.0f, 0.0f), new Vector3f(WALL_THICKNESS, sizeY, sizeZ), wallStateId);
 
         if (originMarker != null && originMarker.getWorld() != null && originMarker.getWorld().equals(minCorner.getWorld())) {
             int originStateId = SpigotConversionUtil.fromBukkitBlockData(Material.LIME_STAINED_GLASS.createBlockData()).getGlobalId();
-            spawnBlockDisplay(pm, player, ids,
+            appendBlockDisplay(packets, ids,
                     originMarker.getBlockX(), originMarker.getBlockY(), originMarker.getBlockZ(),
                     new Vector3f(-0.02f, -0.02f, -0.02f), new Vector3f(1.04f, 1.04f, 1.04f), originStateId);
         }
 
         if (label != null) {
-            spawnTextDisplay(pm, player, ids, ax + sizeX / 2.0, ay + sizeY + 0.65, az + sizeZ / 2.0, label);
+            appendTextDisplay(packets, ids, ax + sizeX / 2.0, ay + sizeY + 0.65, az + sizeZ / 2.0, label);
         }
 
+        dispatcher.writeAtomicBundle(user, packets);
         registerGroup(player, key, ids, null, durationTicks);
     }
 
@@ -152,10 +175,14 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         if (!player.isOnline() || blocks.isEmpty() || centerAnchor.getWorld() == null) {
             return;
         }
+        User user = resolveUser(player);
+        if (user == null) {
+            return;
+        }
         hide(player, key);
 
-        var pm = PacketEvents.getAPI().getPlayerManager();
         List<Integer> ids = new ArrayList<>(blocks.size());
+        List<PacketWrapper<?>> packets = new ArrayList<>(blocks.size() * 2);
         List<ModelNode> nodes = new ArrayList<>(blocks.size());
         Vector3f scaleVec = new Vector3f(scale, scale, scale);
 
@@ -173,7 +200,7 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
             float dx = (float) (b.dx() * scale);
             float dy = (float) (b.dy() * scale);
             float dz = (float) (b.dz() * scale);
-            int entityId = spawnBlockDisplay(pm, player, ids, ax, ay, az,
+            int entityId = appendBlockDisplay(packets, ids, ax, ay, az,
                     new Vector3f(dx, dy, dz), scaleVec, stateId);
             if (rotate) {
                 nodes.add(new ModelNode(entityId, dx, dy, dz));
@@ -182,26 +209,37 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         if (ids.isEmpty()) {
             return;
         }
+        dispatcher.writeAtomicBundle(user, packets);
 
         ScheduledTask rotateTask = null;
         if (rotate && !nodes.isEmpty()) {
             final float[] angle = {0.0f};
-            rotateTask = player.getScheduler().runAtFixedRate(plugin, task -> {
+            rotateTask = scheduler.runForEntityTimer(player, task -> {
                 if (!player.isOnline()) {
+                    return;
+                }
+                User activeUser = resolveUser(player);
+                if (activeUser == null) {
                     return;
                 }
                 angle[0] += 0.14f;
                 float a = angle[0];
-                float cos = (float) Math.cos(a);
-                float sin = (float) Math.sin(a);
-                Quaternion4f rotQ = new Quaternion4f(0.0f, (float) Math.sin(a / 2.0), 0.0f, (float) Math.cos(a / 2.0));
+                float cos = (float) FastTrig.cos(a);
+                float sin = (float) FastTrig.sin(a);
+                Quaternion4f rotQ = new Quaternion4f(0.0f, (float) FastTrig.sin(a * 0.5), 0.0f, (float) FastTrig.cos(a * 0.5));
+                List<PacketWrapper<?>> batch = new ArrayList<>(nodes.size());
                 for (ModelNode node : nodes) {
                     float rx = node.dx() * cos - node.dz() * sin;
                     float rz = node.dx() * sin + node.dz() * cos;
-                    List<EntityData<?>> meta = EntityMetadataLayout.blockDisplayTransformUpdate(
-                            new Vector3f(rx, node.dy(), rz), rotQ, 4);
-                    pm.sendPacket(player, new WrapperPlayServerEntityMetadata(node.entityId(), meta));
+                    List<EntityData<?>> meta = List.of(
+                            new EntityData<>(MetadataSchemaRegistry.DISPLAY_INTERPOLATION_DELAY, EntityDataTypes.INT, 0),
+                            new EntityData<>(MetadataSchemaRegistry.DISPLAY_TRANSFORM_INTERP_DURATION, EntityDataTypes.INT, 4),
+                            new EntityData<>(MetadataSchemaRegistry.DISPLAY_TRANSLATION, EntityDataTypes.VECTOR3F, new Vector3f(rx, node.dy(), rz)),
+                            new EntityData<>(MetadataSchemaRegistry.DISPLAY_LEFT_ROTATION, EntityDataTypes.QUATERNION, rotQ)
+                    );
+                    batch.add(new WrapperPlayServerEntityMetadata(node.entityId(), meta));
                 }
+                dispatcher.writeOrSendBatch(activeUser, batch);
             }, null, 4L, 4L);
         }
 
@@ -220,14 +258,19 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         if (!player.isOnline() || target.getWorld() == null) {
             return;
         }
+        User user = resolveUser(player);
+        if (user == null) {
+            return;
+        }
         hide(player, key);
 
-        var pm = PacketEvents.getAPI().getPlayerManager();
         List<Integer> ids = new ArrayList<>(2);
+        List<PacketWrapper<?>> packets = new ArrayList<>(4);
         int stateId = SpigotConversionUtil.fromBukkitBlockData(beamMaterial.createBlockData()).getGlobalId();
-        spawnBlockDisplay(pm, player, ids, target.getX(), target.getY(), target.getZ(),
+        appendBlockDisplay(packets, ids, target.getX(), target.getY(), target.getZ(),
                 new Vector3f(-0.09f, 0.0f, -0.09f), new Vector3f(0.18f, 8.0f, 0.18f), stateId);
-        spawnTextDisplay(pm, player, ids, target.getX(), target.getY() + 2.2, target.getZ(), label);
+        appendTextDisplay(packets, ids, target.getX(), target.getY() + 2.2, target.getZ(), label);
+        dispatcher.writeAtomicBundle(user, packets);
         registerGroup(player, key, ids, null, durationTicks);
     }
 
@@ -293,14 +336,13 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
         OverlayGroup group = new OverlayGroup(arr);
         group.rotateTask = rotateTask;
         if (durationTicks > 0) {
-            group.expiryTask = player.getScheduler().runDelayed(plugin, t -> hide(player, key), null, durationTicks);
+            group.expiryTask = scheduler.runForEntityLater(player, () -> hide(player, key), null, durationTicks);
         }
         activeOverlays.computeIfAbsent(player.getUniqueId(), k -> new ConcurrentHashMap<>()).put(key, group);
     }
 
-    private int spawnBlockDisplay(
-            com.github.retrooper.packetevents.manager.player.PlayerManager pm,
-            Player player,
+    private int appendBlockDisplay(
+            List<PacketWrapper<?>> out,
             List<Integer> ids,
             double x,
             double y,
@@ -309,9 +351,9 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
             Vector3f scale,
             int blockStateId
     ) {
-        int entityId = nextEntityId.getAndIncrement();
+        int entityId = entityIds.nextEntityId();
         ids.add(entityId);
-        pm.sendPacket(player, new WrapperPlayServerSpawnEntity(
+        out.add(new WrapperPlayServerSpawnEntity(
                 entityId,
                 Optional.of(UUID.randomUUID()),
                 EntityTypes.BLOCK_DISPLAY,
@@ -322,25 +364,33 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
                 0,
                 Optional.empty()
         ));
-        pm.sendPacket(player, new WrapperPlayServerEntityMetadata(
+        out.add(new WrapperPlayServerEntityMetadata(
                 entityId,
-                EntityMetadataLayout.blockDisplayMetadata(translation, scale, IDENTITY_ROT, blockStateId, 0)
+                List.of(
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_INTERPOLATION_DELAY, EntityDataTypes.INT, 0),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_TRANSFORM_INTERP_DURATION, EntityDataTypes.INT, 0),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_TRANSLATION, EntityDataTypes.VECTOR3F, translation),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_SCALE, EntityDataTypes.VECTOR3F, scale),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_LEFT_ROTATION, EntityDataTypes.QUATERNION, IDENTITY_ROT),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_BRIGHTNESS, EntityDataTypes.INT, MetadataSchemaRegistry.FULL_BRIGHT_OVERRIDE),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_VIEW_RANGE, EntityDataTypes.FLOAT, 2.0f),
+                        new EntityData<>(MetadataSchemaRegistry.BLOCK_DISPLAY_STATE, EntityDataTypes.BLOCK_STATE, blockStateId)
+                )
         ));
         return entityId;
     }
 
-    private void spawnTextDisplay(
-            com.github.retrooper.packetevents.manager.player.PlayerManager pm,
-            Player player,
+    private void appendTextDisplay(
+            List<PacketWrapper<?>> out,
             List<Integer> ids,
             double x,
             double y,
             double z,
             Component text
     ) {
-        int entityId = nextEntityId.getAndIncrement();
+        int entityId = entityIds.nextEntityId();
         ids.add(entityId);
-        pm.sendPacket(player, new WrapperPlayServerSpawnEntity(
+        out.add(new WrapperPlayServerSpawnEntity(
                 entityId,
                 Optional.of(UUID.randomUUID()),
                 EntityTypes.TEXT_DISPLAY,
@@ -351,17 +401,29 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
                 0,
                 Optional.empty()
         ));
-        pm.sendPacket(player, new WrapperPlayServerEntityMetadata(
+        out.add(new WrapperPlayServerEntityMetadata(
                 entityId,
-                EntityMetadataLayout.textDisplayFullBright(text)
+                List.of(
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_BILLBOARD, EntityDataTypes.BYTE, (byte) 3),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_BRIGHTNESS, EntityDataTypes.INT, MetadataSchemaRegistry.FULL_BRIGHT_OVERRIDE),
+                        new EntityData<>(MetadataSchemaRegistry.DISPLAY_VIEW_RANGE, EntityDataTypes.FLOAT, 2.0f),
+                        new EntityData<>(MetadataSchemaRegistry.TEXT_DISPLAY_TEXT, EntityDataTypes.ADV_COMPONENT, text)
+                )
         ));
     }
 
-    private static void destroyGroup(Player player, OverlayGroup group) {
+    private void destroyGroup(Player player, OverlayGroup group) {
         group.cancelTasks();
         if (player.isOnline() && group.entityIds.length > 0) {
-            PacketEvents.getAPI().getPlayerManager().sendPacket(
-                    player, new WrapperPlayServerDestroyEntities(group.entityIds));
+            User user = resolveUser(player);
+            if (user != null) {
+                dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(group.entityIds));
+            }
         }
+    }
+
+    private static @Nullable User resolveUser(Player player) {
+        var api = PacketEvents.getAPI();
+        return api != null && api.isLoaded() ? api.getPlayerManager().getUser(player) : null;
     }
 }

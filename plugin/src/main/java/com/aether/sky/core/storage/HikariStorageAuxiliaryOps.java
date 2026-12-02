@@ -20,8 +20,6 @@ import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateImpl;
 import com.aether.sky.core.permission.TriStateBitSet;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;

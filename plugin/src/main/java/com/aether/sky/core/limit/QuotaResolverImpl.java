@@ -1,5 +1,6 @@
 package com.aether.sky.core.limit;
 
+import com.aether.hook.permission.PermissionLimitResolver;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.spi.IslandModifierService;
@@ -7,7 +8,6 @@ import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
-import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -74,26 +74,7 @@ public final class QuotaResolverImpl implements QuotaResolver {
     }
 
     public static int highestPermissionInt(Player player, String prefix) {
-        String normPrefix = prefix.toLowerCase(Locale.ROOT);
-        int highest = -1;
-        for (PermissionAttachmentInfo info : player.getEffectivePermissions()) {
-            if (!info.getValue()) {
-                continue;
-            }
-            String perm = info.getPermission().toLowerCase(Locale.ROOT);
-            if (!perm.startsWith(normPrefix)) {
-                continue;
-            }
-            String suffix = perm.substring(normPrefix.length());
-            try {
-                int parsed = Integer.parseInt(suffix);
-                if (parsed > highest) {
-                    highest = parsed;
-                }
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        return highest;
+        return PermissionLimitResolver.parseHighestPrefixLimit(player, prefix.toLowerCase(Locale.ROOT), -1);
     }
 
     private static int lookupMapLimit(Map<String, Integer> map, String enumName) {

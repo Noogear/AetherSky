@@ -1,6 +1,7 @@
 package com.aether.sky.core.blueprint;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
@@ -88,6 +89,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     private final Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final Path coreSchematicsDir;
     private final AddonManager addonManager;
     private final Supplier<WorldEditEngine> engineSupplier;
@@ -120,6 +122,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
             @Nullable VisualService visualService
     ) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.coreSchematicsDir = dataDir.resolve("schematics");
         this.addonManager = addonManager;
         this.engineSupplier = engineSupplier;
@@ -402,7 +405,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
         }
 
         CompletableFuture<PreviewResult> result = new CompletableFuture<>();
-        player.getScheduler().run(plugin, task -> {
+        scheduler.runForEntity(player, () -> {
             if (!player.isOnline()) {
                 result.complete(PreviewResult.PLAYER_UNAVAILABLE);
                 return;
@@ -486,7 +489,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
             List<WorldEditEngine.PreviewBlock> blocks
     ) {
         CompletableFuture<@Nullable PlayerAnchor> anchorFuture = new CompletableFuture<>();
-        player.getScheduler().run(plugin, task -> {
+        scheduler.runForEntity(player, () -> {
             if (!player.isOnline()) {
                 anchorFuture.complete(null);
                 return;
@@ -523,7 +526,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
                 }
                 try {
                     BlockData ghost = Bukkit.createBlockData(pb.blockData());
-                    long chunkKey = packChunk(wx >> 4, wz >> 4);
+                    long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
                     byChunk.computeIfAbsent(chunkKey, k -> new ArrayList<>())
                             .add(new PlacedGhost(wx, wy, wz, ghost));
                 } catch (IllegalArgumentException ignored) {
@@ -559,7 +562,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
 
             return CompletableFuture.allOf(snapshots.toArray(CompletableFuture[]::new)).thenCompose(v -> {
                 CompletableFuture<PreviewResult> rendered = new CompletableFuture<>();
-                player.getScheduler().run(plugin, task -> {
+                scheduler.runForEntity(player, () -> {
                     if (!player.isOnline() || !player.getWorld().getName().equals(worldName)) {
                         rendered.complete(PreviewResult.PLAYER_UNAVAILABLE);
                         return;
@@ -594,7 +597,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
             CoreConfig.BlueprintSection cfg
     ) {
         long delayTicks = Math.max(20L, cfg.previewDurationSeconds() * 20L);
-        session.expiryTask = player.getScheduler().runDelayed(plugin, t -> {
+        session.expiryTask = scheduler.runForEntityLater(player, () -> {
             if (activePreviews.get(player.getUniqueId()) == session) {
                 stopPreview(player);
             }
@@ -636,7 +639,7 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
                 visualService.overlays().hide(player, PREVIEW_OVERLAY_KEY);
             }
         } else if (session.originalChunks != null) {
-            player.getScheduler().run(plugin, task -> {
+            scheduler.runForEntity(player, () -> {
                 if (!player.isOnline() || !player.getWorld().getName().equals(session.worldName)) {
                     return;
                 }
@@ -717,10 +720,6 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
                 }
             }
         }
-    }
-
-    private static long packChunk(int cx, int cz) {
-        return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
     }
 
     private List<Path> candidateDirectories(@Nullable String gameModeId) {

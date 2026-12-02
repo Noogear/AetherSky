@@ -1,11 +1,16 @@
-# 权限模板选择菜单：一键应用服务器预设或自定义权限模板
-title: ""
+# 权限模板浏览菜单
+title: '<lang:ui.templates-title>'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
+- '`#########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -17,19 +22,66 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  '.':
+    source: 'sky:templates'
+    icons:
+    - condition: '{template.is_server} == true'
+      display:
+        material: WRITABLE_BOOK
+        glow: true
+        name: '<lang:ui.template-server-name>'
+        lore:
+        - '<lang:ui.template-key>'
+        - '<lang:ui.template-meta>'
+        - '<lang:ui.lore-template-inspect>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: inspect-template'
+    - display:
+        material: BOOK
+        name: '<lang:ui.template-custom-name>'
+        lore:
+        - '<lang:ui.template-key>'
+        - '<lang:ui.template-meta>'
+        - '<lang:ui.lore-template-inspect>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: inspect-template'
   '<':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'B':
     display:
-      material: BARRIER
-  '.':
-    display:
-      click-sound: 'minecraft:ui.button.click'
+      material: DARK_OAK_DOOR
+      name: '<lang:ui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: inspect-template'
+      - 'open: main'

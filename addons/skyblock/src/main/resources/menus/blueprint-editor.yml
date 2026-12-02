@@ -1,5 +1,5 @@
-# Skyblock 管理员蓝图包编辑菜单：配置名称、图标、维度结构、费用、权限与粘贴参数
-title: ''
+# Skyblock 管理员蓝图包编辑菜单
+title: '<lang:blueprint-gui.editor-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -23,57 +23,119 @@ icons:
       name: ' '
       hide-tooltip: true
   'F':
-    display: {}
+    display:
+      material: '{bundle.icon_material}'
+      head: '{bundle.icon_head}'
+      name: '{bundle.display_name}'
+      lore:
+      - '<lang:blueprint-editor.info-lore-id>'
   'N':
     display:
       material: NAME_TAG
+      name: '<lang:blueprint-editor.btn-name>'
+      lore:
+      - '<lang:blueprint-editor.lore-name>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: edit-name'
   'I':
-    display: {}
+    display:
+      material: '{bundle.icon_material}'
+      head: '{bundle.icon_head}'
+      name: '<lang:blueprint-editor.btn-icon>'
+      lore:
+      - '<lang:blueprint-editor.lore-icon>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-icon'
+      - 'call: edit-icon-item'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-icon-text'
   'O':
     display:
       material: GRASS_BLOCK
+      name: '<lang:blueprint-editor.btn-overworld>'
+      lore:
+      - '<lang:blueprint-editor.lore-overworld>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-overworld'
+      - 'call: cycle-overworld'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: input-overworld'
   'H':
     display:
       material: NETHERRACK
+      name: '<lang:blueprint-editor.btn-nether>'
+      lore:
+      - '<lang:blueprint-editor.lore-nether>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-nether'
+      - 'call: cycle-nether'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: clear-nether'
   'E':
     display:
       material: END_STONE
+      name: '<lang:blueprint-editor.btn-end>'
+      lore:
+      - '<lang:blueprint-editor.lore-end>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-end'
+      - 'call: cycle-end'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: clear-end'
   'C':
     display:
       material: GOLD_INGOT
+      name: '<lang:blueprint-editor.btn-cost>'
+      lore:
+      - '<lang:blueprint-editor.lore-cost>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: edit-cost'
   'P':
-    display: {}
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: edit-permission'
+    icons:
+    - condition: '{bundle.require_perm} == true'
+      display:
+        material: REDSTONE_TORCH
+        glow: true
+        name: '<lang:blueprint-editor.btn-permission>'
+        lore:
+        - '<lang:blueprint-editor.lore-permission>'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle-permission'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: input-permission'
+    - display:
+        material: LEVER
+        name: '<lang:blueprint-editor.btn-permission>'
+        lore:
+        - '<lang:blueprint-editor.lore-permission>'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle-permission'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: input-permission'
   'S':
     display:
       material: CHEST
+      name: '<lang:blueprint-editor.btn-slot>'
+      lore:
+      - '<lang:blueprint-editor.lore-slot>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -81,6 +143,9 @@ icons:
   'U':
     display:
       material: REPEATER
+      name: '<lang:blueprint-editor.btn-max-uses>'
+      lore:
+      - '<lang:blueprint-editor.lore-max-uses>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -88,27 +153,48 @@ icons:
   'D':
     display:
       material: PISTON
+      name: '<lang:blueprint-editor.btn-radius>'
+      lore:
+      - '<lang:blueprint-editor.lore-radius>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-radius'
+      - 'call: edit-initial-radius'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-max-radius'
   'G':
     display:
       material: OAK_SAPLING
+      name: '<lang:blueprint-editor.btn-biome>'
+      lore:
+      - '<lang:blueprint-editor.lore-biome>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-biome'
+      - 'call: input-biome'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: clear-biome'
   'Y':
     display:
       material: LADDER
+      name: '<lang:blueprint-editor.btn-paste-y>'
+      lore:
+      - '<lang:blueprint-editor.lore-paste-y>'
     actions:
-      all:
+      left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-paste-y'
+      - 'call: input-paste-y'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: clear-paste-y'
   'V':
     display:
       material: SPYGLASS
+      name: '<lang:blueprint-editor.btn-preview>'
+      lore:
+      - '<lang:blueprint-editor.lore-preview>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -116,6 +202,9 @@ icons:
   'A':
     display:
       material: BEDROCK
+      name: '<lang:blueprint-editor.btn-bedrock-anchor>'
+      lore:
+      - '<lang:blueprint-editor.lore-bedrock-anchor>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -123,6 +212,9 @@ icons:
   'W':
     display:
       material: GLASS
+      name: '<lang:blueprint-editor.btn-ignore-air>'
+      lore:
+      - '<lang:blueprint-editor.lore-ignore-air>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -130,6 +222,9 @@ icons:
   'K':
     display:
       material: ARMOR_STAND
+      name: '<lang:blueprint-editor.btn-copy-entities>'
+      lore:
+      - '<lang:blueprint-editor.lore-copy-entities>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -137,6 +232,9 @@ icons:
   'T':
     display:
       material: MOSS_BLOCK
+      name: '<lang:blueprint-editor.btn-copy-biomes>'
+      lore:
+      - '<lang:blueprint-editor.lore-copy-biomes>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -144,6 +242,9 @@ icons:
   'J':
     display:
       material: COMPASS
+      name: '<lang:blueprint-editor.btn-rotation>'
+      lore:
+      - '<lang:blueprint-editor.lore-rotation>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -151,20 +252,33 @@ icons:
   'Q':
     display:
       material: ENDER_EYE
+      name: '<lang:blueprint-editor.btn-preview-now>'
+      lore:
+      - '<lang:blueprint-editor.lore-preview-now>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: preview-bundle'
   'M':
-    display:
-      material: TNT
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-bundle'
+    icons:
+    - condition: '{bundle.is_default} == false'
+      display:
+        material: TNT
+        name: '<lang:blueprint-editor.btn-delete>'
+        lore:
+        - '<lang:blueprint-editor.lore-delete>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-bundle'
+    - display:
+        material: BLACK_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'B':
     display:
       material: OAK_DOOR
+      name: '<lang:blueprint-gui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'

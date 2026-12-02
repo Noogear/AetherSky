@@ -54,7 +54,7 @@ import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;
@@ -220,7 +220,7 @@ final class IslandLifecycleOps {
                             PaperRuntime.callEventAsync(mgr.plugin, () -> new IslandPostResetEvent(impl, true));
                 mgr.recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
-                                actor.getScheduler().run(mgr.plugin, t -> gm.onIslandReset(impl, actor), null);
+                                mgr.scheduler.runForEntity(actor, () -> gm.onIslandReset(impl, actor), null);
                             } else {
                                 gm.onIslandReset(impl, null);
                             }
@@ -356,7 +356,7 @@ final class IslandLifecycleOps {
                             PaperRuntime.callEventAsync(mgr.plugin, () -> new IslandPostResetEvent(impl, true));
                 mgr.recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
-                                actor.getScheduler().run(mgr.plugin, t -> gm.onIslandReset(impl, actor), null);
+                                mgr.scheduler.runForEntity(actor, () -> gm.onIslandReset(impl, actor), null);
                             } else {
                                 gm.onIslandReset(impl, null);
                             }

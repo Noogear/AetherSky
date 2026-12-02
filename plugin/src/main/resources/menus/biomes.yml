@@ -1,5 +1,5 @@
-# 空岛生物群系切换菜单：选择并应用空岛目标生物群系
-title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>生物群系切换
+# 空岛生物群系切换菜单
+title: '<lang:ui.biome-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -22,41 +22,54 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  .:
+  '.':
+    source: 'sky:biomes'
     display:
       material: '{biome_material}'
-      name: <gradient:#38bdf8:#60a5fa>{biome_name}</gradient>
+      name: '<lang:ui.biome-item-name>'
       lore:
-      - '<gray>切换费用: <gold>{cost}'
-      - <green>点击切换岛屿群系
+      - '<lang:ui.biome-cost-lore>'
+      - '{edit_hint}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: select_biome'
-  <:
-    display:
-      material: ARROW
-      name: <yellow>◀ 上一页
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
-      name: <yellow>下一页 ▶
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
-  B:
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
     display:
       material: DARK_OAK_DOOR
-      name: <yellow>↩ 返回上级
+      name: '<lang:ui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - back
+      - 'open: main'
 extra:
   curated-biomes:
   - plains

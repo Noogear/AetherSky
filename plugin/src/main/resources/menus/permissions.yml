@@ -1,5 +1,5 @@
-# 空岛权限矩阵菜单：按角色或成员配置三态交互权限
-title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>权限矩阵配置
+# 空岛权限矩阵菜单
+title: '<lang:ui.permissions-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -10,7 +10,7 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
+- '`L########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -22,45 +22,85 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  .:
-    display:
-      material: '{status_material}'
-      name: <aqua>{permission} <gray>({state}<gray>)
-      lore:
-      - <gray>{description}
-      - <yellow>点击切换该权限开关
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: toggle_permission'
-      - refresh
-  <:
-    display:
-      material: ARROW
-      name: <yellow>◀ 上一页
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
+  '.':
+    source: 'sky:permissions'
+    icons:
+    - condition: '{perm.state} == ALLOW'
+      display:
+        material: LIME_DYE
+        glow: true
+        name: '<lang:ui.perm-item-name>'
+        lore:
+        - '<lang:ui.flag-state>'
+        - '{edit_hint}'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle_permission'
+    - condition: '{perm.state} == DENY'
+      display:
+        material: RED_DYE
+        name: '<lang:ui.perm-item-name>'
+        lore:
+        - '<lang:ui.flag-state>'
+        - '{edit_hint}'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle_permission'
+    - display:
+        material: GRAY_DYE
+        name: '<lang:ui.perm-item-name>'
+        lore:
+        - '<lang:ui.flag-state>'
+        - '{edit_hint}'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle_permission'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
-      name: <yellow>下一页 ▶
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
-  B:
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
     display:
       material: DARK_OAK_DOOR
-      name: <yellow>↩ 返回上级
+      name: '<lang:ui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - back
+      - 'open: main'
   'L':
     display:
       material: BOOK
+      glow: true
+      name: '<lang:ui.btn-switch-role>'
+      lore:
+      - '<lang:ui.lore-switch-role>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'

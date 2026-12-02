@@ -1,5 +1,5 @@
-# 空岛规则开关菜单：切换访客准入、PvP、怪物生成等岛屿全局设置
-title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>空岛规则设置
+# 空岛规则开关菜单
+title: '<lang:ui.settings-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -22,39 +22,64 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  .:
-    display:
-      material: '{status_material}'
-      name: <aqua>{setting} <gray>({state}<gray>)
-      lore:
-      - <gray>{description}
-      - <yellow>点击切换该岛屿设置
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: toggle_setting'
-      - refresh
-  <:
-    display:
-      material: ARROW
-      name: <yellow>◀ 上一页
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
+  '.':
+    source: 'sky:settings'
+    icons:
+    - condition: '{setting.enabled} == true'
+      display:
+        material: LIME_CONCRETE
+        glow: true
+        name: '<lang:ui.setting-item-name>'
+        lore:
+        - '<lang:ui.state-enabled>'
+        - '{edit_hint}'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle_setting'
+    - display:
+        material: RED_CONCRETE
+        name: '<lang:ui.setting-item-name>'
+        lore:
+        - '<lang:ui.state-disabled>'
+        - '{edit_hint}'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle_setting'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
-      name: <yellow>下一页 ▶
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
-  B:
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
     display:
       material: DARK_OAK_DOOR
-      name: <yellow>↩ 返回上级
+      name: '<lang:ui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - back
+      - 'open: main'

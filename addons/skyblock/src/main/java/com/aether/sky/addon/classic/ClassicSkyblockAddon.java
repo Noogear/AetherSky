@@ -3,8 +3,7 @@ package com.aether.sky.addon.classic;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.gui.menu.CompiledMenu;
-import com.aether.gui.menu.MenuDirectoryLoader;
+import com.aether.gui.menu.DeclarativeMenuHost;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.gui.menu.MenuSpec;
 import com.aether.config.paper.MessageTemplate;
@@ -47,8 +46,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     private ConfigHandle<ClassicConfig> configHandle;
     private ConfigHandle<ClassicBlueprintsConfig> blueprintsHandle;
-    private final MenuRegistry menuRegistry = new MenuRegistry();
-    private @Nullable MenuDirectoryLoader menusLoader;
+    private @Nullable DeclarativeMenuHost menuHost;
     private MessageBundle messages;
     private Path schematicDir;
     private @Nullable SkyblockBlueprintManagerGui blueprintManagerGui;
@@ -63,19 +61,29 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         this.configHandle = ctx.configManager().load(ClassicConfig.class, ctx.dataFolder().resolve("config.yml"));
         this.blueprintsHandle = ctx.configManager().load(ClassicBlueprintsConfig.class, ctx.dataFolder().resolve("blueprints.yml"));
         this.cachedBlueprints.set(blueprintsHandle.get());
-        this.menusLoader = new MenuDirectoryLoader(
-                ctx.dataFolder().resolve("menus"),
-                ctx.configManager(),
-                menuRegistry,
-                ctx.resources(),
-                List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")
-        );
-        this.menusLoader.loadAll();
         this.messages = MessageBundle.builder(ctx.configManager(), ctx.dataFolder().resolve("lang"))
                 .defaultLocale(ctx.api().messages().defaultLocale())
                 .defaults(ctx.resources(), DirectoryConfig.DefaultSeedPolicy.FILL_MISSING,
                         "lang/en_US.yml", "lang/zh_CN.yml")
                 .load();
+        this.menuHost = DeclarativeMenuHost.builder(ctx.api().plugin())
+                .messages(this.messages, player -> {
+                    String custom = ctx.api().players().getOrDefault(player.getUniqueId()).preferredLocale();
+                    if (custom != null && !custom.isBlank()) {
+                        java.util.Locale parsed = java.util.Locale.forLanguageTag(custom.replace('_', '-'));
+                        if (!parsed.getLanguage().isEmpty()) {
+                            return parsed;
+                        }
+                    }
+                    return player.locale();
+                })
+                .menusDirectory(
+                        ctx.dataFolder().resolve("menus"),
+                        ctx.configManager(),
+                        ctx.resources(),
+                        List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")
+                )
+                .build();
         this.schematicDir = ctx.dataFolder().resolve("schematics");
         try {
             ClassicConfig cfg = configHandle.get();
@@ -104,6 +112,9 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public void onEnable(AddonContext ctx) {
         this.blueprintManagerGui = new SkyblockBlueprintManagerGui(ctx, this);
+        if (this.menuHost != null) {
+            this.menuHost.reload();
+        }
         ctx.registerListener(new Listener() {
             @EventHandler(priority = EventPriority.MONITOR)
             public void onStarterPaste(IslandSchematicPasteEvent event) {
@@ -204,12 +215,15 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     }
 
     public @Nullable MenuSpec menuSpec(String id) {
-        CompiledMenu compiled = menuRegistry.menu(id);
-        return compiled != null ? compiled.spec() : null;
+        return menuHost != null ? menuHost.menuSpec(id) : null;
+    }
+
+    public @Nullable DeclarativeMenuHost menuHost() {
+        return menuHost;
     }
 
     public MenuRegistry menuRegistry() {
-        return menuRegistry;
+        return menuHost != null ? menuHost.registry() : new MenuRegistry();
     }
 
     @Override
@@ -230,9 +244,8 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                     blueprintsHandle.reload();
                     cachedBlueprints.set(blueprintsHandle.get());
                 }
-                if (menusLoader != null) {
-                    menuRegistry.clearMenus();
-                    menusLoader.loadAll();
+                if (menuHost != null) {
+                    menuHost.reload();
                 }
             }
         }, io);

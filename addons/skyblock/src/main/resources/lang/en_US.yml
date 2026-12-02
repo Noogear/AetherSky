@@ -315,16 +315,25 @@ npc:
 
 blueprint-gui:
   list-title: "<dark_aqua>Blueprint Bundles (<page>/<pages>)"
+  list-entry-id: "<gray>ID: <white><id>"
+  list-entry-overworld: "<gray>Overworld: <white><overworld>"
+  list-entry-nether: "<gray>Nether: <white><nether>"
+  list-entry-end: "<gray>End: <white><end>"
+  list-entry-cost-slot: "<gray>Cost: <gold><cost> <gray>| Slot: <white><slot>"
+  list-entry-perm: "<gray>Perm: <white><perm>"
   list-entry-hint: "<yellow>Left-click: Edit bundle | <aqua>Right-click: Preview"
   editor-title: "<dark_aqua>Edit Blueprint: <yellow><id>"
   btn-new-bundle: "<green>Create New Bundle"
   lore-new-bundle: "<gray>Click to create a new blueprint bundle in blueprints.yml."
   btn-reload: "<yellow>Reload Blueprints"
   lore-reload: "<gray>Reload blueprints.yml and schematic files from disk."
+  btn-prev-page: "<yellow>◀ Previous <gray>(<page_current>/<page_total>)"
+  btn-next-page: "<yellow>Next ▶ <gray>(<page_current>/<page_total>)"
   btn-close: "<red>Close"
   btn-back: "<red>Back to List"
   new-id-title: "<green>New Blueprint Bundle"
   new-id-prompt: "<gray>Enter new blueprint bundle ID (letters, numbers, _ or -)"
+  default-description: "<gray>Custom starter blueprint: <id>"
   confirm-delete-title: "<dark_red>Delete Blueprint Bundle"
   confirm-delete-body: "<red>Delete bundle <white><id></white> from blueprints.yml?"
   invalid-schematic: "<red>Invalid schematic filename (only letters, numbers, '.', '_', '-' allowed; no paths)."
@@ -332,3 +341,100 @@ blueprint-gui:
 blueprint-editor:
   prompt-title: "<gold>Edit <field>"
   prompt-body: "<gray>Enter new value for <white><bundle>.<field></white>"
+  badge-true: "<green>TRUE"
+  badge-false: "<red>FALSE"
+  val-none: "(none)"
+  val-inherit: "(inherit)"
+  val-default: "(default)"
+  info-lore-id: "<gray>Bundle ID: <yellow><id>"
+  btn-name: "<gold>Display Name"
+  lore-name:
+    - "<gray>Current: <bundle_display_name>"
+    - "<yellow>Click to edit via text input"
+  btn-icon: "<aqua>GUI Icon"
+  lore-icon:
+    - "<gray>Current: <white><bundle_icon>"
+    - "<yellow>Left-click with item: Use held/cursor item"
+    - "<aqua>Right-click: Enter head:/model spec"
+  btn-overworld: "<green>Overworld Schematic"
+  lore-overworld:
+    - "<gray>File: <white><bundle_overworld>"
+    - "<yellow>Left-click: Cycle .schem | Right-click: Type name"
+  btn-nether: "<red>Nether Schematic"
+  lore-nether:
+    - "<gray>File: <white><bundle_nether>"
+    - "<yellow>Left-click: Cycle .schem | Right-click: Clear"
+  btn-end: "<light_purple>End Schematic"
+  lore-end:
+    - "<gray>File: <white><bundle_end>"
+    - "<yellow>Left-click: Cycle .schem | Right-click: Clear"
+  btn-cost: "<gold>Vault Cost"
+  lore-cost:
+    - "<gray>Current: <white><bundle_cost>"
+    - "<yellow>Click to edit"
+  btn-permission: "<light_purple>Permission Gate"
+  lore-permission:
+    - "<gray>Required: <bundle_require_perm_badge>"
+    - "<gray>Node: <white><bundle_perm_node>"
+    - "<yellow>Left-click: Toggle | Right-click: Edit node"
+  btn-slot: "<aqua>GUI Slot"
+  lore-slot:
+    - "<gray>Current: <white><bundle_slot> <dark_gray>(-1 = auto)"
+    - "<yellow>Click to edit"
+  btn-max-uses: "<gold>Max Uses Per Player"
+  lore-max-uses:
+    - "<gray>Current: <white><bundle_max_uses> <dark_gray>(0 = unlimited)"
+    - "<yellow>Click to edit"
+  btn-radius: "<aqua>Radius Overrides"
+  lore-radius:
+    - "<gray>Initial: <white><bundle_initial_radius> <gray>| Max: <white><bundle_max_radius>"
+    - "<yellow>Left-click: Edit initial | Right-click: Edit max"
+  btn-biome: "<green>Default Biome"
+  lore-biome:
+    - "<gray>Current: <white><bundle_default_biome>"
+    - "<yellow>Left-click: Edit | Right-click: Clear"
+  btn-paste-y: "<aqua>Overworld Paste Y"
+  lore-paste-y:
+    - "<gray>Current: <white><bundle_paste_y>"
+    - "<yellow>Left-click: Edit | Right-click: Clear"
+  btn-preview: "<aqua>Client Preview"
+  lore-preview:
+    - "<gray>Enabled: <bundle_preview_badge>"
+    - "<yellow>Click to toggle"
+  btn-bedrock-anchor: "<gold>Auto Bedrock Anchor"
+  lore-bedrock-anchor:
+    - "<gray>Detect Bedrock: <bundle_anchor_badge>"
+    - "<yellow>Click to toggle"
+  btn-ignore-air: "<gray>Ignore Air Blocks"
+  lore-ignore-air:
+    - "<gray>Value: <bundle_ignore_air_badge>"
+    - "<yellow>Click to toggle"
+  btn-copy-entities: "<yellow>Copy Entities"
+  lore-copy-entities:
+    - "<gray>Value: <bundle_copy_entities_badge>"
+    - "<yellow>Click to toggle"
+  btn-copy-biomes: "<green>Copy Biomes"
+  lore-copy-biomes:
+    - "<gray>Value: <bundle_copy_biomes_badge>"
+    - "<yellow>Click to toggle"
+  btn-rotation: "<aqua>Rotation"
+  lore-rotation:
+    - "<gray>Current: <white><bundle_rotation>°"
+    - "<yellow>Click to cycle (0/90/180/270)"
+  btn-preview-now: "<aqua>Preview Blueprint"
+  lore-preview-now:
+    - "<gray>Test client preview right now"
+  btn-delete: "<red>Delete Bundle"
+  lore-delete:
+    - "<red>Click to delete '<id>' from blueprints.yml"
+  field-display-name: "Display Name"
+  field-gui-icon: "GUI Icon (Material / head:<b64> / MAT|ns:model)"
+  field-overworld-schem: "Overworld Schematic"
+  field-vault-cost: "Vault Cost"
+  field-permission-node: "Permission Node"
+  field-gui-slot: "GUI Slot (-1 for auto)"
+  field-max-uses: "Max Uses (0 = unlimited)"
+  field-initial-radius: "Initial Radius Override (0 = inherit)"
+  field-max-radius: "Max Radius Override (0 = inherit)"
+  field-default-biome: "Default Biome (e.g. plains)"
+  field-paste-y: "Overworld Paste Y"

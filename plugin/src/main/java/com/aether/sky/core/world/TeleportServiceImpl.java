@@ -1,6 +1,7 @@
 package com.aether.sky.core.world;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.event.IslandWarpTeleportEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandWarp;
@@ -89,6 +90,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     );
 
     private final Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
     private final @Nullable HikariStorageEngine storage;
     private final Map<UUID, WarmupSession> activeWarmups = new ConcurrentHashMap<>();
@@ -125,6 +127,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             @Nullable HikariStorageEngine storage
     ) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.lifecycleConfig = lifecycleConfig;
         this.storage = storage;
     }
@@ -198,7 +201,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 result.complete(Optional.empty());
                 return;
             }
-            Bukkit.getRegionScheduler().run(plugin, target, regionTask -> {
+            scheduler.runAtLocation(target, () -> {
                 Location direct = scanVerticalColumn(world, bx, by, bz, radiusY, target.getYaw(), target.getPitch());
                 if (direct != null) {
                     result.complete(Optional.of(IslandPoint.of(direct)));
@@ -231,15 +234,15 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         for (int[] off : offsets) {
             int wx = bx + off[0];
             int wz = bz + off[1];
-            long ck = packChunk(wx >> 4, wz >> 4);
+            long ck = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
             byChunk.computeIfAbsent(ck, k -> new ArrayList<>()).add(new int[]{wx, wz});
         }
 
         List<CompletableFuture<Chunk>> chunkFutures = new ArrayList<>(byChunk.size());
         List<Long> chunkOrder = new ArrayList<>(byChunk.keySet());
         for (long ck : chunkOrder) {
-            int cx = (int) (ck >> 32);
-            int cz = (int) ck;
+            int cx = com.aether.runtime.spatial.BlockPos.unpackChunkX(ck);
+            int cz = com.aether.runtime.spatial.BlockPos.unpackChunkZ(ck);
             chunkFutures.add(world.getChunkAtAsync(cx, cz, true));
         }
 
@@ -268,7 +271,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     ) {
         if (index >= chunkOrder.size()) {
             Location center = new Location(world, bx + 0.5, by, bz + 0.5, yaw, pitch);
-            Bukkit.getRegionScheduler().run(plugin, center, t ->
+            scheduler.runAtLocation(center, () ->
                     completeWithFallbackOrEmpty(world, bx, by, bz, yaw, pitch, fallbackPlatform, result));
             return;
         }
@@ -277,7 +280,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         int cx = (int) (ck >> 32);
         int cz = (int) ck;
         Location anchor = new Location(world, (cx << 4) + 8, by, (cz << 4) + 8);
-        Bukkit.getRegionScheduler().run(plugin, anchor, task -> {
+        scheduler.runAtLocation(anchor, () -> {
             for (int[] xz : coords) {
                 Location found = scanVerticalColumn(world, xz[0], by, xz[1], radiusY, yaw, pitch);
                 if (found != null) {
@@ -327,7 +330,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 return CompletableFuture.completedFuture(false);
             }
             CompletableFuture<Boolean> tpDone = new CompletableFuture<>();
-            entity.getScheduler().run(plugin, entityTask ->
+            scheduler.runForEntity(entity, () ->
                             entity.teleportAsync(safe, PlayerTeleportEvent.TeleportCause.PLUGIN)
                                     .whenComplete((ok, tpErr) -> tpDone.complete(tpErr == null && Boolean.TRUE.equals(ok))),
                     () -> tpDone.complete(false));
@@ -379,7 +382,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         }
         Location origin = player.getLocation();
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        ScheduledTask task = player.getScheduler().runDelayed(plugin, scheduled -> {
+        ScheduledTask task = scheduler.runForEntityLater(player, () -> {
             activeWarmups.remove(pid);
             if (!player.isOnline()) {
                 result.complete(false);
@@ -514,10 +517,6 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         return offsets;
     }
 
-    private static long packChunk(int cx, int cz) {
-        return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
-    }
-
     private static String encodePoint(IslandPoint p) {
         return p.worldName() + ";" + p.x() + ";" + p.y() + ";" + p.z() + ";" + p.yaw() + ";" + p.pitch();
     }
@@ -544,7 +543,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     public CompletableFuture<Boolean> teleportToWarp(Player player, Island island, IslandWarp warp) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
+                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp, com.aether.runtime.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(event);
                 if (event.isCancelled()) {
                     return CompletableFuture.completedFuture(false);
@@ -562,7 +561,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         }
         return storage.saveCrossServerTeleport(player.getUniqueId(), destination).thenCompose(v -> {
             CompletableFuture<Boolean> result = new CompletableFuture<>();
-            player.getScheduler().run(plugin, task -> {
+            scheduler.runForEntity(player, () -> {
                 if (!player.isOnline()) {
                     result.complete(false);
                     return;

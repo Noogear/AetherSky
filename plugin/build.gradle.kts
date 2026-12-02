@@ -6,14 +6,16 @@ plugins {
 
 dependencies {
     api(project(":api"))
-    api(libs.aether.config.yaml)
-    api(libs.aether.hook)
+    implementation(libs.aether.config.yaml)
+    implementation(libs.aether.hook)
     implementation(libs.aether.common)
     implementation(libs.aether.runtime)
     implementation(libs.aether.database)
+    implementation(libs.aether.command)
+    implementation(libs.aether.item)
     implementation(libs.aether.gui)
+    implementation(libs.aether.packet)
     implementation(libs.aether.hologram)
-    implementation(libs.hikaricp)
 
     compileOnly(libs.fastutil)
     compileOnly(libs.paper.api)
@@ -21,9 +23,6 @@ dependencies {
     compileOnly(libs.fawe.bukkit)
     compileOnly(libs.packetevents.spigot)
     compileOnly(libs.placeholderapi)
-    compileOnly(libs.vault.api) {
-        isTransitive = false
-    }
     compileOnly(libs.worldguard.bukkit) {
         isTransitive = false
     }
@@ -34,13 +33,12 @@ dependencies {
 
     testImplementation(libs.fastutil)
     testImplementation(libs.paper.api)
-    testImplementation(libs.hikaricp)
     testImplementation(libs.sqlite.jdbc)
 }
 
 val copyBundledAddons by tasks.registering(Copy::class) {
-    dependsOn(":addons:skyblock:jar")
-    from(project(":addons:skyblock").tasks.named("jar"))
+    dependsOn(":addons:skyblock:shadowJar")
+    from(project(":addons:skyblock").tasks.named("shadowJar"))
     rename { "AS-skyblock.addon" }
     into(layout.buildDirectory.dir("generated-bundled-addons/bundled-addons"))
     doFirst {
@@ -71,7 +69,7 @@ extra["aetherRelocatePrefix"] = "com.aether.sky"
 extra["aetherMainClass"] = "com.aether.sky.dist.AetherSkyPlugin"
 extra["aetherLoaderClass"] = "com.aether.sky.dist.AetherSkyLoader"
 extra["aetherLoaderExclude"] = "com/aether/sky/dist/AetherSkyLoader*"
-extra["aetherRelocatePackages"] = listOf("common", "runtime", "database", "hook", "gui", "hologram", "packet")
+extra["aetherRelocatePackages"] = listOf("common", "runtime", "database", "hook", "command", "item", "gui", "hologram", "packet")
 extra["aetherIncludeSparrow"] = true
 extra["aetherSlimProjects"] = listOf(":api")
 extra["aetherMergeServiceFiles"] = true

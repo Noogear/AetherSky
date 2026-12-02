@@ -2,19 +2,15 @@ package com.aether.sky.core.listener;
 
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.config.CoreConfig;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
+import io.papermc.paper.event.world.StructuresLocateEvent;
 import org.bukkit.World;
 import org.bukkit.entity.EnderDragon;
-import org.bukkit.event.Cancellable;
-import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
-import org.bukkit.plugin.Plugin;
+import org.bukkit.event.world.AsyncStructureSpawnEvent;
 
-import java.lang.reflect.Method;
 import java.util.function.Supplier;
 
 /**
@@ -48,63 +44,24 @@ public final class WorldSafeguardListener implements Listener {
         }
     }
 
-    public void registerConditionalStructureHooks(Plugin plugin) {
-        registerWorldEvent(plugin, "org.bukkit.event.world.AsyncStructureSpawnEvent", "getWorld");
-        registerWorldEvent(plugin, "io.papermc.paper.event.world.StructuresLocateEvent", "getWorld");
-    }
-
-    @SuppressWarnings("unchecked")
-    private void registerWorldEvent(Plugin plugin, String eventClassName, String worldGetterName) {
-        try {
-            Class<?> cls = Class.forName(eventClassName);
-            if (!Event.class.isAssignableFrom(cls)) {
-                return;
-            }
-            Class<? extends Event> eventClass = (Class<? extends Event>) cls;
-            Method getWorld = findWorldMethod(cls, worldGetterName);
-            if (getWorld == null) {
-                return;
-            }
-
-            Bukkit.getPluginManager().registerEvent(
-                    eventClass,
-                    this,
-                    EventPriority.HIGH,
-                    (listener, event) -> {
-                        if (!eventClass.isInstance(event) || !(event instanceof Cancellable cancellable) || cancellable.isCancelled()) {
-                            return;
-                        }
-                        if (!protectionConfig.get().disableVanillaStructuresInIslandWorlds()) {
-                            return;
-                        }
-                        try {
-                            Object target = getWorld.invoke(event);
-                            World w = target instanceof World world ? world
-                                    : (target instanceof Location loc ? loc.getWorld() : null);
-                            if (w != null && worlds.isIslandWorld(w.getName())) {
-                                cancellable.setCancelled(true);
-                            }
-                        } catch (Throwable ignored) {
-                        }
-                    },
-                    plugin,
-                    true
-            );
-        } catch (ClassNotFoundException ignored) {
-        } catch (Throwable ex) {
-            plugin.getComponentLogger().warn("Failed to register structure safeguard for {}: {}", eventClassName, ex.getMessage());
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAsyncStructureSpawn(AsyncStructureSpawnEvent event) {
+        if (!protectionConfig.get().disableVanillaStructuresInIslandWorlds()) {
+            return;
+        }
+        if (worlds.isIslandWorld(event.getWorld().getName())) {
+            event.setCancelled(true);
         }
     }
 
-    private static Method findWorldMethod(Class<?> cls, String preferred) {
-        try {
-            return cls.getMethod(preferred);
-        } catch (NoSuchMethodException ignored) {
-            try {
-                return cls.getMethod("getOrigin");
-            } catch (NoSuchMethodException ignored2) {
-                return null;
-            }
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onStructuresLocate(StructuresLocateEvent event) {
+        if (!protectionConfig.get().disableVanillaStructuresInIslandWorlds()) {
+            return;
+        }
+        World world = event.getOrigin().getWorld();
+        if (world != null && worlds.isIslandWorld(world.getName())) {
+            event.setCancelled(true);
         }
     }
 }

@@ -12,7 +12,8 @@ import com.aether.sky.api.player.PlayerDataService;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.WorldManager;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.core.config.CoreConfig;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -59,12 +60,12 @@ public final class MovementAndBorderListener implements Listener {
     private volatile @Nullable IslandManager islandManager;
     private volatile @Nullable IslandEnvironmentAndFlyListener envAndFly;
     private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
-    private volatile @Nullable Plugin plugin;
+    private volatile @Nullable AetherScheduler scheduler;
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
     private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
 
     public void setPlugin(@Nullable Plugin plugin) {
-        this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
     }
 
     /**
@@ -93,8 +94,9 @@ public final class MovementAndBorderListener implements Listener {
                     visuals.borders().clearBorder(online);
                 }
             };
-            if (plugin != null) {
-                online.getScheduler().run(plugin, scheduled -> task.run(), null);
+            AetherScheduler sched = this.scheduler;
+            if (sched != null) {
+                sched.runForEntity(online, task, null);
             } else {
                 task.run();
             }

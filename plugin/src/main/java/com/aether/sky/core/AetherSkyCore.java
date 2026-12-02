@@ -1,4 +1,6 @@
 package com.aether.sky.core;
+import com.aether.runtime.PaperRuntime;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.config.core.AetherDataLayout;
 
 import com.aether.config.bind.SyncMode;
@@ -110,11 +112,12 @@ import java.util.function.Supplier;
 public final class AetherSkyCore implements AetherSkyProvider {
 
     private final Plugin plugin;
+    private final AetherScheduler scheduler;
     private final ConfigManager configManager;
     private final ConfigHandle<CoreConfig> configHandle;
     private final ConfigHandle<ProtectionRulesConfig> protectionRulesHandle;
     private final MessageBundle messageBundle;
-    private final PaperRuntime.AetherExecutorsImpl executors;
+    private final AetherExecutorsImpl executors;
     private final HikariStorageEngine storage;
     private final PermissionRegistryImpl permissionRegistry;
     private final ProtectionRuleRegistryImpl protectionRules;
@@ -163,6 +166,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.scheduler = new AetherScheduler(this.plugin);
 
         Path dataDir = plugin.getDataPath();
         ResourceProvider coreResources = PaperDiagnostics.resourceProvider(plugin);
@@ -196,7 +200,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .defaults(coreResources, DirectoryConfig.DefaultSeedPolicy.FILL_MISSING, "lang/en_US.yml", "lang/zh_CN.yml")
                 .load();
 
-        this.executors = new PaperRuntime.AetherExecutorsImpl(
+        this.executors = new AetherExecutorsImpl(
                 cfg.performance().ioThreads(),
                 cfg.performance().computeThreads()
         );
@@ -356,7 +360,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
         pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, islandManager, () -> configHandle.get().protection()), plugin);
         var safeguard = new WorldSafeguardListener(worldManager, () -> configHandle.get().protection());
         pm.registerEvents(safeguard, plugin);
-        safeguard.registerConditionalStructureHooks(plugin);
         VersionedPaperProtectionRegistrar.register(plugin, protectionHelper);
         var movementListener = new MovementAndBorderListener(
                 spatialIndex, worldManager, visualService, messageBundle,
@@ -385,16 +388,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 6. Start periodic write-behind flush & coop expiry sweep timers
         int flushSec = configHandle.get().performance().writeBehindFlushSeconds();
-        this.flushTask = Bukkit.getAsyncScheduler().runAtFixedRate(
-                plugin,
+        this.flushTask = scheduler.runAsyncTimer(
                 task -> { storage.flushWriteBehindAsync(); profiler.recordDbFlush(); },
                 flushSec,
                 flushSec,
                 TimeUnit.SECONDS
         );
         int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
-        this.coopSweepTask = Bukkit.getAsyncScheduler().runAtFixedRate(
-                plugin,
+        this.coopSweepTask = scheduler.runAsyncTimer(
                 task -> islandManager.sweepExpiredCoops(),
                 coopSweepSec,
                 coopSweepSec,
@@ -409,8 +410,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
             sqlSync.initializeCursorSync();
             this.clusterSubscription = sqlSync.subscribe(this::handleClusterSyncMessage);
             long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
-            this.clusterPollTask = Bukkit.getAsyncScheduler().runAtFixedRate(
-                    plugin,
+            this.clusterPollTask = scheduler.runAsyncTimer(
                     task -> {
                         sqlSync.pollOnce();
                         profiler.recordSyncPoll();
@@ -425,8 +425,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         }
 
         long hkMinutes = Math.max(5L, configHandle.get().maintenance().housekeepingIntervalMinutes());
-        this.housekeepingTask = Bukkit.getAsyncScheduler().runAtFixedRate(
-                plugin,
+        this.housekeepingTask = scheduler.runAsyncTimer(
                 task -> housekeepingService.runOnce(),
                 hkMinutes,
                 hkMinutes,
@@ -443,8 +442,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
         if (autoPurgeDays > 0) {
-            this.autoPurgeTask = Bukkit.getAsyncScheduler().runAtFixedRate(
-                    plugin,
+            this.autoPurgeTask = scheduler.runAsyncTimer(
                     task -> islandManager.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
                     10L,
                     360L,
@@ -453,7 +451,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         }
 
         // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
-        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+        scheduler.runGlobal(() -> {
             rediscoverEconomy();
             CoreConfig.EconomySection ecoCfg = configHandle.get().effectiveEconomy();
             if (!economyService.isAvailable()
@@ -558,8 +556,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
             clusterSubscription = null;
         }
         try {
-            Bukkit.getGlobalRegionScheduler().cancelTasks(plugin);
-            Bukkit.getAsyncScheduler().cancelTasks(plugin);
+            scheduler.close();
         } catch (Throwable ignored) {
         }
         blueprintService.stopAllPreviews();

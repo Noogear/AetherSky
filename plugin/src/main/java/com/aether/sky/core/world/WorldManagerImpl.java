@@ -3,7 +3,8 @@ package com.aether.sky.core.world;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldProvisioner;
 import com.aether.sky.api.world.WorldSpec;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
+import com.aether.runtime.scheduler.AetherScheduler;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
@@ -35,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class WorldManagerImpl implements WorldManager, WorldProvisioner, Listener {
 
-    private final Plugin plugin;
+    private final AetherScheduler scheduler;
     private final ComponentLogger logger;
     private final VoidChunkGenerator voidGenerator = new VoidChunkGenerator();
     private final Map<String, String> worldToGameMode = new ConcurrentHashMap<>();
@@ -43,7 +44,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
     private final Map<String, Map<World.Environment, String>> gameModeEnvToWorld = new ConcurrentHashMap<>();
 
     public WorldManagerImpl(Plugin plugin) {
-        this.plugin = plugin;
+        this.scheduler = new AetherScheduler(plugin);
         this.logger = plugin.getComponentLogger();
     }
 
@@ -137,7 +138,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
                     "World '" + spec.worldName() + "' must be pre-configured in bukkit.yml on Folia."));
         }
         CompletableFuture<World> future = new CompletableFuture<>();
-        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+        scheduler.runGlobal(() -> {
             try {
                 World already = Bukkit.getWorld(spec.worldName());
                 if (already != null) {

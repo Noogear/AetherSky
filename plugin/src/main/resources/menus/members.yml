@@ -1,5 +1,5 @@
-# 空岛成员与角色管理菜单：查看团队成员、调整职位或移出空岛
-title: <gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>» <white>成员与角色管理
+# 空岛成员与角色管理菜单
+title: '<lang:ui.members-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -10,7 +10,7 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
+- '`L########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -22,48 +22,81 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  .:
-    display:
-      material: head:{player_head}
-      name: <aqua>{player} <gray>[<yellow>{role}<gray>]
-      lore:
-      - <green>左键 <gray>» 调整成员职位
-      - <red>右键 <gray>» 移出岛屿
-    actions:
-      left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: promote-member'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: kick-member'
-  <:
-    display:
-      material: ARROW
-      name: <yellow>◀ 上一页
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
+  '.':
+    source: 'sky:members'
+    icons:
+    - condition: '{member.is_owner} == true'
+      display:
+        material: PLAYER_HEAD
+        name: '<lang:ui.member-owner-name>'
+        lore:
+        - '<lang:ui.role-owner>'
+    - display:
+        material: PLAYER_HEAD
+        name: '<lang:ui.member-item-name>'
+        lore:
+        - '<lang:ui.member-role>'
+        - '{member.action_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: promote-member'
+        shift-left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: kick-member'
+        shift-right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: kick-member'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
-      name: <yellow>下一页 ▶
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
-  B:
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
     display:
       material: DARK_OAK_DOOR
-      name: <yellow>↩ 返回上级
+      name: '<lang:ui.btn-back>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - back
+      - 'open: main'
   'L':
-    display:
-      material: WRITABLE_BOOK
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: invite-member'
+    icons:
+    - condition: '{can_invite} == true'
+      display:
+        material: WRITABLE_BOOK
+        glow: true
+        name: '<lang:ui.btn-invite>'
+        lore:
+        - '<lang:ui.lore-invite>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: invite-member'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true

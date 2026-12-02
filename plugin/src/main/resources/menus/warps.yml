@@ -1,9 +1,14 @@
-# 空岛地标管理菜单：创建、传送并切换公开或私有地标
-title: ""
+# 空岛地标管理菜单
+title: '{warps_title}'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
 - '`L#######R`'
 - '`#.......#`'
@@ -17,42 +22,124 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
-  '<':
-    display:
-      material: ARROW
-  '>':
-    display:
-      material: ARROW
-  'B':
-    display:
-      material: BARRIER
-  'L':
-    display:
-      material: ANVIL
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: add-warp'
-  'R':
-    display:
-      material: COMPASS
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'open: public-warps'
   '.':
-    display:
-      click-sound: 'minecraft:ui.button.click'
-    actions:
-      left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: teleport-warp'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: toggle-warp-public'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-warp'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-warp'
+    source: 'sky:warps'
+    icons:
+    - condition: '{warp.public} == true'
+      display:
+        material: ENDER_EYE
+        glow: true
+        name: '<lang:ui.warp-item-name>'
+        lore:
+        - '<lang:ui.warp-owner>'
+        - '<lang:ui.warp-public>'
+        - '{warp.manage_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: teleport-warp'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle-warp-public'
+        shift-left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-warp'
+        shift-right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-warp'
+    - display:
+        material: ENDER_PEARL
+        name: '<lang:ui.warp-item-name>'
+        lore:
+        - '<lang:ui.warp-owner>'
+        - '<lang:ui.warp-private>'
+        - '{warp.manage_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: teleport-warp'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: toggle-warp-public'
+        shift-left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-warp'
+        shift-right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-warp'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  '>':
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'B':
+    icons:
+    - condition: '{has_island} == true'
+      display:
+        material: DARK_OAK_DOOR
+        name: '<lang:ui.btn-back>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'open: main'
+    - display:
+        material: BARRIER
+        name: '<lang:ui.btn-close>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - close
+  'L':
+    icons:
+    - condition: '{can_manage} == true'
+      display:
+        material: ANVIL
+        glow: true
+        name: '<lang:ui.btn-add-warp>'
+        lore:
+        - '<lang:ui.lore-add-warp>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: add-warp'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+  'R':
+    icons:
+    - condition: '{has_island} == true'
+      display:
+        material: COMPASS
+        name: '<lang:ui.btn-public-warps>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'open: public-warps'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true

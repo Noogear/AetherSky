@@ -1,5 +1,6 @@
 package com.aether.sky.core.listener;
 
+import com.aether.runtime.inventory.InventoryDrops;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
@@ -23,6 +24,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
@@ -81,8 +83,7 @@ public final class InteractionProtectionListener implements Listener {
                     player.getInventory().setItem(slot, new ItemStack(Material.LAVA_BUCKET));
                 } else {
                     item.setAmount(item.getAmount() - 1);
-                    var leftover = player.getInventory().addItem(new ItemStack(Material.LAVA_BUCKET));
-                    leftover.values().forEach(rem -> player.getWorld().dropItemNaturally(player.getLocation(), rem));
+                    InventoryDrops.giveOrDropAtPlayer(player, List.of(new ItemStack(Material.LAVA_BUCKET)));
                 }
                 event.setCancelled(true);
             }

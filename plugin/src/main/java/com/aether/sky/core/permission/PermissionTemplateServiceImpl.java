@@ -15,7 +15,7 @@ import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.permission.TriState;
 import com.aether.sky.api.sync.ClusterSyncBus;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.island.SpatialIslandIndex;
 import com.aether.sky.core.storage.HikariStorageEngine;

@@ -54,7 +54,7 @@ import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;

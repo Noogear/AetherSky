@@ -1,9 +1,14 @@
-# 空岛多传送点管理菜单：添加、传送、设为默认或重置空岛家
-title: ""
+# 空岛多传送点管理菜单
+title: '<lang:ui.homes-title>'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
 - '`L#######R`'
 - '`#.......#`'
@@ -17,42 +22,106 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  '.':
+    source: 'sky:homes'
+    icons:
+    - condition: '{home.is_default} == true'
+      display:
+        material: RED_BED
+        glow: true
+        name: '<lang:ui.home-default-name>'
+        lore:
+        - '<lang:ui.home-location>'
+        - '<lang:ui.lore-home-default-only>'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: teleport-named-home'
+    - display:
+        material: LIGHT_BLUE_BED
+        name: '<lang:ui.home-item-name>'
+        lore:
+        - '<lang:ui.home-location>'
+        - '{home.action_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: teleport-named-home'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: rename-home'
+        shift-left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-home'
+        shift-right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-home'
   '<':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'B':
     display:
-      material: BARRIER
+      material: DARK_OAK_DOOR
+      name: '<lang:ui.btn-back>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: main'
   'L':
-    display:
-      material: LIME_BED
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: add-home'
+    icons:
+    - condition: '{can_manage} == true'
+      display:
+        material: LIME_BED
+        glow: true
+        name: '<lang:ui.btn-add-home>'
+        lore:
+        - '<lang:ui.lore-add-home>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: add-home'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'R':
-    display:
-      material: TNT
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: reset-homes'
-  '.':
-    display:
-      click-sound: 'minecraft:ui.button.click'
-    actions:
-      left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: teleport-named-home'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: rename-home'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-home'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-home'
+    icons:
+    - condition: '{can_manage} == true'
+      display:
+        material: TNT
+        name: '<lang:ui.btn-reset-homes>'
+        lore:
+        - '<lang:ui.lore-reset-homes>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: reset-homes'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true

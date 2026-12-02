@@ -54,7 +54,8 @@ import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;
@@ -118,6 +119,7 @@ public final class IslandManagerImpl implements IslandManager {
     static final long ACTIVITY_PERSIST_THROTTLE_MS = 60_000L;
 
     final Plugin plugin;
+    final @Nullable AetherScheduler scheduler;
     final SpatialIslandIndex spatialIndex;
     final PermissionRegistryImpl permissionRegistry;
     final PermissionTemplateServiceImpl templateService;
@@ -253,6 +255,7 @@ public final class IslandManagerImpl implements IslandManager {
             @Nullable TeleportService teleportService
     ) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.spatialIndex = spatialIndex;
         this.permissionRegistry = permissionRegistry;
         this.templateService = templateService;
@@ -648,7 +651,7 @@ public final class IslandManagerImpl implements IslandManager {
                 recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
-                        creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
+                        scheduler.runForEntity(creator, () -> gameMode.onIslandCreated(island, creator), null);
                     } else {
                         gameMode.onIslandCreated(island, null);
                     }
@@ -701,7 +704,7 @@ public final class IslandManagerImpl implements IslandManager {
                 recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
-                        creator.getScheduler().run(plugin, t -> gameMode.onIslandCreated(island, creator), null);
+                        scheduler.runForEntity(creator, () -> gameMode.onIslandCreated(island, creator), null);
                     } else {
                         gameMode.onIslandCreated(island, null);
                     }
@@ -918,10 +921,10 @@ public final class IslandManagerImpl implements IslandManager {
                 if (asPlayer) {
                     Player p = Bukkit.getPlayer(actorId);
                     if (p != null) {
-                        p.getScheduler().run(plugin, t -> Bukkit.dispatchCommand(p, finalCmd), null);
+                        scheduler.runForEntity(p, () -> Bukkit.dispatchCommand(p, finalCmd), null);
                     }
                 } else {
-                    Bukkit.getGlobalRegionScheduler().run(plugin, t -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd));
+                    scheduler.runGlobal(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCmd));
                 }
             }
         }

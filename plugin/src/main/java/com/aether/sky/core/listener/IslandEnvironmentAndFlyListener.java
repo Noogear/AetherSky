@@ -1,6 +1,7 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.event.IslandLimitReachedEvent;
 import com.aether.sky.api.event.IslandPermissionChangeEvent;
 import com.aether.sky.api.limit.QuotaResolver;
@@ -63,7 +64,7 @@ import java.util.function.Supplier;
  */
 public final class IslandEnvironmentAndFlyListener implements Listener {
 
-    private final Plugin plugin;
+    private final @Nullable AetherScheduler scheduler;
     private final SpatialIndex spatial;
     private final WorldManager worlds;
     private final PlayerDataService players;
@@ -86,7 +87,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
             Supplier<CoreConfig.LimitsSection> limitsConfig,
             Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig
     ) {
-        this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.spatial = spatial;
         this.worlds = worlds;
         this.players = players;
@@ -107,7 +108,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     private boolean fireLimitReached(Island island, IslandLimitReachedEvent.LimitKind kind, String key, int cur, int limit, @Nullable Player actor) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandLimitReachedEvent ev = new IslandLimitReachedEvent(island, kind, key, cur, limit, actor, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
+                IslandLimitReachedEvent ev = new IslandLimitReachedEvent(island, kind, key, cur, limit, actor, com.aether.runtime.PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(ev);
                 if (ev.isCancelled()) {
                     return false;
@@ -141,7 +142,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             spatial.getIslandAt(p.getLocation())
                     .filter(here -> here.id().equals(island.id()))
-                    .ifPresent(here -> p.getScheduler().run(plugin, t -> {
+                    .ifPresent(here -> scheduler.runForEntity(p, () -> {
                         if (p.isOnline()) {
                             onIslandTransition(p, here);
                         }
@@ -212,7 +213,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player p = event.getPlayer();
-        p.getScheduler().run(plugin, t -> {
+        scheduler.runForEntity(p, () -> {
             if (p.isOnline()) {
                 onIslandTransition(p, spatial.getIslandAt(p.getLocation()).orElse(null));
             }
@@ -229,7 +230,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     public void onGameModeChange(PlayerGameModeChangeEvent event) {
         if (event.getNewGameMode() == GameMode.SURVIVAL || event.getNewGameMode() == GameMode.ADVENTURE) {
             Player p = event.getPlayer();
-            p.getScheduler().run(plugin, t -> {
+            scheduler.runForEntity(p, () -> {
                 if (p.isOnline()) {
                     syncPlayerFlyNow(p);
                 }

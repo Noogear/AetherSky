@@ -1,6 +1,8 @@
 package com.aether.sky.core.listener;
 
+import com.aether.common.cooldown.CooldownManager;
 import com.aether.config.paper.MessageBundle;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.event.IslandProtectionDenyEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.core.diagnostics.CoreProfiler;
@@ -50,8 +52,7 @@ public final class ProtectionHelper {
     private final ProtectionRuleRegistry protectionRules;
     private final BooleanSupplier allowOffIslandInteract;
     private final BooleanSupplier requireBypassToggle;
-    private final Map<UUID, Long> lastNoticeAt = new ConcurrentHashMap<>();
-    private final Map<UUID, Long> lastDiagAt = new ConcurrentHashMap<>();
+    private final CooldownManager feedbackCooldowns = new CooldownManager();
     private final Set<UUID> bypassToggledOff = ConcurrentHashMap.newKeySet();
     private final Set<UUID> bypassToggledOn = ConcurrentHashMap.newKeySet();
     private final Set<UUID> diagnosticPlayers = ConcurrentHashMap.newKeySet();
@@ -142,8 +143,7 @@ public final class ProtectionHelper {
     }
 
     public void clearPlayerSession(UUID playerId) {
-        lastNoticeAt.remove(playerId);
-        lastDiagAt.remove(playerId);
+        feedbackCooldowns.clearSubject(playerId);
         bypassToggledOff.remove(playerId);
         bypassToggledOn.remove(playerId);
         diagnosticPlayers.remove(playerId);
@@ -184,7 +184,7 @@ public final class ProtectionHelper {
     private boolean fireDenyEvent(@Nullable Island island, Player player, Location loc, IslandPermission permission) {
         try {
             if (Bukkit.getServer() != null) {
-                IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission, com.aether.sky.core.PaperRuntime.isCurrentThreadAsync());
+                IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission, PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(denyEvent);
                 return !denyEvent.isCancelled();
             }
@@ -313,12 +313,9 @@ public final class ProtectionHelper {
         if (!diagnosticPlayers.contains(player.getUniqueId())) {
             return;
         }
-        long now = System.currentTimeMillis();
-        Long last = lastDiagAt.get(player.getUniqueId());
-        if (last != null && (now - last) < 400L) {
+        if (!feedbackCooldowns.tryAcquire(player.getUniqueId(), "diag", 400L)) {
             return;
         }
-        lastDiagAt.put(player.getUniqueId(), now);
         String islandLabel = islandOpt.map(i -> {
             String ownerName = Bukkit.getServer() != null ? Bukkit.getOfflinePlayer(i.owner()).getName() : null;
             return ownerName != null ? ownerName : i.id().toString().substring(0, 8);
@@ -347,12 +344,9 @@ public final class ProtectionHelper {
     }
 
     public void notifyDenied(Player player, IslandPermission permission) {
-        long now = System.currentTimeMillis();
-        Long last = lastNoticeAt.get(player.getUniqueId());
-        if (last != null && (now - last) < denyCooldownMs) {
+        if (!feedbackCooldowns.tryAcquire(player.getUniqueId(), "notice", denyCooldownMs)) {
             return;
         }
-        lastNoticeAt.put(player.getUniqueId(), now);
         Locale locale = player.locale();
         String permKey = "permissions." + permission.key().getKey();
         TagResolver flagTag = messages.hasKey(locale, permKey)

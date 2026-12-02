@@ -1,5 +1,6 @@
 package com.aether.sky.world.nativeengine;
 
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicCaptureOptions;
@@ -132,6 +133,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     }
 
     final Plugin plugin;
+    final @Nullable AetherScheduler scheduler;
     final AetherExecutors executors;
     final int chunksPerTick;
     final int pasteTimeBudgetMs;
@@ -149,6 +151,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
             int pasteTimeBudgetMs
     ) {
         this.plugin = plugin;
+        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.executors = executors;
         this.chunksPerTick = Math.max(1, chunksPerTick);
         this.pasteTimeBudgetMs = Math.max(0, pasteTimeBudgetMs);
@@ -229,7 +232,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                 maxX = Math.max(maxX, wx);
                 maxY = Math.max(maxY, wy);
                 maxZ = Math.max(maxZ, wz);
-                long chunkKey = packChunk(wx >> 4, wz >> 4);
+                long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
                 ChunkBucket bucket = byChunk.computeIfAbsent(chunkKey, k -> new ChunkBucket());
                 if (!bd.getMaterial().isSolid() && bd.getMaterial() != Material.AIR) {
                     bucket.attachedVoxels().add(new PlacedVoxel(wx, wy, wz, bd));
@@ -257,7 +260,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                     maxX = Math.max(maxX, wx);
                     maxY = Math.max(maxY, wy);
                     maxZ = Math.max(maxZ, wz);
-                    long chunkKey = packChunk(wx >> 4, wz >> 4);
+                    long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
                     byChunk.computeIfAbsent(chunkKey, k -> new ChunkBucket())
                             .solidVoxels().add(new PlacedVoxel(wx, wy, wz, airData));
                 }
@@ -274,7 +277,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                 if (bounds != null && !bounds.contains(wx, wy, wz)) {
                     continue;
                 }
-                long chunkKey = packChunk(wx >> 4, wz >> 4);
+                long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
                 byChunk.computeIfAbsent(chunkKey, k -> new ChunkBucket())
                         .blockEntities().add(new PlacedBlockEntity(wx, wy, wz, be.id(), be.nbt()));
             }
@@ -293,7 +296,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                     if (bounds != null && !bounds.contains(bx, (int) Math.floor(wy), bz)) {
                         continue;
                     }
-                    long chunkKey = packChunk(bx >> 4, bz >> 4);
+                    long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(bx >> 4, bz >> 4);
                     byChunk.computeIfAbsent(chunkKey, k -> new ChunkBucket())
                             .entities().add(new PlacedEntity(wx, wy, wz, ent.id(), ent.nbt()));
                 }
@@ -316,7 +319,7 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                     if (biome == null) {
                         continue;
                     }
-                    long chunkKey = packChunk(wx >> 4, wz >> 4);
+                    long chunkKey = com.aether.runtime.spatial.BlockPos.packChunkKey(wx >> 4, wz >> 4);
                     byChunk.computeIfAbsent(chunkKey, k -> new ChunkBucket())
                             .biomes().add(new PlacedBiome(wx, wy, wz, biome));
                 }
@@ -410,9 +413,8 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                 return;
             }
             if (!phase1Queue.isEmpty()) {
-                Bukkit.getGlobalRegionScheduler().runDelayed(
-                        plugin,
-                        task -> drainPhase1Batch(world, opts, phase1Queue, phase2Queue, totalPlaced, totalEntities,
+                scheduler.runGlobalLater(
+                        () -> drainPhase1Batch(world, opts, phase1Queue, phase2Queue, totalPlaced, totalEntities,
                                 affectedChunks, anchorOffset, blockCounts, pastedBounds, startNano, done),
                         1L
                 );
@@ -456,10 +458,9 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
             if (idx < size && (System.nanoTime() - sliceStart) >= budgetNanos) {
                 final int nextIdx = idx;
                 Location anchor = new Location(world, (cx << 4) + 8, world.getMinHeight() + 16, (cz << 4) + 8);
-                Bukkit.getRegionScheduler().runDelayed(
-                        plugin,
+                scheduler.runAtLocationLater(
                         anchor,
-                        task -> placeVoxelSlices(world, cx, cz, voxels, nextIdx, totalPlaced, sliceDone),
+                        () -> placeVoxelSlices(world, cx, cz, voxels, nextIdx, totalPlaced, sliceDone),
                         1L
                 );
                 return;
@@ -523,9 +524,8 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
                         pastedBounds
                 ));
             } else {
-                Bukkit.getGlobalRegionScheduler().runDelayed(
-                        plugin,
-                        task -> drainPhase2Batch(world, opts, phase2Queue, totalPlaced, totalEntities,
+                scheduler.runGlobalLater(
+                        () -> drainPhase2Batch(world, opts, phase2Queue, totalPlaced, totalEntities,
                                 affectedChunks, anchorOffset, blockCounts, pastedBounds, startNano, done),
                         1L
                 );
@@ -919,9 +919,5 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
             case 270 -> new double[]{dz, -dx};
             default -> new double[]{dx, dz};
         };
-    }
-
-    static long packChunk(int cx, int cz) {
-        return (((long) cx) << 32) | (cz & 0xFFFFFFFFL);
     }
 }

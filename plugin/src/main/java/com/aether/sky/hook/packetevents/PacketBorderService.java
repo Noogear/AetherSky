@@ -1,5 +1,6 @@
 package com.aether.sky.hook.packetevents;
 
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.api.visual.BorderService;
@@ -13,10 +14,10 @@ import org.bukkit.plugin.Plugin;
  */
 public final class PacketBorderService implements BorderService {
 
-    private final Plugin plugin;
+    private final AetherScheduler scheduler;
 
     public PacketBorderService(Plugin plugin) {
-        this.plugin = plugin;
+        this.scheduler = new AetherScheduler(plugin);
     }
 
     @Override
@@ -25,7 +26,7 @@ public final class PacketBorderService implements BorderService {
             clearBorder(player);
             return;
         }
-        player.getScheduler().run(plugin, task -> {
+        scheduler.runForEntity(player, () -> {
             double cx = island.geometry().centerX() + 0.5;
             double cz = island.geometry().centerZ() + 0.5;
             double diameter = (island.geometry().protectionRadius() * 2.0) + 1.0;
@@ -52,7 +53,7 @@ public final class PacketBorderService implements BorderService {
 
     @Override
     public void clearBorder(Player player) {
-        player.getScheduler().run(plugin, task -> {
+        scheduler.runForEntity(player, () -> {
             var wb = player.getWorld().getWorldBorder();
             WrapperPlayServerInitializeWorldBorder packet = new WrapperPlayServerInitializeWorldBorder(
                     wb.getCenter().getX(), wb.getCenter().getZ(),

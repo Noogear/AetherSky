@@ -2,7 +2,7 @@ package com.aether.sky.dist;
 
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.AetherSkyCore;
-import com.aether.sky.core.PaperRuntime;
+import com.aether.runtime.PaperRuntime;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.world.VoidChunkGenerator;
 import com.aether.sky.hook.compat.CompatHooksBridge;
@@ -35,7 +35,9 @@ public final class AetherSkyPlugin extends JavaPlugin {
             core.startup();
 
             SparrowUiService uiService = SparrowUiService.initialize(
-                    this, core, core.configManager(), () -> core.config().effectiveBlueprints());
+                    this, core, core.configManager(),
+                    () -> core.config().effectiveBlueprints(),
+                    () -> core.config().economy().enabled() ? core.config().economy().changeBiomeCost() : 0.0);
             core.installUiService(uiService);
             getComponentLogger().info("Initialized Sparrow-UI (PaperDialogSupported={}).", uiService.isDialogSupported());
 

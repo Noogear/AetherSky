@@ -6,6 +6,7 @@ import com.aether.database.AetherDatabase;
 import com.aether.database.DatabaseConfig;
 import com.aether.database.DatabaseType;
 import com.aether.database.SqlDialect;
+import com.aether.runtime.executor.BackgroundIoExecutor;
 import com.aether.config.core.AetherDataLayout;
 
 import com.aether.sky.api.database.DatabaseService;
@@ -24,8 +25,6 @@ import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateImpl;
 import com.aether.sky.core.permission.TriStateBitSet;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
@@ -48,9 +47,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Dual-track HikariCP persistence engine:
@@ -106,7 +102,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     final String prefix;
     final AetherDatabase database;
     final Executor dbExecutor;
-    private final @Nullable ExecutorService ownedSqliteExecutor;
+    private final @Nullable BackgroundIoExecutor ownedSqliteExecutor;
 
     // Coalesced write-behind buffers
     private final Map<UUID, IslandImpl> dirtyIslandFlags = new ConcurrentHashMap<>();
@@ -121,37 +117,32 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
             Path pluginDataFolder,
             Executor sharedIoExecutor
     ) throws Exception {
-        DatabaseType dbType = DatabaseType.valueOf(cfg.normalizedType());
-        this.dialect = SqlDialect.from(dbType);
-        this.prefix = cfg.tablePrefix() != null ? cfg.tablePrefix() : "aethersky_";
-
         String sqliteRelative = AetherDataLayout.of(pluginDataFolder)
                 .sqliteFile(cfg.database() + ".db")
                 .toAbsolutePath()
                 .normalize()
                 .toString();
-        DatabaseConfig dbConfig = new DatabaseConfig(
-                dbType,
+        DatabaseConfig dbConfig = DatabaseConfig.from(
+                cfg.normalizedType(),
                 sqliteRelative,
                 cfg.host(),
                 cfg.port(),
                 cfg.database(),
                 cfg.username(),
                 cfg.password(),
-                this.prefix,
+                cfg.tablePrefix(),
+                cfg.useSsl(),
+                cfg.allowPublicKeyRetrieval(),
                 Math.max(2, cfg.maxPoolSize()),
-                15_000L,
-                null
+                "aethersky_"
         );
+        this.dialect = SqlDialect.from(dbConfig.type());
+        this.prefix = dbConfig.tablePrefix();
         this.database = new AetherDatabase(pluginDataFolder, dbConfig, "AetherSky-DB");
         this.database.initialize();
 
         if (dialect == SqlDialect.SQLITE) {
-            this.ownedSqliteExecutor = Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r, "AetherSky-SQLite-Writer");
-                t.setDaemon(true);
-                return t;
-            });
+            this.ownedSqliteExecutor = new BackgroundIoExecutor("AetherSky-SQLite-Writer", 1);
             this.dbExecutor = ownedSqliteExecutor;
         } else {
             this.ownedSqliteExecutor = null;
@@ -876,15 +867,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         } catch (Throwable ignored) {
         }
         if (ownedSqliteExecutor != null) {
-            ownedSqliteExecutor.shutdown();
-            try {
-                if (!ownedSqliteExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
-                    ownedSqliteExecutor.shutdownNow();
-                }
-            } catch (InterruptedException ex) {
-                ownedSqliteExecutor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
+            ownedSqliteExecutor.shutdownAndAwait(10_000L);
         }
         database.close();
     }

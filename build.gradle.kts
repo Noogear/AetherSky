@@ -41,14 +41,6 @@ subprojects {
                 includeGroup("me.clip")
             }
         }
-        exclusiveContent {
-            forRepository {
-                maven("https://jitpack.io")
-            }
-            filter {
-                includeGroup("com.github.MilkBowl")
-            }
-        }
     }
 
     dependencies {

@@ -1,11 +1,16 @@
-# 创建空岛蓝图选择菜单：浏览可选空岛蓝图并支持右键预览
-title: ""
+# 创建空岛蓝图选择菜单
+title: '<lang:ui.create-title>'
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
+- '`#########`'
 - '`#.......#`'
 - '`#.......#`'
 - '`#.......#`'
@@ -17,22 +22,76 @@ icons:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  '.':
+    source: 'sky:create'
+    icons:
+    - condition: '{bundle.is_default} == true'
+      display:
+        material: '{bundle.icon_material}'
+        head: '{bundle.icon_head}'
+        glow: true
+        name: '{bundle.name}'
+        lore:
+        - '{bundle.description}'
+        - '{bundle.meta_lore}'
+        - '<lang:ui.lore-click-create>'
+        - '{bundle.preview_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: create-blueprint'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: preview-blueprint'
+    - display:
+        material: '{bundle.icon_material}'
+        head: '{bundle.icon_head}'
+        name: '{bundle.name}'
+        lore:
+        - '{bundle.description}'
+        - '{bundle.meta_lore}'
+        - '<lang:ui.lore-click-create>'
+        - '{bundle.preview_lore}'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: create-blueprint'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: preview-blueprint'
   '<':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_prev} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-prev-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: prev'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   '>':
-    display:
-      material: ARROW
+    icons:
+    - condition: '{page.has_next} == true'
+      display:
+        material: ARROW
+        name: '<lang:ui.btn-next-page>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'page: next'
+    - display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
   'B':
     display:
       material: BARRIER
-  '.':
-    display:
-      click-sound: 'minecraft:ui.button.click'
+      name: '<lang:ui.btn-close>'
     actions:
-      left:
+      all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: create-blueprint'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: preview-blueprint'
+      - close
