@@ -108,7 +108,7 @@ public final class MovementAndBorderListener implements Listener {
             MessageBundle messages
     ) {
         this(spatial, worlds, visuals, messages, null,
-                () -> new CoreConfig.ProtectionSection(false, -64, false, false, false, 1500, BorderColor.BLUE, false),
+                () -> CoreConfig.ProtectionSection.DEFAULTS,
                 null);
     }
 

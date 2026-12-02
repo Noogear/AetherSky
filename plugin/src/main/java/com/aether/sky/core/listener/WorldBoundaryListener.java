@@ -55,8 +55,7 @@ public final class WorldBoundaryListener implements Listener {
     private final Map<UUID, UUID> fallingBlockOrigins = new ConcurrentHashMap<>();
 
     public WorldBoundaryListener(ProtectionHelper helper) {
-        this(helper, null, null, () -> new CoreConfig.ProtectionSection(
-                false, -64, false, false, false, 1500, com.aether.sky.api.visual.BorderColor.BLUE, false));
+        this(helper, null, null, () -> CoreConfig.ProtectionSection.DEFAULTS);
     }
 
     public WorldBoundaryListener(

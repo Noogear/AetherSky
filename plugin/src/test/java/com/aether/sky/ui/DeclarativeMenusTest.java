@@ -3,54 +3,23 @@ package com.aether.sky.ui;
 import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.diagnostic.ConfigDiagnostics;
-import com.aether.config.node.ConfigNode;
 import com.aether.config.paper.PaperCodecs;
 import com.aether.config.view.ConfigSection;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.gui.menu.MenuParser;
 import com.aether.gui.menu.MenuSpec;
-import org.bukkit.Material;
+import com.aether.sky.core.config.CoreConfig;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class UiConfigTest {
-
-    @Test
-    void uiConfigGeneratesDefaultFileAndBindsCleanly(@TempDir Path tempDir) throws Exception {
-        ConfigManager manager = ConfigManager.builder()
-                .format(YamlFormat.create())
-                .codecs(PaperCodecs::registerDefaults)
-                .syncMode(SyncMode.PATCH_MISSING)
-                .build();
-
-        Path uiPath = tempDir.resolve("ui.yml");
-        UiConfig cfg = manager.load(UiConfig.class, uiPath).get();
-
-        assertTrue(Files.exists(uiPath));
-        assertEquals(Material.GRAY_STAINED_GLASS_PANE, cfg.fillerMaterial());
-        assertEquals(Material.BLACK_STAINED_GLASS_PANE, cfg.secondaryFillerMaterial());
-        assertEquals(6, cfg.mainPanelLayout().size());
-        assertTrue(cfg.mainPanelLayout().stream().allMatch(row -> row.length() == 9));
-        assertTrue(cfg.mainPanelLayout().stream().anyMatch(row -> row.contains("O")));
-        assertTrue(cfg.mainPanelLayout().stream().anyMatch(row -> row.contains("T")));
-        assertTrue(cfg.mainPanelLayout().stream().anyMatch(row -> row.contains("D")));
-        assertEquals(Material.CLOCK, cfg.icon("coops", Material.BARRIER));
-        assertEquals(Material.BOOKSHELF, cfg.icon("templates", Material.BARRIER));
-        assertEquals(Material.PISTON, cfg.icon("radius", Material.BARRIER));
-        assertEquals(Material.RED_BED, cfg.icon("homes", Material.BARRIER));
-        assertFalse(cfg.curatedBiomes().isEmpty());
-        assertTrue(cfg.showBlueprintCostInLore());
-        assertTrue(cfg.showBlueprintPreviewHint());
-    }
+class DeclarativeMenusTest {
 
     @Test
     void allBundledDeclarativeMenusParseCleanly() throws Exception {
@@ -61,10 +30,11 @@ class UiConfigTest {
                 .build();
         List<String> expectedMenus = List.of(
                 "main", "create", "reset", "members", "permissions", "settings",
-                "warps", "border", "radius", "homes", "biomes", "blueprints",
+                "warps", "border", "radius", "homes", "biomes",
                 "coops", "templates", "bans", "visitors", "confirm"
         );
         MenuSpec confirmSpec = null;
+        MenuSpec biomesSpec = null;
         for (String id : expectedMenus) {
             try (InputStream in = getClass().getClassLoader().getResourceAsStream("menus/" + id + ".yml")) {
                 assertNotNull(in, "Missing bundled resource menus/" + id + ".yml");
@@ -76,11 +46,41 @@ class UiConfigTest {
                 assertFalse(spec.layout().isEmpty(), "Empty layout for menu " + id);
                 if ("confirm".equals(id)) {
                     confirmSpec = spec;
+                } else if ("biomes".equals(id)) {
+                    biomesSpec = spec;
                 }
             }
         }
         assertNotNull(confirmSpec);
         assertEquals(3, confirmSpec.layout().size());
         assertTrue(confirmSpec.icon('Y').display().glow());
+
+        for (String pagedId : List.of("create", "reset", "members", "permissions", "settings",
+                "warps", "homes", "biomes", "coops", "templates", "bans", "visitors")) {
+            try (InputStream in = getClass().getClassLoader().getResourceAsStream("menus/" + pagedId + ".yml")) {
+                assertNotNull(in);
+                ConfigDiagnostics diag = new ConfigDiagnostics();
+                ConfigSection section = manager.parseSection(pagedId + ".yml", new InputStreamReader(in, StandardCharsets.UTF_8), diag);
+                MenuSpec spec = MenuParser.parse(pagedId, section);
+                assertNotNull(spec.icon('.'), "Expected '.' entry icon template in menus/" + pagedId + ".yml");
+                assertTrue(spec.icon('.').hasActions(), "Expected '.' entry actions in menus/" + pagedId + ".yml");
+            }
+        }
+
+        assertNotNull(biomesSpec);
+        List<String> curatedBiomes = biomesSpec.extraStringList("curated-biomes");
+        Map<String, String> biomeIcons = biomesSpec.extraStringMap("biome-icons");
+        assertFalse(curatedBiomes.isEmpty());
+        assertTrue(curatedBiomes.contains("plains"));
+        assertTrue(curatedBiomes.contains("cherry_grove"));
+        assertEquals("GRASS_BLOCK", biomeIcons.get("PLAINS"));
+        assertEquals("CHERRY_SAPLING", biomeIcons.get("CHERRY_GROVE"));
+    }
+
+    @Test
+    void blueprintGuiLoreTogglesDefaultToTrueInCoreConfig() {
+        CoreConfig.BlueprintSection bp = CoreConfig.BlueprintSection.DEFAULTS;
+        assertTrue(bp.showBlueprintCostInLore());
+        assertTrue(bp.showBlueprintPreviewHint());
     }
 }

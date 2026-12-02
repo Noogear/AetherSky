@@ -1,0 +1,171 @@
+# Skyblock 管理员蓝图包编辑菜单：配置名称、图标、维度结构、费用、权限与粘贴参数
+title: ''
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
+layout:
+- '`####F####`'
+- '`#NIOHECP#`'
+- '`#SUDGYVA#`'
+- '`#WKTJ####`'
+- '`#########`'
+- '`Q###M###B`'
+icons:
+  '#':
+    display:
+      material: BLACK_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'F':
+    display: {}
+  'N':
+    display:
+      material: NAME_TAG
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-name'
+  'I':
+    display: {}
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-icon'
+  'O':
+    display:
+      material: GRASS_BLOCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-overworld'
+  'H':
+    display:
+      material: NETHERRACK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-nether'
+  'E':
+    display:
+      material: END_STONE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-end'
+  'C':
+    display:
+      material: GOLD_INGOT
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-cost'
+  'P':
+    display: {}
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-permission'
+  'S':
+    display:
+      material: CHEST
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-slot'
+  'U':
+    display:
+      material: REPEATER
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-max-uses'
+  'D':
+    display:
+      material: PISTON
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-radius'
+  'G':
+    display:
+      material: OAK_SAPLING
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-biome'
+  'Y':
+    display:
+      material: LADDER
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-paste-y'
+  'V':
+    display:
+      material: SPYGLASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-preview'
+  'A':
+    display:
+      material: BEDROCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-bedrock-anchor'
+  'W':
+    display:
+      material: GLASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-ignore-air'
+  'K':
+    display:
+      material: ARMOR_STAND
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-copy-entities'
+  'T':
+    display:
+      material: MOSS_BLOCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-copy-biomes'
+  'J':
+    display:
+      material: COMPASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: cycle-rotation'
+  'Q':
+    display:
+      material: ENDER_EYE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: preview-bundle'
+  'M':
+    display:
+      material: TNT
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-bundle'
+  'B':
+    display:
+      material: OAK_DOOR
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: back-list'

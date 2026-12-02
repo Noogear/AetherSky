@@ -26,3 +26,13 @@ icons:
   'B':
     display:
       material: BARRIER
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: reset-blueprint'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: preview-blueprint'

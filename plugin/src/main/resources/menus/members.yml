@@ -60,3 +60,10 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - back
+  'L':
+    display:
+      material: WRITABLE_BOOK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: invite-member'

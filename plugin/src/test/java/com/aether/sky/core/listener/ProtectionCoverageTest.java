@@ -396,7 +396,7 @@ class ProtectionCoverageTest {
         AtomicBoolean restrict = new AtomicBoolean(true);
         MovementAndBorderListener listener = new MovementAndBorderListener(
                 spatial, worlds, visuals, mock(MessageBundle.class), null,
-                () -> new CoreConfig.ProtectionSection(false, -64, false, restrict.get(), false, 1500, BorderColor.BLUE, false)
+                () -> new CoreConfig.ProtectionSection(false, -64, false, restrict.get(), false, 1500, BorderColor.BLUE, false, true, true, false, false, CoreConfig.SpawnRegion.DISABLED, Map.of())
         );
 
         Player player = mock(Player.class);

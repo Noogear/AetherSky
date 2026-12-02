@@ -1,6 +1,5 @@
 [versions]
 paper = "1.21.4-R0.1-SNAPSHOT"
-paperDialog = "1.21.8-R0.1-SNAPSHOT"
 sparrowUi = "beta.38"
 aetherLib = "1.0.0-SNAPSHOT"
 fawe = "2.13.2"
@@ -20,7 +19,6 @@ mockito = "5.14.2"
 
 [libraries]
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
-paper-api-dialog = { module = "io.papermc.paper:paper-api", version.ref = "paperDialog" }
 sparrow-ui = { module = "net.momirealms:sparrow-ui", version.ref = "sparrowUi" }
 aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherLib" }
 aether-config-yaml = { module = "com.aether:aether-config-yaml", version.ref = "aetherLib" }

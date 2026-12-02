@@ -56,7 +56,7 @@ public final class ProtectionHelper {
     private final Set<UUID> bypassToggledOn = ConcurrentHashMap.newKeySet();
     private final Set<UUID> diagnosticPlayers = ConcurrentHashMap.newKeySet();
     private volatile @Nullable CoreProfiler profiler;
-    private volatile Supplier<CoreConfig.ProtectionSection> protectionConfig = () -> new CoreConfig.ProtectionSection(false, -64, false, false, false, 1500, com.aether.sky.api.visual.BorderColor.BLUE, false);
+    private volatile Supplier<CoreConfig.ProtectionSection> protectionConfig = () -> CoreConfig.ProtectionSection.DEFAULTS;
 
     public ProtectionHelper(
             SpatialIndex spatial,

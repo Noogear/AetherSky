@@ -26,27 +26,63 @@ icons:
   '1':
     display:
       material: RED_CONCRETE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   '2':
     display:
       material: ORANGE_CONCRETE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   '3':
     display:
       material: YELLOW_CONCRETE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   '4':
     display:
       material: LIME_CONCRETE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   '5':
     display:
       material: GREEN_CONCRETE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   '6':
     display:
       material: EMERALD_BLOCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   'C':
     display:
       material: ANVIL
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: custom-radius'
   'M':
     display:
       material: GOLD_BLOCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: apply-radius'
   'B':
     display:
       material: ARROW
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: main'

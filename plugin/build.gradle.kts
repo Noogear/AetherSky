@@ -16,7 +16,7 @@ dependencies {
     implementation(libs.hikaricp)
 
     compileOnly(libs.fastutil)
-    compileOnly(libs.paper.api.dialog)
+    compileOnly(libs.paper.api)
     compileOnly(libs.fawe.core)
     compileOnly(libs.fawe.bukkit)
     compileOnly(libs.packetevents.spigot)
@@ -33,7 +33,7 @@ dependencies {
     compileOnly(libs.bluemap.api)
 
     testImplementation(libs.fastutil)
-    testImplementation(libs.paper.api.dialog)
+    testImplementation(libs.paper.api)
     testImplementation(libs.hikaricp)
     testImplementation(libs.sqlite.jdbc)
 }

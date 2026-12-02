@@ -58,3 +58,10 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - back
+  'L':
+    display:
+      material: BOOK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: switch-permission-role'

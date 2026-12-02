@@ -1,7 +1,5 @@
 package com.aether.sky.dist;
 
-import com.aether.config.core.AetherDataLayout;
-
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.PaperRuntime;
@@ -37,7 +35,7 @@ public final class AetherSkyPlugin extends JavaPlugin {
             core.startup();
 
             SparrowUiService uiService = SparrowUiService.initialize(
-                    this, core, core.configManager(), AetherDataLayout.of(getDataPath()).settingFile("ui"));
+                    this, core, core.configManager(), () -> core.config().effectiveBlueprints());
             core.installUiService(uiService);
             getComponentLogger().info("Initialized Sparrow-UI (PaperDialogSupported={}).", uiService.isDialogSupported());
 

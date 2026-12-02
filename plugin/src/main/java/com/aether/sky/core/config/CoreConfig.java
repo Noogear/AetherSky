@@ -65,24 +65,6 @@ public record CoreConfig(
         AddonSection addons
 ) {
 
-    public CoreConfig(
-            Locale locale,
-            DatabaseConfigSection database,
-            WorldEngineSection worldEngine,
-            ProtectionSection protection,
-            IslandDefaultsSection islandDefaults,
-            CoopSection coop,
-            PlayerLifecycleSection playerLifecycle,
-            PerformanceSection performance,
-            LimitsSection limits,
-            ClusterSection cluster,
-            MaintenanceSection maintenance
-    ) {
-        this(locale, database, worldEngine, protection, islandDefaults, coop,
-                playerLifecycle, performance, limits, cluster, maintenance,
-                EconomySection.DEFAULTS, BlueprintSection.DEFAULTS, VisualSection.DEFAULTS, AddonSection.DEFAULTS);
-    }
-
     public EconomySection effectiveEconomy() {
         return economy != null ? economy : EconomySection.DEFAULTS;
     }
@@ -153,20 +135,10 @@ public record CoreConfig(
             @Comment({"World-level default island setting overrides applied outside islands (e.g. pvp: false)."})
             Map<String, Boolean> worldDefaultSettings
     ) {
-        public ProtectionSection(
-                boolean voidTeleportEnabled,
-                int voidTeleportY,
-                boolean allowOffIslandInteract,
-                boolean restrictPlayerMovement,
-                boolean enablePortalRouting,
-                int portalCooldownMs,
-                BorderColor defaultBorderColor,
-                boolean enableObsidianToLava
-        ) {
-            this(voidTeleportEnabled, voidTeleportY, allowOffIslandInteract, restrictPlayerMovement,
-                    enablePortalRouting, portalCooldownMs, defaultBorderColor, enableObsidianToLava,
-                    true, true, false, false, SpawnRegion.DISABLED, Map.of());
-        }
+        public static final ProtectionSection DEFAULTS = new ProtectionSection(
+                false, -64, false, false, false, 1500, BorderColor.BLUE, false,
+                true, true, false, false, SpawnRegion.DISABLED, Map.of()
+        );
 
         public SpawnRegion effectiveSpawnRegion() {
             return spawnRegion != null ? spawnRegion : SpawnRegion.DISABLED;
@@ -208,22 +180,13 @@ public record CoreConfig(
             @Range(min = 0, max = 50)
             @Default("5") int maxWarps
     ) {
-        public IslandDefaultsSection(
-                int defaultCenterY,
-                int maxIslandsPerGameMode,
-                boolean preventDeletionWithMembers,
-                String defaultMemberRoleName,
-                String defaultMemberPreset,
-                String defaultAdminRoleName,
-                String defaultAdminPreset,
-                String defaultGuestTemplate,
-                String defaultSettingTemplate,
-                Map<String, Boolean> defaultSettings
-        ) {
-            this(defaultCenterY, maxIslandsPerGameMode, preventDeletionWithMembers,
-                    defaultMemberRoleName, defaultMemberPreset, defaultAdminRoleName, defaultAdminPreset,
-                    defaultGuestTemplate, defaultSettingTemplate, defaultSettings, false, true, 5);
-        }
+        public static final IslandDefaultsSection DEFAULTS = new IslandDefaultsSection(
+                100, 0, false,
+                "member", "roles/member",
+                "co-owner", "roles/co-owner",
+                "roles/guest", "settings/default", Map.of(),
+                false, true, 5
+        );
     }
 
     public record CoopSection(
@@ -257,9 +220,7 @@ public record CoreConfig(
             @Default("false") boolean resetHealth,
             @Default("false") boolean resetHunger
     ) {
-        public ClearPolicy(boolean clearInventory, boolean clearEnderChest, boolean clearExperience) {
-            this(clearInventory, clearEnderChest, clearExperience, false, false, false);
-        }
+        public static final ClearPolicy NONE = new ClearPolicy(false, false, false, false, false, false);
 
         public boolean hasAnyClear() {
             return clearInventory || clearEnderChest || clearExperience || clearEffects || resetHealth || resetHunger;
@@ -306,37 +267,10 @@ public record CoreConfig(
             @Comment({"Commands blocked while falling in an island world (e.g. spawn, home)."})
             List<String> fallingBlockedCommands
     ) {
-        public PlayerLifecycleSection(
-                ClearPolicy onLeave,
-                ClearPolicy onKicked,
-                ClearPolicy onDelete,
-                ClearPolicy onReset,
-                boolean teleportOnJoinToOwnIsland,
-                boolean teleportOnRespawnToIsland,
-                int safeTeleportSearchRadiusY
-        ) {
-            this(onLeave, onKicked, onDelete, onReset,
-                    teleportOnJoinToOwnIsland, teleportOnRespawnToIsland, safeTeleportSearchRadiusY,
-                    true, 4, false, 0, true, false, 0, "ACTION_BAR", List.of(), List.of());
-        }
-
-        public PlayerLifecycleSection(
-                ClearPolicy onLeave,
-                ClearPolicy onKicked,
-                ClearPolicy onDelete,
-                ClearPolicy onReset,
-                boolean teleportOnJoinToOwnIsland,
-                boolean teleportOnRespawnToIsland,
-                int safeTeleportSearchRadiusY,
-                boolean respectBedAndAnchorRespawn,
-                int safeTeleportSearchRadiusXZ,
-                boolean createFallbackPlatformOnUnsafe
-        ) {
-            this(onLeave, onKicked, onDelete, onReset,
-                    teleportOnJoinToOwnIsland, teleportOnRespawnToIsland, safeTeleportSearchRadiusY,
-                    respectBedAndAnchorRespawn, safeTeleportSearchRadiusXZ, createFallbackPlatformOnUnsafe,
-                    0, true, false, 0, "ACTION_BAR", List.of(), List.of());
-        }
+        public static final PlayerLifecycleSection DEFAULTS = new PlayerLifecycleSection(
+                ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE,
+                false, true, 8, true, 4, false, 0, true, false, 0, "ACTION_BAR", List.of(), List.of()
+        );
     }
 
     public record PerformanceSection(
@@ -504,32 +438,17 @@ public record CoreConfig(
             @Comment({"Block material used for the 6-face Dominion-style selection wall (PacketEvents BlockDisplay)."})
             @Default("LIGHT_BLUE_STAINED_GLASS") String selectionWallMaterial,
             @Comment({"Item material used for /asky schem wand."})
-            @Default("GOLDEN_HOE") String selectionWandMaterial
+            @Default("GOLDEN_HOE") String selectionWandMaterial,
+            @Comment({"Whether the /is create and /is reset blueprint GUI displays Vault cost in item lore."})
+            @Default("true") boolean showBlueprintCostInLore,
+            @Comment({"Whether the /is create and /is reset blueprint GUI shows a right-click preview hint in item lore."})
+            @Default("true") boolean showBlueprintPreviewHint
     ) {
         public static final BlueprintSection DEFAULTS = new BlueprintSection(
                 true, true, true, 0, true, 2_000_000, true, 60, 50_000, true, 20, true,
-                true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE"
+                true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE", true, true
         );
 
-        public BlueprintSection(
-                boolean defaultIgnoreAir,
-                boolean defaultCopyEntities,
-                boolean defaultCopyBiomes,
-                int defaultRotationDegrees,
-                boolean clipToIslandBounds,
-                int maxCaptureBlocks,
-                boolean previewEnabled,
-                int previewDurationSeconds,
-                int previewMaxBlocks,
-                boolean selectionParticleEnabled,
-                int selectionParticleIntervalTicks,
-                boolean saveToGameModeDirectory
-        ) {
-            this(defaultIgnoreAir, defaultCopyEntities, defaultCopyBiomes, defaultRotationDegrees,
-                    clipToIslandBounds, maxCaptureBlocks, previewEnabled, previewDurationSeconds,
-                    previewMaxBlocks, selectionParticleEnabled, selectionParticleIntervalTicks,
-                    saveToGameModeDirectory, true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE");
-        }
     }
 
     public record VisualSection(

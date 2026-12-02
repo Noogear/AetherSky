@@ -101,8 +101,7 @@ public final class PlayerLifecycleListener implements Listener {
     }
 
     private static CoreConfig.PlayerLifecycleSection defaultLifecycle() {
-        var none = new CoreConfig.ClearPolicy(false, false, false);
-        return new CoreConfig.PlayerLifecycleSection(none, none, none, none, false, true, 8);
+        return CoreConfig.PlayerLifecycleSection.DEFAULTS;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

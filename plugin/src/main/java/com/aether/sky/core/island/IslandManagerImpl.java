@@ -271,17 +271,11 @@ public final class IslandManagerImpl implements IslandManager {
     }
 
     private static CoreConfig.IslandDefaultsSection defaultIslandSection() {
-        return new CoreConfig.IslandDefaultsSection(
-                DEFAULT_CENTER_Y, 0, false,
-                "member", "roles/member",
-                "co-owner", "roles/co-owner",
-                "roles/guest", "settings/default", Map.of()
-        );
+        return CoreConfig.IslandDefaultsSection.DEFAULTS;
     }
 
     private static CoreConfig.PlayerLifecycleSection defaultLifecycleSection() {
-        var none = new CoreConfig.ClearPolicy(false, false, false);
-        return new CoreConfig.PlayerLifecycleSection(none, none, none, none, false, true, 8);
+        return CoreConfig.PlayerLifecycleSection.DEFAULTS;
     }
 
     private static CoreConfig.CoopSection defaultCoopSection() {

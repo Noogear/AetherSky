@@ -111,11 +111,12 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     }
 
     public TeleportServiceImpl(Plugin plugin, IntSupplier safeSearchRadiusY) {
-        this(plugin, () -> {
-            var none = new CoreConfig.ClearPolicy(false, false, false);
-            return new CoreConfig.PlayerLifecycleSection(none, none, none, none, false, true,
-                    safeSearchRadiusY.getAsInt(), true, 4, false);
-        }, null);
+        this(plugin, () -> new CoreConfig.PlayerLifecycleSection(
+                CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
+                CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
+                false, true, safeSearchRadiusY.getAsInt(), true, 4, false,
+                0, true, false, 0, "ACTION_BAR", java.util.List.of(), java.util.List.of()
+        ), null);
     }
 
     public TeleportServiceImpl(

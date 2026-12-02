@@ -23,18 +23,42 @@ icons:
   '1':
     display:
       material: BLUE_STAINED_GLASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color'
   '2':
     display:
       material: GREEN_STAINED_GLASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color'
   '3':
     display:
       material: RED_STAINED_GLASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color'
   '4':
     display:
       material: BARRIER
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color'
   'D':
     display:
       material: PISTON
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: radius'
   'B':
     display:
       material: ARROW
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: main'

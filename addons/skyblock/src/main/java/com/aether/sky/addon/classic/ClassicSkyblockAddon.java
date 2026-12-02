@@ -3,6 +3,10 @@ package com.aether.sky.addon.classic;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
+import com.aether.gui.menu.CompiledMenu;
+import com.aether.gui.menu.MenuDirectoryLoader;
+import com.aether.gui.menu.MenuRegistry;
+import com.aether.gui.menu.MenuSpec;
 import com.aether.config.paper.MessageTemplate;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -43,7 +47,8 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     private ConfigHandle<ClassicConfig> configHandle;
     private ConfigHandle<ClassicBlueprintsConfig> blueprintsHandle;
-    private ConfigHandle<BlueprintManagerGuiConfig> blueprintGuiHandle;
+    private final MenuRegistry menuRegistry = new MenuRegistry();
+    private @Nullable MenuDirectoryLoader menusLoader;
     private MessageBundle messages;
     private Path schematicDir;
     private @Nullable SkyblockBlueprintManagerGui blueprintManagerGui;
@@ -58,7 +63,14 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         this.configHandle = ctx.configManager().load(ClassicConfig.class, ctx.dataFolder().resolve("config.yml"));
         this.blueprintsHandle = ctx.configManager().load(ClassicBlueprintsConfig.class, ctx.dataFolder().resolve("blueprints.yml"));
         this.cachedBlueprints.set(blueprintsHandle.get());
-        this.blueprintGuiHandle = ctx.configManager().load(BlueprintManagerGuiConfig.class, ctx.dataFolder().resolve("blueprint-gui.yml"));
+        this.menusLoader = new MenuDirectoryLoader(
+                ctx.dataFolder().resolve("menus"),
+                ctx.configManager(),
+                menuRegistry,
+                ctx.resources(),
+                List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")
+        );
+        this.menusLoader.loadAll();
         this.messages = MessageBundle.builder(ctx.configManager(), ctx.dataFolder().resolve("lang"))
                 .defaultLocale(ctx.api().messages().defaultLocale())
                 .defaults(ctx.resources(), DirectoryConfig.DefaultSeedPolicy.FILL_MISSING,
@@ -92,7 +104,6 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public void onEnable(AddonContext ctx) {
         this.blueprintManagerGui = new SkyblockBlueprintManagerGui(ctx, this);
-        ctx.registerListener(blueprintManagerGui);
         ctx.registerListener(new Listener() {
             @EventHandler(priority = EventPriority.MONITOR)
             public void onStarterPaste(IslandSchematicPasteEvent event) {
@@ -192,8 +203,13 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         return blueprintsHandle != null ? blueprintsHandle.get() : ClassicBlueprintsConfig.defaultsFor(config());
     }
 
-    public BlueprintManagerGuiConfig blueprintGuiConfig() {
-        return blueprintGuiHandle != null ? blueprintGuiHandle.get() : BlueprintManagerGuiConfig.DEFAULTS;
+    public @Nullable MenuSpec menuSpec(String id) {
+        CompiledMenu compiled = menuRegistry.menu(id);
+        return compiled != null ? compiled.spec() : null;
+    }
+
+    public MenuRegistry menuRegistry() {
+        return menuRegistry;
     }
 
     @Override
@@ -214,8 +230,9 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                     blueprintsHandle.reload();
                     cachedBlueprints.set(blueprintsHandle.get());
                 }
-                if (blueprintGuiHandle != null) {
-                    blueprintGuiHandle.reload();
+                if (menusLoader != null) {
+                    menuRegistry.clearMenus();
+                    menusLoader.loadAll();
                 }
             }
         }, io);

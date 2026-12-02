@@ -29,6 +29,30 @@ icons:
   'L':
     display:
       material: OAK_FENCE_GATE
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-visitors-lock'
   'R':
     display:
       material: TNT
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: expel-all-visitors'
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: expel-visitor'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: expel-visitor'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: ban-visitor'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: ban-visitor'

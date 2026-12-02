@@ -57,3 +57,38 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - back
+extra:
+  curated-biomes:
+  - plains
+  - forest
+  - taiga
+  - jungle
+  - savanna
+  - desert
+  - snowy_plains
+  - swamp
+  - mushroom_fields
+  - cherry_grove
+  - meadow
+  - beach
+  - river
+  - deep_ocean
+  - nether_wastes
+  - the_end
+  biome-icons:
+    PLAINS: GRASS_BLOCK
+    FOREST: OAK_SAPLING
+    TAIGA: SPRUCE_SAPLING
+    JUNGLE: JUNGLE_SAPLING
+    SAVANNA: ACACIA_SAPLING
+    DESERT: SAND
+    SNOWY_PLAINS: SNOW_BLOCK
+    SWAMP: MANGROVE_PROPAGULE
+    MUSHROOM_FIELDS: MYCELIUM
+    CHERRY_GROVE: CHERRY_SAPLING
+    MEADOW: DANDELION
+    BEACH: SANDSTONE
+    RIVER: CLAY
+    DEEP_OCEAN: PRISMARINE
+    NETHER_WASTES: NETHERRACK
+    THE_END: END_STONE

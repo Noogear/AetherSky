@@ -29,3 +29,23 @@ icons:
   'L':
     display:
       material: WRITABLE_BOOK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: add-coop'
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: extend-coop'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: extend-coop'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: revoke-coop'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: revoke-coop'

@@ -29,6 +29,30 @@ icons:
   'L':
     display:
       material: LIME_BED
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: add-home'
   'R':
     display:
       material: TNT
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: reset-homes'
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport-named-home'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: rename-home'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-home'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-home'

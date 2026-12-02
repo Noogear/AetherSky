@@ -29,3 +29,14 @@ icons:
   'L':
     display:
       material: ANVIL
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: add-ban'
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: unban-player'

@@ -40,7 +40,7 @@ class SchemaV4AndPlayerDataTest {
             engine.persistRegistryEntries(reg.snapshotEntries()).join();
 
             PlayerDataServiceImpl pds = new PlayerDataServiceImpl(engine,
-                    () -> new CoreConfig.ProtectionSection(false, -64, false, false, false, 1500, BorderColor.BLUE, false));
+                    () -> CoreConfig.ProtectionSection.DEFAULTS);
             PlayerProfile prof = new PlayerProfile(
                     ownerId, "AlexSky", BorderColor.GREEN, true, true, UiPreference.DIALOG, "zh_CN", 2, Instant.now());
             engine.upsertPlayerProfile(prof).join();

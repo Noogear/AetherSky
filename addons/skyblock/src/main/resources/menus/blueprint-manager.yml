@@ -1,55 +1,59 @@
-# Skyblock 管理员蓝图包管理菜单：配置蓝图图标、费用、权限与维度结构
-title: <gradient:#38bdf8:#818cf8>AetherSky</gradient> <dark_gray>» <white>蓝图管理
+# Skyblock 管理员蓝图包列表菜单：浏览、新建、重载并进入蓝图编辑
+title: ''
 title-update: 0
 options:
   min-click-delay: 100
   shared-pane: false
 events:
   open:
-    - 'sound: minecraft:block.chest.open'
+  - 'sound: minecraft:block.chest.open'
   close:
-    - 'sound: minecraft:block.chest.close'
+  - 'sound: minecraft:block.chest.close'
 layout:
-  - '`#########`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`#.......#`'
-  - '`###<B>C#`'
+- '`L#######R`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`#.......#`'
+- '`###<B>###`'
 icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
+  '.':
+    display: {}
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: edit-bundle'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: preview-bundle'
+  'L':
+    display:
+      material: EMERALD_BLOCK
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: new-bundle'
+  'R':
+    display:
+      material: SUNFLOWER
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: reload-bundles'
   '<':
     display:
       material: ARROW
-      name: <yellow>上一页
-    actions:
-      all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
+      click-sound: 'minecraft:ui.button.click'
   '>':
     display:
       material: ARROW
-      name: <yellow>下一页
-    actions:
-      all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-  B:
-    display:
-      material: OAK_DOOR
-      name: <gray>返回
-    actions:
-      all:
-        - 'sound: minecraft:ui.button.click'
-        - back
-  C:
+      click-sound: 'minecraft:ui.button.click'
+  'B':
     display:
       material: BARRIER
-      name: <red>关闭
-    actions:
-      all:
-        - close
+      click-sound: 'minecraft:ui.button.click'

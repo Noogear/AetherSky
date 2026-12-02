@@ -26,3 +26,10 @@ icons:
   'B':
     display:
       material: BARRIER
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: inspect-template'

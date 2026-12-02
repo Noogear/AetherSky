@@ -12,8 +12,10 @@ events:
 layout:
 - '`#########`'
 - '`#H#M#P#S#`'
-- '`#W#B#C#R#`'
-- '`####Q####`'
+- '`#W#B#G#O#`'
+- '`#V#X#F#N#`'
+- '`#.T.D.R.#`'
+- '`####C####`'
 icons:
   '#':
     display:
@@ -69,12 +71,20 @@ icons:
   B:
     display:
       material: BEACON
-      name: <aqua>岛屿边界与群系
+      name: <aqua>岛屿边界
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: border'
+  G:
+    display:
+      material: GRASS_BLOCK
+      name: <green>生物群系
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'open: biomes'
-  C:
+  O:
     display:
       material: CLOCK
       name: <green>临时协作者
@@ -82,15 +92,66 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'open: coops'
-  R:
+  V:
     display:
-      material: GRASS_BLOCK
-      name: <gold>岛屿蓝图
+      material: COMPASS
+      name: <yellow>访客管理
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'open: blueprints'
-  Q:
+      - 'open: visitors'
+  X:
+    display:
+      material: IRON_BARS
+      name: <red>封禁列表
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: bans'
+  F:
+    display:
+      material: FEATHER
+      name: <aqua>空岛飞行
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-fly'
+  N:
+    display:
+      material: NAME_TAG
+      name: <gold>岛屿名称与简介
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: rename-island'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: describe-island'
+  T:
+    display:
+      material: BOOKSHELF
+      name: <aqua>权限模板
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: templates'
+  D:
+    display:
+      material: PISTON
+      name: <aqua>保护半径
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: radius'
+  R:
+    display:
+      material: TNT
+      name: <red>重置空岛
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: reset'
+  C:
     display:
       material: BARRIER
       name: <red>✖ 关闭菜单

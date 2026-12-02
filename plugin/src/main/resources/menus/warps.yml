@@ -29,6 +29,30 @@ icons:
   'L':
     display:
       material: ANVIL
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: add-warp'
   'R':
     display:
       material: COMPASS
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: public-warps'
+  '.':
+    display:
+      click-sound: 'minecraft:ui.button.click'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport-warp'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-warp-public'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-warp'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-warp'

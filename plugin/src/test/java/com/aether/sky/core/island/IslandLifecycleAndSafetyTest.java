@@ -297,14 +297,8 @@ class IslandLifecycleAndSafetyTest {
         IslandManagerImpl mgr = new IslandManagerImpl(
                 plugin, spatial, reg, templates, storage, directExecutors(),
                 () -> engine, id -> gm, 2, new NoOpClusterSyncBus("test"),
-                () -> new CoreConfig.IslandDefaultsSection(100, 0, false, "member", "roles/member",
-                        "co-owner", "roles/co-owner", "roles/guest", "settings/default", Map.of()),
-                () -> new CoreConfig.PlayerLifecycleSection(
-                        new CoreConfig.ClearPolicy(false, false, false),
-                        new CoreConfig.ClearPolicy(false, false, false),
-                        new CoreConfig.ClearPolicy(false, false, false),
-                        new CoreConfig.ClearPolicy(false, false, false),
-                        false, true, 8),
+                () -> CoreConfig.IslandDefaultsSection.DEFAULTS,
+                () -> CoreConfig.PlayerLifecycleSection.DEFAULTS,
                 () -> new CoreConfig.CoopSection("roles/coop", 60, 1440, true, false, false, 10, true),
                 null, worldManager, null
         );

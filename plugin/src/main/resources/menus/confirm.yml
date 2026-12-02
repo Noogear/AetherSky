@@ -18,6 +18,14 @@ icons:
     display:
       material: LIME_WOOL
       glow: true
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: confirm-yes'
   'N':
     display:
       material: RED_WOOL
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - close
