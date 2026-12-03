@@ -1,4 +1,6 @@
-# 空岛边界颜色设置菜单
+# 空岛边界颜色设置
+# 占位符: {border.color} (BLUE / GREEN / RED / OFF), {radius}, {max_radius}, {diameter}
+# 动作: call: set-border-color <blue|green|red|off> / open: radius / open: main
 title: '<lang:ui.border-title>'
 title-update: 0
 options:
@@ -10,17 +12,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#.1.2.3.#`'
-- '`##4###D##`'
-- '`####B####`'
+- '#########'
+- '##1#2#3##'
+- '##4###D##'
+- '####B####'
 icons:
   '#':
-    display:
-      material: GRAY_STAINED_GLASS_PANE
-      name: ' '
-      hide-tooltip: true
-  '.':
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
@@ -29,90 +26,66 @@ icons:
     icons:
     - condition: '{border.color} == BLUE'
       display:
-        material: BLUE_STAINED_GLASS
         glow: true
-        name: '<lang:ui.border-blue>'
         lore:
-        - '<lang:ui.state-enabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color blue'
-    - display:
-        material: BLUE_STAINED_GLASS
-        name: '<lang:ui.border-blue>'
-        lore:
-        - '<lang:ui.state-disabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color blue'
+        - '<lang:ui.state-selected>'
+    display:
+      material: BLUE_STAINED_GLASS
+      name: '<lang:ui.border-blue>'
+      lore:
+      - '<lang:ui.state-unselected>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color blue'
   '2':
     icons:
     - condition: '{border.color} == GREEN'
       display:
-        material: GREEN_STAINED_GLASS
         glow: true
-        name: '<lang:ui.border-green>'
         lore:
-        - '<lang:ui.state-enabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color green'
-    - display:
-        material: GREEN_STAINED_GLASS
-        name: '<lang:ui.border-green>'
-        lore:
-        - '<lang:ui.state-disabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color green'
+        - '<lang:ui.state-selected>'
+    display:
+      material: GREEN_STAINED_GLASS
+      name: '<lang:ui.border-green>'
+      lore:
+      - '<lang:ui.state-unselected>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color green'
   '3':
     icons:
     - condition: '{border.color} == RED'
       display:
-        material: RED_STAINED_GLASS
         glow: true
-        name: '<lang:ui.border-red>'
         lore:
-        - '<lang:ui.state-enabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color red'
-    - display:
-        material: RED_STAINED_GLASS
-        name: '<lang:ui.border-red>'
-        lore:
-        - '<lang:ui.state-disabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color red'
+        - '<lang:ui.state-selected>'
+    display:
+      material: RED_STAINED_GLASS
+      name: '<lang:ui.border-red>'
+      lore:
+      - '<lang:ui.state-unselected>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color red'
   '4':
     icons:
     - condition: '{border.color} == OFF'
       display:
-        material: BARRIER
         glow: true
-        name: '<lang:ui.border-off>'
         lore:
-        - '<lang:ui.state-enabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color off'
-    - display:
-        material: BARRIER
-        name: '<lang:ui.border-off>'
-        lore:
-        - '<lang:ui.state-disabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: set-border-color off'
+        - '<lang:ui.state-selected>'
+    display:
+      material: BARRIER
+      name: '<lang:ui.border-off>'
+      lore:
+      - '<lang:ui.state-unselected>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: set-border-color off'
   'D':
     display:
       material: PISTON
@@ -125,7 +98,7 @@ icons:
       - 'open: radius'
   'B':
     display:
-      material: ARROW
+      material: DARK_OAK_DOOR
       name: '<lang:ui.btn-back>'
     actions:
       all:

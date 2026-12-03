@@ -1,4 +1,10 @@
-# 空岛地标管理菜单
+# 空岛地标与全服公开地标
+# 数据源: sky:warps
+# 菜单占位符: {warps_title}, {has_island}, {can_manage}
+# 条目占位符: {warp}, {owner}, {warp.public}, {warp.manage_lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: teleport-warp / call: toggle-warp-public / call: delete-warp / call: add-warp /
+#       open: public-warps / open: main / page: prev / page: next / close
 title: '{warps_title}'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- 'L#######R'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,77 +30,72 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:warps'
+    empty-icon: 'X'
     icons:
     - condition: '{warp.public} == true'
       display:
         material: ENDER_EYE
         glow: true
-        name: '<lang:ui.warp-item-name>'
         lore:
         - '<lang:ui.warp-owner>'
         - '<lang:ui.warp-public>'
+        - '<lang:ui.lore-warp-teleport>'
         - '{warp.manage_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: teleport-warp'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-warp-public'
-        shift-left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-warp'
-        shift-right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-warp'
-    - display:
-        material: ENDER_PEARL
-        name: '<lang:ui.warp-item-name>'
-        lore:
-        - '<lang:ui.warp-owner>'
-        - '<lang:ui.warp-private>'
-        - '{warp.manage_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: teleport-warp'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-warp-public'
-        shift-left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-warp'
-        shift-right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-warp'
+    display:
+      material: ENDER_PEARL
+      name: '<lang:ui.warp-item-name>'
+      lore:
+      - '<lang:ui.warp-owner>'
+      - '<lang:ui.warp-private>'
+      - '<lang:ui.lore-warp-teleport>'
+      - '{warp.manage_lore}'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport-warp'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-warp-public'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-warp'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-warp'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-warps-name>'
+      lore:
+      - '<lang:ui.empty-warps-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     icons:
     - condition: '{has_island} == true'
@@ -105,13 +106,13 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'open: main'
-    - display:
-        material: BARRIER
-        name: '<lang:ui.btn-close>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - close
+    display:
+      material: BARRIER
+      name: '<lang:ui.btn-close>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - close
   'L':
     icons:
     - condition: '{can_manage} == true'
@@ -125,10 +126,10 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: add-warp'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
   'R':
     icons:
     - condition: '{has_island} == true'
@@ -139,7 +140,7 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'open: public-warps'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true

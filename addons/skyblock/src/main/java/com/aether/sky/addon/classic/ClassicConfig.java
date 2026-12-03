@@ -4,7 +4,9 @@ import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
 import com.aether.config.annotation.Range;
+import com.aether.config.annotation.RequiresRestart;
 import com.aether.config.annotation.Version;
+import org.bukkit.Material;
 import org.bukkit.World;
 
 import java.util.Collections;
@@ -15,14 +17,17 @@ import java.util.Map;
 @Header({
         "Classic Skyblock GameMode Addon Configuration"
 })
-@Version(value = 1, key = "config-version", autoBackup = true)
+@Version(value = 2, key = "config-version", autoBackup = true)
 public record ClassicConfig(
         @Comment({"Primary Skyblock world name."})
+        @RequiresRestart("Primary Skyblock world name")
         @Default("skyblock_world") String worldName,
 
+        @RequiresRestart("Primary Skyblock world environment")
         @Default("NORMAL") World.Environment environment,
 
         @Comment({"Distance between island centers in blocks."})
+        @RequiresRestart("Island grid spacing")
         @Range(min = 128, max = 4096)
         @Default("512") int islandSpacing,
 
@@ -86,7 +91,16 @@ public record ClassicConfig(
         @Comment({"Custom MiniMessage hologram lines (supports <owner>). Leave empty for default lines."})
         List<String> welcomeHologramLines,
 
-        @Comment({"Additional command aliases registered alongside /is. Leave empty for [island, skyblock]."})
+        @Comment({"Primary player command label registered for Classic Skyblock (without leading slash)."})
+        @RequiresRestart("Classic primary player command")
+        @Default("is") String primaryCommand,
+
+        @Comment({"Command description shown in /help for the Classic Skyblock command."})
+        @RequiresRestart("Classic command description")
+        @Default("Classic Skyblock island command") String commandDescription,
+
+        @Comment({"Additional command aliases registered alongside primaryCommand. Leave empty for [island, skyblock]."})
+        @RequiresRestart("Classic command aliases")
         List<String> commandAliases,
 
         @Comment({"Enable Skyblock Nether dimension (requires bukkit.yml pre-config on Folia)."})
@@ -122,14 +136,59 @@ public record ClassicConfig(
         @Comment({"Allow players to specify a blueprint when running /is reset <blueprint>."})
         @Default("true") boolean resetAllowBlueprintChoice,
 
-        @Comment({"Maximum custom holograms an island may place via /is hologram add (0 = unlimited)."})
-        @Range(min = 0, max = 50)
-        @Default("5") int maxHologramsPerIsland,
-
-        @Comment({"Maximum custom NPCs an island may spawn via /is npc spawn (0 = unlimited)."})
-        @Range(min = 0, max = 20)
-        @Default("3") int maxNpcsPerIsland
+        @Comment({"Center anchor block generated in the default starter schematic when none exists on disk (e.g. BEDROCK)."})
+        @Default("BEDROCK") String starterAnchorBlock
 ) {
+    public ClassicConfig(
+            String worldName,
+            World.Environment environment,
+            int islandSpacing,
+            int islandCenterY,
+            int minProtectionRadius,
+            int defaultProtectionRadius,
+            int maxProtectionRadius,
+            int maxMembers,
+            int maxHomes,
+            int inviteExpireSeconds,
+            int createCooldownSeconds,
+            int resetCooldownSeconds,
+            boolean teleportOnCreate,
+            boolean teleportOnReset,
+            boolean teleportOnAccept,
+            String defaultSchematic,
+            Map<String, String> schematics,
+            boolean welcomeHologramEnabled,
+            double welcomeHologramOffsetY,
+            List<String> welcomeHologramLines,
+            String primaryCommand,
+            String commandDescription,
+            List<String> commandAliases,
+            boolean netherEnabled,
+            String netherWorldName,
+            String netherSchematic,
+            String netherDefaultBiome,
+            boolean endEnabled,
+            String endWorldName,
+            String endSchematic,
+            String endDefaultBiome,
+            long worldSeed,
+            String primaryDefaultBiome,
+            long netherSeed,
+            long endSeed,
+            boolean resetAllowBlueprintChoice
+    ) {
+        this(
+                worldName, environment, islandSpacing, islandCenterY,
+                minProtectionRadius, defaultProtectionRadius, maxProtectionRadius, maxMembers, maxHomes,
+                inviteExpireSeconds, createCooldownSeconds, resetCooldownSeconds,
+                teleportOnCreate, teleportOnReset, teleportOnAccept,
+                defaultSchematic, schematics, welcomeHologramEnabled,
+                welcomeHologramOffsetY, welcomeHologramLines, primaryCommand, commandDescription, commandAliases,
+                netherEnabled, netherWorldName, netherSchematic, netherDefaultBiome,
+                endEnabled, endWorldName, endSchematic, endDefaultBiome,
+                worldSeed, primaryDefaultBiome, netherSeed, endSeed, resetAllowBlueprintChoice, "BEDROCK"
+        );
+    }
 
     public ClassicConfig(
             String worldName,
@@ -167,11 +226,19 @@ public record ClassicConfig(
                 inviteExpireSeconds, createCooldownSeconds, resetCooldownSeconds,
                 teleportOnCreate, teleportOnReset, teleportOnAccept,
                 defaultSchematic, schematics, welcomeHologramEnabled,
-                welcomeHologramOffsetY, welcomeHologramLines, commandAliases,
+                welcomeHologramOffsetY, welcomeHologramLines, "is", "Classic Skyblock island command", commandAliases,
                 netherEnabled, netherWorldName, netherSchematic, netherDefaultBiome,
                 endEnabled, endWorldName, endSchematic, endDefaultBiome,
-                0L, "plains", 0L, 0L, true, 5, 3
+                0L, "plains", 0L, 0L, true, "BEDROCK"
         );
+    }
+
+    public Material effectiveStarterAnchorBlock() {
+        if (starterAnchorBlock == null || starterAnchorBlock.isBlank()) {
+            return Material.BEDROCK;
+        }
+        Material matched = Material.matchMaterial(starterAnchorBlock.trim().toUpperCase(java.util.Locale.ROOT));
+        return (matched != null && (org.bukkit.Bukkit.getServer() == null || matched.isBlock())) ? matched : Material.BEDROCK;
     }
 
     public Map<String, String> effectiveSchematics() {
@@ -188,11 +255,22 @@ public record ClassicConfig(
         return Collections.unmodifiableMap(merged);
     }
 
+    public String effectivePrimaryCommand() {
+        return primaryCommand != null && !primaryCommand.isBlank() ? primaryCommand.trim() : "is";
+    }
+
+    public String effectiveCommandDescription() {
+        return commandDescription != null && !commandDescription.isBlank()
+                ? commandDescription.trim()
+                : "Classic Skyblock island command";
+    }
+
     public List<String> effectiveHologramLines() {
         if (welcomeHologramLines == null || welcomeHologramLines.isEmpty()) {
+            String cmd = effectivePrimaryCommand();
             return List.of(
                     "<gradient:#55FFFF:#55AAFF><bold><owner>'s Island</bold></gradient>",
-                    "<gray>Use <yellow>/is info</yellow> to manage members & templates"
+                    "<gray>Use <yellow>/" + cmd + " info</yellow> to manage members & templates"
             );
         }
         return welcomeHologramLines;

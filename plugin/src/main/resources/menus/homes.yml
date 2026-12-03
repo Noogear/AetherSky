@@ -1,4 +1,10 @@
-# 空岛多传送点管理菜单
+# 空岛回家点管理
+# 数据源: sky:homes
+# 菜单占位符: {can_manage}
+# 条目占位符: {home}, {home.is_default}, {world}, {x}, {y}, {z}, {home.action_lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: teleport-named-home / call: rename-home / call: delete-home /
+#       call: add-home / call: reset-homes / open: main / page: prev / page: next
 title: '<lang:ui.homes-title>'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- 'L#######R'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,6 +30,7 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:homes'
+    empty-icon: 'X'
     icons:
     - condition: '{home.is_default} == true'
       display:
@@ -37,53 +44,59 @@ icons:
         left:
         - 'sound: minecraft:ui.button.click'
         - 'call: teleport-named-home'
-    - display:
-        material: LIGHT_BLUE_BED
-        name: '<lang:ui.home-item-name>'
-        lore:
-        - '<lang:ui.home-location>'
-        - '{home.action_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: teleport-named-home'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: rename-home'
-        shift-left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-home'
-        shift-right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: delete-home'
+    display:
+      material: LIGHT_BLUE_BED
+      name: '<lang:ui.home-item-name>'
+      lore:
+      - '<lang:ui.home-location>'
+      - '{home.action_lore}'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport-named-home'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: rename-home'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-home'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: delete-home'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-homes-name>'
+      lore:
+      - '<lang:ui.empty-homes-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR
@@ -105,10 +118,10 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: add-home'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
   'R':
     icons:
     - condition: '{can_manage} == true'
@@ -121,7 +134,7 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: reset-homes'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true

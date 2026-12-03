@@ -130,7 +130,10 @@ final class IslandLifecycleOps {
         if (gm == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("GameMode not loaded: " + impl.gameModeId()));
         }
-        int maxResets = mgr.lifecycleConfig.get().maxResets();
+        int baseMaxResets = mgr.lifecycleConfig.get().maxResets();
+        int maxResets = baseMaxResets > 0
+                ? mgr.quotaResolver.resolveQuota(actor, impl, "resets", baseMaxResets)
+                : 0;
         if (actor != null && maxResets > 0 && !actor.hasPermission("aethersky.admin.bypass") && mgr.playerDataService != null) {
             int used = mgr.playerDataService.getOrDefault(actor.getUniqueId()).resetCount();
             if (used >= maxResets) {
@@ -185,13 +188,14 @@ final class IslandLifecycleOps {
         WorldEditEngine engine = mgr.worldEditSupplier.get();
 
         if (!usesBlueprints) {
-            double chargedAmount = chargeResetCost(actor, mgr.economyConfig.get().resetIslandCost());
+            UUID payerId = resolveResetPayer(impl, actor);
+            double chargedAmount = chargeResetCost(impl, actor, mgr.economyConfig.get().resetIslandCost());
             mgr.evacuateOnlinePlayersInside(impl);
             return mgr.clearAllIslandWorlds(impl, engine)
                     .handle((v, err) -> {
                         if (err != null) {
-                            if (chargedAmount > 0.0 && actor != null) {
-                                mgr.economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            if (chargedAmount > 0.0 && payerId != null) {
+                                mgr.economySupplier.get().deposit(payerId, chargedAmount);
                             }
                             throw new RuntimeException("Reset clear failed for island " + impl.id(), err);
                         }
@@ -220,7 +224,12 @@ final class IslandLifecycleOps {
                             PaperRuntime.callEventAsync(mgr.plugin, () -> new IslandPostResetEvent(impl, true));
                 mgr.recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
-                                mgr.scheduler.runForEntity(actor, () -> gm.onIslandReset(impl, actor), null);
+                                mgr.scheduler.runForEntity(actor, () -> {
+                                    gm.onIslandReset(impl, actor);
+                                    CoreConfig.FeedbackSection fb = mgr.feedback();
+                                    fb.islandResetSound().play(actor);
+                                    fb.islandResetParticle().spawn(actor, actor.getLocation());
+                                }, null);
                             } else {
                                 gm.onIslandReset(impl, null);
                             }
@@ -249,13 +258,14 @@ final class IslandLifecycleOps {
         double totalResetCost = mgr.economyConfig.get().resetIslandCost() + (switchedBundle ? bundle.cost() : 0.0);
 
         return preflight.thenCompose(ignoredPreflight -> {
-            final double chargedAmount = chargeResetCost(actor, totalResetCost);
+            final UUID payerId = resolveResetPayer(impl, actor);
+            final double chargedAmount = chargeResetCost(impl, actor, totalResetCost);
             mgr.evacuateOnlinePlayersInside(impl);
             return mgr.clearAllIslandWorlds(impl, engine)
                     .handle((v, clearErr) -> {
                         if (clearErr != null) {
-                            if (chargedAmount > 0.0 && actor != null) {
-                                mgr.economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            if (chargedAmount > 0.0 && payerId != null) {
+                                mgr.economySupplier.get().deposit(payerId, chargedAmount);
                             }
                             throw new RuntimeException("Reset clear failed for island " + impl.id(), clearErr);
                         }
@@ -275,8 +285,8 @@ final class IslandLifecycleOps {
                             if (pasteErr == null) {
                                 return CompletableFuture.completedFuture(res);
                             }
-                            if (chargedAmount > 0.0 && actor != null) {
-                                mgr.economySupplier.get().deposit(actor.getUniqueId(), chargedAmount);
+                            if (chargedAmount > 0.0 && payerId != null) {
+                                mgr.economySupplier.get().deposit(payerId, chargedAmount);
                             }
                             BlueprintBundle prevBundle = previousBundleId != null ? mgr.resolveBundle(gm, previousBundleId) : null;
                             Path fallbackSchem = previousBundleId != null
@@ -356,7 +366,12 @@ final class IslandLifecycleOps {
                             PaperRuntime.callEventAsync(mgr.plugin, () -> new IslandPostResetEvent(impl, true));
                 mgr.recordAudit(impl.id(), AuditAction.RESET, actor != null ? actor.getUniqueId() : impl.owner(), null, schematicName != null ? schematicName : "default");
                             if (actor != null) {
-                                mgr.scheduler.runForEntity(actor, () -> gm.onIslandReset(impl, actor), null);
+                                mgr.scheduler.runForEntity(actor, () -> {
+                                    gm.onIslandReset(impl, actor);
+                                    CoreConfig.FeedbackSection fb = mgr.feedback();
+                                    fb.islandResetSound().play(actor);
+                                    fb.islandResetParticle().spawn(actor, actor.getLocation());
+                                }, null);
                             } else {
                                 gm.onIslandReset(impl, null);
                             }
@@ -365,7 +380,15 @@ final class IslandLifecycleOps {
         });
     }
 
-    private double chargeResetCost(@Nullable Player actor, double totalResetCost) {
+    private @Nullable UUID resolveResetPayer(IslandImpl impl, @Nullable Player actor) {
+        if (actor == null) {
+            return null;
+        }
+        CoreConfig.EconomySection ecoCfg = mgr.economyConfig.get();
+        return ecoCfg.effectiveChargeTarget() == CoreConfig.ChargeTarget.OWNER ? impl.owner() : actor.getUniqueId();
+    }
+
+    private double chargeResetCost(IslandImpl impl, @Nullable Player actor, double totalResetCost) {
         if (actor == null || totalResetCost <= 0.0) {
             return 0.0;
         }
@@ -374,7 +397,15 @@ final class IslandLifecycleOps {
         if (!ecoCfg.enabled() || !eco.isAvailable() || actor.hasPermission(ecoCfg.bypassPermission())) {
             return 0.0;
         }
-        if (!eco.has(actor.getUniqueId(), totalResetCost) || !eco.withdraw(actor.getUniqueId(), totalResetCost)) {
+        UUID payerId = resolveResetPayer(impl, actor);
+        if (payerId == null) {
+            return 0.0;
+        }
+        Player payerOnline = Bukkit.getServer() != null ? Bukkit.getPlayer(payerId) : null;
+        if (payerOnline != null && payerOnline.hasPermission(ecoCfg.bypassPermission())) {
+            return 0.0;
+        }
+        if (!eco.has(payerId, totalResetCost) || !eco.withdraw(payerId, totalResetCost)) {
             throw new IllegalStateException("INSUFFICIENT_FUNDS:" + eco.format(totalResetCost));
         }
         return totalResetCost;

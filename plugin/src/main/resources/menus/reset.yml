@@ -1,4 +1,10 @@
-# 重置空岛蓝图选择菜单
+# 重置空岛蓝图选择
+# 数据源: sky:reset
+# 条目占位符: {bundle.id}, {bundle.name}, {bundle.is_default}, {bundle.icon_material},
+#             {bundle.icon_head}, {bundle.description}, {bundle.meta_lore}, {bundle.preview_lore},
+#             {initial}, {max}, {cost}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: reset-blueprint / call: preview-blueprint / open: main / page: prev / page: next
 title: '<lang:ui.reset-title>'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,69 +30,61 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:reset'
+    empty-icon: 'X'
     icons:
     - condition: '{bundle.is_default} == true'
       display:
-        material: '{bundle.icon_material}'
-        head: '{bundle.icon_head}'
         glow: true
-        name: '{bundle.name}'
-        lore:
-        - '{bundle.description}'
-        - '{bundle.meta_lore}'
-        - '<lang:ui.lore-click-reset>'
-        - '{bundle.preview_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: reset-blueprint'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: preview-blueprint'
-    - display:
-        material: '{bundle.icon_material}'
-        head: '{bundle.icon_head}'
-        name: '{bundle.name}'
-        lore:
-        - '{bundle.description}'
-        - '{bundle.meta_lore}'
-        - '<lang:ui.lore-click-reset>'
-        - '{bundle.preview_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: reset-blueprint'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: preview-blueprint'
+    display:
+      material: '{bundle.icon_material}'
+      head: '{bundle.icon_head}'
+      name: '{bundle.name}'
+      lore:
+      - '{bundle.description}'
+      - '{bundle.meta_lore}'
+      - '<lang:ui.lore-click-reset>'
+      - '{bundle.preview_lore}'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: reset-blueprint'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: preview-blueprint'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-reset-name>'
+      lore:
+      - '<lang:ui.empty-reset-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR

@@ -41,8 +41,33 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
     private final Map<Tag<Material>, IslandPermission> configProjectileTagOverrides = new LinkedHashMap<>();
     private final Set<Tag<Material>> configDisabledProjectileTags = new java.util.LinkedHashSet<>();
 
+    private final Map<Tag<Material>, IslandPermission> tagBreak = new LinkedHashMap<>();
+    private final Map<Material, IslandPermission> explicitBreak = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configBreakOverrides = new EnumMap<>(Material.class);
+    private final Set<Material> configDisabledBreak = EnumSet.noneOf(Material.class);
+    private final Map<Tag<Material>, IslandPermission> configBreakTagOverrides = new LinkedHashMap<>();
+    private final Set<Tag<Material>> configDisabledBreakTags = new java.util.LinkedHashSet<>();
+
+    private final Map<Material, IslandPermission> explicitItemUse = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configItemUseOverrides = new EnumMap<>(Material.class);
+    private final Set<Material> configDisabledItemUse = EnumSet.noneOf(Material.class);
+
+    private final Map<Material, IslandPermission> explicitBucket = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configBucketOverrides = new EnumMap<>(Material.class);
+
+    private final Map<Material, IslandPermission> explicitPhysical = new EnumMap<>(Material.class);
+    private final Map<Material, IslandPermission> configPhysicalOverrides = new EnumMap<>(Material.class);
+    private final Set<Material> explicitPhysicalTrample = EnumSet.noneOf(Material.class);
+    private final Set<Material> configPhysicalTrampleOverrides = EnumSet.noneOf(Material.class);
+    private final Set<Material> configDisabledPhysical = EnumSet.noneOf(Material.class);
+
     private volatile EnumMap<Material, IslandPermission> compiledInteract = new EnumMap<>(Material.class);
     private volatile EnumMap<Material, IslandPermission> compiledProjectile = new EnumMap<>(Material.class);
+    private volatile EnumMap<Material, IslandPermission> compiledBreak = new EnumMap<>(Material.class);
+    private volatile EnumMap<Material, IslandPermission> compiledItemUse = new EnumMap<>(Material.class);
+    private volatile EnumMap<Material, IslandPermission> compiledBucket = new EnumMap<>(Material.class);
+    private volatile EnumMap<Material, IslandPermission> compiledPhysical = new EnumMap<>(Material.class);
+    private volatile Set<Material> compiledPhysicalTrample = EnumSet.of(Material.FARMLAND);
 
     public ProtectionRuleRegistryImpl() {
         seedDefaults();
@@ -65,12 +90,34 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
             if (projectileRule != null) {
                 explicitProjectile.put(mat, projectileRule);
             }
+
+            IslandPermission breakRule = classifyDefaultBreak(mat);
+            if (breakRule != null) {
+                explicitBreak.put(mat, breakRule);
+            }
+
+            IslandPermission itemUseRule = classifyDefaultItemUse(mat, name);
+            if (itemUseRule != null) {
+                explicitItemUse.put(mat, itemUseRule);
+            }
+
+            IslandPermission bucketRule = classifyDefaultBucket(mat);
+            if (bucketRule != null) {
+                explicitBucket.put(mat, bucketRule);
+            }
         }
+        explicitPhysicalTrample.add(Material.FARMLAND);
+        explicitPhysical.put(Material.TURTLE_EGG, BuiltInPermissions.BLOCK_BREAK);
+        explicitPhysical.put(Material.SNIFFER_EGG, BuiltInPermissions.BLOCK_BREAK);
         if (serverAvailable) {
             seedBukkitTagsSafely();
         }
         rebuildInteract();
         rebuildProjectile();
+        rebuildBreak();
+        rebuildItemUse();
+        rebuildBucket();
+        rebuildPhysical();
     }
 
     private void seedBukkitTagsSafely() {
@@ -149,6 +196,46 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
     }
 
     @Override
+    public @Nullable IslandPermission resolveBreak(Material material) {
+        if (material == null) {
+            return BuiltInPermissions.BLOCK_BREAK;
+        }
+        return compiledBreak.getOrDefault(material, BuiltInPermissions.BLOCK_BREAK);
+    }
+
+    @Override
+    public @Nullable IslandPermission resolveItemUse(Material material) {
+        return material != null ? compiledItemUse.get(material) : null;
+    }
+
+    @Override
+    public @Nullable IslandPermission resolveBucket(Material bucket, Material clickedBlock) {
+        if (bucket != null) {
+            IslandPermission byBucket = compiledBucket.get(bucket);
+            if (byBucket != null) {
+                return byBucket;
+            }
+        }
+        if (clickedBlock != null) {
+            IslandPermission byBlock = compiledBucket.get(clickedBlock);
+            if (byBlock != null) {
+                return byBlock;
+            }
+        }
+        return BuiltInPermissions.BUCKET_USE;
+    }
+
+    @Override
+    public @Nullable IslandPermission resolvePhysical(Material material) {
+        return material != null ? compiledPhysical.get(material) : null;
+    }
+
+    @Override
+    public boolean isPhysicalSettingTrample(Material material) {
+        return material != null && compiledPhysicalTrample.contains(material);
+    }
+
+    @Override
     public Map<Material, IslandPermission> interactSnapshot() {
         return Collections.unmodifiableMap(new EnumMap<>(compiledInteract));
     }
@@ -177,6 +264,16 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         configDisabledProjectile.clear();
         configProjectileTagOverrides.clear();
         configDisabledProjectileTags.clear();
+        configBreakOverrides.clear();
+        configDisabledBreak.clear();
+        configBreakTagOverrides.clear();
+        configDisabledBreakTags.clear();
+        configItemUseOverrides.clear();
+        configDisabledItemUse.clear();
+        configBucketOverrides.clear();
+        configPhysicalOverrides.clear();
+        configPhysicalTrampleOverrides.clear();
+        configDisabledPhysical.clear();
 
         if (config.interactBlocks() != null) {
             for (Map.Entry<String, String> entry : config.interactBlocks().entrySet()) {
@@ -246,6 +343,85 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
 
         rebuildInteract();
         rebuildProjectile();
+
+        if (config.breakBlocks() != null) {
+            for (Map.Entry<String, String> entry : config.breakBlocks().entrySet()) {
+                applyRuleEntry(entry.getKey(), entry.getValue(), registry,
+                        configBreakOverrides, configDisabledBreak, logger);
+            }
+        }
+        if (config.disabledBreakBlocks() != null) {
+            for (String rawMat : config.disabledBreakBlocks()) {
+                Material mat = parseMaterial(rawMat);
+                if (mat != null) {
+                    configDisabledBreak.add(mat);
+                } else if (logger != null) {
+                    logger.warn("Unknown material '{}' in protection-rules.yml disabledBreakBlocks", rawMat);
+                }
+            }
+        }
+        if (config.breakTags() != null) {
+            for (Map.Entry<String, String> entry : config.breakTags().entrySet()) {
+                applyTagEntry(entry.getKey(), entry.getValue(), registry,
+                        configBreakTagOverrides, configDisabledBreakTags, logger);
+            }
+        }
+        if (config.disabledBreakTags() != null) {
+            for (String rawTag : config.disabledBreakTags()) {
+                Tag<Material> tag = parseBlockTag(rawTag);
+                if (tag != null) {
+                    configDisabledBreakTags.add(tag);
+                } else if (logger != null) {
+                    logger.warn("Unknown block tag '{}' in protection-rules.yml disabledBreakTags", rawTag);
+                }
+            }
+        }
+        if (config.itemUseRules() != null) {
+            for (Map.Entry<String, String> entry : config.itemUseRules().entrySet()) {
+                applyRuleEntry(entry.getKey(), entry.getValue(), registry,
+                        configItemUseOverrides, configDisabledItemUse, logger);
+            }
+        }
+        if (config.disabledItemUse() != null) {
+            for (String rawMat : config.disabledItemUse()) {
+                Material mat = parseMaterial(rawMat);
+                if (mat != null) {
+                    configDisabledItemUse.add(mat);
+                } else if (logger != null) {
+                    logger.warn("Unknown material '{}' in protection-rules.yml disabledItemUse", rawMat);
+                }
+            }
+        }
+        if (config.bucketRules() != null) {
+            Set<Material> ignored = EnumSet.noneOf(Material.class);
+            for (Map.Entry<String, String> entry : config.bucketRules().entrySet()) {
+                applyRuleEntry(entry.getKey(), entry.getValue(), registry,
+                        configBucketOverrides, ignored, logger);
+            }
+        }
+        if (config.physicalRules() != null) {
+            for (Map.Entry<String, String> entry : config.physicalRules().entrySet()) {
+                String rawVal = entry.getValue();
+                if (rawVal != null && rawVal.trim().toLowerCase(Locale.ROOT).startsWith("setting:")) {
+                    Material mat = parseMaterial(entry.getKey());
+                    String settingKey = rawVal.trim().substring("setting:".length()).trim().toLowerCase(Locale.ROOT);
+                    if (mat != null && ("crop-trample".equals(settingKey) || "crop_trample".equals(settingKey))) {
+                        configPhysicalTrampleOverrides.add(mat);
+                    } else if (logger != null) {
+                        logger.warn("Unsupported physical setting rule '{}' for '{}' in protection-rules.yml",
+                                rawVal, entry.getKey());
+                    }
+                    continue;
+                }
+                applyRuleEntry(entry.getKey(), rawVal, registry,
+                        configPhysicalOverrides, configDisabledPhysical, logger);
+            }
+        }
+
+        rebuildBreak();
+        rebuildItemUse();
+        rebuildBucket();
+        rebuildPhysical();
     }
 
     private static void applyTagEntry(
@@ -393,6 +569,102 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         next.putAll(configProjectileOverrides);
         configDisabledProjectile.forEach(next::remove);
         this.compiledProjectile = next;
+    }
+
+    private void rebuildBreak() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        if (Bukkit.getServer() != null) {
+            for (var entry : tagBreak.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+        }
+        next.putAll(explicitBreak);
+        if (Bukkit.getServer() != null) {
+            for (var entry : configBreakTagOverrides.entrySet()) {
+                for (Material mat : entry.getKey().getValues()) {
+                    next.put(mat, entry.getValue());
+                }
+            }
+            for (Tag<Material> disabledTag : configDisabledBreakTags) {
+                for (Material mat : disabledTag.getValues()) {
+                    next.remove(mat);
+                }
+            }
+        }
+        next.putAll(configBreakOverrides);
+        configDisabledBreak.forEach(next::remove);
+        this.compiledBreak = next;
+    }
+
+    private void rebuildItemUse() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        next.putAll(explicitItemUse);
+        next.putAll(configItemUseOverrides);
+        configDisabledItemUse.forEach(next::remove);
+        this.compiledItemUse = next;
+    }
+
+    private void rebuildBucket() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        next.putAll(explicitBucket);
+        next.putAll(configBucketOverrides);
+        this.compiledBucket = next;
+    }
+
+    private void rebuildPhysical() {
+        EnumMap<Material, IslandPermission> next = new EnumMap<>(Material.class);
+        next.putAll(explicitPhysical);
+        next.putAll(configPhysicalOverrides);
+        configDisabledPhysical.forEach(next::remove);
+        this.compiledPhysical = next;
+
+        Set<Material> trampleSet = EnumSet.noneOf(Material.class);
+        trampleSet.addAll(explicitPhysicalTrample);
+        trampleSet.addAll(configPhysicalTrampleOverrides);
+        trampleSet.removeAll(configDisabledPhysical);
+        trampleSet.removeAll(configPhysicalOverrides.keySet());
+        this.compiledPhysicalTrample = Collections.unmodifiableSet(trampleSet);
+    }
+
+    private static @Nullable IslandPermission classifyDefaultBreak(Material mat) {
+        if (mat == Material.SPAWNER || mat == Material.TRIAL_SPAWNER) {
+            return BuiltInPermissions.BREAK_SPAWNER;
+        }
+        if (mat == Material.HOPPER) {
+            return BuiltInPermissions.BREAK_HOPPER;
+        }
+        if (mat == Material.WHEAT || mat == Material.CARROTS || mat == Material.POTATOES
+                || mat == Material.BEETROOTS || mat == Material.NETHER_WART || mat == Material.COCOA
+                || mat == Material.SWEET_BERRY_BUSH || mat == Material.MELON || mat == Material.PUMPKIN
+                || mat == Material.SUGAR_CANE || mat == Material.BAMBOO || mat == Material.TORCHFLOWER_CROP
+                || mat == Material.PITCHER_CROP || mat == Material.CAVE_VINES || mat == Material.CAVE_VINES_PLANT) {
+            return BuiltInPermissions.HARVEST_CROP;
+        }
+        return null;
+    }
+
+    private static @Nullable IslandPermission classifyDefaultItemUse(Material mat, String name) {
+        if (name.endsWith("_SPAWN_EGG")) {
+            return BuiltInPermissions.SPAWN_EGG;
+        }
+        if (mat == Material.FLINT_AND_STEEL || mat == Material.FIRE_CHARGE) {
+            return BuiltInPermissions.IGNITE;
+        }
+        return null;
+    }
+
+    private static @Nullable IslandPermission classifyDefaultBucket(Material mat) {
+        if (mat == Material.WATER_BUCKET || mat == Material.WATER || mat == Material.BUBBLE_COLUMN
+                || mat == Material.KELP || mat == Material.KELP_PLANT
+                || mat == Material.SEAGRASS || mat == Material.TALL_SEAGRASS) {
+            return BuiltInPermissions.BUCKET_WATER;
+        }
+        if (mat == Material.LAVA_BUCKET || mat == Material.LAVA) {
+            return BuiltInPermissions.BUCKET_LAVA;
+        }
+        return null;
     }
 
     private static @Nullable IslandPermission classifyDefaultInteract(Material type, String name, boolean serverAvailable) {

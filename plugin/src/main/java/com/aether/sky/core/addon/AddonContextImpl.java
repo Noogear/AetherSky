@@ -2,6 +2,7 @@ package com.aether.sky.core.addon;
 
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
+import com.aether.config.diagnostic.ConfigDiagnostics;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AddonDescription;
@@ -19,6 +20,7 @@ import org.bukkit.plugin.Plugin;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 
 /**
  * Resource-tracked per-addon context enabling complete rollback/cleanup on failure or disable.
@@ -33,6 +35,7 @@ public final class AddonContextImpl implements AddonContext {
     private final AetherSkyProvider api;
     private final CommandRegistrar commands;
     private final ComponentLogger logger;
+    private final BooleanSupplier logConfigDiagnostics;
 
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<>();
@@ -47,6 +50,20 @@ public final class AddonContextImpl implements AddonContext {
             CommandRegistrar commands,
             ComponentLogger logger
     ) {
+        this(hostPlugin, description, dataFolder, configManager, resources, api, commands, logger, () -> true);
+    }
+
+    public AddonContextImpl(
+            Plugin hostPlugin,
+            AddonDescription description,
+            Path dataFolder,
+            ConfigManager configManager,
+            ResourceProvider resources,
+            AetherSkyProvider api,
+            CommandRegistrar commands,
+            ComponentLogger logger,
+            BooleanSupplier logConfigDiagnostics
+    ) {
         this.hostPlugin = hostPlugin;
         this.description = description;
         this.dataFolder = dataFolder;
@@ -55,6 +72,7 @@ public final class AddonContextImpl implements AddonContext {
         this.api = api;
         this.commands = commands;
         this.logger = logger;
+        this.logConfigDiagnostics = logConfigDiagnostics;
     }
 
     @Override
@@ -117,6 +135,13 @@ public final class AddonContextImpl implements AddonContext {
     public ScheduledTask trackTask(ScheduledTask task) {
         tasks.add(task);
         return task;
+    }
+
+    @Override
+    public void reportConfigDiagnostics(ConfigDiagnostics diagnostics) {
+        if (diagnostics != null && !diagnostics.isEmpty() && logConfigDiagnostics.getAsBoolean()) {
+            logger.warn("Addon '{}' config diagnostics:\n{}", description.id(), diagnostics.formatAll());
+        }
     }
 
     public void cleanup() {

@@ -2,6 +2,7 @@ package com.aether.sky.api.addon;
 
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
+import com.aether.config.diagnostic.ConfigDiagnostics;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.command.CommandRegistrar;
 import com.aether.sky.api.permission.FlagGroup;
@@ -42,4 +43,10 @@ public interface AddonContext {
     int registerSetting(IslandSetting setting);
 
     ScheduledTask trackTask(ScheduledTask task);
+
+    default void reportConfigDiagnostics(ConfigDiagnostics diagnostics) {
+        if (diagnostics != null && !diagnostics.isEmpty()) {
+            logger().warn("Addon '{}' config diagnostics:\n{}", description().id(), diagnostics.formatAll());
+        }
+    }
 }

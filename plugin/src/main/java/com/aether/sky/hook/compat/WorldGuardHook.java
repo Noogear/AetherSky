@@ -29,13 +29,18 @@ public final class WorldGuardHook implements Listener {
     }
 
     public static void install(Plugin plugin) {
+        install(plugin, "aethersky-allow");
+    }
+
+    public static void install(Plugin plugin, String flagName) {
+        String effectiveName = flagName != null && !flagName.isBlank() ? flagName.trim() : "aethersky-allow";
         try {
             FlagRegistry registry = WorldGuard.getInstance().getFlagRegistry();
-            Flag<?> existing = registry.get("aethersky-allow");
+            Flag<?> existing = registry.get(effectiveName);
             if (existing instanceof StateFlag sf) {
                 aetherskyAllowFlag = sf;
             } else if (existing == null) {
-                StateFlag flag = new StateFlag("aethersky-allow", true);
+                StateFlag flag = new StateFlag(effectiveName, true);
                 registry.register(flag);
                 aetherskyAllowFlag = flag;
             }

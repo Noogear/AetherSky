@@ -56,6 +56,50 @@ public final class DatabaseBackupService {
         return backupsDir;
     }
 
+    public CompletableFuture<Path> exportAutoBackup(int retention) {
+        String name = "auto-" + FILE_TS.format(Instant.now());
+        return exportSnapshot(name).thenApply(path -> {
+            if (retention > 0) {
+                pruneAutoBackups(retention);
+            }
+            return path;
+        });
+    }
+
+    public int pruneAutoBackups(int retention) {
+        if (retention <= 0 || !Files.isDirectory(backupsDir)) {
+            return 0;
+        }
+        try (var stream = Files.list(backupsDir)) {
+            List<Path> autoFiles = stream
+                    .filter(Files::isRegularFile)
+                    .filter(p -> {
+                        String fn = p.getFileName().toString();
+                        return fn.startsWith("auto-") && fn.endsWith(".json");
+                    })
+                    .sorted((a, b) -> {
+                        try {
+                            return Files.getLastModifiedTime(b).compareTo(Files.getLastModifiedTime(a));
+                        } catch (IOException ex) {
+                            return b.getFileName().toString().compareTo(a.getFileName().toString());
+                        }
+                    })
+                    .toList();
+            int deleted = 0;
+            for (int i = retention; i < autoFiles.size(); i++) {
+                try {
+                    if (Files.deleteIfExists(autoFiles.get(i))) {
+                        deleted++;
+                    }
+                } catch (IOException ignored) {
+                }
+            }
+            return deleted;
+        } catch (IOException ignored) {
+            return 0;
+        }
+    }
+
     public CompletableFuture<Path> exportSnapshot(String optionalName) {
         String name = DatabaseBackupHelper.resolveBackupFileName("aethersky", optionalName, ".json");
         Path target = backupsDir.resolve(name);

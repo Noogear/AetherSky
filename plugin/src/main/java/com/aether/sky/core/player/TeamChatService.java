@@ -3,7 +3,9 @@ package com.aether.sky.core.player;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.event.IslandChatEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.sync.ClusterSyncBus;
+import com.aether.sky.core.config.CoreConfig;
 import org.jetbrains.annotations.Nullable;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.SpatialIndex;
@@ -18,11 +20,13 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Island team chat toggle, one-shot delivery, and admin team chat spy service.
@@ -36,6 +40,7 @@ public final class TeamChatService implements Listener {
     private final Set<UUID> toggledPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> spyAdmins = ConcurrentHashMap.newKeySet();
     private volatile @Nullable ClusterSyncBus syncBus;
+    private volatile Supplier<CoreConfig.CoopSection> coopConfig = () -> CoreConfig.CoopSection.DEFAULTS;
 
     public TeamChatService(SpatialIndex spatial, MessageBundle messages) {
         this.spatial = spatial;
@@ -44,6 +49,26 @@ public final class TeamChatService implements Listener {
 
     public void setSyncBus(@Nullable ClusterSyncBus syncBus) {
         this.syncBus = syncBus;
+    }
+
+    public void setCoopConfig(Supplier<CoreConfig.CoopSection> coopConfig) {
+        this.coopConfig = coopConfig != null ? coopConfig : () -> CoreConfig.CoopSection.DEFAULTS;
+    }
+
+    private void collectTeamRecipients(Island island, Set<UUID> recipients) {
+        recipients.add(island.owner());
+        for (IslandMember member : island.membership().members()) {
+            recipients.add(member.playerId());
+        }
+        CoreConfig.CoopSection coopCfg = coopConfig != null ? coopConfig.get() : null;
+        if (coopCfg != null && coopCfg.includeCoopInTeamChat()) {
+            Instant now = Instant.now();
+            for (IslandCoop coop : island.membership().coops()) {
+                if (!coop.isExpired(now)) {
+                    recipients.add(coop.playerId());
+                }
+            }
+        }
     }
 
     public void deliverRemoteTeamMessage(UUID islandId, String payload) {
@@ -58,10 +83,7 @@ public final class TeamChatService implements Listener {
         String text = payload.substring(sep + 1);
         spatial.getIslandById(islandId).ifPresent(island -> {
             Set<UUID> recipients = new HashSet<>();
-            recipients.add(island.owner());
-            for (IslandMember member : island.membership().members()) {
-                recipients.add(member.playerId());
-            }
+            collectTeamRecipients(island, recipients);
             for (UUID memberId : recipients) {
                 Player online = Bukkit.getPlayer(memberId);
                 if (online != null && online.isOnline()) {
@@ -128,10 +150,7 @@ public final class TeamChatService implements Listener {
         }
         plainText = effectiveText;
         Set<UUID> teamRecipients = new HashSet<>();
-        teamRecipients.add(island.owner());
-        for (IslandMember member : island.membership().members()) {
-            teamRecipients.add(member.playerId());
-        }
+        collectTeamRecipients(island, teamRecipients);
         Component teamMsg = messages.render(
                 sender.locale(),
                 "chat.team-format",

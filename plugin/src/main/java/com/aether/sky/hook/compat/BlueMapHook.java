@@ -6,6 +6,7 @@ import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
 import com.aether.sky.api.event.IslandRadiusChangeEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.core.config.CoreConfig;
 import de.bluecolored.bluemap.api.BlueMapAPI;
 import de.bluecolored.bluemap.api.BlueMapMap;
 import de.bluecolored.bluemap.api.markers.MarkerSet;
@@ -20,6 +21,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
 
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Syncs active island protection borders as 2D rectangle markers onto BlueMap worlds.
@@ -27,6 +29,8 @@ import java.util.function.Consumer;
 public final class BlueMapHook implements Listener {
 
     private static final String MARKER_SET_ID = "aethersky-islands";
+    private static volatile String markerSetLabel = "AetherSky Islands";
+    private static volatile Supplier<CoreConfig.HooksSection> hooksConfigSupplier = () -> CoreConfig.HooksSection.DEFAULTS;
     private static final Color LINE_COLOR = new Color(0x33, 0xAA, 0xFF, 0.9f);
     private static final Color FILL_COLOR = new Color(0x33, 0xAA, 0xFF, 0.15f);
 
@@ -36,9 +40,27 @@ public final class BlueMapHook implements Listener {
     }
 
     public static void install(Plugin plugin) {
+        install(plugin, "AetherSky Islands");
+    }
+
+    public static void install(Plugin plugin, String label) {
+        install(plugin, label, () -> CoreConfig.HooksSection.DEFAULTS);
+    }
+
+    public static void install(Plugin plugin, String label, Supplier<CoreConfig.HooksSection> hooksConfig) {
+        markerSetLabel = label != null && !label.isBlank() ? label.trim() : "AetherSky Islands";
+        hooksConfigSupplier = hooksConfig != null ? hooksConfig : () -> CoreConfig.HooksSection.DEFAULTS;
         BlueMapAPI.onEnable(ENABLE_LISTENER);
         BlueMapAPI.getInstance().ifPresent(BlueMapHook::refreshAll);
         Bukkit.getPluginManager().registerEvents(new BlueMapHook(), plugin);
+    }
+
+    public static void refreshConfig(Supplier<CoreConfig.HooksSection> hooksConfig) {
+        if (hooksConfig != null) {
+            hooksConfigSupplier = hooksConfig;
+            markerSetLabel = hooksConfig.get().effectiveBlueMapMarkerSetLabel();
+        }
+        BlueMapAPI.getInstance().ifPresent(BlueMapHook::refreshAll);
     }
 
     public static void uninstall() {
@@ -84,9 +106,7 @@ public final class BlueMapHook implements Listener {
         }
         api.getWorld(world).ifPresent(bmWorld -> {
             String ownerName = AetherSkyAPI.players().resolveName(island.owner());
-            String label = island.identity().name() != null && !island.identity().name().isBlank()
-                    ? island.identity().name() + " (" + ownerName + ")"
-                    : ownerName + "'s Island";
+            String label = hooksConfigSupplier.get().effectiveMapMarkerLabel(island.identity().name(), ownerName);
             Shape shape = Shape.createRect(
                     island.geometry().minBlockX(),
                     island.geometry().minBlockZ(),
@@ -105,7 +125,7 @@ public final class BlueMapHook implements Listener {
 
             for (BlueMapMap map : bmWorld.getMaps()) {
                 MarkerSet set = map.getMarkerSets().computeIfAbsent(MARKER_SET_ID,
-                        k -> MarkerSet.builder().label("AetherSky Islands").build());
+                        k -> MarkerSet.builder().label(markerSetLabel).build());
                 set.put(island.id().toString(), marker);
             }
         });

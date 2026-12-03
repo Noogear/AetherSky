@@ -199,7 +199,9 @@ final class ClassicSocialSubcommands {
         long expiresAt = System.currentTimeMillis() + addon.config().inviteExpireSeconds() * 1000L;
         invites.put(target.getUniqueId(), new PendingInvite(isl.get().id(), p.getUniqueId(), expiresAt));
         messages.send(p, "invite.sent", Placeholder.unparsed("player", target.getName()));
-        messages.send(target, "invite.received", Placeholder.unparsed("player", p.getName()));
+        messages.send(target, "invite.received",
+                Placeholder.unparsed("player", p.getName()),
+                Placeholder.unparsed("command", addon.primaryCommand()));
         return 1;
     }
 
@@ -295,7 +297,7 @@ final class ClassicSocialSubcommands {
             return 1;
         }
         if (isl.get().owner().equals(p.getUniqueId())) {
-            messages.send(p, "leave.owner-cannot-leave");
+            messages.send(p, "leave.owner-cannot-leave", Placeholder.unparsed("command", addon.primaryCommand()));
             return 1;
         }
         api.islands().removeMember(isl.get(), p.getUniqueId(), false);
@@ -433,7 +435,7 @@ final class ClassicSocialSubcommands {
             messages.send(p, "home.must-stand-inside");
             return 1;
         }
-        api.islands().setHome(isl.get(), "visit", IslandPoint.of(p.getLocation()));
+        api.islands().setHome(isl.get(), "visit", IslandPoint.of(p.getLocation()), p.getUniqueId());
         messages.send(p, "visit.location-set");
         return 1;
     }
@@ -482,9 +484,11 @@ final class ClassicSocialSubcommands {
         var warps = globalOnly ? api.islands().allPublicWarps() : api.islands().getWarps(own.get());
         messages.send(p, "warp.list-header", Placeholder.unparsed("count", String.valueOf(warps.size())));
         for (IslandWarp w : warps) {
+            String visKey = w.isPublic() ? "warp.visibility-public" : "warp.visibility-private";
+            String vis = messages.hasKey(p.locale(), visKey) ? messages.raw(p.locale(), visKey) : (w.isPublic() ? "public" : "private");
             messages.send(p, "warp.list-entry",
                     Placeholder.unparsed("warp", w.name()),
-                    Placeholder.unparsed("visibility", w.isPublic() ? "public" : "private"));
+                    Placeholder.unparsed("visibility", vis));
         }
         return 1;
     }
@@ -529,7 +533,7 @@ final class ClassicSocialSubcommands {
             messages.send(p, "home.must-stand-inside");
             return 1;
         }
-        api.islands().setWarp(isl.get(), name, IslandPoint.of(p.getLocation()), isPublic).whenComplete((w, err) -> {
+        api.islands().setWarp(isl.get(), name, IslandPoint.of(p.getLocation()), isPublic, p.getUniqueId()).whenComplete((w, err) -> {
             if (err != null) {
                 String max = CommandHelpers.extractCauseValue(err, "MAX_WARPS_REACHED:");
                 String funds = CommandHelpers.extractCauseValue(err, "INSUFFICIENT_FUNDS:");
@@ -688,7 +692,8 @@ final class ClassicSocialSubcommands {
         }
         Instant now = Instant.now();
         List<IslandCoop> active = islOpt.get().membership().coops().stream().filter(c -> !c.isExpired(now)).toList();
-        Component policyBtn = messages.render(p.locale(), "coop.policy-button").clickEvent(ClickEvent.runCommand("/is coop policy"));
+        String cmd = "/" + addon.primaryCommand();
+        Component policyBtn = messages.render(p.locale(), "coop.policy-button").clickEvent(ClickEvent.runCommand(cmd + " coop policy"));
         messages.send(p, "coop.list-header",
                 Placeholder.unparsed("count", String.valueOf(active.size())),
                 Placeholder.component("policy", policyBtn));
@@ -701,21 +706,22 @@ final class ClassicSocialSubcommands {
             String tplName = coop.templateId() != null
                     ? api.templates().getTemplate(coop.templateId()).map(PermissionTemplate::key).orElse("-")
                     : "-";
-            long nextExtend = coop.expiresAt() == null ? 30L : Math.max(1L, Duration.between(now, coop.expiresAt()).toMinutes()) + 30L;
+            long quickStep = Math.max(1L, api.islands().coopQuickExtendMinutes());
+            long nextExtend = coop.expiresAt() == null ? quickStep : Math.max(1L, Duration.between(now, coop.expiresAt()).toMinutes()) + quickStep;
             messages.send(p, "coop.list-entry",
                     Placeholder.unparsed("player", targetName),
                     Placeholder.unparsed("tpl", tplName),
                     Placeholder.component("remaining", h.formatRemaining(p.locale(), coop, now)),
                     Placeholder.component("owner_toggle", messages.render(p.locale(), coop.revokeOnOwnerOffline() ? "coop.owner-off-on" : "coop.owner-off-off")
-                            .clickEvent(ClickEvent.runCommand("/is coop set " + targetName + " owner_offline " + (!coop.revokeOnOwnerOffline())))),
+                            .clickEvent(ClickEvent.runCommand(cmd + " coop set " + targetName + " owner_offline " + (!coop.revokeOnOwnerOffline())))),
                     Placeholder.component("team_toggle", messages.render(p.locale(), coop.revokeOnAllMembersOffline() ? "coop.team-off-on" : "coop.team-off-off")
-                            .clickEvent(ClickEvent.runCommand("/is coop set " + targetName + " team_offline " + (!coop.revokeOnAllMembersOffline())))),
+                            .clickEvent(ClickEvent.runCommand(cmd + " coop set " + targetName + " team_offline " + (!coop.revokeOnAllMembersOffline())))),
                     Placeholder.component("coop_toggle", messages.render(p.locale(), coop.revokeOnCoopOffline() ? "coop.helper-off-on" : "coop.helper-off-off")
-                            .clickEvent(ClickEvent.runCommand("/is coop set " + targetName + " coop_offline " + (!coop.revokeOnCoopOffline())))),
+                            .clickEvent(ClickEvent.runCommand(cmd + " coop set " + targetName + " coop_offline " + (!coop.revokeOnCoopOffline())))),
                     Placeholder.component("extend", messages.render(p.locale(), "coop.extend-button")
-                            .clickEvent(ClickEvent.runCommand("/is coop set " + targetName + " duration " + nextExtend))),
+                            .clickEvent(ClickEvent.runCommand(cmd + " coop set " + targetName + " duration " + nextExtend))),
                     Placeholder.component("revoke", messages.render(p.locale(), "coop.revoke-button")
-                            .clickEvent(ClickEvent.runCommand("/is coop remove " + targetName))));
+                            .clickEvent(ClickEvent.runCommand(cmd + " coop remove " + targetName))));
         }
         return 1;
     }
@@ -818,34 +824,35 @@ final class ClassicSocialSubcommands {
         boolean coopOff = Boolean.TRUE.equals(policy.revokeOnCoopOffline());
         int curMins = policy.defaultDurationMinutes() != null ? policy.defaultDurationMinutes() : 0;
 
+        String cmd = "/" + addon.primaryCommand();
         Component durButtons = Component.join(JoinConfiguration.separator(Component.space()), List.of(
-                durationPreset("15m", 15, curMins == 15),
-                durationPreset("30m", 30, curMins == 30),
-                durationPreset("60m", 60, curMins == 60),
-                durationPreset("180m", 180, curMins == 180),
+                durationPreset(cmd, h.formatMinutesComponent(p.locale(), 15), 15, curMins == 15),
+                durationPreset(cmd, h.formatMinutesComponent(p.locale(), 30), 30, curMins == 30),
+                durationPreset(cmd, h.formatMinutesComponent(p.locale(), 60), 60, curMins == 60),
+                durationPreset(cmd, h.formatMinutesComponent(p.locale(), 180), 180, curMins == 180),
                 messages.render(p.locale(), curMins == 0 ? "coop.policy-no-timer-active" : "coop.policy-no-timer")
-                        .clickEvent(ClickEvent.runCommand("/is coop policy duration 0"))
+                        .clickEvent(ClickEvent.runCommand(cmd + " coop policy duration 0"))
         ));
         String tplKey = policy.defaultTemplateKey() != null ? policy.defaultTemplateKey() : "roles/coop";
         messages.send(p, "coop.policy-header");
         messages.send(p, "coop.policy-template", Placeholder.unparsed("template", tplKey),
                 Placeholder.component("inspect", messages.render(p.locale(), "role.inspect-button")
-                        .clickEvent(ClickEvent.runCommand("/is template info " + tplKey))));
+                        .clickEvent(ClickEvent.runCommand(cmd + " template info " + tplKey))));
         messages.send(p, "coop.policy-duration",
                 Placeholder.component("duration", h.formatMinutesComponent(p.locale(), curMins)),
                 Placeholder.component("presets", durButtons));
         messages.send(p, "coop.policy-owner-offline",
                 Placeholder.component("state", h.boolComponent(p.locale(), ownerOff)),
                 Placeholder.component("toggle", messages.render(p.locale(), "coop.toggle-button")
-                        .clickEvent(ClickEvent.runCommand("/is coop policy owner_offline " + (!ownerOff)))));
+                        .clickEvent(ClickEvent.runCommand(cmd + " coop policy owner_offline " + (!ownerOff)))));
         messages.send(p, "coop.policy-team-offline",
                 Placeholder.component("state", h.boolComponent(p.locale(), teamOff)),
                 Placeholder.component("toggle", messages.render(p.locale(), "coop.toggle-button")
-                        .clickEvent(ClickEvent.runCommand("/is coop policy team_offline " + (!teamOff)))));
+                        .clickEvent(ClickEvent.runCommand(cmd + " coop policy team_offline " + (!teamOff)))));
         messages.send(p, "coop.policy-coop-offline",
                 Placeholder.component("state", h.boolComponent(p.locale(), coopOff)),
                 Placeholder.component("toggle", messages.render(p.locale(), "coop.toggle-button")
-                        .clickEvent(ClickEvent.runCommand("/is coop policy coop_offline " + (!coopOff)))));
+                        .clickEvent(ClickEvent.runCommand(cmd + " coop policy coop_offline " + (!coopOff)))));
         return 1;
     }
 
@@ -888,9 +895,12 @@ final class ClassicSocialSubcommands {
         }
     }
 
-    private static Component durationPreset(String label, int minutes, boolean active) {
-        Component btn = Component.text("[" + label + "]", active ? NamedTextColor.AQUA : NamedTextColor.GRAY)
-                .clickEvent(ClickEvent.runCommand("/is coop policy duration " + minutes));
+    private static Component durationPreset(String cmd, Component label, int minutes, boolean active) {
+        Component btn = Component.text("[", active ? NamedTextColor.AQUA : NamedTextColor.GRAY)
+                .append(label)
+                .append(Component.text("]", active ? NamedTextColor.AQUA : NamedTextColor.GRAY))
+                .color(active ? NamedTextColor.AQUA : NamedTextColor.GRAY)
+                .clickEvent(ClickEvent.runCommand(cmd + " coop policy duration " + minutes));
         return active ? btn.decorate(TextDecoration.BOLD) : btn;
     }
 

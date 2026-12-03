@@ -138,11 +138,13 @@ public final class IslandManagerImpl implements IslandManager {
     volatile @Nullable PlayerDataService playerDataService;
     volatile @Nullable BlueprintServiceImpl blueprintService;
     volatile Supplier<CoreConfig.MaintenanceSection> maintenanceConfig =
-            () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, true);
+            () -> CoreConfig.MaintenanceSection.DEFAULTS;
     volatile Supplier<CoreConfig.BlueprintSection> blueprintConfig =
             () -> CoreConfig.BlueprintSection.DEFAULTS;
     volatile Supplier<CoreConfig.EconomySection> economyConfig =
             () -> CoreConfig.EconomySection.DEFAULTS;
+    volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig =
+            () -> CoreConfig.FeedbackSection.DEFAULTS;
     volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
     volatile AuditLogService auditLogService = AuditLogService.NOOP;
     volatile QuotaResolver quotaResolver = QuotaResolver.NOOP;
@@ -282,7 +284,13 @@ public final class IslandManagerImpl implements IslandManager {
     }
 
     private static CoreConfig.CoopSection defaultCoopSection() {
-        return new CoreConfig.CoopSection("roles/coop", 60, 1440, true, false, false, 10, true);
+        return CoreConfig.CoopSection.DEFAULTS;
+    }
+
+    @Override
+    public int coopQuickExtendMinutes() {
+        CoreConfig.CoopSection cfg = coopConfig != null ? coopConfig.get() : null;
+        return cfg != null ? Math.max(1, cfg.quickExtendMinutes()) : 30;
     }
 
     public void setOnlineCheckerForTesting(Predicate<UUID> onlineChecker) {
@@ -296,7 +304,7 @@ public final class IslandManagerImpl implements IslandManager {
     public void setMaintenanceConfig(Supplier<CoreConfig.MaintenanceSection> maintenanceConfig) {
         this.maintenanceConfig = maintenanceConfig != null
                 ? maintenanceConfig
-                : () -> new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, true);
+                : () -> CoreConfig.MaintenanceSection.DEFAULTS;
     }
 
     public void setBlueprintService(@Nullable BlueprintServiceImpl blueprintService) {
@@ -309,6 +317,42 @@ public final class IslandManagerImpl implements IslandManager {
 
     public void setEconomyConfig(Supplier<CoreConfig.EconomySection> economyConfig) {
         this.economyConfig = economyConfig != null ? economyConfig : () -> CoreConfig.EconomySection.DEFAULTS;
+    }
+
+    public void setFeedbackConfig(Supplier<CoreConfig.FeedbackSection> feedbackConfig) {
+        this.feedbackConfig = feedbackConfig != null
+                ? feedbackConfig
+                : () -> CoreConfig.FeedbackSection.DEFAULTS;
+    }
+
+    CoreConfig.FeedbackSection feedback() {
+        CoreConfig.FeedbackSection fb = feedbackConfig.get();
+        return fb != null ? fb : CoreConfig.FeedbackSection.DEFAULTS;
+    }
+
+    void playPlayerFeedback(
+            @Nullable UUID playerId,
+            com.aether.config.paper.SoundSpec sound,
+            com.aether.config.paper.ParticleSpec particle
+    ) {
+        if (playerId == null || Bukkit.getServer() == null) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (scheduler != null) {
+            scheduler.runForEntity(player, () -> {
+                if (player.isOnline()) {
+                    sound.play(player);
+                    particle.spawn(player, player.getLocation());
+                }
+            }, null);
+        } else {
+            sound.play(player);
+            particle.spawn(player, player.getLocation());
+        }
     }
 
     public void setQuotaResolver(@Nullable QuotaResolver quotaResolver) {
@@ -651,7 +695,12 @@ public final class IslandManagerImpl implements IslandManager {
                 recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
-                        scheduler.runForEntity(creator, () -> gameMode.onIslandCreated(island, creator), null);
+                        scheduler.runForEntity(creator, () -> {
+                            gameMode.onIslandCreated(island, creator);
+                            CoreConfig.FeedbackSection fb = feedback();
+                            fb.islandCreateSound().play(creator);
+                            fb.islandCreateParticle().spawn(creator, creator.getLocation());
+                        }, null);
                     } else {
                         gameMode.onIslandCreated(island, null);
                     }
@@ -704,7 +753,12 @@ public final class IslandManagerImpl implements IslandManager {
                 recordAudit(island.id(), AuditAction.CREATE, ownerId, null, "gamemode=" + gameMode.gameModeId());
                     Player creator = Bukkit.getPlayer(ownerId);
                     if (creator != null) {
-                        scheduler.runForEntity(creator, () -> gameMode.onIslandCreated(island, creator), null);
+                        scheduler.runForEntity(creator, () -> {
+                            gameMode.onIslandCreated(island, creator);
+                            CoreConfig.FeedbackSection fb = feedback();
+                            fb.islandCreateSound().play(creator);
+                            fb.islandCreateParticle().spawn(creator, creator.getLocation());
+                        }, null);
                     } else {
                         gameMode.onIslandCreated(island, null);
                     }
@@ -721,17 +775,20 @@ public final class IslandManagerImpl implements IslandManager {
     @Override public CompletableFuture<Boolean> undeleteIsland(UUID islandId) { return lifecycleOps.undeleteIsland(islandId); }
     @Override public CompletableFuture<Integer> purgeInactiveIslands(Duration inactivityThreshold) { return lifecycleOps.purgeInactiveIslands(inactivityThreshold); }
 
-    @Override public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point) { return worldOps.setHome(island, name, point); }
+    @Override public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point) { return worldOps.setHome(island, name, point, null); }
+    @Override public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId) { return worldOps.setHome(island, name, point, actorId); }
     @Override public CompletableFuture<Boolean> deleteHome(Island island, String name) { return worldOps.deleteHome(island, name); }
     @Override public CompletableFuture<Boolean> renameHome(Island island, String oldName, String newName) { return worldOps.renameHome(island, oldName, newName); }
     @Override public CompletableFuture<Void> resetHomesToDefault(Island island) { return worldOps.resetHomesToDefault(island); }
     @Override public CompletableFuture<Integer> evacuateVisitors(Island island) { return worldOps.evacuateVisitors(island); }
     @Override public CompletableFuture<Void> ensureDimensionPasted(Island island, World.Environment environment) { return worldOps.ensureDimensionPasted(island, environment); }
     @Override public CompletableFuture<Void> setBiome(Island island, Biome biome) { return worldOps.setBiome(island, biome); }
-    @Override public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) { return worldOps.setBiome(island, biome, environment); }
+    @Override public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) { return worldOps.setBiome(island, biome, environment, null); }
+    @Override public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment, @Nullable UUID actorId) { return worldOps.setBiome(island, biome, environment, actorId); }
     @Override public CompletableFuture<Void> setName(Island island, @Nullable String name) { return worldOps.setName(island, name); }
     @Override public CompletableFuture<Void> setDescription(Island island, @Nullable String description) { return worldOps.setDescription(island, description); }
-    @Override public CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic) { return worldOps.setWarp(island, name, location, isPublic); }
+    @Override public CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic) { return worldOps.setWarp(island, name, location, isPublic, null); }
+    @Override public CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic, @Nullable UUID actorId) { return worldOps.setWarp(island, name, location, isPublic, actorId); }
     @Override public CompletableFuture<Boolean> deleteWarp(Island island, String name) { return worldOps.deleteWarp(island, name); }
     @Override public Collection<IslandWarp> getWarps(Island island) { return worldOps.getWarps(island); }
     @Override public Collection<IslandWarp> allPublicWarps() { return worldOps.allPublicWarps(); }
@@ -739,7 +796,8 @@ public final class IslandManagerImpl implements IslandManager {
     @Override public void touchActivity(Island island) { worldOps.touchActivity(island); }
     public CompletableFuture<Boolean> reloadIslandFromStorage(UUID islandId) { return worldOps.reloadIslandFromStorage(islandId); }
     CompletableFuture<Void> clearAllIslandWorlds(IslandImpl impl, WorldEditEngine engine) { return worldOps.clearAllIslandWorlds(impl, engine); }
-    @Override public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) { return worldOps.setProtectionRadius(island, newRadius); }
+    @Override public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) { return worldOps.setProtectionRadius(island, newRadius, null); }
+    @Override public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) { return worldOps.setProtectionRadius(island, newRadius, actorId); }
     @Override public RadiusBounds radiusBounds(Island island) { return worldOps.radiusBounds(island); }
     @Override public double radiusChangeCost(Island island, int newRadius) { return worldOps.radiusChangeCost(island, newRadius); }
     @Override public CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius) { return worldOps.setMaxRadius(island, newMaxRadius); }

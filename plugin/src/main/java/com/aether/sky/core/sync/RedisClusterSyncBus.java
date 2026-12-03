@@ -10,6 +10,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -36,7 +38,11 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
 
     private final String host;
     private final int port;
+    private final String username;
     private final String password;
+    private final int database;
+    private final boolean useTls;
+    private final int timeoutMs;
     private final String channel;
     private final String nodeId;
     private final Executor ioExecutor;
@@ -54,9 +60,28 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
             String nodeId,
             Executor ioExecutor
     ) {
+        this(host, port, "", password, 0, false, 3000, channel, nodeId, ioExecutor);
+    }
+
+    public RedisClusterSyncBus(
+            String host,
+            int port,
+            String username,
+            String password,
+            int database,
+            boolean useTls,
+            int timeoutMs,
+            String channel,
+            String nodeId,
+            Executor ioExecutor
+    ) {
         this.host = host != null && !host.isBlank() ? host : "127.0.0.1";
         this.port = port > 0 ? port : 6379;
+        this.username = username != null ? username.trim() : "";
         this.password = password != null ? password : "";
+        this.database = Math.max(0, Math.min(15, database));
+        this.useTls = useTls;
+        this.timeoutMs = Math.max(500, timeoutMs);
         this.channel = channel != null && !channel.isBlank() ? channel : "aethersky:sync";
         this.nodeId = nodeId != null && !nodeId.isBlank() ? nodeId : "node-1";
         this.ioExecutor = ioExecutor;
@@ -141,17 +166,48 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
         }
     }
 
+    private Socket openSocket(boolean setReadTimeout) throws IOException {
+        Socket socket = useTls ? SSLSocketFactory.getDefault().createSocket() : new Socket();
+        try {
+            socket.connect(new InetSocketAddress(host, port), timeoutMs);
+            if (setReadTimeout) {
+                socket.setSoTimeout(timeoutMs);
+            }
+            if (socket instanceof SSLSocket ssl) {
+                ssl.startHandshake();
+            }
+            return socket;
+        } catch (IOException ex) {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+            throw ex;
+        }
+    }
+
+    private void authenticateAndSelect(OutputStream out, BufferedInputStream in) throws IOException {
+        if (!password.isEmpty()) {
+            if (!username.isEmpty()) {
+                writeRespArray(out, "AUTH", username, password);
+            } else {
+                writeRespArray(out, "AUTH", password);
+            }
+            readResp(in);
+        }
+        if (database > 0) {
+            writeRespArray(out, "SELECT", String.valueOf(database));
+            readResp(in);
+        }
+    }
+
     private void subscriberLoop() {
         while (!closed.get()) {
-            try (Socket socket = new Socket()) {
+            try (Socket socket = openSocket(false)) {
                 this.subSocket = socket;
-                socket.connect(new InetSocketAddress(host, port), 3000);
                 OutputStream out = socket.getOutputStream();
                 BufferedInputStream in = new BufferedInputStream(socket.getInputStream());
-                if (!password.isEmpty()) {
-                    writeRespArray(out, "AUTH", password);
-                    readResp(in);
-                }
+                authenticateAndSelect(out, in);
                 writeRespArray(out, "SUBSCRIBE", channel);
                 while (!closed.get()) {
                     Object frame = readResp(in);
@@ -187,15 +243,10 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
     }
 
     private @Nullable Object executeCommand(String... args) throws IOException {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(host, port), 3000);
-            socket.setSoTimeout(3000);
+        try (Socket socket = openSocket(true)) {
             OutputStream out = socket.getOutputStream();
             BufferedInputStream in = new BufferedInputStream(socket.getInputStream());
-            if (!password.isEmpty()) {
-                writeRespArray(out, "AUTH", password);
-                readResp(in);
-            }
+            authenticateAndSelect(out, in);
             writeRespArray(out, args);
             return readResp(in);
         }

@@ -1,6 +1,6 @@
 package com.aether.sky.core.sync;
 
-import com.aether.config.common.DatabaseConfigSection;
+import com.aether.database.DatabaseConfig;
 
 import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.core.config.CoreConfig;
@@ -20,7 +20,7 @@ class SqlClusterSyncBusTest {
 
     @Test
     void deliversPeerEventsFiltersSelfOriginAndPrunesOldEntries(@TempDir Path tempDir) throws Exception {
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "cluster" + ".db", "127.0.0.1", 3306, "cluster", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "cluster" + ".db", "127.0.0.1", 3306, "cluster", "root", "", "aethersky_"
         , false, true, 1, 1200L);
 
         try (var io = Executors.newFixedThreadPool(2);

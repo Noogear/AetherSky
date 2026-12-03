@@ -105,21 +105,28 @@ final class ClassicVisualSubcommands {
             messages.send(p, "home.must-stand-inside");
             return 1;
         }
-        int max = addon.config().maxHologramsPerIsland();
-        if (max > 0 && svc.listForIsland(isl.id()).size() >= max && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
-            messages.send(p, "hologram.limit-reached", Placeholder.unparsed("max", String.valueOf(max)));
-            return 1;
-        }
-        List<MessageTemplate> lines = List.of(rawText.split("\\|", -1)).stream()
+        int max = p.hasPermission(CommandHelpers.BYPASS_PERMISSION)
+                ? Integer.MAX_VALUE
+                : api.quotas().resolveQuota(p, isl, "holograms", api.visuals().maxHologramsPerIsland());
+        String delim = api.visuals().hologramLineDelimiter();
+        List<String> lines = List.of(rawText.split(java.util.regex.Pattern.quote(delim), -1)).stream()
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(MessageTemplate::of)
                 .toList();
         if (lines.isEmpty()) {
-            lines = List.of(MessageTemplate.of(rawText));
+            lines = List.of(rawText);
         }
-        HologramHandle created = svc.create(isl.id(), IslandPoint.of(p.getLocation()), lines);
-        messages.send(p, "hologram.created", Placeholder.unparsed("id", created.id().toString().substring(0, 8)));
+        try {
+            String createdId = api.visuals().addPersistedHologram(isl, IslandPoint.of(p.getLocation()), lines, max);
+            messages.send(p, "hologram.created", Placeholder.unparsed("id", createdId.substring(0, Math.min(8, createdId.length()))));
+        } catch (IllegalStateException ex) {
+            String msg = ex.getMessage();
+            if (msg != null && msg.startsWith("MAX_HOLOGRAMS_REACHED:")) {
+                messages.send(p, "hologram.limit-reached", Placeholder.unparsed("max", msg.substring("MAX_HOLOGRAMS_REACHED:".length())));
+            } else {
+                messages.send(p, "visual.unavailable");
+            }
+        }
         return 1;
     }
 
@@ -134,17 +141,11 @@ final class ClassicVisualSubcommands {
             messages.send(p, "visual.unavailable");
             return 1;
         }
-        UUID match = svc.listForIsland(isl.get().id()).stream()
-                .map(HologramHandle::id)
-                .filter(id -> id.toString().startsWith(idPrefix))
-                .findFirst()
-                .orElse(null);
-        if (match == null) {
+        if (!api.visuals().removePersistedHologram(isl.get(), idPrefix)) {
             messages.send(p, "hologram.not-found", Placeholder.unparsed("id", idPrefix));
             return 1;
         }
-        svc.remove(match);
-        messages.send(p, "hologram.removed", Placeholder.unparsed("id", match.toString().substring(0, 8)));
+        messages.send(p, "hologram.removed", Placeholder.unparsed("id", idPrefix));
         return 1;
     }
 
@@ -159,7 +160,7 @@ final class ClassicVisualSubcommands {
             messages.send(p, "visual.unavailable");
             return 1;
         }
-        svc.removeAllForIsland(isl.get().id());
+        api.visuals().clearPersistedHolograms(isl.get());
         messages.send(p, "hologram.cleared");
         return 1;
     }
@@ -201,13 +202,32 @@ final class ClassicVisualSubcommands {
             messages.send(p, "home.must-stand-inside");
             return 1;
         }
-        int max = addon.config().maxNpcsPerIsland();
-        if (max > 0 && svc.listForIsland(isl.id()).size() >= max && !p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
-            messages.send(p, "npc.limit-reached", Placeholder.unparsed("max", String.valueOf(max)));
-            return 1;
+        int max = p.hasPermission(CommandHelpers.BYPASS_PERMISSION)
+                ? Integer.MAX_VALUE
+                : api.quotas().resolveQuota(p, isl, "npcs", api.visuals().maxNpcsPerIsland());
+        String displayName = name.trim();
+        String defaultMode = api.visuals().defaultNpcSkinMode();
+        String skin = "NONE".equalsIgnoreCase(defaultMode) ? null : p.getName();
+        int spIdx = displayName.indexOf(' ');
+        if (spIdx > 0 && displayName.length() > 5 && displayName.regionMatches(true, 0, "skin:", 0, 5)) {
+            String skinArg = displayName.substring(5, spIdx).trim();
+            String rest = displayName.substring(spIdx + 1).trim();
+            if (!rest.isEmpty()) {
+                displayName = rest;
+                skin = "none".equalsIgnoreCase(skinArg) ? null : skinArg;
+            }
         }
-        NpcHandle spawned = svc.spawn(isl.id(), IslandPoint.of(p.getLocation()), MM.deserialize(name), p.getName());
-        messages.send(p, "npc.spawned", Placeholder.unparsed("id", spawned.id().toString().substring(0, 8)));
+        try {
+            String spawnedId = api.visuals().spawnPersistedNpc(isl, IslandPoint.of(p.getLocation()), displayName, skin, null, max);
+            messages.send(p, "npc.spawned", Placeholder.unparsed("id", spawnedId.substring(0, Math.min(8, spawnedId.length()))));
+        } catch (IllegalStateException ex) {
+            String msg = ex.getMessage();
+            if (msg != null && msg.startsWith("MAX_NPCS_REACHED:")) {
+                messages.send(p, "npc.limit-reached", Placeholder.unparsed("max", msg.substring("MAX_NPCS_REACHED:".length())));
+            } else {
+                messages.send(p, "visual.unavailable");
+            }
+        }
         return 1;
     }
 
@@ -222,17 +242,11 @@ final class ClassicVisualSubcommands {
             messages.send(p, "visual.unavailable");
             return 1;
         }
-        UUID match = svc.listForIsland(isl.get().id()).stream()
-                .map(NpcHandle::id)
-                .filter(id -> id.toString().startsWith(idPrefix))
-                .findFirst()
-                .orElse(null);
-        if (match == null) {
+        if (!api.visuals().removePersistedNpc(isl.get(), idPrefix)) {
             messages.send(p, "npc.not-found", Placeholder.unparsed("id", idPrefix));
             return 1;
         }
-        svc.remove(match);
-        messages.send(p, "npc.removed", Placeholder.unparsed("id", match.toString().substring(0, 8)));
+        messages.send(p, "npc.removed", Placeholder.unparsed("id", idPrefix));
         return 1;
     }
 
@@ -247,7 +261,7 @@ final class ClassicVisualSubcommands {
             messages.send(p, "visual.unavailable");
             return 1;
         }
-        svc.removeAllForIsland(isl.get().id());
+        api.visuals().clearPersistedNpcs(isl.get());
         messages.send(p, "npc.cleared");
         return 1;
     }

@@ -1,6 +1,8 @@
 package com.aether.sky.core.visual;
 
+import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.MessageTemplate;
+import com.aether.config.paper.action.ScriptAction;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.event.IslandNpcInteractEvent;
@@ -11,6 +13,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.SpatialIndex;
+import com.aether.sky.api.ui.UiService;
 import com.aether.sky.api.visual.HologramHandle;
 import com.aether.sky.api.visual.NpcHandle;
 import com.aether.sky.api.visual.VisualService;
@@ -32,6 +35,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -78,10 +82,14 @@ public final class IslandVisualManager implements Listener {
     ) {
     }
 
+    private final @Nullable Plugin plugin;
     private final @Nullable AetherScheduler scheduler;
     private final SpatialIndex spatialIndex;
     private final VisualService visuals;
     private final Supplier<CoreConfig.VisualSection> configSupplier;
+    private final @Nullable MessageBundle messages;
+    private final Supplier<UiService> uiSupplier;
+    private final ScriptAction.Registry scriptRegistry;
 
     private final Map<UUID, UUID> persistedToRuntimeHolo = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> persistedToRuntimeNpc = new ConcurrentHashMap<>();
@@ -93,10 +101,26 @@ public final class IslandVisualManager implements Listener {
             VisualService visuals,
             Supplier<CoreConfig.VisualSection> configSupplier
     ) {
+        this(plugin, spatialIndex, visuals, configSupplier, null, () -> UiService.NOOP);
+    }
+
+    public IslandVisualManager(
+            Plugin plugin,
+            SpatialIndex spatialIndex,
+            VisualService visuals,
+            Supplier<CoreConfig.VisualSection> configSupplier,
+            @Nullable MessageBundle messages,
+            @Nullable Supplier<UiService> uiSupplier
+    ) {
+        this.plugin = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.spatialIndex = spatialIndex;
         this.visuals = visuals;
         this.configSupplier = configSupplier;
+        this.messages = messages;
+        this.uiSupplier = uiSupplier != null ? uiSupplier : () -> UiService.NOOP;
+        this.scriptRegistry = new ScriptAction.Registry()
+                .registerPrefix("menu", this::handleMenuAction);
     }
 
     public List<PersistedHologram> listHolograms(Island island) {
@@ -131,9 +155,11 @@ public final class IslandVisualManager implements Listener {
             throw new IllegalStateException("HOLOGRAMS_UNAVAILABLE");
         }
         List<PersistedHologram> current = new ArrayList<>(listHolograms(island));
-        int cap = maxAllowed >= 0 ? maxAllowed : cfg.maxHologramsPerIsland();
-        if (cap > 0 && current.size() >= cap) {
-            throw new IllegalStateException("MAX_HOLOGRAMS_REACHED:" + cap);
+        if (maxAllowed != Integer.MAX_VALUE) {
+            int cap = maxAllowed >= 0 ? maxAllowed : cfg.maxHologramsPerIsland();
+            if (cap > 0 && current.size() >= cap) {
+                throw new IllegalStateException("MAX_HOLOGRAMS_REACHED:" + cap);
+            }
         }
         UUID id = UUID.randomUUID();
         PersistedHologram entry = new PersistedHologram(id.toString(), point.worldName(), point.x(), point.y(), point.z(), List.copyOf(lines));
@@ -192,9 +218,11 @@ public final class IslandVisualManager implements Listener {
             throw new IllegalStateException("NPCS_UNAVAILABLE");
         }
         List<PersistedNpc> current = new ArrayList<>(listNpcs(island));
-        int cap = maxAllowed >= 0 ? maxAllowed : cfg.maxNpcsPerIsland();
-        if (cap > 0 && current.size() >= cap) {
-            throw new IllegalStateException("MAX_NPCS_REACHED:" + cap);
+        if (maxAllowed != Integer.MAX_VALUE) {
+            int cap = maxAllowed >= 0 ? maxAllowed : cfg.maxNpcsPerIsland();
+            if (cap > 0 && current.size() >= cap) {
+                throw new IllegalStateException("MAX_NPCS_REACHED:" + cap);
+            }
         }
         UUID id = UUID.randomUUID();
         String effectiveCmd = (command != null && !command.isBlank()) ? command.trim() : cfg.npcDefaultClickCommand();
@@ -308,13 +336,73 @@ public final class IslandVisualManager implements Listener {
             return;
         }
         Player p = event.player();
-        String clean = cmd.startsWith("/") ? cmd.substring(1) : cmd;
-        String finalCmd = clean.replace("<player>", p.getName());
-        scheduler.runForEntity(p, () -> {
-            if (p.isOnline()) {
-                p.performCommand(finalCmd);
+        Island npcIsland = spatialIndex.getIslandById(event.npc().islandId()).orElse(null);
+        String expanded = cmd
+                .replace("<player>", p.getName())
+                .replace("{player}", p.getName())
+                .replace("<island_id>", event.npc().islandId().toString())
+                .replace("{island_id}", event.npc().islandId().toString());
+        if (npcIsland != null) {
+            String islName = npcIsland.identity().name() != null ? npcIsland.identity().name() : "";
+            expanded = expanded.replace("<island>", islName).replace("{island}", islName);
+        }
+        String[] parts = expanded.split(";;");
+        List<ScriptAction> actions = new ArrayList<>(parts.length);
+        for (String part : parts) {
+            if (!part.isBlank()) {
+                actions.add(scriptRegistry.compile(part.trim()));
             }
-        }, null);
+        }
+        ScriptAction.ActionContext ctx = new ScriptAction.ActionContext(
+                plugin,
+                p,
+                Map.of("player", p.getName(), "island_id", event.npc().islandId().toString()),
+                messages
+        );
+        Runnable runner = () -> {
+            if (p.isOnline()) {
+                scriptRegistry.executeAll(actions, ctx);
+            }
+        };
+        if (scheduler != null) {
+            scheduler.runForEntity(p, runner, null);
+        } else {
+            runner.run();
+        }
+    }
+
+    private void handleMenuAction(ScriptAction.ActionContext ctx, String targetMenu) {
+        Player p = ctx.player();
+        UiService ui = uiSupplier.get();
+        if (p == null || ui == null || !ui.isAvailable()) {
+            return;
+        }
+        String key = targetMenu != null ? targetMenu.trim().toLowerCase(Locale.ROOT) : "main";
+        Island island = spatialIndex.getIslandAt(p.getLocation())
+                .or(() -> {
+                    var own = spatialIndex.getIslandsByMember(p.getUniqueId());
+                    return own.isEmpty() ? java.util.Optional.empty() : java.util.Optional.of(own.iterator().next());
+                })
+                .orElse(null);
+        switch (key) {
+            case "warps", "public-warps" -> ui.openWarpsMenu(p, "public-warps".equals(key) ? null : island);
+            case "members" -> { if (island != null) ui.openMembersMenu(p, island); }
+            case "settings" -> { if (island != null) ui.openSettingsMenu(p, island); }
+            case "permissions", "perms" -> { if (island != null) ui.openPermissionsMenu(p, island, null); }
+            case "border" -> { if (island != null) ui.openBorderMenu(p, island); }
+            case "radius" -> { if (island != null) ui.openRadiusMenu(p, island); }
+            case "homes" -> { if (island != null) ui.openHomesMenu(p, island); }
+            case "biomes" -> { if (island != null) ui.openBiomeMenu(p, island); }
+            case "coops" -> { if (island != null) ui.openCoopsMenu(p, island); }
+            case "templates" -> { if (island != null) ui.openTemplatesMenu(p, island); }
+            case "bans" -> { if (island != null) ui.openBansMenu(p, island); }
+            case "visitors" -> { if (island != null) ui.openVisitorsMenu(p, island); }
+            default -> {
+                if (island != null) {
+                    ui.openMainPanel(p, island, null);
+                }
+            }
+        }
     }
 
     private void spawnRuntimeHologram(UUID islandId, PersistedHologram h) {

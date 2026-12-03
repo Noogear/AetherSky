@@ -60,29 +60,21 @@ public final class EnvironmentProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         IslandSetting setting = classifyExplosionSetting(event.getEntity());
-        Optional<Island> origin = helper.spatial().getIslandAt(event.getLocation());
-        if (origin.isPresent() && !origin.get().permissions().getSetting(setting)) {
+        if (!helper.isSettingAllowedAt(event.getLocation(), setting)) {
             event.blockList().clear();
             return;
         }
-        event.blockList().removeIf(b -> {
-            Optional<Island> isl = helper.spatial().getIslandAt(b.getLocation());
-            return isl.isPresent() && !isl.get().permissions().getSetting(setting);
-        });
+        event.blockList().removeIf(b -> !helper.isSettingAllowedAt(b.getLocation(), setting));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
-        event.blockList().removeIf(b -> {
-            Optional<Island> isl = helper.spatial().getIslandAt(b.getLocation());
-            return isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.BED_ANCHOR_EXPLOSION);
-        });
+        event.blockList().removeIf(b -> !helper.isSettingAllowedAt(b.getLocation(), BuiltInSettings.BED_ANCHOR_EXPLOSION));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockBurn(BlockBurnEvent event) {
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.FIRE_BURN)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), BuiltInSettings.FIRE_BURN)) {
             event.setCancelled(true);
         }
     }
@@ -102,24 +94,21 @@ public final class EnvironmentProtectionListener implements Listener {
         if (setting == null) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(setting)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), setting)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLeavesDecay(LeavesDecayEvent event) {
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.LEAF_DECAY)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), BuiltInSettings.LEAF_DECAY)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockGrow(BlockGrowEvent event) {
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.CROP_GROWTH)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), BuiltInSettings.CROP_GROWTH)) {
             event.setCancelled(true);
         }
     }
@@ -127,11 +116,11 @@ public final class EnvironmentProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onStructureGrow(StructureGrowEvent event) {
         World world = event.getWorld();
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.TREE_GROWTH)) {
+        if (!helper.isSettingAllowedAt(event.getLocation(), BuiltInSettings.TREE_GROWTH)) {
             event.setCancelled(true);
             return;
         }
+        Optional<Island> isl = helper.spatial().getIslandAt(event.getLocation());
         if (world != null && helper.worlds().isIslandWorld(world.getName())) {
             Island origin = isl.orElse(null);
             event.getBlocks().removeIf(bs -> {
@@ -149,8 +138,7 @@ public final class EnvironmentProtectionListener implements Listener {
         if (!isIceOrSnow(event.getNewState().getType())) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.ICE_SNOW_FORM)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), BuiltInSettings.ICE_SNOW_FORM)) {
             event.setCancelled(true);
         }
     }
@@ -160,8 +148,7 @@ public final class EnvironmentProtectionListener implements Listener {
         if (!isIceOrSnow(event.getBlock().getType())) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getBlock().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.ICE_SNOW_MELT)) {
+        if (!helper.isSettingAllowedAt(event.getBlock().getLocation(), BuiltInSettings.ICE_SNOW_MELT)) {
             event.setCancelled(true);
         }
     }
@@ -177,8 +164,7 @@ public final class EnvironmentProtectionListener implements Listener {
             return;
         }
         if (block.getType() == Material.FARMLAND && event.getTo() == Material.DIRT) {
-            Optional<Island> isl = helper.spatial().getIslandAt(block.getLocation());
-            if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.CROP_TRAMPLE)) {
+            if (!helper.isSettingAllowedAt(block.getLocation(), BuiltInSettings.CROP_TRAMPLE)) {
                 event.setCancelled(true);
             }
             return;
@@ -189,8 +175,7 @@ public final class EnvironmentProtectionListener implements Listener {
         }
         if (entity instanceof Mob mob) {
             IslandSetting setting = classifyMobGriefing(mob);
-            Optional<Island> isl = helper.spatial().getIslandAt(block.getLocation());
-            if (isl.isPresent() && !isl.get().permissions().getSetting(setting)) {
+            if (!helper.isSettingAllowedAt(block.getLocation(), setting)) {
                 event.setCancelled(true);
             }
         }
@@ -202,10 +187,6 @@ public final class EnvironmentProtectionListener implements Listener {
         if (reason == CreatureSpawnEvent.SpawnReason.CUSTOM) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getLocation());
-        if (isl.isEmpty()) {
-            return;
-        }
         Entity entity = event.getEntity();
         if (entity instanceof Enemy) {
             IslandSetting setting = switch (reason) {
@@ -213,7 +194,7 @@ public final class EnvironmentProtectionListener implements Listener {
                 case NATURAL, CHUNK_GEN, DEFAULT -> BuiltInSettings.HOSTILE_NATURAL_SPAWN;
                 default -> BuiltInSettings.MOB_SPAWN_HOSTILE;
             };
-            if (!isl.get().permissions().getSetting(setting)) {
+            if (!helper.isSettingAllowedAt(event.getLocation(), setting)) {
                 event.setCancelled(true);
             }
         } else if (entity instanceof LivingEntity && !(entity instanceof ArmorStand)) {
@@ -222,7 +203,7 @@ public final class EnvironmentProtectionListener implements Listener {
                 case NATURAL, CHUNK_GEN, DEFAULT -> BuiltInSettings.PASSIVE_NATURAL_SPAWN;
                 default -> BuiltInSettings.MOB_SPAWN_PASSIVE;
             };
-            if (!isl.get().permissions().getSetting(setting)) {
+            if (!helper.isSettingAllowedAt(event.getLocation(), setting)) {
                 event.setCancelled(true);
             }
         }
@@ -234,8 +215,7 @@ public final class EnvironmentProtectionListener implements Listener {
         if (helper.hasEffectiveBypass(player)) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getRaid().getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.RAID_TRIGGER)) {
+        if (!helper.isSettingAllowedAt(event.getRaid().getLocation(), BuiltInSettings.RAID_TRIGGER)) {
             event.setCancelled(true);
         }
     }
@@ -245,8 +225,7 @@ public final class EnvironmentProtectionListener implements Listener {
         if (event.getCause() != EntityDamageEvent.DamageCause.FALL || !(event.getEntity() instanceof Player player)) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(player.getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.FALL_DAMAGE)) {
+        if (!helper.isSettingAllowedAt(player.getLocation(), BuiltInSettings.FALL_DAMAGE)) {
             event.setCancelled(true);
         }
     }
@@ -256,8 +235,7 @@ public final class EnvironmentProtectionListener implements Listener {
         if (!(event.getEntity() instanceof Player player) || event.getFoodLevel() >= player.getFoodLevel()) {
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(player.getLocation());
-        if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.HUNGER_LOSS)) {
+        if (!helper.isSettingAllowedAt(player.getLocation(), BuiltInSettings.HUNGER_LOSS)) {
             event.setCancelled(true);
         }
     }

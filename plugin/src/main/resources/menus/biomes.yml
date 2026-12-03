@@ -1,4 +1,8 @@
-# 空岛生物群系切换菜单
+# 空岛生物群系切换
+# 数据源: sky:biomes (可选列表与图标映射见下方 extra 节点)
+# 条目占位符: {biome}, {biome_name}, {biome_material}, {cost}, {edit_hint}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: select_biome (别名 select-biome) / open: main / page: prev / page: next
 title: '<lang:ui.biome-title>'
 title-update: 0
 options:
@@ -10,12 +14,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`<###B###>`'
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,6 +28,7 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:biomes'
+    empty-icon: 'X'
     display:
       material: '{biome_material}'
       name: '<lang:ui.biome-item-name>'
@@ -34,34 +39,40 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: select_biome'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-biomes-name>'
+      lore:
+      - '<lang:ui.empty-biomes-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR

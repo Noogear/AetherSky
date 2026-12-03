@@ -52,3 +52,12 @@ permissions:
   aethersky.admin.bypass:
     description: 绕过空岛保护规则检测
     default: op
+  aethersky.admin.spy:
+    description: 监听所有空岛的队伍聊天消息
+    default: op
+  aethersky.fly.bypass:
+    description: 无视空岛飞行权限与区域限制，允许在空岛世界飞行
+    default: op
+  aethersky.bypass.warmup:
+    description: 绕过传送预热倒计时限制
+    default: op

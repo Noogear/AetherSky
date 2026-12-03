@@ -243,14 +243,22 @@ final class CommandHelpers {
         };
     }
 
-    static Component triStateButtons(String cmdPrefix, TriState current) {
-        Component allow = styleTriBtn(Component.text(current == TriState.ALLOW ? "[✓*]" : "[✓]", NamedTextColor.GREEN)
-                .clickEvent(ClickEvent.runCommand(cmdPrefix + " allow")), current == TriState.ALLOW);
-        Component deny = styleTriBtn(Component.text(current == TriState.DENY ? "[✗*]" : "[✗]", NamedTextColor.RED)
-                .clickEvent(ClickEvent.runCommand(cmdPrefix + " deny")), current == TriState.DENY);
-        Component inherit = styleTriBtn(Component.text(current == TriState.INHERIT ? "[○*]" : "[○]", NamedTextColor.GRAY)
-                .clickEvent(ClickEvent.runCommand(cmdPrefix + " inherit")), current == TriState.INHERIT);
+    Component triStateButtons(Locale locale, String cmdPrefix, TriState current) {
+        Component allow = triButton(locale, current == TriState.ALLOW, "allow", NamedTextColor.GREEN, "[✓*]", "[✓]")
+                .clickEvent(ClickEvent.runCommand(cmdPrefix + " allow"));
+        Component deny = triButton(locale, current == TriState.DENY, "deny", NamedTextColor.RED, "[✗*]", "[✗]")
+                .clickEvent(ClickEvent.runCommand(cmdPrefix + " deny"));
+        Component inherit = triButton(locale, current == TriState.INHERIT, "inherit", NamedTextColor.GRAY, "[○*]", "[○]")
+                .clickEvent(ClickEvent.runCommand(cmdPrefix + " inherit"));
         return allow.append(Component.space()).append(deny).append(Component.space()).append(inherit);
+    }
+
+    private Component triButton(Locale locale, boolean active, String id, NamedTextColor color, String activeFallback, String inactiveFallback) {
+        String key = "common.tri-btn." + id + (active ? "-active" : "");
+        if (messages.hasKey(locale, key)) {
+            return messages.render(locale, key);
+        }
+        return styleTriBtn(Component.text(active ? activeFallback : inactiveFallback, color), active);
     }
 
     private static Component styleTriBtn(Component c, boolean active) {
@@ -265,8 +273,14 @@ final class CommandHelpers {
         if (minutes == null || minutes <= 0) {
             return messages.render(locale, "common.permanent");
         }
-        return minutes >= 60 && minutes % 60 == 0
-                ? Component.text((minutes / 60) + "h")
+        if (minutes >= 60 && minutes % 60 == 0) {
+            long hours = minutes / 60L;
+            return messages.hasKey(locale, "common.unit-hours")
+                    ? messages.render(locale, "common.unit-hours", Placeholder.unparsed("hours", String.valueOf(hours)))
+                    : Component.text(hours + "h");
+        }
+        return messages.hasKey(locale, "common.unit-minutes")
+                ? messages.render(locale, "common.unit-minutes", Placeholder.unparsed("minutes", String.valueOf(minutes)))
                 : Component.text(minutes + "m");
     }
 
@@ -276,13 +290,29 @@ final class CommandHelpers {
         }
         Duration rem = Duration.between(now, coop.expiresAt());
         if (rem.isNegative() || rem.isZero()) {
-            return Component.text("0s");
+            return messages.hasKey(locale, "common.unit-seconds")
+                    ? messages.render(locale, "common.unit-seconds", Placeholder.unparsed("seconds", "0"))
+                    : Component.text("0s");
         }
         long sec = rem.toSeconds();
         if (sec >= 3600) {
-            return Component.text((sec / 3600) + "h" + ((sec % 3600) / 60) + "m");
+            long hours = sec / 3600L;
+            long mins = (sec % 3600L) / 60L;
+            return messages.hasKey(locale, "common.unit-hours-minutes")
+                    ? messages.render(locale, "common.unit-hours-minutes",
+                            Placeholder.unparsed("hours", String.valueOf(hours)),
+                            Placeholder.unparsed("minutes", String.valueOf(mins)))
+                    : Component.text(hours + "h" + mins + "m");
         }
-        return sec >= 60 ? Component.text((sec / 60) + "m") : Component.text(sec + "s");
+        if (sec >= 60) {
+            long mins = sec / 60L;
+            return messages.hasKey(locale, "common.unit-minutes")
+                    ? messages.render(locale, "common.unit-minutes", Placeholder.unparsed("minutes", String.valueOf(mins)))
+                    : Component.text(mins + "m");
+        }
+        return messages.hasKey(locale, "common.unit-seconds")
+                ? messages.render(locale, "common.unit-seconds", Placeholder.unparsed("seconds", String.valueOf(sec)))
+                : Component.text(sec + "s");
     }
 
     static String extractTemplateKey(NamespacedKey key) {

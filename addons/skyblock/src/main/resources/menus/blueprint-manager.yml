@@ -1,4 +1,10 @@
-# Skyblock 管理员蓝图包列表菜单
+# Skyblock 管理员蓝图包列表
+# 数据源: skyblock:bundles
+# 条目占位符: {id}, {bundle.display_name}, {bundle.icon_material}, {bundle.icon_head},
+#             {overworld}, {nether}, {end}, {cost}, {slot}, {perm}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: edit-bundle / call: preview-bundle / call: new-bundle / call: reload-bundles /
+#       page: prev / page: next / close
 title: '<lang:blueprint-gui.list-title>'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- 'L#######R'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,6 +30,7 @@ icons:
       hide-tooltip: true
   '.':
     source: 'skyblock:bundles'
+    empty-icon: 'X'
     display:
       material: '{bundle.icon_material}'
       head: '{bundle.icon_head}'
@@ -43,6 +50,12 @@ icons:
       right:
       - 'sound: minecraft:ui.button.click'
       - 'call: preview-bundle'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:blueprint-gui.empty-name>'
+      lore:
+      - '<lang:blueprint-gui.empty-lore>'
   'L':
     display:
       material: EMERALD_BLOCK
@@ -65,32 +78,32 @@ icons:
       - 'call: reload-bundles'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:blueprint-gui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:blueprint-gui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:blueprint-gui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:blueprint-gui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: BARRIER

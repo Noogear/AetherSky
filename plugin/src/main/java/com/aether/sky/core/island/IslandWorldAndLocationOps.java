@@ -112,13 +112,18 @@ final class IslandWorldAndLocationOps {
     }
 
     public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point) {
+        return setHome(island, name, point, null);
+    }
+
+    public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId) {
         IslandImpl impl = IslandManagerImpl.requireImpl(island);
         boolean isNewNamedHome = !"default".equalsIgnoreCase(name) && impl.geometry().home(name).isEmpty();
         final Optional<IslandPoint> prevHome = impl.geometry().home(name);
+        final UUID payerId = resolvePayer(impl, actorId);
         final double charged;
         if (isNewNamedHome) {
             try {
-                charged = withdrawOrThrow(impl.owner(), mgr.economyConfig.get().createHomeCost());
+                charged = withdrawOrThrow(payerId, mgr.economyConfig.get().createHomeCost());
             } catch (IllegalStateException ex) {
                 return CompletableFuture.failedFuture(ex);
             }
@@ -135,7 +140,7 @@ final class IslandWorldAndLocationOps {
                 } else {
                     impl.geometry().removeHome(name);
                 }
-                refundEconomy(impl.owner(), charged);
+                refundEconomy(payerId, charged);
             } else {
                 mgr.syncBus.publishIslandUpdate(impl.id());
             }
@@ -274,10 +279,14 @@ final class IslandWorldAndLocationOps {
     }
 
     public CompletableFuture<Void> setBiome(Island island, Biome biome) {
-        return setBiome(island, biome, World.Environment.NORMAL);
+        return setBiome(island, biome, World.Environment.NORMAL, null);
     }
 
     public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) {
+        return setBiome(island, biome, environment, null);
+    }
+
+    public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment, @Nullable UUID actorId) {
         IslandImpl impl = IslandManagerImpl.requireImpl(island);
         String worldName = (environment == World.Environment.NORMAL || mgr.worldManager == null)
                 ? impl.geometry().primaryWorld()
@@ -289,14 +298,16 @@ final class IslandWorldAndLocationOps {
         if (world == null) {
             return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + worldName));
         }
-        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(impl, biome, impl.owner(), PaperRuntime.isCurrentThreadAsync());
+        UUID effectiveActor = actorId != null ? actorId : impl.owner();
+        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(impl, biome, effectiveActor, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(biomeEvent);
         if (biomeEvent.isCancelled()) {
             return CompletableFuture.completedFuture(null);
         }
+        final UUID payerId = resolvePayer(impl, actorId);
         final double charged;
         try {
-            charged = withdrawOrThrow(impl.owner(), mgr.economyConfig.get().changeBiomeCost());
+            charged = withdrawOrThrow(payerId, mgr.economyConfig.get().changeBiomeCost());
         } catch (IllegalStateException ex) {
             return CompletableFuture.failedFuture(ex);
         }
@@ -307,9 +318,11 @@ final class IslandWorldAndLocationOps {
                 biome
         ).whenComplete((v, err) -> {
             if (err != null) {
-                refundEconomy(impl.owner(), charged);
+                refundEconomy(payerId, charged);
             } else {
-                mgr.recordAudit(impl.id(), AuditAction.BIOME_CHANGE, impl.owner(), null, biome.key().value());
+                mgr.recordAudit(impl.id(), AuditAction.BIOME_CHANGE, effectiveActor, null, biome.key().value());
+                CoreConfig.FeedbackSection fb = mgr.feedback();
+                mgr.playPlayerFeedback(effectiveActor, fb.biomeChangeSound(), fb.biomeChangeParticle());
             }
         });
     }
@@ -335,6 +348,10 @@ final class IslandWorldAndLocationOps {
     }
 
     public CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic) {
+        return setWarp(island, name, location, isPublic, null);
+    }
+
+    public CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic, @Nullable UUID actorId) {
         IslandImpl impl = IslandManagerImpl.requireImpl(island);
         if (name == null || name.isBlank()) {
             return CompletableFuture.failedFuture(new IllegalArgumentException("WARP_NAME_BLANK"));
@@ -347,10 +364,11 @@ final class IslandWorldAndLocationOps {
         if (!updatingExisting && impl.warpsSnapshot().size() >= maxWarps) {
             return CompletableFuture.failedFuture(new IllegalStateException("MAX_WARPS_REACHED:" + maxWarps));
         }
+        final UUID payerId = resolvePayer(impl, actorId);
         final double charged;
         if (!updatingExisting) {
             try {
-                charged = withdrawOrThrow(impl.owner(), mgr.economyConfig.get().createWarpCost());
+                charged = withdrawOrThrow(payerId, mgr.economyConfig.get().createWarpCost());
             } catch (IllegalStateException ex) {
                 return CompletableFuture.failedFuture(ex);
             }
@@ -361,6 +379,7 @@ final class IslandWorldAndLocationOps {
         impl.putWarp(warp);
         PaperRuntime.callEvent(new IslandWarpChangeEvent(
                 impl, IslandWarpChangeEvent.Action.SET, warp.name(), warp, PaperRuntime.isCurrentThreadAsync()));
+        UUID effectiveActor = actorId != null ? actorId : impl.owner();
         return mgr.storage.upsertWarp(warp).whenComplete((v, err) -> {
             if (err != null) {
                 if (prevWarp.isPresent()) {
@@ -368,10 +387,10 @@ final class IslandWorldAndLocationOps {
                 } else {
                     impl.removeWarp(trimmed);
                 }
-                refundEconomy(impl.owner(), charged);
+                refundEconomy(payerId, charged);
             } else {
                 mgr.syncBus.publishIslandUpdate(impl.id());
-                mgr.recordAudit(impl.id(), AuditAction.WARP_CREATE, impl.owner(), null, warp.name());
+                mgr.recordAudit(impl.id(), AuditAction.WARP_CREATE, effectiveActor, null, warp.name());
             }
         }).thenApply(v -> warp);
     }
@@ -506,6 +525,10 @@ final class IslandWorldAndLocationOps {
     }
 
     public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) {
+        return setProtectionRadius(island, newRadius, null);
+    }
+
+    public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) {
         IslandImpl impl = IslandManagerImpl.requireImpl(island);
         int oldRadius = impl.geometry().protectionRadius();
         RadiusBounds bounds = radiusBounds(impl);
@@ -525,10 +548,11 @@ final class IslandWorldAndLocationOps {
                     "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
         }
         int delta = resolvedRadius - oldRadius;
+        final UUID payerId = resolvePayer(impl, actorId);
         final double charged;
         if (delta > 0) {
             try {
-                charged = withdrawOrThrow(impl.owner(), delta * mgr.economyConfig.get().expandRadiusCostPerBlock());
+                charged = withdrawOrThrow(payerId, delta * mgr.economyConfig.get().expandRadiusCostPerBlock());
             } catch (IllegalStateException ex) {
                 return CompletableFuture.failedFuture(ex);
             }
@@ -546,9 +570,12 @@ final class IslandWorldAndLocationOps {
                         if (mgr.radiusChangedHook != null) {
                             mgr.radiusChangedHook.accept(impl);
                         }
-                        refundEconomy(impl.owner(), charged);
+                        refundEconomy(payerId, charged);
                     } else {
                         mgr.syncBus.publishIslandUpdate(impl.id());
+                        CoreConfig.FeedbackSection fb = mgr.feedback();
+                        mgr.playPlayerFeedback(actorId != null ? actorId : impl.owner(),
+                                fb.radiusChangeSound(), fb.radiusChangeParticle());
                     }
                 });
     }
@@ -590,6 +617,14 @@ final class IslandWorldAndLocationOps {
         int initial = bundle != null && bundle.initialRadius() > 0 ? bundle.initialRadius() : gm.defaultProtectionRadius();
         int max = bundle != null && bundle.maxRadius() > 0 ? bundle.maxRadius() : gm.maxProtectionRadius();
         return RadiusBounds.resolve(gm.minProtectionRadius(), initial, max, gm.islandSpacing());
+    }
+
+    private UUID resolvePayer(IslandImpl impl, @Nullable UUID actorId) {
+        CoreConfig.EconomySection ecoCfg = mgr.economyConfig.get();
+        if (ecoCfg.effectiveChargeTarget() == CoreConfig.ChargeTarget.ACTOR && actorId != null) {
+            return actorId;
+        }
+        return impl.owner();
     }
 
     private double withdrawOrThrow(UUID payerId, double amount) {

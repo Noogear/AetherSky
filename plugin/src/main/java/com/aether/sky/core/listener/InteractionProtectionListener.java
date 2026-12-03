@@ -1,10 +1,11 @@
 package com.aether.sky.core.listener;
 
-import com.aether.runtime.inventory.InventoryDrops;
+import com.aether.item.InventoryDrops;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandPermission;
+import com.aether.sky.core.config.CoreConfig;
 import io.papermc.paper.event.player.PlayerFlowerPotManipulateEvent;
 import io.papermc.paper.event.player.PlayerOpenSignEvent;
 import org.bukkit.Material;
@@ -27,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Handles player block interactions (containers, doors, workstations, redstone controls,
@@ -36,10 +38,20 @@ public final class InteractionProtectionListener implements Listener {
 
     private final ProtectionHelper helper;
     private final BooleanSupplier obsidianToLavaEnabled;
+    private final Supplier<CoreConfig.FeedbackSection> feedbackConfig;
 
     public InteractionProtectionListener(ProtectionHelper helper, BooleanSupplier obsidianToLavaEnabled) {
+        this(helper, obsidianToLavaEnabled, () -> CoreConfig.FeedbackSection.DEFAULTS);
+    }
+
+    public InteractionProtectionListener(
+            ProtectionHelper helper,
+            BooleanSupplier obsidianToLavaEnabled,
+            Supplier<CoreConfig.FeedbackSection> feedbackConfig
+    ) {
         this.helper = helper;
         this.obsidianToLavaEnabled = obsidianToLavaEnabled;
+        this.feedbackConfig = feedbackConfig != null ? feedbackConfig : () -> CoreConfig.FeedbackSection.DEFAULTS;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -50,18 +62,20 @@ public final class InteractionProtectionListener implements Listener {
         }
         if (event.getAction() == Action.PHYSICAL) {
             Material type = clicked.getType();
-            if (type == Material.FARMLAND) {
+            if (helper.protectionRules().isPhysicalSettingTrample(type)) {
                 Optional<Island> isl = helper.spatial().getIslandAt(clicked.getLocation());
                 if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.CROP_TRAMPLE)) {
                     event.setCancelled(true);
                 }
                 return;
             }
-            if (type == Material.TURTLE_EGG || type == Material.SNIFFER_EGG) {
-                helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), BuiltInPermissions.BLOCK_BREAK);
-                return;
-            }
-            helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), BuiltInPermissions.PRESSURE_PLATE);
+            IslandPermission physPerm = helper.protectionRules().resolvePhysical(type);
+            helper.checkPlayerAction(
+                    event,
+                    event.getPlayer(),
+                    clicked.getLocation(),
+                    physPerm != null ? physPerm : BuiltInPermissions.PRESSURE_PLATE
+            );
             return;
         }
 
@@ -85,20 +99,26 @@ public final class InteractionProtectionListener implements Listener {
                     item.setAmount(item.getAmount() - 1);
                     InventoryDrops.giveOrDropAtPlayer(player, List.of(new ItemStack(Material.LAVA_BUCKET)));
                 }
+                CoreConfig.FeedbackSection fb = feedbackConfig.get();
+                fb.obsidianToLavaSound().playAt(player, clicked.getLocation());
+                fb.obsidianToLavaParticle().spawn(clicked.getLocation().clone().add(0.5, 0.8, 0.5));
                 event.setCancelled(true);
             }
             return;
         }
 
         Material type = clicked.getType();
-        if (type == Material.SWEET_BERRY_BUSH || type == Material.CAVE_VINES || type == Material.CAVE_VINES_PLANT) {
-            helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), BuiltInPermissions.HARVEST_CROP);
-            return;
-        }
-
         IslandPermission rule = helper.protectionRules().resolveInteract(type);
         if (rule != null) {
             helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), rule);
+            return;
+        }
+
+        if (type == Material.SWEET_BERRY_BUSH || type == Material.CAVE_VINES || type == Material.CAVE_VINES_PLANT) {
+            IslandPermission harvestPerm = helper.protectionRules().resolveBreak(type);
+            if (harvestPerm != null) {
+                helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), harvestPerm);
+            }
             return;
         }
 
@@ -109,11 +129,9 @@ public final class InteractionProtectionListener implements Listener {
         }
 
         if (item != null) {
-            String itemName = item.getType().name();
-            if (itemName.endsWith("_SPAWN_EGG")) {
-                helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), BuiltInPermissions.SPAWN_EGG);
-            } else if (item.getType() == Material.FLINT_AND_STEEL || item.getType() == Material.FIRE_CHARGE) {
-                helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), BuiltInPermissions.IGNITE);
+            IslandPermission itemPerm = helper.protectionRules().resolveItemUse(item.getType());
+            if (itemPerm != null) {
+                helper.checkPlayerAction(event, event.getPlayer(), clicked.getLocation(), itemPerm);
             }
         }
     }

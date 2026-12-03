@@ -642,7 +642,7 @@ final class NativeRegionOps {
                 for (EquipmentSlot slot : EquipmentSlot.values()) {
                     try {
                         ItemStack item = eq.getItem(slot);
-                        byte[] bytes = com.aether.common.item.InventorySerializer.serializeItem(item);
+                        byte[] bytes = com.aether.item.InventorySerializer.serializeItem(item);
                         if (bytes != null) {
                             eqMap.put(slot.name(), Base64.getEncoder().encodeToString(bytes));
                         }
@@ -656,7 +656,7 @@ final class NativeRegionOps {
         }
         if (e instanceof ItemFrame frame) {
             ItemStack item = frame.getItem();
-            byte[] bytes = com.aether.common.item.InventorySerializer.serializeItem(item);
+            byte[] bytes = com.aether.item.InventorySerializer.serializeItem(item);
             if (bytes != null) {
                 nbt.put("AetherItemBytes", Base64.getEncoder().encodeToString(bytes));
             }
@@ -814,7 +814,7 @@ final class NativeRegionOps {
                             try {
                                 EquipmentSlot slot = EquipmentSlot.valueOf(String.valueOf(e.getKey()));
                                 if (e.getValue() instanceof String b64 && !b64.isBlank()) {
-                                    ItemStack restored = com.aether.common.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
+                                    ItemStack restored = com.aether.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
                                     if (restored != null) {
                                         eq.setItem(slot, restored);
                                     }
@@ -828,7 +828,7 @@ final class NativeRegionOps {
             if (spawned instanceof ItemFrame frame) {
                 if (nbt.get("AetherItemBytes") instanceof String b64 && !b64.isBlank()) {
                     try {
-                        ItemStack restored = com.aether.common.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
+                        ItemStack restored = com.aether.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
                         if (restored != null) {
                             frame.setItem(restored, false);
                         }

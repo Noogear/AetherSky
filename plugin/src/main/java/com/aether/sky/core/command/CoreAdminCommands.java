@@ -71,7 +71,8 @@ public final class CoreAdminCommands {
             return b.buildFuture();
         };
 
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("aethersky")
+        var cmdCfg = core.config().effectiveCommands();
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(cmdCfg.effectiveAdminCommand())
                 .requires(CommandHelpers.permission("aethersky.admin"))
                 .then(Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())))
                 .then(Commands.literal("save").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())))
@@ -329,7 +330,7 @@ public final class CoreAdminCommands {
                                                 StringArgumentType.getString(ctx, "file"))))));
 
         CoreAdminExtendedCommands.attachAll(root, core, onlinePlayers);
-        registrar.register(root, "AetherSky core administration command", List.of("as", "asky"));
+        registrar.register(root, cmdCfg.effectiveAdminDescription(), cmdCfg.effectiveAdminAliases());
     }
 
     static int reloadAll(AetherSkyCore core, CommandSender sender) {
@@ -580,7 +581,9 @@ public final class CoreAdminCommands {
     static int toggleWhy(AetherSkyCore core, CommandSender sender) {
         Player player = requirePlayer(core, sender);
         if (player != null) {
-            core.messages().send(player, core.toggleDebug(player) ? "admin.why-enabled" : "admin.why-disabled");
+            core.messages().send(player,
+                    core.toggleDebug(player) ? "admin.why-enabled" : "admin.why-disabled",
+                    Placeholder.unparsed("command", core.config().effectiveCommands().effectiveAdminCommand()));
         }
         return 1;
     }

@@ -68,17 +68,13 @@ public final class EntityProtectionListener implements Listener {
         Player attacker = ProtectionHelper.resolvePlayerAttacker(damager);
         Entity victim = event.getEntity();
         if (attacker == null) {
-            Optional<Island> isl = helper.spatial().getIslandAt(victim.getLocation());
-            if (isl.isEmpty()) {
-                return;
-            }
             if (victim instanceof Player && isHostileSource(damager)
-                    && !isl.get().permissions().getSetting(BuiltInSettings.MONSTER_DAMAGE_PLAYER)) {
+                    && !helper.isSettingAllowedAt(victim.getLocation(), BuiltInSettings.MONSTER_DAMAGE_PLAYER)) {
                 event.setCancelled(true);
                 return;
             }
             if ((victim instanceof Hanging || victim instanceof ArmorStand || victim instanceof Vehicle)
-                    && !isl.get().permissions().getSetting(BuiltInSettings.EXPLOSION_ENTITY_DAMAGE)) {
+                    && !helper.isSettingAllowedAt(victim.getLocation(), BuiltInSettings.EXPLOSION_ENTITY_DAMAGE)) {
                 event.setCancelled(true);
             }
             return;
@@ -163,8 +159,7 @@ public final class EntityProtectionListener implements Listener {
                     : BuiltInPermissions.HANGING_MODIFY;
             helper.checkPlayerAction(event, remover, event.getEntity().getLocation(), perm);
         } else {
-            Optional<Island> isl = helper.spatial().getIslandAt(event.getEntity().getLocation());
-            if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.EXPLOSION_ENTITY_DAMAGE)) {
+            if (!helper.isSettingAllowedAt(event.getEntity().getLocation(), BuiltInSettings.EXPLOSION_ENTITY_DAMAGE)) {
                 event.setCancelled(true);
             }
         }
@@ -291,8 +286,7 @@ public final class EntityProtectionListener implements Listener {
                     ? BuiltInPermissions.DAMAGE_PLAYER
                     : (target instanceof Enemy ? BuiltInPermissions.DAMAGE_HOSTILE : BuiltInPermissions.DAMAGE_PASSIVE);
             if (target instanceof Player) {
-                Optional<Island> isl = helper.spatial().getIslandAt(target.getLocation());
-                if (isl.isPresent() && !isl.get().permissions().getSetting(BuiltInSettings.PVP)) {
+                if (!helper.isSettingAllowedAt(target.getLocation(), BuiltInSettings.PVP)) {
                     event.setIntensity(target, 0.0);
                     continue;
                 }

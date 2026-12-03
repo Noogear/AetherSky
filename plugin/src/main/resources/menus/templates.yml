@@ -1,4 +1,8 @@
-# 权限模板浏览菜单
+# 权限模板列表
+# 数据源: sky:templates
+# 条目占位符: {key}, {name}, {scope}, {entries}, {template.is_server}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: inspect-template / open: main / page: prev / page: next
 title: '<lang:ui.templates-title>'
 title-update: 0
 options:
@@ -10,12 +14,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,59 +28,58 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:templates'
+    empty-icon: 'X'
     icons:
     - condition: '{template.is_server} == true'
       display:
         material: WRITABLE_BOOK
         glow: true
         name: '<lang:ui.template-server-name>'
-        lore:
-        - '<lang:ui.template-key>'
-        - '<lang:ui.template-meta>'
-        - '<lang:ui.lore-template-inspect>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: inspect-template'
-    - display:
-        material: BOOK
-        name: '<lang:ui.template-custom-name>'
-        lore:
-        - '<lang:ui.template-key>'
-        - '<lang:ui.template-meta>'
-        - '<lang:ui.lore-template-inspect>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: inspect-template'
+    display:
+      material: BOOK
+      name: '<lang:ui.template-custom-name>'
+      lore:
+      - '<lang:ui.template-key>'
+      - '<lang:ui.template-meta>'
+      - '<lang:ui.lore-template-inspect>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: inspect-template'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-templates-name>'
+      lore:
+      - '<lang:ui.empty-templates-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR

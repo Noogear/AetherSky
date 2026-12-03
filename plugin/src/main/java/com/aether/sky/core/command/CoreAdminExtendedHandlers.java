@@ -119,7 +119,7 @@ final class CoreAdminExtendedHandlers {
         try {
             scope = TemplateScope.valueOf(scopeStr.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Invalid scope"));
+            core.messages().send(sender, localeOf(sender), "admin.error-invalid-scope", Placeholder.unparsed("scope", scopeStr));
             return 1;
         }
         String name = (displayName != null && !displayName.isBlank()) ? displayName : key;
@@ -140,7 +140,7 @@ final class CoreAdminExtendedHandlers {
                 ? core.permissions().getSetting(flagRaw).map(IslandSetting::key).orElse(null)
                 : core.permissions().getPermission(flagRaw).map(IslandPermission::key).orElse(null);
         if (flagKey == null) {
-            core.messages().send(sender, loc, "admin.action-failed", Placeholder.unparsed("error", "Unknown flag: " + flagRaw));
+            core.messages().send(sender, loc, "admin.error-unknown-flag", Placeholder.unparsed("flag", flagRaw));
             return 1;
         }
         TriState state = parseTriState(stateRaw);
@@ -191,7 +191,7 @@ final class CoreAdminExtendedHandlers {
         try {
             color = BorderColor.valueOf(colorStr.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Invalid color"));
+            core.messages().send(sender, localeOf(sender), "admin.error-invalid-color", Placeholder.unparsed("color", colorStr));
             return 1;
         }
         runAsync(core, sender, localeOf(sender), core.players().updateBorder(pid, color, color != BorderColor.OFF),
@@ -216,7 +216,7 @@ final class CoreAdminExtendedHandlers {
         try {
             pref = UiPreference.valueOf(modeStr.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Invalid UI mode"));
+            core.messages().send(sender, localeOf(sender), "admin.error-invalid-ui-mode", Placeholder.unparsed("mode", modeStr));
             return 1;
         }
         runAsync(core, sender, localeOf(sender), core.players().updateUiPreference(pid, pref),

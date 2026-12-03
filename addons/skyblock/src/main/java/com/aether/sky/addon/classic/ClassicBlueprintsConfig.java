@@ -354,7 +354,7 @@ public record ClassicBlueprintsConfig(
                 cfg.netherEnabled() ? cfg.netherSchematic() : null,
                 cfg.endEnabled() ? cfg.endSchematic() : null,
                 false,
-                "aethersky.blueprint." + id,
+                "aethersky.blueprint.skyblock." + id,
                 0.0,
                 0,
                 true,

@@ -41,6 +41,26 @@ public interface ProtectionRuleRegistry {
 
     @Nullable IslandPermission resolveProjectileHit(Material material);
 
+    default @Nullable IslandPermission resolveBreak(Material material) {
+        return null;
+    }
+
+    default @Nullable IslandPermission resolveItemUse(Material material) {
+        return null;
+    }
+
+    default @Nullable IslandPermission resolveBucket(Material bucket, Material clickedBlock) {
+        return null;
+    }
+
+    default @Nullable IslandPermission resolvePhysical(Material material) {
+        return null;
+    }
+
+    default boolean isPhysicalSettingTrample(Material material) {
+        return material == Material.FARMLAND;
+    }
+
     Map<Material, IslandPermission> interactSnapshot();
 
     Map<Material, IslandPermission> projectileSnapshot();

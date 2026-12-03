@@ -433,6 +433,7 @@ final class CoreAdminExtendedCommands {
         core.messages().send(sender, loc, "admin.hologram-list-header",
                 Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("count", String.valueOf(list.size())));
+        String delim = core.config().effectiveVisuals().effectiveHologramLineDelimiter();
         for (var h : list) {
             core.messages().send(sender, loc, "admin.hologram-list-entry",
                     Placeholder.unparsed("id", h.id().substring(0, Math.min(8, h.id().length()))),
@@ -440,7 +441,7 @@ final class CoreAdminExtendedCommands {
                     Placeholder.unparsed("x", String.format(Locale.ROOT, "%.1f", h.x())),
                     Placeholder.unparsed("y", String.format(Locale.ROOT, "%.1f", h.y())),
                     Placeholder.unparsed("z", String.format(Locale.ROOT, "%.1f", h.z())),
-                    Placeholder.unparsed("text", String.join(" | ", h.lines())));
+                    Placeholder.unparsed("text", String.join(" " + delim + " ", h.lines())));
         }
         return 1;
     }
@@ -449,9 +450,10 @@ final class CoreAdminExtendedCommands {
         Player p = requirePlayer(core, sender);
         Optional<Island> isl = p != null ? resolveIslandByPlayer(core, sender, playerName) : Optional.empty();
         if (p == null || isl.isEmpty()) return 1;
-        List<String> lines = List.of(rawText.split("\\|"));
+        String delim = core.config().effectiveVisuals().effectiveHologramLineDelimiter();
+        List<String> lines = List.of(rawText.split(java.util.regex.Pattern.quote(delim)));
         try {
-            var created = core.islandVisuals().addHologram(isl.get(), IslandPoint.of(p.getLocation()), lines, -1);
+            var created = core.islandVisuals().addHologram(isl.get(), IslandPoint.of(p.getLocation()), lines, Integer.MAX_VALUE);
             core.messages().send(p, "admin.hologram-created",
                     Placeholder.unparsed("id", created.id().substring(0, 8)),
                     Placeholder.unparsed("player", playerName));
@@ -467,7 +469,7 @@ final class CoreAdminExtendedCommands {
         if (core.islandVisuals().removeHologram(isl.get(), id)) {
             core.messages().send(sender, localeOf(sender), "admin.hologram-removed", Placeholder.unparsed("id", id));
         } else {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Hologram not found"));
+            core.messages().send(sender, localeOf(sender), "admin.error-hologram-not-found", Placeholder.unparsed("id", id));
         }
         return 1;
     }
@@ -504,7 +506,7 @@ final class CoreAdminExtendedCommands {
         if (p == null || isl.isEmpty()) return 1;
         try {
             String effectiveSkin = "-".equals(skin) ? null : skin;
-            var npc = core.islandVisuals().spawnNpc(isl.get(), IslandPoint.of(p.getLocation()), name, effectiveSkin, command, -1);
+            var npc = core.islandVisuals().spawnNpc(isl.get(), IslandPoint.of(p.getLocation()), name, effectiveSkin, command, Integer.MAX_VALUE);
             core.messages().send(p, "admin.npc-spawned",
                     Placeholder.unparsed("id", npc.id().substring(0, 8)),
                     Placeholder.unparsed("player", playerName));
@@ -520,7 +522,7 @@ final class CoreAdminExtendedCommands {
         if (core.islandVisuals().removeNpc(isl.get(), id)) {
             core.messages().send(sender, localeOf(sender), "admin.npc-removed", Placeholder.unparsed("id", id));
         } else {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "NPC not found"));
+            core.messages().send(sender, localeOf(sender), "admin.error-npc-not-found", Placeholder.unparsed("id", id));
         }
         return 1;
     }
@@ -573,7 +575,7 @@ final class CoreAdminExtendedCommands {
         if (isl.isEmpty()) return 1;
         Optional<IslandRole> role = isl.get().membership().roleByName(name);
         if (role.isEmpty()) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Unknown role: " + name));
+            core.messages().send(sender, localeOf(sender), "admin.error-unknown-role", Placeholder.unparsed("role", name));
             return 1;
         }
         runAsync(core, sender, localeOf(sender), core.islands().deleteRole(isl.get(), role.get().id()),
@@ -587,7 +589,7 @@ final class CoreAdminExtendedCommands {
         if (isl.isEmpty() || targetId == null) return 1;
         Optional<IslandRole> role = isl.get().membership().roleByName(roleName);
         if (role.isEmpty()) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Unknown role: " + roleName));
+            core.messages().send(sender, localeOf(sender), "admin.error-unknown-role", Placeholder.unparsed("role", roleName));
             return 1;
         }
         runAsync(core, sender, localeOf(sender), core.islands().assignRole(isl.get(), targetId, role.get().id()),
@@ -602,8 +604,12 @@ final class CoreAdminExtendedCommands {
         if (isl.isEmpty()) return 1;
         Optional<IslandRole> role = isl.get().membership().roleByName(roleName);
         Optional<IslandPermission> perm = core.permissions().getPermission(permRaw);
-        if (role.isEmpty() || perm.isEmpty()) {
-            core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Unknown role or permission"));
+        if (role.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.error-unknown-role", Placeholder.unparsed("role", roleName));
+            return 1;
+        }
+        if (perm.isEmpty()) {
+            core.messages().send(sender, localeOf(sender), "admin.error-unknown-permission", Placeholder.unparsed("perm", permRaw));
             return 1;
         }
         TriState state = CoreAdminExtendedHandlers.parseTriState(stateRaw);
@@ -618,7 +624,7 @@ final class CoreAdminExtendedCommands {
         Optional<IslandPermission> perm = core.permissions().getPermission(permRaw);
         if (isl.isEmpty() || perm.isEmpty()) {
             if (isl.isPresent()) {
-                core.messages().send(sender, localeOf(sender), "admin.action-failed", Placeholder.unparsed("error", "Unknown permission"));
+                core.messages().send(sender, localeOf(sender), "admin.error-unknown-permission", Placeholder.unparsed("perm", permRaw));
             }
             return 1;
         }
@@ -690,9 +696,13 @@ final class CoreAdminExtendedCommands {
                     Placeholder.unparsed("player", playerName),
                     Placeholder.unparsed("count", String.valueOf(warps.size())));
             for (IslandWarp w : warps) {
+                String visKey = w.isPublic() ? "admin.visibility-public" : "admin.visibility-private";
+                String vis = core.messages().hasKey(loc, visKey)
+                        ? core.messages().raw(loc, visKey)
+                        : (w.isPublic() ? "public" : "private");
                 core.messages().send(sender, loc, "admin.warp-list-entry",
                         Placeholder.unparsed("warp", w.name()),
-                        Placeholder.unparsed("visibility", w.isPublic() ? "public" : "private"));
+                        Placeholder.unparsed("visibility", vis));
             }
         });
         return 1;
@@ -819,7 +829,7 @@ final class CoreAdminExtendedCommands {
         Locale loc = localeOf(sender);
         Material mat = Material.matchMaterial(rawMat.trim());
         if (mat == null) {
-            core.messages().send(sender, loc, "admin.action-failed", Placeholder.unparsed("error", "Unknown material: " + rawMat));
+            core.messages().send(sender, loc, "admin.error-unknown-material", Placeholder.unparsed("material", rawMat));
             return 1;
         }
         IslandPermission inter = core.protectionRules().resolveInteract(mat);

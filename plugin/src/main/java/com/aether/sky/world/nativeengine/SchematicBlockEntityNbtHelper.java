@@ -164,7 +164,7 @@ final class SchematicBlockEntityNbtHelper {
     static @Nullable ItemStack deserializeItemMap(Map<?, ?> itemMap) {
         if (itemMap.get("AetherItemBytes") instanceof String b64 && !b64.isBlank()) {
             try {
-                ItemStack restored = com.aether.common.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
+                ItemStack restored = com.aether.item.InventorySerializer.deserializeItem(Base64.getDecoder().decode(b64));
                 if (restored != null) {
                     return restored;
                 }
@@ -202,7 +202,7 @@ final class SchematicBlockEntityNbtHelper {
         m.put("id", stack.getType().getKey().asString());
         m.put("count", stack.getAmount());
         try {
-            byte[] bytes = com.aether.common.item.InventorySerializer.serializeItem(stack);
+            byte[] bytes = com.aether.item.InventorySerializer.serializeItem(stack);
             if (bytes != null) {
                 m.put("AetherItemBytes", Base64.getEncoder().encodeToString(bytes));
             }

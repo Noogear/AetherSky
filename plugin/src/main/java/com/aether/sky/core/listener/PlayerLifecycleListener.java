@@ -179,8 +179,14 @@ public final class PlayerLifecycleListener implements Listener {
                         && islandManager != null && addonManager != null
                         && !addonManager.gameModes().isEmpty()
                         && spatial.getIslandsByMember(pid).isEmpty()) {
-                    GameModeAddon gm = addonManager.gameModes().iterator().next();
-                    islandManager.createIsland(pid, gm, null).thenAccept(created -> {
+                    String targetGm = cfg.firstLoginGameMode();
+                    GameModeAddon gm = (targetGm != null && !targetGm.isBlank())
+                            ? addonManager.getGameMode(targetGm.trim()).orElse(addonManager.gameModes().iterator().next())
+                            : addonManager.gameModes().iterator().next();
+                    String defaultBp = (cfg.firstLoginDefaultBlueprint() != null && !cfg.firstLoginDefaultBlueprint().isBlank())
+                            ? cfg.firstLoginDefaultBlueprint().trim()
+                            : null;
+                    islandManager.createIsland(pid, gm, defaultBp).thenAccept(created -> {
                         if (teleports != null && player.isOnline()) {
                             teleports.teleportToIsland(player, created, "default");
                         }

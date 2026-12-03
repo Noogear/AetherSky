@@ -97,6 +97,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     private volatile @Nullable IslandPoint configuredServerSpawn;
     private volatile @Nullable MessageBundle messages;
     private volatile @Nullable WorldManager worlds;
+    private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
 
     private record WarmupSession(
             String worldName,
@@ -135,6 +136,10 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     public void setWarmupDependencies(@Nullable MessageBundle messages, @Nullable WorldManager worlds) {
         this.messages = messages;
         this.worlds = worlds;
+    }
+
+    public void setFeedbackConfig(@Nullable Supplier<CoreConfig.FeedbackSection> feedbackConfig) {
+        this.feedbackConfig = feedbackConfig != null ? feedbackConfig : () -> CoreConfig.FeedbackSection.DEFAULTS;
     }
 
     public void loadServerSpawn(Map<String, String> systemMeta) {
@@ -194,6 +199,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         int radiusY = Math.max(1, Math.min(32, lifecycleConfig.get().safeTeleportSearchRadiusY()));
         int radiusXZ = Math.max(0, Math.min(16, lifecycleConfig.get().safeTeleportSearchRadiusXZ()));
         boolean fallbackPlatform = lifecycleConfig.get().createFallbackPlatformOnUnsafe();
+        CoreConfig.PlayerLifecycleSection cfg = lifecycleConfig.get();
 
         CompletableFuture<Optional<IslandPoint>> result = new CompletableFuture<>();
         world.getChunkAtAsync(bx >> 4, bz >> 4, true).whenComplete((chunk, err) -> {
@@ -202,16 +208,16 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 return;
             }
             scheduler.runAtLocation(target, () -> {
-                Location direct = scanVerticalColumn(world, bx, by, bz, radiusY, target.getYaw(), target.getPitch());
+                Location direct = scanVerticalColumn(world, bx, by, bz, radiusY, target.getYaw(), target.getPitch(), cfg);
                 if (direct != null) {
                     result.complete(Optional.of(IslandPoint.of(direct)));
                     return;
                 }
                 if (radiusXZ <= 0) {
-                    completeWithFallbackOrEmpty(world, bx, by, bz, target.getYaw(), target.getPitch(), fallbackPlatform, result);
+                    completeWithFallbackOrEmpty(world, bx, by, bz, target.getYaw(), target.getPitch(), fallbackPlatform, cfg, result);
                     return;
                 }
-                scanHorizontalSpiralAsync(world, bx, by, bz, radiusXZ, radiusY, target.getYaw(), target.getPitch(), fallbackPlatform, result);
+                scanHorizontalSpiralAsync(world, bx, by, bz, radiusXZ, radiusY, target.getYaw(), target.getPitch(), fallbackPlatform, cfg, result);
             });
         });
         return result;
@@ -227,6 +233,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             float yaw,
             float pitch,
             boolean fallbackPlatform,
+            CoreConfig.PlayerLifecycleSection cfg,
             CompletableFuture<Optional<IslandPoint>> result
     ) {
         List<int[]> offsets = buildSpiralOffsets(radiusXZ);
@@ -251,7 +258,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 result.complete(Optional.empty());
                 return;
             }
-            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform, chunkOrder, byChunk, 0, result);
+            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform, cfg, chunkOrder, byChunk, 0, result);
         });
     }
 
@@ -264,6 +271,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             float pitch,
             int radiusY,
             boolean fallbackPlatform,
+            CoreConfig.PlayerLifecycleSection cfg,
             List<Long> chunkOrder,
             Map<Long, List<int[]>> byChunk,
             int index,
@@ -272,7 +280,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         if (index >= chunkOrder.size()) {
             Location center = new Location(world, bx + 0.5, by, bz + 0.5, yaw, pitch);
             scheduler.runAtLocation(center, () ->
-                    completeWithFallbackOrEmpty(world, bx, by, bz, yaw, pitch, fallbackPlatform, result));
+                    completeWithFallbackOrEmpty(world, bx, by, bz, yaw, pitch, fallbackPlatform, cfg, result));
             return;
         }
         long ck = chunkOrder.get(index);
@@ -282,13 +290,13 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         Location anchor = new Location(world, (cx << 4) + 8, by, (cz << 4) + 8);
         scheduler.runAtLocation(anchor, () -> {
             for (int[] xz : coords) {
-                Location found = scanVerticalColumn(world, xz[0], by, xz[1], radiusY, yaw, pitch);
+                Location found = scanVerticalColumn(world, xz[0], by, xz[1], radiusY, yaw, pitch, cfg);
                 if (found != null) {
                     result.complete(Optional.of(IslandPoint.of(found)));
                     return;
                 }
             }
-            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform,
+            checkChunkColumnsSequentially(world, bx, by, bz, yaw, pitch, radiusY, fallbackPlatform, cfg,
                     chunkOrder, byChunk, index + 1, result);
         });
     }
@@ -301,6 +309,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             float yaw,
             float pitch,
             boolean fallbackPlatform,
+            CoreConfig.PlayerLifecycleSection cfg,
             CompletableFuture<Optional<IslandPoint>> result
     ) {
         if (!fallbackPlatform) {
@@ -308,11 +317,12 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             return;
         }
         int clampedY = Math.max(world.getMinHeight() + 2, Math.min(world.getMaxHeight() - 3, by));
-        Material platform = switch (world.getEnvironment()) {
+        Material defaultMat = switch (world.getEnvironment()) {
             case NETHER -> Material.NETHERRACK;
             case THE_END -> Material.END_STONE;
             default -> Material.COBBLESTONE;
         };
+        Material platform = resolveMaterial(cfg.fallbackPlatformMaterial(), defaultMat);
         world.getBlockAt(bx, clampedY - 1, bz).setType(platform, false);
         world.getBlockAt(bx, clampedY, bz).setType(Material.AIR, false);
         world.getBlockAt(bx, clampedY + 1, bz).setType(Material.AIR, false);
@@ -332,7 +342,15 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             CompletableFuture<Boolean> tpDone = new CompletableFuture<>();
             scheduler.runForEntity(entity, () ->
                             entity.teleportAsync(safe, PlayerTeleportEvent.TeleportCause.PLUGIN)
-                                    .whenComplete((ok, tpErr) -> tpDone.complete(tpErr == null && Boolean.TRUE.equals(ok))),
+                                    .whenComplete((ok, tpErr) -> {
+                                        boolean success = tpErr == null && Boolean.TRUE.equals(ok);
+                                        if (success && entity instanceof Player p) {
+                                            CoreConfig.FeedbackSection fb = feedbackConfig.get();
+                                            fb.teleportSuccessSound().playAt(p, safe);
+                                            fb.teleportParticle().spawn(safe.clone().add(0.0, 1.0, 0.0));
+                                        }
+                                        tpDone.complete(success);
+                                    }),
                     () -> tpDone.complete(false));
             return tpDone;
         });
@@ -361,7 +379,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         boolean bypass = player.hasPermission("aethersky.admin.bypass") || player.hasPermission("aethersky.bypass.warmup");
         if (cfg.preventTeleportWhenFalling() && !bypass && worlds != null
                 && worlds.isIslandWorld(player.getWorld().getName())
-                && player.getFallDistance() > 2.5f && !player.isFlying() && !player.isGliding()) {
+                && player.getFallDistance() > cfg.fallingThreshold() && !player.isFlying() && !player.isGliding()) {
             if (messages != null) {
                 messages.send(player, "teleport.blocked-falling");
             }
@@ -380,6 +398,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         if (messages != null) {
             messages.send(player, "teleport.warmup-start", Placeholder.unparsed("seconds", String.valueOf(warmupSec)));
         }
+        feedbackConfig.get().teleportWarmupSound().play(player);
         Location origin = player.getLocation();
         CompletableFuture<Boolean> result = new CompletableFuture<>();
         ScheduledTask task = scheduler.runForEntityLater(player, () -> {
@@ -410,6 +429,9 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMoveCancelWarmup(PlayerMoveEvent event) {
+        if (!lifecycleConfig.get().cancelWarmupOnMove()) {
+            return;
+        }
         UUID pid = event.getPlayer().getUniqueId();
         WarmupSession session = activeWarmups.get(pid);
         if (session == null) {
@@ -426,6 +448,9 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamageCancelWarmup(EntityDamageEvent event) {
+        if (!lifecycleConfig.get().cancelWarmupOnDamage()) {
+            return;
+        }
         if (event.getEntity() instanceof Player player && activeWarmups.containsKey(player.getUniqueId())) {
             cancelWarmup(player, true);
         }
@@ -445,6 +470,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         session.future().complete(false);
         if (notify && messages != null && player.isOnline()) {
             messages.send(player, "teleport.warmup-cancelled");
+            feedbackConfig.get().teleportCancelSound().play(player);
         }
     }
 
@@ -455,30 +481,69 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             int bz,
             int radiusY,
             float yaw,
-            float pitch
+            float pitch,
+            CoreConfig.PlayerLifecycleSection cfg
     ) {
-        if (isStandable(w, bx, by, bz)) {
+        if (isStandable(w, bx, by, bz, cfg)) {
             return new Location(w, bx + 0.5, by, bz + 0.5, yaw, pitch);
         }
         for (int dy = 1; dy <= radiusY; dy++) {
-            if (isStandable(w, bx, by + dy, bz)) {
+            if (isStandable(w, bx, by + dy, bz, cfg)) {
                 return new Location(w, bx + 0.5, by + dy, bz + 0.5, yaw, pitch);
             }
-            if (isStandable(w, bx, by - dy, bz)) {
+            if (isStandable(w, bx, by - dy, bz, cfg)) {
                 return new Location(w, bx + 0.5, by - dy, bz + 0.5, yaw, pitch);
             }
         }
         return null;
     }
 
-    private static boolean isStandable(World w, int x, int y, int z) {
+    private static boolean isStandable(World w, int x, int y, int z, CoreConfig.PlayerLifecycleSection cfg) {
         if (y <= w.getMinHeight() + 1 || y >= w.getMaxHeight() - 2) {
             return false;
         }
         Block below = w.getBlockAt(x, y - 1, z);
         Block feet = w.getBlockAt(x, y, z);
         Block head = w.getBlockAt(x, y + 1, z);
-        return isSafeBlockTriplet(below.getType(), feet.getType(), head.getType());
+        Set<Material> hazardFloors = resolveHazardSet(cfg.safeTeleportHazardFloors(), HAZARDOUS_FLOOR_MATERIALS);
+        Set<Material> hazardBody = resolveHazardSet(cfg.safeTeleportHazardBody(), HAZARDOUS_BODY_MATERIALS);
+        Material bType = below.getType();
+        Material fType = feet.getType();
+        Material hType = head.getType();
+        if (!bType.isSolid() || hazardFloors.contains(bType)) {
+            return false;
+        }
+        if (fType.isSolid() || hazardBody.contains(fType)) {
+            return false;
+        }
+        if (hType.isSolid() || hazardBody.contains(hType)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static Set<Material> resolveHazardSet(@Nullable List<String> rawList, Set<Material> defaults) {
+        if (rawList == null || rawList.isEmpty()) {
+            return defaults;
+        }
+        EnumSet<Material> parsed = EnumSet.noneOf(Material.class);
+        for (String name : rawList) {
+            if (name != null && !name.isBlank()) {
+                Material m = Material.matchMaterial(name.trim().toUpperCase(java.util.Locale.ROOT));
+                if (m != null) {
+                    parsed.add(m);
+                }
+            }
+        }
+        return parsed.isEmpty() ? defaults : parsed;
+    }
+
+    private static Material resolveMaterial(@Nullable String raw, Material fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        Material m = Material.matchMaterial(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        return (m != null && (org.bukkit.Bukkit.getServer() == null || m.isBlock())) ? m : fallback;
     }
 
     public static boolean isSafeBlockTriplet(Material below, Material feet, Material head) {

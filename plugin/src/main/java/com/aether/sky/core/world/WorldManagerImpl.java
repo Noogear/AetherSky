@@ -5,10 +5,13 @@ import com.aether.sky.api.world.WorldProvisioner;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.runtime.PaperRuntime;
 import com.aether.runtime.scheduler.AetherScheduler;
+import com.aether.sky.core.config.CoreConfig;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.GameRule;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
@@ -29,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * World provisioner and registry honoring Folia's multi-world limitation gracefully:
@@ -42,10 +46,15 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
     private final Map<String, String> worldToGameMode = new ConcurrentHashMap<>();
     private final Map<String, Set<String>> gameModeToWorlds = new ConcurrentHashMap<>();
     private final Map<String, Map<World.Environment, String>> gameModeEnvToWorld = new ConcurrentHashMap<>();
+    private volatile Supplier<CoreConfig.IslandDefaultsSection> islandDefaults = () -> CoreConfig.IslandDefaultsSection.DEFAULTS;
 
     public WorldManagerImpl(Plugin plugin) {
         this.scheduler = new AetherScheduler(plugin);
         this.logger = plugin.getComponentLogger();
+    }
+
+    public void setIslandDefaults(@Nullable Supplier<CoreConfig.IslandDefaultsSection> islandDefaults) {
+        this.islandDefaults = islandDefaults != null ? islandDefaults : () -> CoreConfig.IslandDefaultsSection.DEFAULTS;
     }
 
     public VoidChunkGenerator voidChunkGenerator() {
@@ -108,6 +117,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
         if (gm != null) {
             logger.info("Detected Skyblock world '{}' ({}) for game mode '{}'.",
                     name, event.getWorld().getEnvironment(), gm);
+            applyWorldDefaults(event.getWorld());
         }
     }
 
@@ -115,6 +125,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
     public CompletableFuture<World> ensureWorld(WorldSpec spec) {
         World existing = Bukkit.getWorld(spec.worldName());
         if (existing != null) {
+            applyWorldDefaults(existing);
             return CompletableFuture.completedFuture(existing);
         }
         if (PaperRuntime.isFolia()) {
@@ -128,7 +139,11 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
             CompletableFuture<World> forkFuture = FoliaWorldForkBridge.tryCreateWorldAsync(forkCreator);
             if (forkFuture != null) {
                 logger.info("Creating Skyblock world '{}' via Folia fork dynamic world API.", spec.worldName());
-                return forkFuture;
+                return forkFuture.whenComplete((w, e) -> {
+                    if (w != null) {
+                        applyWorldDefaults(w);
+                    }
+                });
             }
             logger.warn("Folia runtime detected and world '{}' is not loaded. "
                     + "Dynamic Bukkit.createWorld() is disabled on upstream Folia; pre-configure '{}' in bukkit.yml "
@@ -156,6 +171,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
                 if (created == null) {
                     future.completeExceptionally(new IllegalStateException("Failed to create world " + spec.worldName()));
                 } else {
+                    applyWorldDefaults(created);
                     future.complete(created);
                 }
             } catch (Throwable t) {
@@ -163,6 +179,40 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
             }
         });
         return future;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void applyWorldDefaults(@Nullable World world) {
+        if (world == null) {
+            return;
+        }
+        CoreConfig.IslandDefaultsSection defaults = islandDefaults.get();
+        String diffName = defaults.defaultWorldDifficulty();
+        if (diffName != null && !diffName.isBlank() && !"INHERIT".equalsIgnoreCase(diffName.trim())) {
+            try {
+                world.setDifficulty(Difficulty.valueOf(diffName.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException ignored) {
+                logger.warn("Unknown world difficulty '{}' in island-defaults.default-world-difficulty", diffName);
+            }
+        }
+        for (Map.Entry<String, String> entry : defaults.effectiveWorldGameRules().entrySet()) {
+            if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null) {
+                continue;
+            }
+            GameRule<?> rule = GameRule.getByName(entry.getKey().trim());
+            if (rule == null) {
+                continue;
+            }
+            String val = entry.getValue().trim();
+            if (rule.getType() == Boolean.class) {
+                world.setGameRule((GameRule<Boolean>) rule, Boolean.parseBoolean(val));
+            } else if (rule.getType() == Integer.class) {
+                try {
+                    world.setGameRule((GameRule<Integer>) rule, Integer.parseInt(val));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
     }
 
     @SuppressWarnings("UnstableApiUsage")

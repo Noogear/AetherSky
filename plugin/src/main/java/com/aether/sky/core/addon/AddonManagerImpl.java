@@ -65,6 +65,7 @@ public final class AddonManagerImpl implements AddonManager {
     private final AetherSkyProvider api;
     private final CommandRegistrar commands;
     private final ComponentLogger logger;
+    private final java.util.function.BooleanSupplier logConfigDiagnostics;
 
     private final Map<String, LoadedEntry> addons = new LinkedHashMap<>();
     private final Map<String, GameModeAddon> gameModes = new ConcurrentHashMap<>();
@@ -77,12 +78,25 @@ public final class AddonManagerImpl implements AddonManager {
             CommandRegistrar commands,
             ComponentLogger logger
     ) {
+        this(hostPlugin, addonsDir, baseConfigManager, api, commands, logger, () -> true);
+    }
+
+    public AddonManagerImpl(
+            Plugin hostPlugin,
+            Path addonsDir,
+            ConfigManager baseConfigManager,
+            AetherSkyProvider api,
+            CommandRegistrar commands,
+            ComponentLogger logger,
+            java.util.function.BooleanSupplier logConfigDiagnostics
+    ) {
         this.hostPlugin = hostPlugin;
         this.addonsDir = addonsDir;
         this.baseConfigManager = baseConfigManager;
         this.api = api;
         this.commands = commands;
         this.logger = logger;
+        this.logConfigDiagnostics = logConfigDiagnostics;
     }
 
     public void discoverAndLoadAll() {
@@ -156,7 +170,8 @@ public final class AddonManagerImpl implements AddonManager {
                     ResourceProvider.fromClassLoader(loader),
                     api,
                     commands,
-                    ComponentLogger.logger("AetherSky/" + desc.name())
+                    ComponentLogger.logger("AetherSky/" + desc.name()),
+                    logConfigDiagnostics
             );
             instance.attachContext(ctx);
             instance.onLoad(ctx);
@@ -285,7 +300,8 @@ public final class AddonManagerImpl implements AddonManager {
                 ResourceProvider.fromClassLoader(ownerPlugin.getClass().getClassLoader()),
                 api,
                 commands,
-                ownerPlugin.getComponentLogger()
+                ownerPlugin.getComponentLogger(),
+                logConfigDiagnostics
         );
         addon.attachContext(ctx);
         addon.onLoad(ctx);
@@ -433,6 +449,9 @@ public final class AddonManagerImpl implements AddonManager {
                 if (diag.hasErrors() || yml.id() == null || yml.id().isBlank() || yml.main() == null || yml.main().isBlank()) {
                     logger.error("Invalid addon.yml in {}: {}", jarPath.getFileName(), diag.formatAll());
                     return null;
+                }
+                if (diag.hasWarnings() && logConfigDiagnostics.getAsBoolean()) {
+                    logger.warn("Diagnostics in {}!/addon.yml:\n{}", jarPath.getFileName(), diag.formatAll());
                 }
                 String display = yml.name().isBlank() ? yml.id() : yml.name();
                 return new AddonDescription(

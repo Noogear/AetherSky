@@ -1,4 +1,11 @@
 # 空岛主控制面板
+# 占位符: {island}, {display_name}, {description}, {members_count}, {warps_count},
+#         {border_color}, {coops_count}, {bans_count}, {fly.enabled},
+#         {radius}, {max_radius}, {diameter}
+# 动作: call: teleport-home / call: toggle-fly / call: rename-island / call: describe-island /
+#       open: homes / open: members / open: permissions / open: settings / open: warps /
+#       open: border / open: biomes / open: coops / open: visitors / open: bans /
+#       open: templates / open: radius / open: reset / close
 title: '<lang:ui.main-title>'
 title-update: 0
 options:
@@ -10,19 +17,14 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#H#M#P#S#`'
-- '`#W#B#G#O#`'
-- '`#V#X#F#N#`'
-- '`#.T.D.R.#`'
-- '`####C####`'
+- '#########'
+- '#H#M#P#S#'
+- '#W#B#G#O#'
+- '#V#X#F#N#'
+- '##T#D#R##'
+- '####C####'
 icons:
   '#':
-    display:
-      material: GRAY_STAINED_GLASS_PANE
-      name: ' '
-      hide-tooltip: true
-  '.':
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '
@@ -138,22 +140,17 @@ icons:
       display:
         material: FEATHER
         glow: true
-        name: '<lang:ui.btn-fly>'
         lore:
         - '<lang:ui.state-enabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-fly'
-    - display:
-        material: GRAY_DYE
-        name: '<lang:ui.btn-fly>'
-        lore:
-        - '<lang:ui.state-disabled>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-fly'
+    display:
+      material: GRAY_DYE
+      name: '<lang:ui.btn-fly>'
+      lore:
+      - '<lang:ui.state-disabled>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-fly'
   'N':
     display:
       material: NAME_TAG

@@ -351,11 +351,12 @@ final class ClassicPermissionSubcommands {
             return 1;
         }
         Island isl = islOpt.get();
+        String cmd = "/" + h.addon.primaryCommand();
         messages.send(p, "role.list-header");
         messages.send(p, "role.owner-entry",
                 Placeholder.unparsed("owner", h.resolveDisplayName(isl.owner())),
                 Placeholder.component("members", messages.render(p.locale(), "role.members-button")
-                        .clickEvent(ClickEvent.runCommand("/is members"))));
+                        .clickEvent(ClickEvent.runCommand(cmd + " members"))));
         isl.membership().roles().stream()
                 .sorted(Comparator.comparingInt(IslandRole::priority).reversed())
                 .forEach(role -> messages.send(p, "role.list-entry",
@@ -363,18 +364,18 @@ final class ClassicPermissionSubcommands {
                         Placeholder.unparsed("priority", String.valueOf(role.priority())),
                         Placeholder.component("template", resolveTemplateLabel(p.locale(), role.linkedTemplateId(), "common.role-custom")),
                         Placeholder.component("inspect", messages.render(p.locale(), "role.inspect-button")
-                                .clickEvent(ClickEvent.runCommand("/is role info " + role.name())))));
+                                .clickEvent(ClickEvent.runCommand(cmd + " role info " + role.name())))));
         IslandCoopPolicy policy = api.islands().getEffectiveCoopPolicy(isl);
         messages.send(p, "role.coop-entry",
                 Placeholder.unparsed("template", policy.defaultTemplateKey() != null ? policy.defaultTemplateKey() : "roles/coop"),
                 Placeholder.component("duration", h.formatMinutesComponent(p.locale(), policy.defaultDurationMinutes())),
                 Placeholder.component("owner_offline", h.boolComponent(p.locale(), Boolean.TRUE.equals(policy.revokeOnOwnerOffline()))),
                 Placeholder.component("team_offline", h.boolComponent(p.locale(), Boolean.TRUE.equals(policy.revokeOnAllMembersOffline()))),
-                Placeholder.component("manage", messages.render(p.locale(), "role.manage-button").clickEvent(ClickEvent.runCommand("/is coop list"))),
-                Placeholder.component("policy", messages.render(p.locale(), "role.policy-button").clickEvent(ClickEvent.runCommand("/is coop policy"))));
+                Placeholder.component("manage", messages.render(p.locale(), "role.manage-button").clickEvent(ClickEvent.runCommand(cmd + " coop list"))),
+                Placeholder.component("policy", messages.render(p.locale(), "role.policy-button").clickEvent(ClickEvent.runCommand(cmd + " coop policy"))));
         messages.send(p, "role.guest-entry",
                 Placeholder.component("template", resolveTemplateLabel(p.locale(), isl.guestLinkedTemplateId(), "common.role-custom")),
-                Placeholder.component("inspect", messages.render(p.locale(), "role.inspect-button").clickEvent(ClickEvent.runCommand("/is guest list"))));
+                Placeholder.component("inspect", messages.render(p.locale(), "role.inspect-button").clickEvent(ClickEvent.runCommand(cmd + " guest list"))));
         return 1;
     }
 
@@ -403,14 +404,15 @@ final class ClassicPermissionSubcommands {
         messages.send(p, "role.info-header",
                 Placeholder.unparsed("role", role.name()),
                 Placeholder.component("group", h.localizedGroupName(p.locale(), group)));
-        p.sendMessage(h.renderGroupTabs(p, "/is role info " + role.name(), group, false));
+        String cmd = "/" + h.addon.primaryCommand();
+        p.sendMessage(h.renderGroupTabs(p, cmd + " role info " + role.name(), group, false));
         for (IslandPermission perm : api.permissions().allPermissions()) {
             if (perm.group().equals(group)) {
                 TriState state = islOpt.get().permissions().getRolePermission(role.id(), perm);
                 messages.send(p, "role.info-entry",
                         Placeholder.component("perm", h.localizedPermissionName(p.locale(), perm)),
                         Placeholder.component("state", h.triStateComponent(p.locale(), state)),
-                        Placeholder.component("buttons", CommandHelpers.triStateButtons("/is role set " + role.name() + " " + perm.key().getKey(), state)));
+                        Placeholder.component("buttons", h.triStateButtons(p.locale(), cmd + " role set " + role.name() + " " + perm.key().getKey(), state)));
             }
         }
         return 1;
@@ -424,7 +426,8 @@ final class ClassicPermissionSubcommands {
         }
         FlagGroup group = h.resolveGroup(groupKey, false);
         messages.send(p, "guest.list-header", Placeholder.component("group", h.localizedGroupName(p.locale(), group)));
-        p.sendMessage(h.renderGroupTabs(p, "/is guest list", group, false));
+        String cmd = "/" + h.addon.primaryCommand();
+        p.sendMessage(h.renderGroupTabs(p, cmd + " guest list", group, false));
         for (IslandPermission perm : api.permissions().allPermissions()) {
             if (perm.group().equals(group)) {
                 TriState state = islOpt.get().permissions().getGuestPermission(perm);
@@ -432,7 +435,7 @@ final class ClassicPermissionSubcommands {
                         Placeholder.component("perm", h.localizedPermissionName(p.locale(), perm)),
                         Placeholder.component("state", h.triStateComponent(p.locale(), state)),
                         Placeholder.component("default", messages.render(p.locale(), perm.defaultGuest() ? "common.state-allow" : "common.state-deny")),
-                        Placeholder.component("buttons", CommandHelpers.triStateButtons("/is guest set " + perm.key().getKey(), state)));
+                        Placeholder.component("buttons", h.triStateButtons(p.locale(), cmd + " guest set " + perm.key().getKey(), state)));
             }
         }
         return 1;
@@ -476,7 +479,8 @@ final class ClassicPermissionSubcommands {
         messages.send(p, "member.perm-header",
                 Placeholder.unparsed("player", h.resolveDisplayName(targetId)),
                 Placeholder.component("group", h.localizedGroupName(p.locale(), group)));
-        p.sendMessage(h.renderGroupTabs(p, "/is member perm " + targetName, group, false));
+        String cmd = "/" + h.addon.primaryCommand();
+        p.sendMessage(h.renderGroupTabs(p, cmd + " member perm " + targetName, group, false));
         for (IslandPermission perm : api.permissions().allPermissions()) {
             if (perm.group().equals(group)) {
                 TriState override = isl.permissions().getMemberOverride(targetId, perm);
@@ -485,7 +489,7 @@ final class ClassicPermissionSubcommands {
                         Placeholder.component("perm", h.localizedPermissionName(p.locale(), perm)),
                         Placeholder.component("state", h.triStateComponent(p.locale(), override)),
                         Placeholder.component("effective", messages.render(p.locale(), eff ? "common.state-allow" : "common.state-deny")),
-                        Placeholder.component("buttons", CommandHelpers.triStateButtons("/is member set " + targetName + " " + perm.key().getKey(), override)));
+                        Placeholder.component("buttons", h.triStateButtons(p.locale(), cmd + " member set " + targetName + " " + perm.key().getKey(), override)));
             }
         }
         return 1;
@@ -537,7 +541,7 @@ final class ClassicPermissionSubcommands {
 
     private void sendTemplateListEntry(Player p, PermissionTemplate tpl, String key) {
         Component viewBtn = messages.render(p.locale(), "template.view-button")
-                .clickEvent(ClickEvent.runCommand("/is template info " + tpl.key()));
+                .clickEvent(ClickEvent.runCommand("/" + h.addon.primaryCommand() + " template info " + tpl.key()));
         messages.send(p, key,
                 Placeholder.unparsed("key", tpl.key()),
                 Placeholder.unparsed("scope", tpl.scope().name()),
@@ -553,7 +557,7 @@ final class ClassicPermissionSubcommands {
         }
         PermissionTemplate tpl = tplOpt.get();
         if (tpl.source() == TemplateSource.SERVER_PRESET) {
-            messages.send(p, "template.preset-protected");
+            messages.send(p, "template.preset-protected", Placeholder.unparsed("command", h.addon.primaryCommand()));
             return null;
         }
         if (!p.getUniqueId().equals(tpl.ownerId())) {
@@ -607,11 +611,12 @@ final class ClassicPermissionSubcommands {
         boolean forSettings = tpl.scope() == TemplateScope.SETTING;
         FlagGroup group = h.resolveGroup(groupKey, forSettings);
         boolean editable = tpl.source() == TemplateSource.PLAYER_CUSTOM && p.getUniqueId().equals(tpl.ownerId());
+        String cmd = "/" + h.addon.primaryCommand();
         Component actions = Component.empty();
         if (!editable) {
             String shortName = tpl.key().contains("/") ? tpl.key().substring(tpl.key().lastIndexOf('/') + 1) : tpl.key();
             actions = messages.render(p.locale(), "template.clone-button")
-                    .clickEvent(ClickEvent.runCommand("/is template create custom_" + shortName + " "
+                    .clickEvent(ClickEvent.runCommand(cmd + " template create custom_" + shortName + " "
                             + tpl.scope().name().toLowerCase(Locale.ROOT) + " " + tpl.key()));
         }
         messages.send(p, "template.info-header",
@@ -620,7 +625,7 @@ final class ClassicPermissionSubcommands {
                 Placeholder.unparsed("source", tpl.source().name()),
                 Placeholder.component("group", h.localizedGroupName(p.locale(), group)),
                 Placeholder.component("actions", actions));
-        p.sendMessage(h.renderGroupTabs(p, "/is template info " + tpl.key(), group, forSettings));
+        p.sendMessage(h.renderGroupTabs(p, cmd + " template info " + tpl.key(), group, forSettings));
 
         if (forSettings) {
             for (IslandSetting s : api.permissions().allSettings()) {
@@ -641,7 +646,7 @@ final class ClassicPermissionSubcommands {
     private void sendTemplateFlagLine(Player p, PermissionTemplate tpl, NamespacedKey key, Component label, boolean editable) {
         TriState state = tpl.entries().getOrDefault(key, TriState.INHERIT);
         if (editable) {
-            Component buttons = CommandHelpers.triStateButtons("/is template set " + tpl.key() + " " + key.getKey(), state);
+            Component buttons = h.triStateButtons(p.locale(), "/" + h.addon.primaryCommand() + " template set " + tpl.key() + " " + key.getKey(), state);
             messages.send(p, "template.info-entry",
                     Placeholder.component("flag", label),
                     Placeholder.component("state", h.triStateComponent(p.locale(), state)),
@@ -780,8 +785,9 @@ final class ClassicPermissionSubcommands {
             return 1;
         }
         FlagGroup group = h.resolveGroup(groupKey, true);
+        String cmd = "/" + h.addon.primaryCommand();
         messages.send(p, "setting.list-header", Placeholder.component("group", h.localizedGroupName(p.locale(), group)));
-        p.sendMessage(h.renderGroupTabs(p, "/is setting list", group, true));
+        p.sendMessage(h.renderGroupTabs(p, cmd + " setting list", group, true));
         for (IslandSetting setting : api.permissions().allSettings()) {
             if (!setting.group().equals(group)) {
                 continue;
@@ -791,7 +797,7 @@ final class ClassicPermissionSubcommands {
                     Placeholder.component("setting", h.localizedSettingName(p.locale(), setting)),
                     Placeholder.component("state", messages.render(p.locale(), val ? "setting.state-on" : "setting.state-off")),
                     Placeholder.component("toggle", messages.render(p.locale(), "setting.toggle-button")
-                            .clickEvent(ClickEvent.runCommand("/is setting set " + setting.key().getKey() + " " + (!val)))));
+                            .clickEvent(ClickEvent.runCommand(cmd + " setting set " + setting.key().getKey() + " " + (!val)))));
         }
         return 1;
     }

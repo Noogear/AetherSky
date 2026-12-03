@@ -1,5 +1,6 @@
 package com.aether.sky.dist;
 
+import com.aether.database.DatabaseMavenArtifacts;
 import com.aether.runtime.loader.AbstractAetherPluginLoader;
 import io.papermc.paper.plugin.loader.library.impl.MavenLibraryResolver;
 
@@ -11,8 +12,7 @@ public final class AetherSkyLoader extends AbstractAetherPluginLoader {
 
     @Override
     protected void configureLibraries(MavenLibraryResolver resolver) {
-        addHikari(resolver);
-        addStandardSqlDrivers(resolver);
-        addPostgreSql(resolver);
+        addArtifactExcludingSlf4j(resolver, DatabaseMavenArtifacts.HIKARI);
+        addArtifacts(resolver, DatabaseMavenArtifacts.ALL_SQL_DRIVERS);
     }
 }

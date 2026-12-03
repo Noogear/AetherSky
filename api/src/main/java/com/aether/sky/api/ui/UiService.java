@@ -83,7 +83,8 @@ public interface UiService {
     void openCreateMenu(Player player, GameModeAddon gameMode);
 
     default void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
-        player.performCommand("is reset");
+        String cmd = gameMode != null ? gameMode.primaryCommand() : "is";
+        player.performCommand(cmd + " reset");
     }
 
     void openMembersMenu(Player player, Island island);

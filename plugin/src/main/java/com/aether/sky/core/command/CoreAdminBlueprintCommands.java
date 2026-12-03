@@ -1,6 +1,6 @@
 package com.aether.sky.core.command;
 
-import com.aether.runtime.inventory.InventoryDrops;
+import com.aether.item.InventoryDrops;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.world.SchematicPasteOptions;
@@ -87,24 +87,41 @@ final class CoreAdminBlueprintCommands {
                 .then(Commands.literal("paste")
                         .then(Commands.argument("name", StringArgumentType.word())
                                 .suggests(schemFiles)
-                                .executes(ctx -> schemPaste(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"), 0, true, true, true))
+                                .executes(ctx -> {
+                                    var bp = core.config().effectiveBlueprints();
+                                    return schemPaste(core, ctx.getSource().getSender(),
+                                            StringArgumentType.getString(ctx, "name"),
+                                            bp.defaultRotationDegrees(), bp.defaultIgnoreAir(),
+                                            bp.defaultCopyEntities(), bp.defaultCopyBiomes());
+                                })
                                 .then(Commands.argument("rotation", IntegerArgumentType.integer(0, 270))
                                         .suggests(rotations)
-                                        .executes(ctx -> schemPaste(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "name"),
-                                                IntegerArgumentType.getInteger(ctx, "rotation"), true, true, true))
+                                        .executes(ctx -> {
+                                            var bp = core.config().effectiveBlueprints();
+                                            return schemPaste(core, ctx.getSource().getSender(),
+                                                    StringArgumentType.getString(ctx, "name"),
+                                                    IntegerArgumentType.getInteger(ctx, "rotation"),
+                                                    bp.defaultIgnoreAir(), bp.defaultCopyEntities(), bp.defaultCopyBiomes());
+                                        })
                                         .then(Commands.argument("ignoreAir", BoolArgumentType.bool())
-                                                .executes(ctx -> schemPaste(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "name"),
-                                                        IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                        BoolArgumentType.getBool(ctx, "ignoreAir"), true, true))
+                                                .executes(ctx -> {
+                                                    var bp = core.config().effectiveBlueprints();
+                                                    return schemPaste(core, ctx.getSource().getSender(),
+                                                            StringArgumentType.getString(ctx, "name"),
+                                                            IntegerArgumentType.getInteger(ctx, "rotation"),
+                                                            BoolArgumentType.getBool(ctx, "ignoreAir"),
+                                                            bp.defaultCopyEntities(), bp.defaultCopyBiomes());
+                                                })
                                                 .then(Commands.argument("copyEntities", BoolArgumentType.bool())
-                                                        .executes(ctx -> schemPaste(core, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "name"),
-                                                                IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                                BoolArgumentType.getBool(ctx, "ignoreAir"),
-                                                                BoolArgumentType.getBool(ctx, "copyEntities"), true))
+                                                        .executes(ctx -> {
+                                                            var bp = core.config().effectiveBlueprints();
+                                                            return schemPaste(core, ctx.getSource().getSender(),
+                                                                    StringArgumentType.getString(ctx, "name"),
+                                                                    IntegerArgumentType.getInteger(ctx, "rotation"),
+                                                                    BoolArgumentType.getBool(ctx, "ignoreAir"),
+                                                                    BoolArgumentType.getBool(ctx, "copyEntities"),
+                                                                    bp.defaultCopyBiomes());
+                                                        })
                                                         .then(Commands.argument("copyBiomes", BoolArgumentType.bool())
                                                                 .executes(ctx -> schemPaste(core, ctx.getSource().getSender(),
                                                                         StringArgumentType.getString(ctx, "name"),

@@ -1,6 +1,7 @@
 package com.aether.sky.core.world;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.config.paper.PaperCodecs;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.visual.VisualService;
@@ -55,7 +56,6 @@ public final class SchematicCaptureService implements Listener {
 
     private static final String SELECTION_OVERLAY_KEY = "schem_selection";
     private static final double LINE_RADIUS = 0.12;
-    private static final double PARTICLE_DENSITY = 3.0;
 
     private final Path schematicsDir;
     private final Supplier<WorldEditEngine> engineSupplier;
@@ -369,27 +369,32 @@ public final class SchematicCaptureService implements Listener {
         double y2 = Math.max(p1.getBlockY(), p2.getBlockY()) + 1.0;
         double z2 = Math.max(p1.getBlockZ(), p2.getBlockZ()) + 1.0;
 
-        Particle.DustOptions aqua = new Particle.DustOptions(Color.fromRGB(0, 180, 255), 1.0f);
+        CoreConfig.BlueprintSection bpCfg = blueprintConfig.get();
+        int edgeRgb = PaperCodecs.decodeArgbColor(bpCfg.selectionEdgeParticleColor(), 0xFF00B4FF) & 0x00FFFFFF;
+        int originRgb = PaperCodecs.decodeArgbColor(bpCfg.selectionOriginParticleColor(), 0xFF55FF55) & 0x00FFFFFF;
+        double density = Math.max(0.5, Math.min(10.0, bpCfg.selectionEdgeParticleDensity()));
+        Particle.DustOptions edgeDust = new Particle.DustOptions(Color.fromRGB(edgeRgb), 1.0f);
         // Dominion-style 12-edge bulk spawnParticle calls (zero per-block loops)
-        spawnEdge(player, x1, y1, z1, x2, y1, z1, aqua);
-        spawnEdge(player, x1, y1, z2, x2, y1, z2, aqua);
-        spawnEdge(player, x1, y1, z1, x1, y1, z2, aqua);
-        spawnEdge(player, x2, y1, z1, x2, y1, z2, aqua);
+        spawnEdge(player, x1, y1, z1, x2, y1, z1, edgeDust, density);
+        spawnEdge(player, x1, y1, z2, x2, y1, z2, edgeDust, density);
+        spawnEdge(player, x1, y1, z1, x1, y1, z2, edgeDust, density);
+        spawnEdge(player, x2, y1, z1, x2, y1, z2, edgeDust, density);
 
-        spawnEdge(player, x1, y2, z1, x2, y2, z1, aqua);
-        spawnEdge(player, x1, y2, z2, x2, y2, z2, aqua);
-        spawnEdge(player, x1, y2, z1, x1, y2, z2, aqua);
-        spawnEdge(player, x2, y2, z1, x2, y2, z2, aqua);
+        spawnEdge(player, x1, y2, z1, x2, y2, z1, edgeDust, density);
+        spawnEdge(player, x1, y2, z2, x2, y2, z2, edgeDust, density);
+        spawnEdge(player, x1, y2, z1, x1, y2, z2, edgeDust, density);
+        spawnEdge(player, x2, y2, z1, x2, y2, z2, edgeDust, density);
 
-        spawnEdge(player, x1, y1, z1, x1, y2, z1, aqua);
-        spawnEdge(player, x2, y1, z1, x2, y2, z1, aqua);
-        spawnEdge(player, x1, y1, z2, x1, y2, z2, aqua);
-        spawnEdge(player, x2, y1, z2, x2, y2, z2, aqua);
+        spawnEdge(player, x1, y1, z1, x1, y2, z1, edgeDust, density);
+        spawnEdge(player, x2, y1, z1, x2, y2, z1, edgeDust, density);
+        spawnEdge(player, x1, y1, z2, x1, y2, z2, edgeDust, density);
+        spawnEdge(player, x2, y1, z2, x2, y2, z2, edgeDust, density);
 
         Location origin = originMap.get(player.getUniqueId());
         if (origin != null && origin.getWorld() != null && origin.getWorld().equals(player.getWorld())) {
             player.spawnParticle(Particle.DUST, origin.getBlockX() + 0.5, origin.getBlockY() + 0.5,
-                    origin.getBlockZ() + 0.5, 4, 0.25, 0.25, 0.25, 0, new Particle.DustOptions(Color.LIME, 1.3f));
+                    origin.getBlockZ() + 0.5, 4, 0.25, 0.25, 0.25, 0,
+                    new Particle.DustOptions(Color.fromRGB(originRgb), 1.3f));
         }
     }
 
@@ -401,7 +406,8 @@ public final class SchematicCaptureService implements Listener {
             double ex,
             double ey,
             double ez,
-            Particle.DustOptions dust
+            Particle.DustOptions dust,
+            double density
     ) {
         double dx = ex - sx;
         double dy = ey - sy;
@@ -410,7 +416,7 @@ public final class SchematicCaptureService implements Listener {
         if (len < 0.001) {
             return;
         }
-        int count = Math.max(1, (int) Math.min(200, Math.ceil(len * PARTICLE_DENSITY)));
+        int count = Math.max(1, (int) Math.min(200, Math.ceil(len * density)));
         double cx = (sx + ex) / 2.0;
         double cy = (sy + ey) / 2.0;
         double cz = (sz + ez) / 2.0;

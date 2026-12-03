@@ -9,8 +9,12 @@ dependencies {
     implementation(libs.aether.config.yaml)
     implementation(libs.aether.hook)
     implementation(libs.aether.common)
+    implementation(libs.aether.loop)
     implementation(libs.aether.runtime)
     implementation(libs.aether.database)
+    implementation(libs.hikaricp) {
+        exclude(group = "org.slf4j", module = "slf4j-api")
+    }
     implementation(libs.aether.command)
     implementation(libs.aether.item)
     implementation(libs.aether.gui)
@@ -69,7 +73,7 @@ extra["aetherRelocatePrefix"] = "com.aether.sky"
 extra["aetherMainClass"] = "com.aether.sky.dist.AetherSkyPlugin"
 extra["aetherLoaderClass"] = "com.aether.sky.dist.AetherSkyLoader"
 extra["aetherLoaderExclude"] = "com/aether/sky/dist/AetherSkyLoader*"
-extra["aetherRelocatePackages"] = listOf("common", "runtime", "database", "hook", "command", "item", "gui", "hologram", "packet")
+extra["aetherRelocatePackages"] = listOf("common", "loop", "runtime", "database", "hook", "command", "item", "gui", "hologram", "packet")
 extra["aetherIncludeSparrow"] = true
 extra["aetherSlimProjects"] = listOf(":api")
 extra["aetherMergeServiceFiles"] = true

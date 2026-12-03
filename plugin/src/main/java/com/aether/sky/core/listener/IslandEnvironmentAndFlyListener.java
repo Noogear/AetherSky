@@ -72,6 +72,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
     private final ProtectionHelper helper;
     private final Supplier<CoreConfig.LimitsSection> limitsConfig;
     private final Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
+    private volatile Supplier<CoreConfig.ProtectionSection> protectionConfig = () -> CoreConfig.ProtectionSection.DEFAULTS;
     private final Set<UUID> managedFlyPlayers = ConcurrentHashMap.newKeySet();
     private volatile Predicate<UUID> afkChecker = id -> false;
     private volatile QuotaResolver quotaResolver = QuotaResolver.NOOP;
@@ -99,6 +100,10 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
 
     public void setQuotaResolver(@Nullable QuotaResolver quotaResolver) {
         this.quotaResolver = quotaResolver != null ? quotaResolver : QuotaResolver.NOOP;
+    }
+
+    public void setProtectionConfig(@Nullable Supplier<CoreConfig.ProtectionSection> protectionConfig) {
+        this.protectionConfig = protectionConfig != null ? protectionConfig : () -> CoreConfig.ProtectionSection.DEFAULTS;
     }
 
     public void setProfiler(@Nullable CoreProfiler profiler) {
@@ -194,9 +199,9 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
             return;
         }
         if (island.permissions().getSetting(BuiltInSettings.TIME_LOCK_DAY)) {
-            player.setPlayerTime(6000L, false);
+            player.setPlayerTime(protectionConfig.get().timeLockDayTicks(), false);
         } else if (island.permissions().getSetting(BuiltInSettings.TIME_LOCK_NIGHT)) {
-            player.setPlayerTime(18000L, false);
+            player.setPlayerTime(protectionConfig.get().timeLockNightTicks(), false);
         } else {
             player.resetPlayerTime();
         }
@@ -357,7 +362,7 @@ public final class IslandEnvironmentAndFlyListener implements Listener {
             return;
         }
         CoreConfig.PlayerLifecycleSection lifecycle = lifecycleConfig.get();
-        if (player.getFallDistance() > 2.5f && !player.isFlying() && !player.isGliding()
+        if (player.getFallDistance() > lifecycle.fallingThreshold() && !player.isFlying() && !player.isGliding()
                 && matchesCommand(cmd, lifecycle.fallingBlockedCommands())) {
             event.setCancelled(true);
             messages.send(player, "protection.command-blocked-falling");

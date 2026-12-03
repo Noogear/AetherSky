@@ -189,9 +189,7 @@ final class SkyMenuDataSources implements MenuModule {
         }
         String formattedCost = "";
         if (cfg.showBlueprintCostInLore() && bundle.cost() > 0.0) {
-            formattedCost = ui.provider.economy().isAvailable()
-                    ? ui.provider.economy().format(bundle.cost())
-                    : String.format(Locale.ROOT, "%.2f", bundle.cost());
+            formattedCost = ui.formatMoney(bundle.cost());
             metaLore.add("<lang:ui.lore-blueprint-cost>");
         }
         boolean hasPerm = !bundle.requirePermission()

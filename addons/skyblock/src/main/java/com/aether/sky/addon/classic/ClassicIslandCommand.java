@@ -74,7 +74,7 @@ final class ClassicIslandCommand {
         ClassicSocialSubcommands social = new ClassicSocialSubcommands(h);
         ClassicPermissionSubcommands perms = new ClassicPermissionSubcommands(h);
 
-        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("is")
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal(addon.primaryCommand())
                 .requires(src -> src.getSender() instanceof Player)
                 .executes(c -> openPanelOrHome(c.getSource()))
                 .then(Commands.literal("panel").executes(c -> openPanel(c.getSource())))
@@ -180,7 +180,7 @@ final class ClassicIslandCommand {
                 .then(perms.buildTemplateSubcommand())
                 .then(perms.buildSettingSubcommand());
 
-        ctx.commands().register(root, "Classic Skyblock island command", addon.config().effectiveCommandAliases());
+        ctx.commands().register(root, addon.config().effectiveCommandDescription(), addon.config().effectiveCommandAliases());
     }
 
     private int openPanelOrHome(CommandSourceStack src) {
@@ -190,7 +190,7 @@ final class ClassicIslandCommand {
             if (api.ui().isAvailable()) {
                 api.ui().openCreateMenu(p, addon);
             } else {
-                messages.send(p, "root.no-island");
+                messages.send(p, "root.no-island", Placeholder.unparsed("command", addon.primaryCommand()));
             }
             return 1;
         }
@@ -213,7 +213,7 @@ final class ClassicIslandCommand {
                 api.ui().openCreateMenu(p, addon);
             }
         } else if (isl.isEmpty()) {
-            messages.send(p, "root.no-island");
+            messages.send(p, "root.no-island", Placeholder.unparsed("command", addon.primaryCommand()));
         } else {
             return showInfo(src);
         }
@@ -223,7 +223,7 @@ final class ClassicIslandCommand {
     private int openCreateMenu(CommandSourceStack src) {
         Player p = (Player) src.getSender();
         if (api.spatial().getIslandByMember(p.getUniqueId(), addon.gameModeId()).isPresent()) {
-            messages.send(p, "create.already-has-island");
+            messages.send(p, "create.already-has-island", Placeholder.unparsed("command", addon.primaryCommand()));
             return 1;
         }
         if (api.ui().isAvailable()) {
@@ -277,14 +277,15 @@ final class ClassicIslandCommand {
     private int createIsland(CommandSourceStack src, @Nullable String schem) {
         Player p = (Player) src.getSender();
         if (api.spatial().getIslandByMember(p.getUniqueId(), addon.gameModeId()).isPresent()) {
-            messages.send(p, "create.already-has-island");
+            messages.send(p, "create.already-has-island", Placeholder.unparsed("command", addon.primaryCommand()));
             return 1;
         }
         if (!p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
             long rem = api.cooldowns().remainingSeconds(p.getUniqueId(), "classic:create");
             if (rem > 0L) {
+                String actionLabel = messages.raw(p.locale(), "actions.create");
                 messages.send(p, "common.cooldown",
-                        Placeholder.unparsed("action", "create"),
+                        Placeholder.unparsed("action", actionLabel.isEmpty() ? "create" : actionLabel),
                         Placeholder.unparsed("seconds", String.valueOf(rem)));
                 return 1;
             }
@@ -349,9 +350,11 @@ final class ClassicIslandCommand {
         }
         if (api.ui().isAvailable()) {
             api.ui().openConfirm(p, messages.render(p.locale(), "reset.confirm-title"),
-                    messages.render(p.locale(), "reset.confirm-prompt"), () -> resetIsland(src, resolved));
+                    messages.render(p.locale(), "reset.confirm-prompt",
+                            Placeholder.unparsed("command", addon.primaryCommand())),
+                    () -> resetIsland(src, resolved));
         } else {
-            messages.send(p, "reset.confirm-prompt");
+            messages.send(p, "reset.confirm-prompt", Placeholder.unparsed("command", addon.primaryCommand()));
         }
         return 1;
     }
@@ -363,9 +366,11 @@ final class ClassicIslandCommand {
         }
         if (api.ui().isAvailable()) {
             api.ui().openConfirm(p, messages.render(p.locale(), "delete.confirm-title"),
-                    messages.render(p.locale(), "delete.confirm-prompt"), () -> deleteIsland(src));
+                    messages.render(p.locale(), "delete.confirm-prompt",
+                            Placeholder.unparsed("command", addon.primaryCommand())),
+                    () -> deleteIsland(src));
         } else {
-            messages.send(p, "delete.confirm-prompt");
+            messages.send(p, "delete.confirm-prompt", Placeholder.unparsed("command", addon.primaryCommand()));
         }
         return 1;
     }
@@ -383,8 +388,9 @@ final class ClassicIslandCommand {
         if (!p.hasPermission(CommandHelpers.BYPASS_PERMISSION)) {
             long rem = api.cooldowns().remainingSeconds(p.getUniqueId(), "classic:reset");
             if (rem > 0L) {
+                String actionLabel = messages.raw(p.locale(), "actions.reset");
                 messages.send(p, "common.cooldown",
-                        Placeholder.unparsed("action", "reset"),
+                        Placeholder.unparsed("action", actionLabel.isEmpty() ? "reset" : actionLabel),
                         Placeholder.unparsed("seconds", String.valueOf(rem)));
                 return 1;
             }
@@ -474,7 +480,7 @@ final class ClassicIslandCommand {
             messages.send(p, "home.max-homes", Placeholder.unparsed("max", String.valueOf(maxHomes)));
             return 1;
         }
-        api.islands().setHome(isl, home, IslandPoint.of(p.getLocation())).whenComplete((v, err) -> {
+        api.islands().setHome(isl, home, IslandPoint.of(p.getLocation()), p.getUniqueId()).whenComplete((v, err) -> {
             if (err != null) {
                 String funds = CommandHelpers.extractCauseValue(err, "INSUFFICIENT_FUNDS:");
                 if (funds != null) {
@@ -572,7 +578,8 @@ final class ClassicIslandCommand {
                     Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())),
                     Placeholder.unparsed("diameter", String.valueOf(isl.geometry().protectionRadius() * 2 + 1)),
                     Placeholder.unparsed("members", String.valueOf(isl.membership().members().size() + 1)),
-                    Placeholder.unparsed("max_members", String.valueOf(addon.config().maxMembers())));
+                    Placeholder.unparsed("max_members", String.valueOf(addon.config().maxMembers())),
+                    Placeholder.unparsed("command", addon.primaryCommand()));
         });
         return 1;
     }
@@ -599,7 +606,7 @@ final class ClassicIslandCommand {
             if (api.ui().isAvailable()) {
                 api.ui().openBiomeMenu(p, isl);
             } else {
-                messages.send(p, "biome.specify");
+                messages.send(p, "biome.specify", Placeholder.unparsed("command", addon.primaryCommand()));
             }
         });
         return 1;
@@ -618,7 +625,7 @@ final class ClassicIslandCommand {
             messages.send(p, "biome.unknown", Placeholder.unparsed("biome", biomeRaw));
             return 1;
         }
-        api.islands().setBiome(isl.get(), biome).whenComplete((v, err) -> {
+        api.islands().setBiome(isl.get(), biome, org.bukkit.World.Environment.NORMAL, p.getUniqueId()).whenComplete((v, err) -> {
             if (err != null) {
                 String funds = CommandHelpers.extractCauseValue(err, "INSUFFICIENT_FUNDS:");
                 if (funds != null) {
@@ -688,12 +695,12 @@ final class ClassicIslandCommand {
                 Placeholder.unparsed("remaining", String.valueOf(remaining)));
         double unitCost = cur < bounds.max() ? api.islands().radiusChangeCost(isl, cur + 1) : 0.0;
         if (unitCost > 0.0) {
-            String fmt = api.economy().isAvailable()
-                    ? api.economy().format(unitCost)
-                    : String.format(Locale.ROOT, "%.2f", unitCost);
-            messages.send(p, "radius.cost-line", Placeholder.unparsed("cost", fmt));
+            String fmt = api.economy().format(unitCost);
+            messages.send(p, "radius.cost-line",
+                    Placeholder.unparsed("cost", fmt),
+                    Placeholder.unparsed("command", addon.primaryCommand()));
         } else {
-            messages.send(p, "radius.free-line");
+            messages.send(p, "radius.free-line", Placeholder.unparsed("command", addon.primaryCommand()));
         }
     }
 
@@ -712,7 +719,7 @@ final class ClassicIslandCommand {
                     Placeholder.unparsed("current", String.valueOf(isl.geometry().protectionRadius())));
             return 1;
         }
-        api.islands().setProtectionRadius(isl, size).whenComplete((v, err) -> {
+        api.islands().setProtectionRadius(isl, size, p.getUniqueId()).whenComplete((v, err) -> {
             if (err != null) {
                 String funds = CommandHelpers.extractCauseValue(err, "INSUFFICIENT_FUNDS:");
                 String range = CommandHelpers.extractCauseValue(err, "RADIUS_OUT_OF_RANGE:");
@@ -763,7 +770,9 @@ final class ClassicIslandCommand {
         }
         api.players().updateBorder(p.getUniqueId(), color, color != BorderColor.OFF);
         api.visuals().borders().applyBorder(p, isl.get(), color);
-        messages.send(p, "border.updated", Placeholder.unparsed("color", color.name()));
+        String colorKey = "border.color-" + color.name().toLowerCase(Locale.ROOT);
+        String colorLabel = messages.hasKey(p.locale(), colorKey) ? messages.raw(p.locale(), colorKey) : color.name();
+        messages.send(p, "border.updated", Placeholder.unparsed("color", colorLabel));
         return 1;
     }
 
@@ -798,8 +807,10 @@ final class ClassicIslandCommand {
             messages.send(p, "ui.invalid-mode");
             return 1;
         }
+        String modeKey = "ui.mode-label." + pref.name().toLowerCase(Locale.ROOT);
+        String modeLabel = messages.hasKey(p.locale(), modeKey) ? messages.raw(p.locale(), modeKey) : pref.name();
         api.players().updateUiPreference(p.getUniqueId(), pref).thenRun(() ->
-                messages.send(p, "ui.mode-updated", Placeholder.unparsed("mode", pref.name())));
+                messages.send(p, "ui.mode-updated", Placeholder.unparsed("mode", modeLabel)));
         return 1;
     }
 

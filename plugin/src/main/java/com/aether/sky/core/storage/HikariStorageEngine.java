@@ -1,12 +1,9 @@
 package com.aether.sky.core.storage;
 
-import com.aether.config.common.DatabaseConfigSection;
-
 import com.aether.database.AetherDatabase;
 import com.aether.database.DatabaseConfig;
-import com.aether.database.DatabaseType;
 import com.aether.database.SqlDialect;
-import com.aether.runtime.executor.BackgroundIoExecutor;
+import com.aether.loop.BackgroundIoExecutor;
 import com.aether.config.core.AetherDataLayout;
 
 import com.aether.sky.api.database.DatabaseService;
@@ -113,7 +110,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     private final HikariStorageAuxiliaryOps auxiliaryOps = new HikariStorageAuxiliaryOps(this);
 
     public HikariStorageEngine(
-            DatabaseConfigSection cfg,
+            DatabaseConfig cfg,
             Path pluginDataFolder,
             Executor sharedIoExecutor
     ) throws Exception {
@@ -122,8 +119,8 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                 .toAbsolutePath()
                 .normalize()
                 .toString();
-        DatabaseConfig dbConfig = DatabaseConfig.from(
-                cfg.normalizedType(),
+        DatabaseConfig dbConfig = new DatabaseConfig(
+                cfg.type(),
                 sqliteRelative,
                 cfg.host(),
                 cfg.port(),
@@ -134,10 +131,10 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                 cfg.useSsl(),
                 cfg.allowPublicKeyRetrieval(),
                 Math.max(2, cfg.maxPoolSize()),
-                "aethersky_"
-        );
-        this.dialect = SqlDialect.from(dbConfig.type());
-        this.prefix = dbConfig.tablePrefix();
+                cfg.autoSaveIntervalTicks()
+        ).withDefaultPrefix("aethersky_");
+        this.dialect = SqlDialect.from(dbConfig.databaseType());
+        this.prefix = dbConfig.sanitizedTablePrefix();
         this.database = new AetherDatabase(pluginDataFolder, dbConfig, "AetherSky-DB");
         this.database.initialize();
 
@@ -836,13 +833,14 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         int total = -1;
         int awaiting = -1;
         try {
-            var ds = database.hikariDataSource();
-            var mx = ds != null ? ds.getHikariPoolMXBean() : null;
-            if (mx != null) {
-                active = mx.getActiveConnections();
-                idle = mx.getIdleConnections();
-                total = mx.getTotalConnections();
-                awaiting = mx.getThreadsAwaitingConnection();
+            if (database.dataSource() instanceof com.zaxxer.hikari.HikariDataSource ds) {
+                var mx = ds.getHikariPoolMXBean();
+                if (mx != null) {
+                    active = mx.getActiveConnections();
+                    idle = mx.getIdleConnections();
+                    total = mx.getTotalConnections();
+                    awaiting = mx.getThreadsAwaitingConnection();
+                }
             }
         } catch (Throwable ignored) {
         }

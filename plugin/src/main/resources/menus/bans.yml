@@ -1,4 +1,9 @@
-# 空岛黑名单管理菜单
+# 空岛黑名单管理
+# 数据源: sky:bans (条目头颅自动绑定被封禁玩家)
+# 菜单占位符: {can_ban}
+# 条目占位符: {player}, {edit_hint}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: unban-player / call: add-ban / open: main / page: prev / page: next
 title: '<lang:ui.bans-title>'
 title-update: 0
 options:
@@ -10,12 +15,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- 'L########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,6 +29,7 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:bans'
+    empty-icon: 'X'
     display:
       material: PLAYER_HEAD
       name: '<lang:ui.ban-item-name>'
@@ -33,34 +39,40 @@ icons:
       all:
       - 'sound: minecraft:ui.button.click'
       - 'call: unban-player'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-bans-name>'
+      lore:
+      - '<lang:ui.empty-bans-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR
@@ -82,7 +94,7 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: add-ban'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true

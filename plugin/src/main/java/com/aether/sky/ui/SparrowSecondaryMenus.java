@@ -7,6 +7,7 @@ import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.player.PlayerProfile;
 import com.aether.sky.api.player.UiPreference;
+import com.aether.sky.core.config.CoreConfig;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -133,7 +134,7 @@ final class SparrowSecondaryMenus {
                     Placeholder.unparsed("max", String.valueOf(bounds.max())));
             return;
         }
-        ui.provider.islands().setProtectionRadius(island, target).whenComplete((v, err) -> {
+        ui.provider.islands().setProtectionRadius(island, target, player.getUniqueId()).whenComplete((v, err) -> {
             if (err != null) {
                 ui.scheduler.runForEntity(player, () -> ui.sendAsyncError(player, err), null);
                 return;
@@ -149,15 +150,19 @@ final class SparrowSecondaryMenus {
                     int cx = island.geometry().centerX();
                     int cz = island.geometry().centerZ();
                     int py = player.getLocation().getBlockY();
+                    CoreConfig.BlueprintSection bpCfg = ui.blueprintConfig();
+                    int minOffY = bpCfg.radiusPreviewMinOffsetY();
+                    int maxOffY = bpCfg.radiusPreviewMaxOffsetY();
+                    long previewTicks = Math.max(20L, bpCfg.radiusPreviewDurationTicks());
                     ui.provider.visuals().overlays().showCuboid(
                             player,
                             "radius_preview",
-                            new Location(w, cx - applied, py - 4, cz - applied),
-                            new Location(w, cx + applied + 1, py + 16, cz + applied + 1),
-                            Material.LIME_STAINED_GLASS,
+                            new Location(w, cx - applied, py + minOffY, cz - applied),
+                            new Location(w, cx + applied + 1, py + maxOffY, cz + applied + 1),
+                            bpCfg.effectiveRadiusPreviewMaterial(),
                             null,
                             Component.text((applied * 2 + 1) + "x" + (applied * 2 + 1), NamedTextColor.GREEN),
-                            100L
+                            previewTicks
                     );
                 }
                 openRadiusMenu(player, island);
@@ -235,7 +240,7 @@ final class SparrowSecondaryMenus {
 
     void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
         UiPreference pref = ui.provider.players().getOrDefault(player.getUniqueId()).uiPreference();
-        if (ui.menuHost.dialogAdapter() != null && pref != UiPreference.CHEST) {
+        if (ui.menuHost.dialogAdapter() != null && ui.preferDialogFor(pref)) {
             ui.menuHost.dialogAdapter().showConfirm(
                     ui.plugin, player, title, body,
                     ui.msg(player, "ui.confirm-yes"),

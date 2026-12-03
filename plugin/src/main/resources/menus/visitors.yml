@@ -1,4 +1,10 @@
-# 空岛访客管理菜单
+# 空岛访客与访问锁管理
+# 数据源: sky:visitors (条目头颅自动绑定当前访客)
+# 菜单占位符: {can_manage}, {can_manage_settings}, {visitors.allow}
+# 条目占位符: {player}, {visitor.action_lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: expel-visitor / call: ban-visitor / call: toggle-visitors-lock /
+#       call: expel-all-visitors / open: main / page: prev / page: next
 title: '<lang:ui.visitors-title>'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L#######R`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`###<B>###`'
+- 'L#######R'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,6 +30,7 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:visitors'
+    empty-icon: 'X'
     display:
       material: PLAYER_HEAD
       name: '<lang:ui.visitor-item-name>'
@@ -42,34 +49,40 @@ icons:
       shift-right:
       - 'sound: minecraft:ui.button.click'
       - 'call: ban-visitor'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-visitors-name>'
+      lore:
+      - '<lang:ui.empty-visitors-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR
@@ -101,10 +114,10 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: toggle-visitors-lock'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
   'R':
     icons:
     - condition: '{can_manage} == true'
@@ -117,7 +130,7 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: expel-all-visitors'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true

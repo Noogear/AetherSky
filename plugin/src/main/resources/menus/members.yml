@@ -1,4 +1,9 @@
-# 空岛成员与角色管理菜单
+# 空岛成员与身份组管理
+# 数据源: sky:members (条目头颅自动绑定成员玩家)
+# 菜单占位符: {can_invite}
+# 条目占位符: {player}, {player_head}, {member.is_owner}, {role}, {member.action_lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: promote-member / call: kick-member / call: invite-member / open: main / page: prev / page: next
 title: '<lang:ui.members-title>'
 title-update: 0
 options:
@@ -10,12 +15,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`<###B###>`'
+- 'L########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,57 +29,64 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:members'
+    empty-icon: 'X'
     icons:
     - condition: '{member.is_owner} == true'
       display:
-        material: PLAYER_HEAD
         name: '<lang:ui.member-owner-name>'
         lore:
         - '<lang:ui.role-owner>'
-    - display:
-        material: PLAYER_HEAD
-        name: '<lang:ui.member-item-name>'
-        lore:
-        - '<lang:ui.member-role>'
-        - '{member.action_lore}'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: promote-member'
-        shift-left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: kick-member'
-        shift-right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: kick-member'
+      actions: []
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:ui.member-item-name>'
+      lore:
+      - '<lang:ui.member-role>'
+      - '{member.action_lore}'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: promote-member'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: kick-member'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: kick-member'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-members-name>'
+      lore:
+      - '<lang:ui.empty-members-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR
@@ -96,7 +108,7 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: invite-member'
-    - display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true

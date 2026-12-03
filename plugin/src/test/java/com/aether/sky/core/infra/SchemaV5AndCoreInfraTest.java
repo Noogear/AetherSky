@@ -1,6 +1,6 @@
 package com.aether.sky.core.infra;
 
-import com.aether.config.common.DatabaseConfigSection;
+import com.aether.database.DatabaseConfig;
 
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
@@ -50,7 +50,7 @@ class SchemaV5AndCoreInfraTest {
     @Test
     void auditLogAndPersistentCooldownsRoundTripAcrossRestart(@TempDir Path tempDir) throws Exception {
         ExecutorService io = Executors.newSingleThreadExecutor();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_v5" + ".db", "127.0.0.1", 3306, "aethersky_v5", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "aethersky_v5" + ".db", "127.0.0.1", 3306, "aethersky_v5", "root", "", "aethersky_"
         , false, true, 4, 1200L);
         UUID islandId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
@@ -102,7 +102,7 @@ class SchemaV5AndCoreInfraTest {
     @Test
     void clusterDistributedLocksAndTeamChatPayloadSync(@TempDir Path tempDir) throws Exception {
         ExecutorService io = Executors.newSingleThreadExecutor();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_sync_v5" + ".db", "127.0.0.1", 3306, "aethersky_sync_v5", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "aethersky_sync_v5" + ".db", "127.0.0.1", 3306, "aethersky_sync_v5", "root", "", "aethersky_"
         , false, true, 4, 1200L);
         HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
         try {
@@ -197,7 +197,7 @@ class SchemaV5AndCoreInfraTest {
         Files.writeString(islandDir.resolve("snap-2.schem"), "dummy2");
 
         WorldEditEngine mockEngine = mock(WorldEditEngine.class);
-        CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, true, true, 2, 90, 60, false);
+        CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, true, true, 2, 90, 60, 0, 7, false);
         IslandSnapshotServiceImpl svc = new IslandSnapshotServiceImpl(
                 tempDir, () -> mockEngine, () -> maint, com.aether.sky.api.audit.AuditLogService.NOOP
         );
@@ -240,7 +240,7 @@ class SchemaV5AndCoreInfraTest {
 
     @Test
     void housekeepingPresenceAndSpawnRegionWork(@TempDir Path tempDir) throws Exception {
-        CoreConfig.SpawnRegion spawn = new CoreConfig.SpawnRegion(true, "skyblock", 0, 0, 50);
+        CoreConfig.SpawnRegion spawn = new CoreConfig.SpawnRegion(true, "skyblock", 0, 0, 50, CoreConfig.SpawnRegion.DEFAULT_ALLOWED_PERMISSIONS);
         assertTrue(spawn.contains("skyblock", 25, -50));
         assertFalse(spawn.contains("skyblock", 51, 0));
         assertFalse(spawn.contains("other", 0, 0));
@@ -253,7 +253,7 @@ class SchemaV5AndCoreInfraTest {
         assertEquals(0, presence.remoteOnlineCount());
 
         ExecutorService io = Executors.newSingleThreadExecutor();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "aethersky_hk" + ".db", "127.0.0.1", 3306, "aethersky_hk", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "aethersky_hk" + ".db", "127.0.0.1", 3306, "aethersky_hk", "root", "", "aethersky_"
         , false, true, 4, 1200L);
         HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tempDir, io);
         try {
@@ -262,7 +262,7 @@ class SchemaV5AndCoreInfraTest {
             CooldownServiceImpl cds = new CooldownServiceImpl(storage);
             cds.loadAllSync();
             CoreProfiler profiler = new CoreProfiler();
-            CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, false);
+            CoreConfig.MaintenanceSection maint = new CoreConfig.MaintenanceSection(true, 30, 0, false, false, 5, 90, 60, 0, 7, false);
             HousekeepingService hk = new HousekeepingService(storage, audit, cds, () -> maint, profiler);
             hk.runOnce().join();
             assertEquals(1L, profiler.housekeepingRuns());

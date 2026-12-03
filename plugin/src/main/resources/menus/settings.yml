@@ -1,4 +1,8 @@
-# 空岛规则开关菜单
+# 空岛环境规则开关
+# 数据源: sky:settings
+# 条目占位符: {setting}, {state}, {setting.enabled}, {edit_hint}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: toggle_setting (别名 toggle-setting) / open: main / page: prev / page: next
 title: '<lang:ui.settings-title>'
 title-update: 0
 options:
@@ -10,12 +14,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`<###B###>`'
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,57 +28,59 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:settings'
+    empty-icon: 'X'
     icons:
     - condition: '{setting.enabled} == true'
       display:
         material: LIME_CONCRETE
         glow: true
-        name: '<lang:ui.setting-item-name>'
         lore:
         - '<lang:ui.state-enabled>'
         - '{edit_hint}'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle_setting'
-    - display:
-        material: RED_CONCRETE
-        name: '<lang:ui.setting-item-name>'
-        lore:
-        - '<lang:ui.state-disabled>'
-        - '{edit_hint}'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle_setting'
+    display:
+      material: RED_CONCRETE
+      name: '<lang:ui.setting-item-name>'
+      lore:
+      - '<lang:ui.state-disabled>'
+      - '{edit_hint}'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle_setting'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-settings-name>'
+      lore:
+      - '<lang:ui.empty-settings-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR

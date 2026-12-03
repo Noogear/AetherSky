@@ -58,6 +58,8 @@ public final class SparrowUiService implements UiService {
     final DeclarativeMenuHost menuHost;
     private final Supplier<CoreConfig.BlueprintSection> blueprintConfig;
     private final DoubleSupplier biomeCostSupplier;
+    private final Supplier<CoreConfig.UiSection> uiConfig;
+    private final Supplier<CoreConfig.CoopSection> coopConfig;
     private final SparrowSecondaryMenus secondaryMenus;
 
     private SparrowUiService(
@@ -65,13 +67,17 @@ public final class SparrowUiService implements UiService {
             AetherSkyProvider provider,
             @Nullable ConfigManager configManager,
             Supplier<CoreConfig.BlueprintSection> blueprintConfig,
-            DoubleSupplier biomeCostSupplier
+            DoubleSupplier biomeCostSupplier,
+            Supplier<CoreConfig.UiSection> uiConfig,
+            Supplier<CoreConfig.CoopSection> coopConfig
     ) {
         this.plugin = plugin;
         this.scheduler = new AetherScheduler(plugin);
         this.provider = provider;
         this.blueprintConfig = blueprintConfig != null ? blueprintConfig : () -> CoreConfig.BlueprintSection.DEFAULTS;
         this.biomeCostSupplier = biomeCostSupplier != null ? biomeCostSupplier : () -> 0.0;
+        this.uiConfig = uiConfig != null ? uiConfig : () -> CoreConfig.UiSection.DEFAULTS;
+        this.coopConfig = coopConfig != null ? coopConfig : () -> CoreConfig.CoopSection.DEFAULTS;
         this.secondaryMenus = new SparrowSecondaryMenus(this);
 
         DeclarativeMenuHost.Builder hostBuilder = DeclarativeMenuHost.builder(plugin)
@@ -109,12 +115,34 @@ public final class SparrowUiService implements UiService {
             @Nullable Supplier<CoreConfig.BlueprintSection> blueprintConfig,
             @Nullable DoubleSupplier biomeCostSupplier
     ) {
+        return initialize(
+                plugin,
+                provider,
+                configManager,
+                blueprintConfig,
+                biomeCostSupplier,
+                () -> CoreConfig.UiSection.DEFAULTS,
+                () -> CoreConfig.CoopSection.DEFAULTS
+        );
+    }
+
+    public static SparrowUiService initialize(
+            Plugin plugin,
+            AetherSkyProvider provider,
+            @Nullable ConfigManager configManager,
+            @Nullable Supplier<CoreConfig.BlueprintSection> blueprintConfig,
+            @Nullable DoubleSupplier biomeCostSupplier,
+            @Nullable Supplier<CoreConfig.UiSection> uiConfig,
+            @Nullable Supplier<CoreConfig.CoopSection> coopConfig
+    ) {
         return new SparrowUiService(
                 plugin,
                 provider,
                 configManager,
                 blueprintConfig != null ? blueprintConfig : () -> CoreConfig.BlueprintSection.DEFAULTS,
-                biomeCostSupplier != null ? biomeCostSupplier : () -> 0.0
+                biomeCostSupplier != null ? biomeCostSupplier : () -> 0.0,
+                uiConfig != null ? uiConfig : () -> CoreConfig.UiSection.DEFAULTS,
+                coopConfig != null ? coopConfig : () -> CoreConfig.CoopSection.DEFAULTS
         );
     }
 
@@ -138,7 +166,28 @@ public final class SparrowUiService implements UiService {
     }
 
     CoreConfig.BlueprintSection blueprintConfig() {
-        return blueprintConfig.get();
+        CoreConfig.BlueprintSection bp = blueprintConfig.get();
+        return bp != null ? bp : CoreConfig.BlueprintSection.DEFAULTS;
+    }
+
+    CoreConfig.UiSection uiConfig() {
+        CoreConfig.UiSection ui = uiConfig.get();
+        return ui != null ? ui : CoreConfig.UiSection.DEFAULTS;
+    }
+
+    CoreConfig.CoopSection coopConfig() {
+        CoreConfig.CoopSection coop = coopConfig.get();
+        return coop != null ? coop : CoreConfig.CoopSection.DEFAULTS;
+    }
+
+    boolean preferDialogFor(UiPreference pref) {
+        if (pref == UiPreference.CHEST) {
+            return false;
+        }
+        if (pref == UiPreference.DIALOG) {
+            return true;
+        }
+        return uiConfig().preferDialog();
     }
 
     Locale locale(Player player) {
@@ -175,7 +224,7 @@ public final class SparrowUiService implements UiService {
     String formatMoney(double amount) {
         return provider.economy().isAvailable()
                 ? provider.economy().format(amount)
-                : NumberFormatUtil.formatPattern(amount, null);
+                : NumberFormatUtil.formatCurrency(amount, uiConfig().effectiveNumberFormat());
     }
 
     @Nullable MenuSpec menuSpec(String menuId) {
@@ -269,15 +318,27 @@ public final class SparrowUiService implements UiService {
         menuHost.open("create", player, session);
     }
 
+    String primaryCmd(@Nullable GameModeAddon gm, @Nullable Island island) {
+        GameModeAddon resolved = gm != null ? gm : (island != null ? resolveGameMode(island) : null);
+        if (resolved == null) {
+            var all = provider.addons().gameModes();
+            if (!all.isEmpty()) {
+                resolved = all.iterator().next();
+            }
+        }
+        return resolved != null ? resolved.primaryCommand() : "is";
+    }
+
     @Override
     public void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
         Collection<BlueprintBundle> rawBundles = gameMode.supportsBlueprints()
                 ? provider.blueprints().listBundles(gameMode.gameModeId())
                 : List.of();
         if (rawBundles.size() <= 1) {
+            String cmd = primaryCmd(gameMode, island);
             openConfirm(player, msg(player, "ui.confirm-reset-title"), msg(player, "ui.confirm-reset-body"), () -> {
                 player.closeInventory();
-                player.performCommand("is reset confirm");
+                player.performCommand(cmd + " reset confirm");
             });
             return;
         }
@@ -347,7 +408,7 @@ public final class SparrowUiService implements UiService {
         UiPreference pref = provider.players().getOrDefault(player.getUniqueId()).uiPreference();
         menuHost.openTextInput(
                 player,
-                pref != UiPreference.CHEST,
+                preferDialogFor(pref),
                 title,
                 prompt,
                 initial,

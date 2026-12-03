@@ -1,4 +1,19 @@
-# Skyblock 管理员蓝图包编辑菜单
+# Skyblock 管理员蓝图包编辑
+# 占位符: {id}, {bundle.is_default}, {bundle.icon_material}, {bundle.icon_head}, {bundle.icon},
+#         {bundle.display_name}, {bundle.overworld}, {bundle.nether}, {bundle.end},
+#         {bundle.cost}, {bundle.require_perm}, {bundle.require_perm_badge}, {bundle.perm_node},
+#         {bundle.slot}, {bundle.max_uses}, {bundle.initial_radius}, {bundle.max_radius},
+#         {bundle.default_biome}, {bundle.paste_y}, {bundle.preview_badge},
+#         {bundle.anchor_badge}, {bundle.ignore_air_badge}, {bundle.copy_entities_badge},
+#         {bundle.copy_biomes_badge}, {bundle.rotation}
+# 动作: call: edit-name / call: edit-icon-item / call: edit-icon-text / call: cycle-overworld /
+#       call: input-overworld / call: cycle-nether / call: clear-nether / call: cycle-end /
+#       call: clear-end / call: edit-cost / call: toggle-permission / call: input-permission /
+#       call: edit-slot / call: edit-max-uses / call: edit-initial-radius / call: edit-max-radius /
+#       call: input-biome / call: clear-biome / call: input-paste-y / call: clear-paste-y /
+#       call: toggle-preview / call: toggle-bedrock-anchor / call: toggle-ignore-air /
+#       call: toggle-copy-entities / call: toggle-copy-biomes / call: cycle-rotation /
+#       call: preview-bundle / call: delete-bundle / call: back-list
 title: '<lang:blueprint-gui.editor-title>'
 title-update: 0
 options:
@@ -10,16 +25,16 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`####F####`'
-- '`#NIOHECP#`'
-- '`#SUDGYVA#`'
-- '`#WKTJ####`'
-- '`#########`'
-- '`Q###M###B`'
+- '####F####'
+- '#NIOHECP#'
+- '#SUDGYVA#'
+- '#WKTJ####'
+- '#########'
+- 'Q###M###B'
 icons:
   '#':
     display:
-      material: BLACK_STAINED_GLASS_PANE
+      material: GRAY_STAINED_GLASS_PANE
       name: ' '
       hide-tooltip: true
   'F':
@@ -108,28 +123,18 @@ icons:
       display:
         material: REDSTONE_TORCH
         glow: true
-        name: '<lang:blueprint-editor.btn-permission>'
-        lore:
-        - '<lang:blueprint-editor.lore-permission>'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-permission'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: input-permission'
-    - display:
-        material: LEVER
-        name: '<lang:blueprint-editor.btn-permission>'
-        lore:
-        - '<lang:blueprint-editor.lore-permission>'
-      actions:
-        left:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle-permission'
-        right:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: input-permission'
+    display:
+      material: LEVER
+      name: '<lang:blueprint-editor.btn-permission>'
+      lore:
+      - '<lang:blueprint-editor.lore-permission>'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle-permission'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: input-permission'
   'S':
     display:
       material: CHEST
@@ -271,13 +276,13 @@ icons:
         all:
         - 'sound: minecraft:ui.button.click'
         - 'call: delete-bundle'
-    - display:
-        material: BLACK_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
   'B':
     display:
-      material: OAK_DOOR
+      material: DARK_OAK_DOOR
       name: '<lang:blueprint-gui.btn-back>'
     actions:
       all:

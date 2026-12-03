@@ -65,7 +65,7 @@ class IslandLifecycleAndSafetyTest {
     }
 
     private static CoreConfig.EconomySection paidEconomyConfig(double expandPerBlock, double resetCost) {
-        return new CoreConfig.EconomySection(true, 0.0, resetCost, 0.0, expandPerBlock, 0.0, 0.0,
+        return new CoreConfig.EconomySection(true, CoreConfig.ChargeTarget.ACTOR, 0.0, resetCost, 0.0, expandPerBlock, 0.0, 0.0,
                 "aethersky.economy.bypass", "$");
     }
 

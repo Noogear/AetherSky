@@ -22,6 +22,13 @@ public abstract class GameModeAddon extends AetherAddon {
 
     public abstract String gameModeId();
 
+    /**
+     * Primary player command label registered by this game mode (e.g. {@code is}, {@code ob}).
+     */
+    public String primaryCommand() {
+        return "is";
+    }
+
     public abstract WorldSpec primaryWorldSpec();
 
     public List<WorldSpec> extraWorldSpecs() {

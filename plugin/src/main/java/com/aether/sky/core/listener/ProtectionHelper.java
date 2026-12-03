@@ -36,6 +36,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongSupplier;
 
 /**
  * Shared O(1) spatial protection evaluation, toggleable admin bypass, live {@code why} diagnostics,
@@ -48,7 +49,7 @@ public final class ProtectionHelper {
     private final SpatialIndex spatial;
     private final WorldManager worlds;
     private final MessageBundle messages;
-    private final long denyCooldownMs;
+    private final LongSupplier denyCooldownMsSupplier;
     private final ProtectionRuleRegistry protectionRules;
     private final BooleanSupplier allowOffIslandInteract;
     private final BooleanSupplier requireBypassToggle;
@@ -58,6 +59,7 @@ public final class ProtectionHelper {
     private final Set<UUID> diagnosticPlayers = ConcurrentHashMap.newKeySet();
     private volatile @Nullable CoreProfiler profiler;
     private volatile Supplier<CoreConfig.ProtectionSection> protectionConfig = () -> CoreConfig.ProtectionSection.DEFAULTS;
+    private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
 
     public ProtectionHelper(
             SpatialIndex spatial,
@@ -88,10 +90,22 @@ public final class ProtectionHelper {
             BooleanSupplier allowOffIslandInteract,
             BooleanSupplier requireBypassToggle
     ) {
+        this(spatial, worlds, messages, () -> denyCooldownMs, protectionRules, allowOffIslandInteract, requireBypassToggle);
+    }
+
+    public ProtectionHelper(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            MessageBundle messages,
+            LongSupplier denyCooldownMsSupplier,
+            ProtectionRuleRegistry protectionRules,
+            BooleanSupplier allowOffIslandInteract,
+            BooleanSupplier requireBypassToggle
+    ) {
         this.spatial = spatial;
         this.worlds = worlds;
         this.messages = messages;
-        this.denyCooldownMs = denyCooldownMs;
+        this.denyCooldownMsSupplier = denyCooldownMsSupplier;
         this.protectionRules = protectionRules;
         this.allowOffIslandInteract = allowOffIslandInteract;
         this.requireBypassToggle = requireBypassToggle;
@@ -153,6 +167,12 @@ public final class ProtectionHelper {
         this.protectionConfig = protectionConfig;
     }
 
+    public void setFeedbackConfig(Supplier<CoreConfig.FeedbackSection> feedbackConfig) {
+        this.feedbackConfig = feedbackConfig != null
+                ? feedbackConfig
+                : () -> CoreConfig.FeedbackSection.DEFAULTS;
+    }
+
     public boolean isInSpawnRegion(Location loc) {
         if (loc.getWorld() == null) {
             return false;
@@ -167,14 +187,42 @@ public final class ProtectionHelper {
         return override != null ? override : setting.defaultValue();
     }
 
+    /**
+     * Evaluates an {@link IslandSetting} at any location: inside an island uses that island's setting;
+     * outside any island within an island world applies explicit overrides from {@code protection.world-default-settings}.
+     */
+    public boolean isSettingAllowedAt(Location loc, IslandSetting setting) {
+        if (loc == null || loc.getWorld() == null) {
+            return true;
+        }
+        Optional<Island> isl = spatial.getIslandAt(loc);
+        if (isl.isPresent()) {
+            return isl.get().permissions().getSetting(setting);
+        }
+        if (!worlds.isIslandWorld(loc.getWorld().getName())) {
+            return true;
+        }
+        Boolean override = protectionConfig.get().effectiveWorldDefaultSettings().get(setting.key().getKey());
+        return override != null ? override : true;
+    }
+
     private boolean isAllowedInSpawnRegion(Player player, IslandPermission permission) {
         if (hasEffectiveBypass(player)) {
             return true;
         }
-        return BuiltInPermissions.TELEPORT_HOME.equals(permission)
-                || BuiltInPermissions.ELYTRA_GLIDE.equals(permission)
-                || BuiltInPermissions.PORTAL_USE.equals(permission)
-                || BuiltInPermissions.INTERACT_BLOCK.equals(permission);
+        String key = permission.key().getKey();
+        String fullKey = permission.key().asString();
+        for (String allowed : protectionConfig.get().effectiveSpawnRegion().effectiveAllowedPermissions()) {
+            if (allowed == null || allowed.isBlank()) {
+                continue;
+            }
+            String norm = allowed.trim();
+            if (norm.equalsIgnoreCase(key) || norm.equalsIgnoreCase(fullKey)
+                    || norm.replace('-', '_').equalsIgnoreCase(key.replace('-', '_'))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void setProfiler(@Nullable CoreProfiler profiler) {
@@ -316,15 +364,32 @@ public final class ProtectionHelper {
         if (!feedbackCooldowns.tryAcquire(player.getUniqueId(), "diag", 400L)) {
             return;
         }
+        Locale locale = player.locale();
+        String voidLabel = localizedLabel(locale, "admin.why-void", "VOID");
         String islandLabel = islandOpt.map(i -> {
             String ownerName = Bukkit.getServer() != null ? Bukkit.getOfflinePlayer(i.owner()).getName() : null;
             return ownerName != null ? ownerName : i.id().toString().substring(0, 8);
-        }).orElse("VOID");
+        }).orElse(voidLabel);
+        String relKey = "admin.why-relation." + relation.toLowerCase(Locale.ROOT).replace('_', '-');
+        String relationLabel = localizedLabel(locale, relKey, relation);
+        String resultLabel = localizedLabel(locale,
+                allowed ? "admin.why-result-allow" : "admin.why-result-deny",
+                allowed ? "ALLOW" : "DENY");
         messages.send(player, "admin.why-result",
                 Placeholder.unparsed("island", islandLabel),
-                Placeholder.unparsed("relation", relation),
+                Placeholder.unparsed("relation", relationLabel),
                 Placeholder.unparsed("flag", permission.key().getKey()),
-                Placeholder.unparsed("result", allowed ? "ALLOW" : "DENY"));
+                Placeholder.unparsed("result", resultLabel));
+    }
+
+    private String localizedLabel(Locale locale, String key, String fallback) {
+        if (messages.hasKey(locale, key)) {
+            String raw = messages.raw(locale, key);
+            if (raw != null && !raw.isBlank()) {
+                return raw;
+            }
+        }
+        return fallback;
     }
 
     private static String relationOf(Island island, UUID pid) {
@@ -344,7 +409,7 @@ public final class ProtectionHelper {
     }
 
     public void notifyDenied(Player player, IslandPermission permission) {
-        if (!feedbackCooldowns.tryAcquire(player.getUniqueId(), "notice", denyCooldownMs)) {
+        if (!feedbackCooldowns.tryAcquire(player.getUniqueId(), "notice", Math.max(0L, denyCooldownMsSupplier.getAsLong()))) {
             return;
         }
         Locale locale = player.locale();
@@ -353,6 +418,10 @@ public final class ProtectionHelper {
                 ? Placeholder.component("flag", messages.render(locale, permKey))
                 : Placeholder.unparsed("flag", permission.key().asString());
         messages.send(player, "protection.denied", flagTag);
+        CoreConfig.FeedbackSection fb = feedbackConfig != null ? feedbackConfig.get() : null;
+        if (fb != null) {
+            fb.permissionDenySound().play(player);
+        }
     }
 
     public static @Nullable Player resolvePlayerAttacker(@Nullable Entity damager) {

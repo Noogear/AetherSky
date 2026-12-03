@@ -1,4 +1,6 @@
-# 危险操作二次确认菜单
+# 危险操作二次确认
+# 占位符: {title}, {body}
+# 动作: call: confirm-yes / close
 title: '{title}'
 title-update: 0
 options:
@@ -10,9 +12,9 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`#########`'
-- '`##Y###N##`'
-- '`#########`'
+- '#########'
+- '##Y###N##'
+- '#########'
 icons:
   '#':
     display:

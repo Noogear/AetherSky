@@ -603,11 +603,17 @@ public final class BlueprintServiceImpl implements BlueprintService, Listener {
             }
         }, null, delayTicks);
         if (messages != null) {
+            String cmd = addonManager.gameModes().stream()
+                    .findFirst()
+                    .map(GameModeAddon::primaryCommand)
+                    .orElse("is");
             messages.send(player, "blueprint.preview-started",
                     Placeholder.unparsed("bundle", bundle.displayName()),
-                    Placeholder.unparsed("seconds", String.valueOf(cfg.previewDurationSeconds())));
+                    Placeholder.unparsed("seconds", String.valueOf(cfg.previewDurationSeconds())),
+                    Placeholder.unparsed("command", cmd));
             messages.send(player, "blueprint.preview-actions",
-                    Placeholder.unparsed("id", bundle.id()));
+                    Placeholder.unparsed("id", bundle.id()),
+                    Placeholder.unparsed("command", cmd));
         }
     }
 

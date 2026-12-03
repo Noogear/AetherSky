@@ -33,9 +33,34 @@ public final class DefaultVisualService implements VisualService {
     private volatile NpcService npcs = NOOP_NPCS;
     private volatile BorderService borders;
     private volatile DisplayOverlayService overlays = DisplayOverlayService.NOOP;
+    private volatile @Nullable IslandVisualManager persistedManager;
+    private volatile java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.VisualSection> visualConfig =
+            () -> com.aether.sky.core.config.CoreConfig.VisualSection.DEFAULTS;
+    private volatile java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.ProtectionSection> protectionConfig =
+            () -> com.aether.sky.core.config.CoreConfig.ProtectionSection.DEFAULTS;
 
     public DefaultVisualService(Plugin plugin) {
-        this.borders = new PaperBorderService(plugin);
+        this(plugin, () -> com.aether.sky.core.config.CoreConfig.ProtectionSection.DEFAULTS);
+    }
+
+    public DefaultVisualService(
+            Plugin plugin,
+            java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.ProtectionSection> protectionConfig
+    ) {
+        this.protectionConfig = protectionConfig != null
+                ? protectionConfig
+                : () -> com.aether.sky.core.config.CoreConfig.ProtectionSection.DEFAULTS;
+        this.borders = new PaperBorderService(plugin, this.protectionConfig);
+    }
+
+    public void bindPersistedManager(
+            IslandVisualManager manager,
+            java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.VisualSection> visualConfig
+    ) {
+        this.persistedManager = manager;
+        this.visualConfig = visualConfig != null
+                ? visualConfig
+                : () -> com.aether.sky.core.config.CoreConfig.VisualSection.DEFAULTS;
     }
 
     public void installHologramService(HologramService service) {
@@ -74,11 +99,96 @@ public final class DefaultVisualService implements VisualService {
         return overlays;
     }
 
+    @Override
+    public int maxHologramsPerIsland() {
+        return visualConfig.get().maxHologramsPerIsland();
+    }
+
+    @Override
+    public int maxNpcsPerIsland() {
+        return visualConfig.get().maxNpcsPerIsland();
+    }
+
+    @Override
+    public String hologramLineDelimiter() {
+        return visualConfig.get().effectiveHologramLineDelimiter();
+    }
+
+    @Override
+    public String defaultNpcSkinMode() {
+        String mode = visualConfig.get().npcDefaultSkinMode();
+        return mode != null && !mode.isBlank() ? mode.trim() : "OWNER";
+    }
+
+    @Override
+    public String addPersistedHologram(Island island, IslandPoint point, List<String> lines, int maxAllowed) {
+        IslandVisualManager mgr = persistedManager;
+        if (mgr == null) {
+            throw new IllegalStateException("HOLOGRAMS_UNAVAILABLE");
+        }
+        return mgr.addHologram(island, point, lines, maxAllowed).id();
+    }
+
+    @Override
+    public boolean removePersistedHologram(Island island, String idPrefix) {
+        IslandVisualManager mgr = persistedManager;
+        return mgr != null && mgr.removeHologram(island, idPrefix);
+    }
+
+    @Override
+    public void clearPersistedHolograms(Island island) {
+        IslandVisualManager mgr = persistedManager;
+        if (mgr != null) {
+            mgr.clearHolograms(island);
+        }
+    }
+
+    @Override
+    public String spawnPersistedNpc(
+            Island island,
+            IslandPoint point,
+            String displayName,
+            @Nullable String skin,
+            @Nullable String command,
+            int maxAllowed
+    ) {
+        IslandVisualManager mgr = persistedManager;
+        if (mgr == null) {
+            throw new IllegalStateException("NPCS_UNAVAILABLE");
+        }
+        return mgr.spawnNpc(island, point, displayName, skin, command, maxAllowed).id();
+    }
+
+    @Override
+    public boolean removePersistedNpc(Island island, String idPrefix) {
+        IslandVisualManager mgr = persistedManager;
+        return mgr != null && mgr.removeNpc(island, idPrefix);
+    }
+
+    @Override
+    public void clearPersistedNpcs(Island island) {
+        IslandVisualManager mgr = persistedManager;
+        if (mgr != null) {
+            mgr.clearNpcs(island);
+        }
+    }
+
     public static final class PaperBorderService implements BorderService {
         private final AetherScheduler scheduler;
+        private final java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.ProtectionSection> protectionConfig;
 
         public PaperBorderService(Plugin plugin) {
+            this(plugin, () -> com.aether.sky.core.config.CoreConfig.ProtectionSection.DEFAULTS);
+        }
+
+        public PaperBorderService(
+                Plugin plugin,
+                java.util.function.Supplier<com.aether.sky.core.config.CoreConfig.ProtectionSection> protectionConfig
+        ) {
             this.scheduler = new AetherScheduler(plugin);
+            this.protectionConfig = protectionConfig != null
+                    ? protectionConfig
+                    : () -> com.aether.sky.core.config.CoreConfig.ProtectionSection.DEFAULTS;
         }
 
         @Override
@@ -88,12 +198,13 @@ public final class DefaultVisualService implements VisualService {
                 return;
             }
             scheduler.runForEntity(player, () -> {
+                var prot = protectionConfig.get();
                 WorldBorder border = Bukkit.createWorldBorder();
                 border.setCenter(island.geometry().centerX() + 0.5, island.geometry().centerZ() + 0.5);
                 double diameter = (island.geometry().protectionRadius() * 2.0) + 1.0;
                 border.setSize(diameter);
-                border.setWarningDistance(0);
-                border.setWarningTime(0);
+                border.setWarningDistance(Math.max(0, prot.borderWarningDistance()));
+                border.setWarningTime(Math.max(0, prot.borderWarningTime()));
                 player.setWorldBorder(border);
             }, null);
         }

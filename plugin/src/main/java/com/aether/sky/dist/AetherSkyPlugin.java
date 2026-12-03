@@ -1,5 +1,6 @@
 package com.aether.sky.dist;
 
+import com.aether.common.format.NumberFormatConfig;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.runtime.PaperRuntime;
@@ -15,6 +16,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Paper/Folia plugin entrypoint wiring {@link AetherSkyCore}, dual world-edit engines,
@@ -37,7 +41,9 @@ public final class AetherSkyPlugin extends JavaPlugin {
             SparrowUiService uiService = SparrowUiService.initialize(
                     this, core, core.configManager(),
                     () -> core.config().effectiveBlueprints(),
-                    () -> core.config().economy().enabled() ? core.config().economy().changeBiomeCost() : 0.0);
+                    () -> core.config().economy().enabled() ? core.config().economy().changeBiomeCost() : 0.0,
+                    () -> core.config().effectiveUi(),
+                    () -> core.config().coop());
             core.installUiService(uiService);
             getComponentLogger().info("Initialized Sparrow-UI (PaperDialogSupported={}).", uiService.isDialogSupported());
 
@@ -51,13 +57,25 @@ public final class AetherSkyPlugin extends JavaPlugin {
                 DeferredPluginHook.whenEnabled(this, "packetevents", this::hookPacketEvents);
             }
 
+            Supplier<CoreConfig.HooksSection> hooksSupplier = () -> core.config().effectiveHooks();
+            Supplier<CoreConfig.UiSection> uiSupplier = () -> core.config().effectiveUi();
+            Supplier<NumberFormatConfig> numberFormatSupplier = () -> core.config().effectiveUi().effectiveNumberFormat();
+            BooleanSupplier vaultEnabledSupplier = () -> core.config().effectiveHooks().vaultEconomyEnabled();
+
             CompatHooksBridge.registerAll(
                     this,
                     getPluginMeta().getVersion(),
-                    checker -> core.environmentAndFly().setAfkChecker(checker)
+                    hooksSupplier,
+                    checker -> core.environmentAndFly().setAfkChecker(checker),
+                    uiSupplier
             );
-            core.setEconomyRediscoverer(CompatHooksBridge::discoverEconomy);
-            CompatHooksBridge.registerEconomyListener(this, core::installEconomyService);
+            Supplier<String> currencySymbol = () -> core.config().effectiveEconomy().currencySymbol();
+            core.setEconomyRediscoverer(() -> CompatHooksBridge.discoverEconomy(
+                    currencySymbol, numberFormatSupplier, vaultEnabledSupplier));
+            CompatHooksBridge.registerEconomyListener(
+                    this, core::installEconomyService, currencySymbol, numberFormatSupplier, vaultEnabledSupplier);
+            core.setHooksRefresher(() -> CompatHooksBridge.refreshHotReload(
+                    hooksSupplier, checker -> core.environmentAndFly().setAfkChecker(checker)));
             core.rediscoverEconomy();
         } catch (Throwable ex) {
             getComponentLogger().error("Failed to enable AetherSky", ex);
@@ -86,7 +104,12 @@ public final class AetherSkyPlugin extends JavaPlugin {
         try {
             var visCfg = core.config().effectiveVisuals();
             var packetVisuals = PacketEventsVisualBridge.install(
-                    this, visCfg.hologramViewDistance(), visCfg.npcViewDistance());
+                    this,
+                    visCfg.hologramViewDistance(),
+                    visCfg.npcViewDistance(),
+                    visCfg.toHologramDisplayOptions(),
+                    visCfg.npcDefaultEntityType(),
+                    () -> core.config().protection());
             if (packetVisuals == null) {
                 return;
             }

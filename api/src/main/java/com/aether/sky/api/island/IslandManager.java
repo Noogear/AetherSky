@@ -29,6 +29,10 @@ public interface IslandManager {
 
     CompletableFuture<Void> setHome(Island island, String name, IslandPoint point);
 
+    default CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId) {
+        return setHome(island, name, point);
+    }
+
     default CompletableFuture<Boolean> deleteHome(Island island, String name) {
         return CompletableFuture.completedFuture(false);
     }
@@ -57,6 +61,10 @@ public interface IslandManager {
         return setBiome(island, biome);
     }
 
+    default CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment, @Nullable UUID actorId) {
+        return setBiome(island, biome, environment);
+    }
+
     default CompletableFuture<Void> setName(Island island, @Nullable String name) {
         return CompletableFuture.completedFuture(null);
     }
@@ -67,6 +75,10 @@ public interface IslandManager {
 
     default CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic) {
         return CompletableFuture.failedFuture(new UnsupportedOperationException("Warps not supported."));
+    }
+
+    default CompletableFuture<IslandWarp> setWarp(Island island, String name, IslandPoint location, boolean isPublic, @Nullable UUID actorId) {
+        return setWarp(island, name, location, isPublic);
     }
 
     default CompletableFuture<Boolean> deleteWarp(Island island, String name) {
@@ -101,6 +113,10 @@ public interface IslandManager {
     }
 
     CompletableFuture<Void> setProtectionRadius(Island island, int newRadius);
+
+    default CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) {
+        return setProtectionRadius(island, newRadius);
+    }
 
     /**
      * Returns the minimum, initial and maximum protection radius that apply to this island.
@@ -157,6 +173,10 @@ public interface IslandManager {
 
     default CompletableFuture<IslandCoop> updateCoop(Island island, UUID targetId, CoopGrantOptions options) {
         return CompletableFuture.failedFuture(new UnsupportedOperationException("Coop update not supported."));
+    }
+
+    default int coopQuickExtendMinutes() {
+        return 30;
     }
 
     CompletableFuture<IslandRole> createRole(Island island, String name, int priority);

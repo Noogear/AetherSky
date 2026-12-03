@@ -1,4 +1,10 @@
-# 空岛权限矩阵菜单
+# 空岛身份组与访客权限配置
+# 数据源: sky:permissions
+# 菜单占位符: {role}
+# 条目占位符: {permission}, {state}, {perm.state} (ALLOW / DENY / INHERIT), {edit_hint}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: toggle_permission (别名 toggle-permission) / call: switch-permission-role /
+#       open: main / page: prev / page: next
 title: '<lang:ui.permissions-title>'
 title-update: 0
 options:
@@ -10,12 +16,12 @@ events:
   close:
   - 'sound: minecraft:block.chest.close'
 layout:
-- '`L########`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`#.......#`'
-- '`<###B###>`'
+- 'L########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
 icons:
   '#':
     display:
@@ -24,68 +30,59 @@ icons:
       hide-tooltip: true
   '.':
     source: 'sky:permissions'
+    empty-icon: 'X'
     icons:
     - condition: '{perm.state} == ALLOW'
       display:
         material: LIME_DYE
         glow: true
-        name: '<lang:ui.perm-item-name>'
-        lore:
-        - '<lang:ui.flag-state>'
-        - '{edit_hint}'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle_permission'
     - condition: '{perm.state} == DENY'
       display:
         material: RED_DYE
-        name: '<lang:ui.perm-item-name>'
-        lore:
-        - '<lang:ui.flag-state>'
-        - '{edit_hint}'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle_permission'
-    - display:
-        material: GRAY_DYE
-        name: '<lang:ui.perm-item-name>'
-        lore:
-        - '<lang:ui.flag-state>'
-        - '{edit_hint}'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: toggle_permission'
+    display:
+      material: GRAY_DYE
+      name: '<lang:ui.perm-item-name>'
+      lore:
+      - '<lang:ui.flag-state>'
+      - '{edit_hint}'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: toggle_permission'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:ui.empty-permissions-name>'
+      lore:
+      - '<lang:ui.empty-permissions-lore>'
   '<':
     icons:
-    - condition: '{page.has_prev} == true'
+    - condition: '{page.has_prev} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-prev-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: prev'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
   '>':
     icons:
-    - condition: '{page.has_next} == true'
+    - condition: '{page.has_next} == false'
       display:
-        material: ARROW
-        name: '<lang:ui.btn-next-page>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'page: next'
-    - display:
         material: GRAY_STAINED_GLASS_PANE
         name: ' '
         hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
   'B':
     display:
       material: DARK_OAK_DOOR

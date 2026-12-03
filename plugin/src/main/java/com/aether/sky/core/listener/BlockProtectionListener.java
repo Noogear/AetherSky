@@ -16,31 +16,10 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
 
-import java.util.EnumSet;
-import java.util.Set;
-
 /**
- * Protects block breaking (including spawners, hoppers, and crops), placing, fertilizing, and liquid buckets.
+ * Protects block breaking (spawners, hoppers, crops via configurable rules), placing, fertilizing, and liquid buckets.
  */
 public final class BlockProtectionListener implements Listener {
-
-    private static final Set<Material> CROP_MATERIALS = EnumSet.of(
-            Material.WHEAT,
-            Material.CARROTS,
-            Material.POTATOES,
-            Material.BEETROOTS,
-            Material.NETHER_WART,
-            Material.COCOA,
-            Material.SWEET_BERRY_BUSH,
-            Material.MELON,
-            Material.PUMPKIN,
-            Material.SUGAR_CANE,
-            Material.BAMBOO,
-            Material.TORCHFLOWER_CROP,
-            Material.PITCHER_CROP,
-            Material.CAVE_VINES,
-            Material.CAVE_VINES_PLANT
-    );
 
     private final ProtectionHelper helper;
 
@@ -98,32 +77,13 @@ public final class BlockProtectionListener implements Listener {
         helper.checkPlayerAction(event, event.getPlayer(), event.getBlock().getLocation(), perm);
     }
 
-    private static IslandPermission classifyBreakPermission(Material mat) {
-        if (mat == Material.SPAWNER || mat == Material.TRIAL_SPAWNER) {
-            return BuiltInPermissions.BREAK_SPAWNER;
-        }
-        if (mat == Material.HOPPER) {
-            return BuiltInPermissions.BREAK_HOPPER;
-        }
-        if (CROP_MATERIALS.contains(mat)) {
-            return BuiltInPermissions.HARVEST_CROP;
-        }
-        return BuiltInPermissions.BLOCK_BREAK;
+    private IslandPermission classifyBreakPermission(Material mat) {
+        IslandPermission rule = helper.protectionRules().resolveBreak(mat);
+        return rule != null ? rule : BuiltInPermissions.BLOCK_BREAK;
     }
 
-    private static IslandPermission classifyBucketPermission(Material bucket, Material blockType) {
-        if (bucket == Material.WATER_BUCKET
-                || blockType == Material.WATER
-                || blockType == Material.BUBBLE_COLUMN
-                || blockType == Material.KELP
-                || blockType == Material.KELP_PLANT
-                || blockType == Material.SEAGRASS
-                || blockType == Material.TALL_SEAGRASS) {
-            return BuiltInPermissions.BUCKET_WATER;
-        }
-        if (bucket == Material.LAVA_BUCKET || blockType == Material.LAVA) {
-            return BuiltInPermissions.BUCKET_LAVA;
-        }
-        return BuiltInPermissions.BUCKET_USE;
+    private IslandPermission classifyBucketPermission(Material bucket, Material blockType) {
+        IslandPermission rule = helper.protectionRules().resolveBucket(bucket, blockType);
+        return rule != null ? rule : BuiltInPermissions.BUCKET_USE;
     }
 }

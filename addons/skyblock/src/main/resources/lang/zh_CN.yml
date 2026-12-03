@@ -16,6 +16,17 @@ common:
   state-yes: "<green>是</green>"
   state-no: "<gray>否</gray>"
   permanent: "离线或手动收回"
+  tri-btn:
+    allow: "<green>[✓]</green>"
+    allow-active: "<green><bold>[✓*]</bold></green>"
+    deny: "<red>[✗]</red>"
+    deny-active: "<red><bold>[✗*]</bold></red>"
+    inherit: "<gray>[○]</gray>"
+    inherit-active: "<gray><bold>[○*]</bold></gray>"
+  unit-hours: "<hours>小时"
+  unit-minutes: "<minutes>分钟"
+  unit-seconds: "<seconds>秒"
+  unit-hours-minutes: "<hours>小时<minutes>分"
   action-failed: "<red>操作失败：<error>"
 
 actions:
@@ -24,11 +35,11 @@ actions:
 
 root:
   teleporting: "<green>正在传送回你的空岛..."
-  no-island: "<yellow>你还没有空岛！<click:run_command:'/is create'><aqua>[点击创建空岛]</aqua></click>"
+  no-island: "<yellow>你还没有空岛！<click:run_command:'/<command> create'><aqua>[点击创建空岛]</aqua></click>"
   no-ui: "<red>当前无法打开 GUI 菜单。"
 
 create:
-  already-has-island: "<red>你已经拥有一座空岛了，请使用 <yellow>/is home</yellow> 回家。"
+  already-has-island: "<red>你已经拥有一座空岛了，请使用 <yellow>/<command> home</yellow> 回家。"
   starting: "<aqua>正在生成你的空岛，请稍候..."
   ready: "<green>空岛已就绪，欢迎来到你的新家园！"
   max-islands: "<red>当前玩法的空岛数量已达到服务器上限。"
@@ -56,7 +67,7 @@ spawn:
 
 reset:
   confirm-title: "<dark_red>确认重置空岛"
-  confirm-prompt: "<red>确认要重置整座空岛吗？此操作不可撤销！<click:run_command:'/is reset confirm'><dark_red>[点击确认重置]</dark_red></click>"
+  confirm-prompt: "<red>确认要重置整座空岛吗？此操作不可撤销！<click:run_command:'/<command> reset confirm'><dark_red>[点击确认重置]</dark_red></click>"
   starting: "<yellow>正在重置你的空岛..."
   done: "<green>你的空岛已重置完成！"
   limit-reached: "<red>你的重置次数已达服务器上限（最多 <yellow><max></yellow> 次）。"
@@ -68,7 +79,7 @@ reset:
 
 delete:
   confirm-title: "<dark_red>确认删除空岛"
-  confirm-prompt: "<red>确认要永久删除你的空岛吗？此操作不可恢复！<click:run_command:'/is delete confirm'><dark_red>[点击确认删除]</dark_red></click>"
+  confirm-prompt: "<red>确认要永久删除你的空岛吗？此操作不可恢复！<click:run_command:'/<command> delete confirm'><dark_red>[点击确认删除]</dark_red></click>"
   starting: "<yellow>正在删除你的空岛..."
   done: "<green>你的空岛已被永久删除。"
   has-members: "<red>空岛内仍有其他成员，请先踢出或让成员离开后再删除。"
@@ -80,7 +91,7 @@ info:
     - "<gray>岛主：<white><owner></white>"
     - "<gray>网格坐标：<white>(<gx>, <gz>)</white> 中心坐标：<white>(<cx>, <cz>)</white>"
     - "<gray>保护半径：<white><radius>/<max_radius></white> | 团队人数：<white><members>/<max_members></white>"
-    - "<click:run_command:'/is home'><green>[传送回家]</green></click> <click:run_command:'/is members'><white>[成员列表]</white></click> <click:run_command:'/is role list'><aqua>[权限组]</aqua></click> <click:run_command:'/is guest list'><light_purple>[访客权限]</light_purple></click> <click:run_command:'/is coop list'><green>[临时协助]</green></click> <click:run_command:'/is template list'><yellow>[权限模板]</yellow></click> <click:run_command:'/is setting list'><gold>[环境设置]</gold></click>"
+    - "<click:run_command:'/<command> home'><green>[传送回家]</green></click> <click:run_command:'/<command> members'><white>[成员列表]</white></click> <click:run_command:'/<command> role list'><aqua>[权限组]</aqua></click> <click:run_command:'/<command> guest list'><light_purple>[访客权限]</light_purple></click> <click:run_command:'/<command> coop list'><green>[临时协助]</green></click> <click:run_command:'/<command> template list'><yellow>[权限模板]</yellow></click> <click:run_command:'/<command> setting list'><gold>[环境设置]</gold></click>"
 
 members:
   header: "<aqua>空岛团队成员（<total>/<max>）："
@@ -91,7 +102,7 @@ invite:
   team-full: "<red>你的空岛成员数已达到上限（最多 <yellow><max></yellow> 人）。"
   self: "<red>你不能邀请自己。"
   sent: "<green>已向 <white><player></white> 发送空岛邀请。"
-  received: "<aqua><player> 邀请你加入 TA 的空岛！<click:run_command:'/is accept'><green>[点击接受邀请]</green></click>"
+  received: "<aqua><player> 邀请你加入 TA 的空岛！<click:run_command:'/<command> accept'><green>[点击接受邀请]</green></click>"
   no-pending: "<red>你当前没有有效的待处理邀请。"
   already-has-island: "<red>你当前已属于一座空岛，请先离开或删除现有空岛。"
   island-missing: "<red>对方空岛已不存在。"
@@ -106,7 +117,7 @@ kick:
   done: "<yellow>已将 <white><player></white> 移出空岛。"
 
 leave:
-  owner-cannot-leave: "<red>岛主无法直接离开空岛，请先使用 /is transfer 转让岛主、/is reset 重置或 /is delete 删除。"
+  owner-cannot-leave: "<red>岛主无法直接离开空岛，请先使用 /<command> transfer 转让岛主、/<command> reset 重置或 /<command> delete 删除。"
   done: "<yellow>你已离开当前空岛。"
 
 transfer:
@@ -139,12 +150,16 @@ radius:
   invalid-range: "<red>保护半径必须在 <yellow><min></yellow> 到 <yellow><max></yellow> 格之间（当前：<white><current></white>）。"
   updated: "<green>已将空岛保护半径调整为 <yellow><size>/<max></yellow> 格（<white><diameter>x<diameter></white>）。"
   status: "<aqua>空岛保护范围：<white><radius>/<max></white> 格（<white><diameter>x<diameter></white>）| 最小下限：<white><min></white> | 初始范围：<white><initial></white> | 剩余可扩展：<green><remaining></green> 格"
-  cost-line: "<gold>扩展费用：<white><cost></white> / 格 <gray>（使用 /is radius <数值> 或 /is radius gui 调整）"
-  free-line: "<green>扩展费用：免费 <gray>（使用 /is radius <数值> 或 /is radius gui 调整）"
+  cost-line: "<gold>扩展费用：<white><cost></white> / 格 <gray>（使用 /<command> radius <数值> 或 /<command> radius gui 调整）"
+  free-line: "<green>扩展费用：免费 <gray>（使用 /<command> radius <数值> 或 /<command> radius gui 调整）"
 
 border:
   invalid-color: "<red>无效的边界颜色，可用值：blue, green, red, off。"
   updated: "<green>已将你的空岛边界颜色切换为 <yellow><color></yellow>。"
+  color-blue: "蓝色"
+  color-green: "绿色"
+  color-red: "红色"
+  color-off: "关闭"
 
 role:
   list-header: "<aqua>空岛四层权限体系："
@@ -230,7 +245,7 @@ template:
   updated: "<green>已更新模板 <yellow><key></yellow> 的 <white><flag></white> -> <state>。"
   renamed: "<green>已将模板 <yellow><old></yellow> 重命名为 <yellow><key></yellow>（<name>）。"
   deleted: "<yellow>已删除自定义模板 <white><key></white>。"
-  preset-protected: "<red>服务器预设模板为只读模板，请先使用 <yellow>/is template create</yellow> 克隆修改。"
+  preset-protected: "<red>服务器预设模板为只读模板，请先使用 <yellow>/<command> template create</yellow> 克隆修改。"
   not-owner: "<red>你只能修改自己创建的自定义模板。"
   unknown-flag: "<red>未找到适用于该模板作用域的权限或设置项。"
   scope-mismatch: "<red>源模板的作用域（<source_scope>）与 <scope> 不匹配。"
@@ -247,6 +262,8 @@ setting:
 warp:
   list-header: "<light_purple>空岛地标列表（<count>）："
   list-entry: " <gray>- <yellow><warp></yellow> <dark_gray>(<visibility>)</dark_gray>"
+  visibility-public: "公开"
+  visibility-private: "私密"
   teleporting: "<green>正在传送至地标 <light_purple><warp></light_purple>..."
   set: "<green>已将当前位置保存为地标 <light_purple><warp></light_purple>。"
   deleted: "<yellow>已删除地标 <white><warp></white>。"
@@ -265,7 +282,7 @@ desc:
   updated: "<green>已更新空岛简介描述。"
 
 biome:
-  specify: "<yellow>用法：/is biome <群系名>"
+  specify: "<yellow>用法：/<command> biome <群系名>"
   unknown: "<red>未知的生物群系：<white><biome></white>。"
   updated: "<green>已将空岛群系更改为 <aqua><biome></aqua>。"
 
@@ -276,6 +293,10 @@ fly:
 ui:
   invalid-mode: "<red>无效的界面模式，可用值：auto, chest, dialog。"
   mode-updated: "<green>已将个人界面偏好切换为 <aqua><mode></aqua>。"
+  mode-label:
+    auto: "自动"
+    chest: "箱子界面"
+    dialog: "原生对话框"
 
 lang:
   updated: "<green>已将个人语言偏好切换为 <aqua><locale></aqua>。"
@@ -314,7 +335,9 @@ npc:
   cleared: "<yellow>已清除空岛上的所有 NPC。"
 
 blueprint-gui:
-  list-title: "<dark_aqua>蓝图包管理 (<page>/<pages>)"
+  list-title: "<dark_aqua>蓝图包管理"
+  empty-name: "<gray>暂无蓝图包"
+  empty-lore: "<gray>点击左上角按钮新建蓝图包"
   list-entry-id: "<gray>编号：<white><id>"
   list-entry-overworld: "<gray>主世界：<white><overworld>"
   list-entry-nether: "<gray>下界：<white><nether>"
@@ -327,8 +350,8 @@ blueprint-gui:
   lore-new-bundle: "<gray>点击在 blueprints.yml 中创建新的蓝图包。"
   btn-reload: "<yellow>重载蓝图配置"
   lore-reload: "<gray>从磁盘重新加载 blueprints.yml 与原理图文件。"
-  btn-prev-page: "<yellow>◀ 上一页 <gray>(<page_current>/<page_total>)"
-  btn-next-page: "<yellow>下一页 ▶ <gray>(<page_current>/<page_total>)"
+  btn-prev-page: "<yellow>上一页 <gray>(<page_current>/<page_total>)"
+  btn-next-page: "<yellow>下一页 <gray>(<page_current>/<page_total>)"
   btn-close: "<red>关闭"
   btn-back: "<red>返回列表"
   new-id-title: "<green>新建蓝图包"
@@ -423,7 +446,7 @@ blueprint-editor:
     - "<yellow>点击轮换（0/90/180/270）"
   btn-preview-now: "<aqua>立即预览蓝图"
   lore-preview-now:
-    - "<gray>立即测试该蓝图的客户端预览效果"
+    - "<gray>在当前位置预览该蓝图"
   btn-delete: "<red>删除蓝图包"
   lore-delete:
     - "<red>点击从 blueprints.yml 中删除 '<id>'"

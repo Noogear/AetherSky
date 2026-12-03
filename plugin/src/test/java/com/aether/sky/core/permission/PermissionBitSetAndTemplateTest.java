@@ -1,6 +1,6 @@
 package com.aether.sky.core.permission;
 
-import com.aether.config.common.DatabaseConfigSection;
+import com.aether.database.DatabaseConfig;
 
 import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigManager;
@@ -73,7 +73,7 @@ class PermissionBitSetAndTemplateTest {
     void linkedTemplatesPropagateUpdatesWhileSnapshotRemainsIsolated(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "perm_test" + ".db", "127.0.0.1", 3306, "perm_test", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "perm_test" + ".db", "127.0.0.1", 3306, "perm_test", "root", "", "aethersky_"
         , false, true, 1, 1200L);
 
         try (var io = Executors.newSingleThreadExecutor();
@@ -160,7 +160,7 @@ class PermissionBitSetAndTemplateTest {
     void fourTierPresetsLoadAndTemporaryCoopExpiresAndRevokesOnOwnerOffline(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "coop_test" + ".db", "127.0.0.1", 3306, "coop_test", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "coop_test" + ".db", "127.0.0.1", 3306, "coop_test", "root", "", "aethersky_"
         , false, true, 1, 1200L);
         ConfigManager cfgMgr = ConfigManager.builder()
                 .format(YamlFormat.create())
@@ -283,7 +283,7 @@ class PermissionBitSetAndTemplateTest {
     void playerConfigurableCoopPolicyAndAllMembersOfflineAndLiveUpdate(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
-        DatabaseConfigSection dbCfg = new DatabaseConfigSection("SQLITE", "data/" + "coop_policy_test" + ".db", "127.0.0.1", 3306, "coop_policy_test", "root", "", "aethersky_"
+        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "coop_policy_test" + ".db", "127.0.0.1", 3306, "coop_policy_test", "root", "", "aethersky_"
         , false, true, 1, 1200L);
         ConfigManager cfgMgr = ConfigManager.builder()
                 .format(YamlFormat.create())

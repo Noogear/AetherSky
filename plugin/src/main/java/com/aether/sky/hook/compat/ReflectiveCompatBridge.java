@@ -8,6 +8,7 @@ import com.aether.sky.api.event.IslandRadiusChangeEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.IslandPermission;
+import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
@@ -24,6 +25,7 @@ import java.lang.reflect.Method;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Zero-compile-dependency reflective bridges for Essentials/CMI AFK detection, Dynmap area markers,
@@ -77,11 +79,20 @@ public final class ReflectiveCompatBridge {
     }
 
     public static void installDynmapIfPresent(Plugin plugin) {
+        installDynmapIfPresent(plugin, "AetherSky Islands");
+    }
+
+    public static void installDynmapIfPresent(Plugin plugin, String markerSetLabel) {
+        installDynmapIfPresent(plugin, markerSetLabel, () -> CoreConfig.HooksSection.DEFAULTS);
+    }
+
+    public static void installDynmapIfPresent(Plugin plugin, String markerSetLabel, Supplier<CoreConfig.HooksSection> hooksConfig) {
         Plugin dynmap = Bukkit.getPluginManager().getPlugin("dynmap");
         if (dynmap == null || !dynmap.isEnabled()) {
             return;
         }
-        DynmapBridge bridge = new DynmapBridge(dynmap);
+        String label = markerSetLabel != null && !markerSetLabel.isBlank() ? markerSetLabel.trim() : "AetherSky Islands";
+        DynmapBridge bridge = new DynmapBridge(dynmap, label, hooksConfig != null ? hooksConfig : () -> CoreConfig.HooksSection.DEFAULTS);
         Bukkit.getPluginManager().registerEvents(bridge, plugin);
         bridge.refreshAll();
     }
@@ -191,9 +202,13 @@ public final class ReflectiveCompatBridge {
     private static final class DynmapBridge implements Listener {
 
         private final Object dynmapPlugin;
+        private final String markerSetLabel;
+        private final Supplier<CoreConfig.HooksSection> hooksConfig;
 
-        DynmapBridge(Object dynmapPlugin) {
+        DynmapBridge(Object dynmapPlugin, String markerSetLabel, Supplier<CoreConfig.HooksSection> hooksConfig) {
             this.dynmapPlugin = dynmapPlugin;
+            this.markerSetLabel = markerSetLabel;
+            this.hooksConfig = hooksConfig;
         }
 
         @org.bukkit.event.EventHandler
@@ -234,7 +249,7 @@ public final class ReflectiveCompatBridge {
                 Object set = markerApi.getClass().getMethod("getMarkerSet", String.class).invoke(markerApi, "aethersky.islands");
                 if (set == null) {
                     set = markerApi.getClass().getMethod("createMarkerSet", String.class, String.class, java.util.Set.class, boolean.class)
-                            .invoke(markerApi, "aethersky.islands", "AetherSky Islands", null, false);
+                            .invoke(markerApi, "aethersky.islands", markerSetLabel, null, false);
                 }
                 if (set == null) {
                     return;
@@ -242,15 +257,17 @@ public final class ReflectiveCompatBridge {
                 String id = island.id().toString();
                 double[] xs = new double[]{island.geometry().minBlockX(), island.geometry().maxBlockX() + 1.0};
                 double[] zs = new double[]{island.geometry().minBlockZ(), island.geometry().maxBlockZ() + 1.0};
+                String owner = AetherSkyAPI.players().resolveName(island.owner());
+                String markerLabel = hooksConfig.get().effectiveMapMarkerLabel(island.identity().name(), owner);
                 Object existing = set.getClass().getMethod("findAreaMarker", String.class).invoke(set, id);
                 if (existing != null) {
                     existing.getClass().getMethod("setCornerLocations", double[].class, double[].class).invoke(existing, xs, zs);
+                    existing.getClass().getMethod("setLabel", String.class).invoke(existing, markerLabel);
                 } else {
-                    String owner = AetherSkyAPI.players().resolveName(island.owner());
                     set.getClass().getMethod("createAreaMarker",
                                     String.class, String.class, boolean.class, String.class,
                                     double[].class, double[].class, boolean.class)
-                            .invoke(set, id, owner + "'s Island", false, island.geometry().primaryWorld(), xs, zs, false);
+                            .invoke(set, id, markerLabel, false, island.geometry().primaryWorld(), xs, zs, false);
                 }
             } catch (Throwable ignored) {
             }

@@ -26,15 +26,22 @@ final class StarterSchematicWriter {
     }
 
     static void ensureStarterSchematic(Path target) throws IOException {
+        ensureStarterSchematic(target, org.bukkit.Material.BEDROCK);
+    }
+
+    static void ensureStarterSchematic(Path target, @org.jetbrains.annotations.Nullable org.bukkit.Material anchorBlock) throws IOException {
         if (Files.exists(target)) {
             return;
         }
+        String anchorKey = anchorBlock != null && (org.bukkit.Bukkit.getServer() == null || anchorBlock.isBlock())
+                ? "minecraft:" + anchorBlock.name().toLowerCase(java.util.Locale.ROOT)
+                : "minecraft:bedrock";
         int width = 5;
         int height = 7;
         int length = 5;
         Map<String, Integer> palette = new LinkedHashMap<>();
         palette.put("minecraft:air", 0);
-        palette.put("minecraft:bedrock", 1);
+        palette.put(anchorKey, 1);
         palette.put("minecraft:dirt", 2);
         palette.put("minecraft:grass_block[snowy=false]", 3);
         palette.put("minecraft:oak_log[axis=y]", 4);

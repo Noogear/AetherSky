@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PacketHologramService implements HologramService, Listener {
 
-    private static final HologramDisplayOptions DEFAULT_OPTIONS = HologramDisplayOptions.DEFAULT
+    private volatile HologramDisplayOptions defaultOptions = HologramDisplayOptions.DEFAULT
             .withInterpolation(2, 2);
 
     private volatile double viewDistance = 48.0;
@@ -67,6 +67,14 @@ public final class PacketHologramService implements HologramService, Listener {
         this.chunkRadius = Math.max(1, (int) Math.ceil(clamped / 16.0));
         for (HologramEntry entry : entries.values()) {
             entry.hologram.viewDistance(clamped);
+        }
+    }
+
+    public void setDisplayOptions(@Nullable HologramDisplayOptions options) {
+        HologramDisplayOptions resolved = options != null ? options : HologramDisplayOptions.DEFAULT.withInterpolation(2, 2);
+        this.defaultOptions = resolved;
+        for (HologramEntry entry : entries.values()) {
+            entry.hologram.setOptions(resolved, manager.dispatcher());
         }
     }
 
@@ -133,7 +141,7 @@ public final class PacketHologramService implements HologramService, Listener {
                 point.x(),
                 point.y(),
                 point.z(),
-                DEFAULT_OPTIONS,
+                defaultOptions,
                 renderMerged(snapshot)
         );
         hologram.viewDistance(viewDistance);

@@ -66,8 +66,6 @@ class SpongeSchematicAndClassicTest {
         assertEquals(0L, cfg.worldSeed());
         assertEquals("plains", cfg.primaryDefaultBiome());
         assertTrue(cfg.resetAllowBlueprintChoice());
-        assertEquals(5, cfg.maxHologramsPerIsland());
-        assertEquals(3, cfg.maxNpcsPerIsland());
         assertEquals(List.of("island", "skyblock"), cfg.effectiveCommandAliases());
         assertEquals("classic_island.schem", cfg.effectiveSchematics().get("default"));
 

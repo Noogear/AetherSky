@@ -157,11 +157,13 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
     private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
+    private volatile @Nullable Runnable hooksRefresher;
 
     private @Nullable ScheduledTask flushTask;
     private @Nullable ScheduledTask coopSweepTask;
     private @Nullable ScheduledTask clusterPollTask;
     private @Nullable ScheduledTask autoPurgeTask;
+    private @Nullable ScheduledTask autoBackupTask;
     private @Nullable AutoCloseable clusterSubscription;
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
@@ -211,7 +213,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
             this.syncBus = new RedisClusterSyncBus(
                     cfg.cluster().redisHost(),
                     cfg.cluster().redisPort(),
+                    cfg.cluster().redisUsername(),
                     cfg.cluster().redisPassword(),
+                    cfg.cluster().redisDatabase(),
+                    cfg.cluster().redisUseTls(),
+                    cfg.cluster().redisTimeoutMs(),
                     cfg.cluster().redisChannel(),
                     cfg.cluster().nodeId(),
                     executors.io()
@@ -233,8 +239,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 coreResources
         );
         this.worldManager = new WorldManagerImpl(plugin);
+        this.worldManager.setIslandDefaults(() -> configHandle.get().islandDefaults());
         this.teleportService = new TeleportServiceImpl(plugin, () -> configHandle.get().playerLifecycle(), storage);
-        this.visualService = new DefaultVisualService(plugin);
+        this.visualService = new DefaultVisualService(plugin, () -> configHandle.get().protection());
         this.commandRegistrar = new CommandRegistrarImpl();
         this.addonManager = new AddonManagerImpl(
                 plugin,
@@ -242,7 +249,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 configManager,
                 this,
                 commandRegistrar,
-                plugin.getComponentLogger()
+                plugin.getComponentLogger(),
+                () -> configHandle.get().effectiveAddons().logConfigDiagnostics()
         );
         this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
         this.islandManager = new IslandManagerImpl(
@@ -267,19 +275,23 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 spatialIndex,
                 worldManager,
                 messageBundle,
-                cfg.performance().denyNoticeCooldownMs(),
+                () -> configHandle.get().performance().denyNoticeCooldownMs(),
                 protectionRules,
                 () -> configHandle.get().protection().allowOffIslandInteract(),
                 () -> configHandle.get().protection().requireBypassToggle()
         );
         this.playerDataService = new PlayerDataServiceImpl(storage, () -> configHandle.get().protection());
         this.teleportService.setWarmupDependencies(messageBundle, worldManager);
+        this.teleportService.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
         this.islandManager.setPlayerDataService(playerDataService);
         this.islandManager.setMaintenanceConfig(() -> configHandle.get().maintenance());
+        this.protectionHelper.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
         this.teamChatService = new TeamChatService(spatialIndex, messageBundle);
+        this.teamChatService.setCoopConfig(() -> configHandle.get().coop());
         this.environmentAndFlyListener = new IslandEnvironmentAndFlyListener(
                 plugin, spatialIndex, worldManager, playerDataService, messageBundle, protectionHelper,
                 () -> configHandle.get().limits(), () -> configHandle.get().playerLifecycle());
+        this.environmentAndFlyListener.setProtectionConfig(() -> configHandle.get().protection());
         this.backupService = new DatabaseBackupService(storage, dataDir);
         this.schematicCaptureService = new SchematicCaptureService(
                 plugin, dataDir, this::worldEdit, () -> configHandle.get().effectiveBlueprints(),
@@ -289,9 +301,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 () -> configHandle.get().effectiveBlueprints(), messageBundle, visualService);
         this.islandVisualManager = new IslandVisualManager(
                 plugin, spatialIndex, visualService, () -> configHandle.get().effectiveVisuals());
+        this.visualService.bindPersistedManager(islandVisualManager, () -> configHandle.get().effectiveVisuals());
         this.islandManager.setBlueprintService(blueprintService);
         this.islandManager.setBlueprintConfig(() -> configHandle.get().effectiveBlueprints());
         this.islandManager.setEconomyConfig(() -> configHandle.get().effectiveEconomy());
+        this.islandManager.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
         this.islandManager.setEconomySupplier(this::economy);
         this.auditLogService = new AuditLogServiceImpl(storage);
         this.cooldownService = new CooldownServiceImpl(storage);
@@ -353,7 +367,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
         pm.registerEvents(teamChatService, plugin);
         pm.registerEvents(environmentAndFlyListener, plugin);
         pm.registerEvents(new BlockProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new InteractionProtectionListener(protectionHelper, () -> configHandle.get().protection().enableObsidianToLava()), plugin);
+        pm.registerEvents(new InteractionProtectionListener(
+                protectionHelper,
+                () -> configHandle.get().protection().enableObsidianToLava(),
+                () -> configHandle.get().effectiveFeedback()), plugin);
         pm.registerEvents(new EntityProtectionListener(protectionHelper), plugin);
         pm.registerEvents(new EnvironmentProtectionListener(protectionHelper), plugin);
         pm.registerEvents(new PlayerActionProtectionListener(protectionHelper), plugin);
@@ -365,7 +382,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 spatialIndex, worldManager, visualService, messageBundle,
                 teleportService, () -> configHandle.get().protection(), protectionHelper);
         movementListener.setExtendedDependencies(
-                playerDataService, islandManager, environmentAndFlyListener, () -> configHandle.get().playerLifecycle());
+                playerDataService, islandManager, environmentAndFlyListener,
+                () -> configHandle.get().playerLifecycle(),
+                () -> configHandle.get().effectiveFeedback(),
+                this::economy);
         movementListener.setPlugin(plugin);
         islandManager.setRadiusChangedHook(movementListener::refreshBordersForIsland);
         pm.registerEvents(movementListener, plugin);
@@ -386,22 +406,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         CoreAdminCommands.register(commandRegistrar, this);
         commandRegistrar.attachToLifecycle(plugin);
 
-        // 6. Start periodic write-behind flush & coop expiry sweep timers
-        int flushSec = configHandle.get().performance().writeBehindFlushSeconds();
-        this.flushTask = scheduler.runAsyncTimer(
-                task -> { storage.flushWriteBehindAsync(); profiler.recordDbFlush(); },
-                flushSec,
-                flushSec,
-                TimeUnit.SECONDS
-        );
-        int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
-        this.coopSweepTask = scheduler.runAsyncTimer(
-                task -> islandManager.sweepExpiredCoops(),
-                coopSweepSec,
-                coopSweepSec,
-                TimeUnit.SECONDS
-        );
-
+        // 6. Start periodic write-behind flush, coop sweep, cluster poll, housekeeping & auto-purge timers
         if (syncBus instanceof RedisClusterSyncBus redisSync) {
             this.clusterSubscription = redisSync.subscribe(this::handleClusterSyncMessage);
             redisSync.startSubscriber();
@@ -409,28 +414,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
         } else if (syncBus instanceof SqlClusterSyncBus sqlSync) {
             sqlSync.initializeCursorSync();
             this.clusterSubscription = sqlSync.subscribe(this::handleClusterSyncMessage);
-            long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
-            this.clusterPollTask = scheduler.runAsyncTimer(
-                    task -> {
-                        sqlSync.pollOnce();
-                        profiler.recordSyncPoll();
-                        sqlSync.pruneExpired();
-                    },
-                    pollMs,
-                    pollMs,
-                    TimeUnit.MILLISECONDS
-            );
             plugin.getComponentLogger().info("Enabled SQL ClusterSyncBus (node={}, pollMs={}).",
-                    sqlSync.nodeId(), pollMs);
+                    sqlSync.nodeId(), Math.max(500L, configHandle.get().cluster().pollIntervalMs()));
         }
-
-        long hkMinutes = Math.max(5L, configHandle.get().maintenance().housekeepingIntervalMinutes());
-        this.housekeepingTask = scheduler.runAsyncTimer(
-                task -> housekeepingService.runOnce(),
-                hkMinutes,
-                hkMinutes,
-                TimeUnit.MINUTES
-        );
+        reschedulePeriodicTasks();
         if (configHandle.get().maintenance().checkUpdates()) {
             updateChecker.checkAsync().thenAccept(latest -> {
                 if (latest != null && !latest.equalsIgnoreCase(updateChecker.currentVersion())) {
@@ -438,16 +425,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
                             latest, updateChecker.currentVersion());
                 }
             });
-        }
-
-        int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
-        if (autoPurgeDays > 0) {
-            this.autoPurgeTask = scheduler.runAsyncTimer(
-                    task -> islandManager.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
-                    10L,
-                    360L,
-                    TimeUnit.MINUTES
-            );
         }
 
         // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
@@ -548,6 +525,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
             autoPurgeTask.cancel();
             autoPurgeTask = null;
         }
+        if (autoBackupTask != null) {
+            autoBackupTask.cancel();
+            autoBackupTask = null;
+        }
         if (clusterSubscription != null) {
             try {
                 clusterSubscription.close();
@@ -568,13 +549,106 @@ public final class AetherSkyCore implements AetherSkyProvider {
         AetherSkyAPI.setProvider(null);
     }
 
+    private synchronized void reschedulePeriodicTasks() {
+        if (flushTask != null) {
+            flushTask.cancel();
+            flushTask = null;
+        }
+        if (coopSweepTask != null) {
+            coopSweepTask.cancel();
+            coopSweepTask = null;
+        }
+        if (clusterPollTask != null) {
+            clusterPollTask.cancel();
+            clusterPollTask = null;
+        }
+        if (housekeepingTask != null) {
+            housekeepingTask.cancel();
+            housekeepingTask = null;
+        }
+        if (autoPurgeTask != null) {
+            autoPurgeTask.cancel();
+            autoPurgeTask = null;
+        }
+        if (autoBackupTask != null) {
+            autoBackupTask.cancel();
+            autoBackupTask = null;
+        }
+
+        int flushSec = Math.max(1, configHandle.get().performance().writeBehindFlushSeconds());
+        this.flushTask = scheduler.runAsyncTimer(
+                task -> { storage.flushWriteBehindAsync(); profiler.recordDbFlush(); },
+                flushSec,
+                flushSec,
+                TimeUnit.SECONDS
+        );
+        int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
+        this.coopSweepTask = scheduler.runAsyncTimer(
+                task -> islandManager.sweepExpiredCoops(),
+                coopSweepSec,
+                coopSweepSec,
+                TimeUnit.SECONDS
+        );
+        if (syncBus instanceof SqlClusterSyncBus sqlSync) {
+            long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
+            this.clusterPollTask = scheduler.runAsyncTimer(
+                    task -> {
+                        sqlSync.pollOnce();
+                        profiler.recordSyncPoll();
+                        sqlSync.pruneExpired();
+                    },
+                    pollMs,
+                    pollMs,
+                    TimeUnit.MILLISECONDS
+            );
+        }
+        long hkMinutes = Math.max(5L, configHandle.get().maintenance().housekeepingIntervalMinutes());
+        this.housekeepingTask = scheduler.runAsyncTimer(
+                task -> housekeepingService.runOnce(),
+                hkMinutes,
+                hkMinutes,
+                TimeUnit.MINUTES
+        );
+        int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
+        if (autoPurgeDays > 0) {
+            this.autoPurgeTask = scheduler.runAsyncTimer(
+                    task -> islandManager.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
+                    10L,
+                    360L,
+                    TimeUnit.MINUTES
+            );
+        }
+        int autoBackupMinutes = configHandle.get().maintenance().autoBackupIntervalMinutes();
+        if (autoBackupMinutes > 0) {
+            long interval = Math.max(1L, autoBackupMinutes);
+            this.autoBackupTask = scheduler.runAsyncTimer(
+                    task -> {
+                        int retention = configHandle.get().maintenance().autoBackupRetention();
+                        backupService.exportAutoBackup(retention).whenComplete((path, err) -> {
+                            if (err != null) {
+                                plugin.getComponentLogger().warn("Automatic database backup failed: {}", err.getMessage());
+                            } else if (path != null) {
+                                plugin.getComponentLogger().info("Created automatic database backup: {}", path.getFileName());
+                            }
+                        });
+                    },
+                    interval,
+                    interval,
+                    TimeUnit.MINUTES
+            );
+        }
+    }
+
     public CompletableFuture<Void> reloadAll() {
+        int prevMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
         return configHandle.reloadAsync(executors.io())
                 .thenCompose(r -> {
+                    PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
                     messageBundle.setDefaultLocale(configHandle.get().locale());
                     return protectionRulesHandle.reloadAsync(executors.io());
                 })
                 .thenCompose(r -> {
+                    PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
                     protectionRules.applyConfigOverrides(
                             protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
                     return messageBundle.reloadAsync(executors.io());
@@ -583,6 +657,26 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .thenCompose(r -> {
                     worldEditEngine.invalidateCache();
                     rediscoverEconomy();
+                    reschedulePeriodicTasks();
+                    var visCfg = configHandle.get().effectiveVisuals();
+                    if (visualService.holograms() instanceof com.aether.sky.hook.packetevents.PacketHologramService phs) {
+                        phs.setViewDistance(visCfg.hologramViewDistance());
+                        phs.setDisplayOptions(visCfg.toHologramDisplayOptions());
+                    }
+                    if (visualService.npcs() instanceof com.aether.sky.hook.packetevents.PacketNpcService pns) {
+                        pns.setViewDistance(visCfg.npcViewDistance());
+                        pns.setDefaultEntityType(visCfg.npcDefaultEntityType());
+                    }
+                    Runnable hooks = this.hooksRefresher;
+                    if (hooks != null) {
+                        hooks.run();
+                    }
+                    int nextMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
+                    if (nextMaxConcurrent != prevMaxConcurrent) {
+                        plugin.getComponentLogger().warn(
+                                "performance.max-concurrent-creations changed ({} -> {}); restart required for semaphore resize.",
+                                prevMaxConcurrent, nextMaxConcurrent);
+                    }
                     return addonManager.reloadAllAsync();
                 })
                 .thenRun(() -> {
@@ -789,6 +883,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public void setEconomyRediscoverer(@Nullable Supplier<EconomyService> economyRediscoverer) {
         this.economyRediscoverer = economyRediscoverer;
+    }
+
+    public void setHooksRefresher(@Nullable Runnable hooksRefresher) {
+        this.hooksRefresher = hooksRefresher;
     }
 
     public boolean rediscoverEconomy() {

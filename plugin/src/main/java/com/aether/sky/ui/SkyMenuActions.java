@@ -93,18 +93,20 @@ final class SkyMenuActions implements MenuModule {
                 ui.openResetMenu(p, island, gameMode);
                 return ActionResult.OK;
             }
+            String cmd = ui.primaryCmd(gameMode, island);
             ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), () -> {
                 p.closeInventory();
-                p.performCommand("is reset confirm");
+                p.performCommand(cmd + " reset confirm");
             });
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("create-blueprint", ctx -> {
             String bundleId = ctx.get(SkyMenuKeys.BUNDLE_ID);
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             Player p = ctx.player();
             p.closeInventory();
-            p.performCommand(bundleId != null && !bundleId.isBlank() ? "is create " + bundleId : "is create");
+            p.performCommand(bundleId != null && !bundleId.isBlank() ? cmd + " create " + bundleId : cmd + " create");
         });
 
         registry.registerAction("reset-blueprint", ctx -> {
@@ -112,10 +114,11 @@ final class SkyMenuActions implements MenuModule {
             if (bundleId.isBlank()) {
                 return ActionResult.SKIPPED;
             }
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             Player p = ctx.player();
             ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), () -> {
                 p.closeInventory();
-                p.performCommand("is reset " + bundleId + " confirm");
+                p.performCommand(cmd + " reset " + bundleId + " confirm");
             });
             return ActionResult.OK;
         }, SkyMenuKeys.BUNDLE_ID);
@@ -173,8 +176,9 @@ final class SkyMenuActions implements MenuModule {
 
         registry.registerAction("invite-member", ctx -> {
             Player p = ctx.player();
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             ui.openTextInput(p, ui.msg(p, "ui.invite-title"), ui.msg(p, "ui.invite-prompt"), "", target -> {
-                if (!target.isBlank()) p.performCommand("is invite " + target.trim());
+                if (!target.isBlank()) p.performCommand(cmd + " invite " + target.trim());
             });
         });
 
@@ -231,9 +235,10 @@ final class SkyMenuActions implements MenuModule {
 
         registry.registerAction("inspect-template", ctx -> {
             String key = ctx.require(SkyMenuKeys.TEMPLATE_KEY);
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             Player p = ctx.player();
             p.closeInventory();
-            p.performCommand("is template info " + key);
+            p.performCommand(cmd + " template info " + key);
         }, SkyMenuKeys.TEMPLATE_KEY);
     }
 
@@ -248,7 +253,7 @@ final class SkyMenuActions implements MenuModule {
             }
             p.closeInventory();
             String biomeKey = biome.getKey().getKey();
-            ui.provider.islands().setBiome(island, biome).whenComplete((v, err) ->
+            ui.provider.islands().setBiome(island, biome, org.bukkit.World.Environment.NORMAL, p.getUniqueId()).whenComplete((v, err) ->
                     ui.scheduler.runForEntity(p, () -> {
                         if (err != null) {
                             ui.sendAsyncError(p, err);
@@ -309,7 +314,7 @@ final class SkyMenuActions implements MenuModule {
                     ui.provider.messages().send(p, "ui.must-stand-inside");
                     return;
                 }
-                ui.provider.islands().setHome(island, name.trim(), IslandPoint.of(p.getLocation()))
+                ui.provider.islands().setHome(island, name.trim(), IslandPoint.of(p.getLocation()), p.getUniqueId())
                         .whenComplete((v, err) -> {
                             if (err != null) {
                                 ui.scheduler.runForEntity(p, () -> ui.sendAsyncError(p, err), null);
@@ -342,7 +347,7 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.SKIPPED;
             }
             Player p = ctx.player();
-            ui.provider.islands().setWarp(island, warp.name(), warp.location(), !warp.isPublic())
+            ui.provider.islands().setWarp(island, warp.name(), warp.location(), !warp.isPublic(), p.getUniqueId())
                     .whenComplete((w, err) -> {
                         if (err != null) {
                             ui.scheduler.runForEntity(p, () -> ui.sendAsyncError(p, err), null);
@@ -381,7 +386,7 @@ final class SkyMenuActions implements MenuModule {
                     ui.provider.messages().send(p, "ui.must-stand-inside");
                     return;
                 }
-                ui.provider.islands().setWarp(island, name.trim(), IslandPoint.of(p.getLocation()), true)
+                ui.provider.islands().setWarp(island, name.trim(), IslandPoint.of(p.getLocation()), true, p.getUniqueId())
                         .whenComplete((w, err) -> {
                             if (err != null) {
                                 ui.scheduler.runForEntity(p, () -> ui.sendAsyncError(p, err), null);
@@ -419,7 +424,7 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.FAIL;
             }
             boolean next = !ui.provider.players().getOrDefault(p.getUniqueId()).flyEnabled();
-            p.performCommand("is fly " + (next ? "on" : "off"));
+            p.performCommand(ui.primaryCmd(gameMode, island) + " fly " + (next ? "on" : "off"));
             ui.scheduler.runForEntityLater(p, () -> {
                 if (p.isOnline()) ui.openMainPanel(p, island, gameMode != null ? gameMode : ui.resolveGameMode(island));
             }, null, 2L);
@@ -562,10 +567,11 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.SKIPPED;
             }
             Player actor = ctx.player();
+            int quickStep = Math.max(1, ui.coopConfig().quickExtendMinutes());
             Duration currentRemaining = coop.expiresAt() != null
                     ? Duration.between(Instant.now(), coop.expiresAt())
-                    : Duration.ofMinutes(30);
-            Duration nextDuration = (currentRemaining.isNegative() ? Duration.ZERO : currentRemaining).plusMinutes(30);
+                    : Duration.ofMinutes(quickStep);
+            Duration nextDuration = (currentRemaining.isNegative() ? Duration.ZERO : currentRemaining).plusMinutes(quickStep);
             CoopGrantOptions nextOpts = new CoopGrantOptions(
                     coop.templateId(),
                     nextDuration,
@@ -592,8 +598,9 @@ final class SkyMenuActions implements MenuModule {
 
         registry.registerAction("add-coop", ctx -> {
             Player p = ctx.player();
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             ui.openTextInput(p, ui.msg(p, "ui.coop-add-title"), ui.msg(p, "ui.coop-add-prompt"), "", target -> {
-                if (!target.isBlank()) p.performCommand("is coop add " + target.trim());
+                if (!target.isBlank()) p.performCommand(cmd + " coop add " + target.trim());
             });
         });
 
@@ -614,8 +621,9 @@ final class SkyMenuActions implements MenuModule {
 
         registry.registerAction("add-ban", ctx -> {
             Player p = ctx.player();
+            String cmd = ui.primaryCmd(ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.ISLAND));
             ui.openTextInput(p, ui.msg(p, "ui.ban-add-title"), ui.msg(p, "ui.ban-add-prompt"), "", target -> {
-                if (!target.isBlank()) p.performCommand("is ban " + target.trim());
+                if (!target.isBlank()) p.performCommand(cmd + " ban " + target.trim());
             });
         });
 
@@ -657,11 +665,12 @@ final class SkyMenuActions implements MenuModule {
         registry.registerAction("expel-all-visitors", ctx -> {
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
-            ui.provider.islands().evacuateVisitors(island).thenAccept(count ->
-                    ui.scheduler.runForEntity(p, () -> {
-                        ui.provider.messages().send(p, "ui.visitors-expelled-all", Placeholder.unparsed("count", String.valueOf(count)));
-                        ui.openVisitorsMenu(p, island);
-                    }, null));
+            ui.openConfirm(p, ui.msg(p, "ui.confirm-expel-all-title"), ui.msg(p, "ui.confirm-expel-all-body"), () ->
+                    ui.provider.islands().evacuateVisitors(island).thenAccept(count ->
+                            ui.scheduler.runForEntity(p, () -> {
+                                ui.provider.messages().send(p, "ui.visitors-expelled-all", Placeholder.unparsed("count", String.valueOf(count)));
+                                ui.openVisitorsMenu(p, island);
+                            }, null)));
         }, SkyMenuKeys.ISLAND);
     }
 

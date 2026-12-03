@@ -1,6 +1,7 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
 import com.aether.sky.api.island.Island;
@@ -60,6 +61,8 @@ public final class MovementAndBorderListener implements Listener {
     private volatile @Nullable IslandManager islandManager;
     private volatile @Nullable IslandEnvironmentAndFlyListener envAndFly;
     private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
+    private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
+    private volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
     private volatile @Nullable AetherScheduler scheduler;
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
     private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
@@ -149,10 +152,27 @@ public final class MovementAndBorderListener implements Listener {
             @Nullable IslandEnvironmentAndFlyListener envAndFly,
             @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig
     ) {
+        setExtendedDependencies(playerData, islandManager, envAndFly, lifecycleConfig, null, null);
+    }
+
+    public void setExtendedDependencies(
+            @Nullable PlayerDataService playerData,
+            @Nullable IslandManager islandManager,
+            @Nullable IslandEnvironmentAndFlyListener envAndFly,
+            @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig,
+            @Nullable Supplier<CoreConfig.FeedbackSection> feedbackConfig,
+            @Nullable Supplier<EconomyService> economySupplier
+    ) {
         this.playerData = playerData;
         this.islandManager = islandManager;
         this.envAndFly = envAndFly;
         this.lifecycleConfig = lifecycleConfig;
+        if (feedbackConfig != null) {
+            this.feedbackConfig = feedbackConfig;
+        }
+        if (economySupplier != null) {
+            this.economySupplier = economySupplier;
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -177,15 +197,47 @@ public final class MovementAndBorderListener implements Listener {
     }
 
     private void attemptVoidRescue(Player player, Location to) {
+        CoreConfig.ProtectionSection prot = protectionConfig.get();
+        Optional<Island> hereOpt = spatial.getIslandAt(to);
+        Optional<Island> ownOpt = worlds.gameModeForWorld(to.getWorld().getName())
+                .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm))
+                .or(() -> {
+                    var list = spatial.getIslandsByMember(player.getUniqueId());
+                    return list.isEmpty() ? Optional.empty() : Optional.of(list.iterator().next());
+                });
+        if (prot.voidRescueMembersOnly()
+                && !hasBypass(player)
+                && hereOpt.map(i -> !i.membership().isTrusted(player.getUniqueId())).orElse(ownOpt.isEmpty())) {
+            return;
+        }
         UUID pid = player.getUniqueId();
         if (!voidRescueInFlight.add(pid)) {
             return;
         }
         player.setFallDistance(0f);
+        if (prot.voidRescueDamage() > 0.0 && player.getHealth() > 1.0) {
+            double dmg = Math.min(prot.voidRescueDamage(), Math.max(0.0, player.getHealth() - 1.0));
+            if (dmg > 0.0) {
+                player.damage(dmg);
+            }
+        }
+        if (prot.voidRescueCost() > 0.0) {
+            EconomyService eco = economySupplier.get();
+            if (eco != null && eco.isAvailable() && !player.hasPermission("aethersky.economy.bypass")) {
+                eco.withdraw(pid, prot.voidRescueCost());
+            }
+        }
+        CoreConfig.FeedbackSection fb = feedbackConfig.get();
+        fb.voidRescueSound().playAt(player, to);
+        fb.voidRescueParticle().spawn(player.getLocation());
         messages.send(player, "island.void-rescued");
-        Optional<Island> target = spatial.getIslandAt(to)
-                .or(() -> worlds.gameModeForWorld(to.getWorld().getName())
-                        .flatMap(gm -> spatial.getIslandByMember(pid, gm)));
+
+        Optional<Island> target = switch (prot.effectiveVoidRescueMode()) {
+            case CURRENT_ISLAND -> hereOpt;
+            case OWN_ISLAND -> ownOpt;
+            case SPAWN -> Optional.empty();
+            case CURRENT_OR_OWN -> hereOpt.or(() -> ownOpt);
+        };
         if (teleports != null && target.isPresent()) {
             teleports.teleportToIsland(player, target.get(), "default")
                     .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
@@ -326,9 +378,23 @@ public final class MovementAndBorderListener implements Listener {
         );
         switch (mode.trim().toUpperCase(Locale.ROOT)) {
             case "CHAT" -> player.sendMessage(rendered);
-            case "TITLE" -> player.showTitle(Title.title(
-                    rendered, Component.empty(),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(1800), Duration.ofMillis(400))));
+            case "TITLE" -> {
+                CoreConfig.PlayerLifecycleSection lc = lifecycleConfig.get();
+                String subKey = messageKey + "-subtitle";
+                Component sub = messages.hasKey(player.locale(), subKey)
+                        ? messages.render(player.locale(), subKey,
+                                Placeholder.unparsed("island", label),
+                                Placeholder.unparsed("owner", ownerName))
+                        : Component.empty();
+                player.showTitle(Title.title(
+                        rendered,
+                        sub,
+                        Title.Times.times(
+                                Duration.ofMillis(Math.max(0, lc.enterTitleFadeInMs())),
+                                Duration.ofMillis(Math.max(0, lc.enterTitleStayMs())),
+                                Duration.ofMillis(Math.max(0, lc.enterTitleFadeOutMs()))
+                        )));
+            }
             default -> player.sendActionBar(rendered);
         }
     }

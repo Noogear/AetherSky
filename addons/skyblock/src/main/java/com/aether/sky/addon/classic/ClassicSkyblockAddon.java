@@ -59,7 +59,9 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public void onLoad(AddonContext ctx) {
         this.configHandle = ctx.configManager().load(ClassicConfig.class, ctx.dataFolder().resolve("config.yml"));
+        ctx.reportConfigDiagnostics(configHandle.lastDiagnostics());
         this.blueprintsHandle = ctx.configManager().load(ClassicBlueprintsConfig.class, ctx.dataFolder().resolve("blueprints.yml"));
+        ctx.reportConfigDiagnostics(blueprintsHandle.lastDiagnostics());
         this.cachedBlueprints.set(blueprintsHandle.get());
         this.messages = MessageBundle.builder(ctx.configManager(), ctx.dataFolder().resolve("lang"))
                 .defaultLocale(ctx.api().messages().defaultLocale())
@@ -90,7 +92,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
             validateRadiusConfig(cfg);
             Path defSchem = resolveSafeSchematic(schematicDir, cfg.defaultSchematic());
             if (defSchem != null) {
-                StarterSchematicWriter.ensureStarterSchematic(defSchem);
+                StarterSchematicWriter.ensureStarterSchematic(defSchem, cfg.effectiveStarterAnchorBlock());
             }
             if (cfg.netherEnabled()) {
                 Path netherSchem = resolveSafeSchematic(schematicDir, cfg.netherSchematic());
@@ -235,13 +237,17 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     public CompletableFuture<Void> onReloadAsync() {
         var io = context().api().executors().io();
         CompletableFuture<Void> configStage = configHandle != null
-                ? configHandle.reloadAsync(io).thenRun(() -> validateRadiusConfig(configHandle.get()))
+                ? configHandle.reloadAsync(io).thenRun(() -> {
+                    context().reportConfigDiagnostics(configHandle.lastDiagnostics());
+                    validateRadiusConfig(configHandle.get());
+                })
                 : CompletableFuture.completedFuture(null);
 
         CompletableFuture<Void> blueprintsStage = configStage.thenRunAsync(() -> {
             synchronized (blueprintsIoLock) {
                 if (blueprintsHandle != null) {
                     blueprintsHandle.reload();
+                    context().reportConfigDiagnostics(blueprintsHandle.lastDiagnostics());
                     cachedBlueprints.set(blueprintsHandle.get());
                 }
                 if (menuHost != null) {
@@ -282,6 +288,11 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public String gameModeId() {
         return "classic";
+    }
+
+    @Override
+    public String primaryCommand() {
+        return configHandle != null ? configHandle.get().effectivePrimaryCommand() : "is";
     }
 
     @Override
