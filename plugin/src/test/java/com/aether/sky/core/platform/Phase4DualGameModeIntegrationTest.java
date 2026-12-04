@@ -11,12 +11,10 @@ import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCreateRequest;
-import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandResetRequest;
 import com.aether.sky.api.spi.IslandScannerService;
 import com.aether.sky.api.ui.UiService;
@@ -25,7 +23,6 @@ import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.addon.AddonManagerImpl;
-import com.aether.sky.core.command.CommandRegistrarImpl;
 import com.aether.sky.core.command.CoreIslandPlayerCommands;
 import com.aether.sky.core.diagnostics.DiagnosticsService;
 import com.aether.sky.core.island.IslandCoreState;
@@ -38,6 +35,9 @@ import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -163,15 +163,12 @@ class Phase4DualGameModeIntegrationTest {
             import com.aether.extension.ServicePriority;
             import com.aether.sky.api.addon.AddonContext;
             import com.aether.sky.api.addon.AetherAddon;
-            import com.aether.sky.api.command.IslandCommandRegistry;
             import com.aether.sky.api.event.IslandPreResetEvent;
             import com.aether.sky.api.hint.ActionHintRegistry;
             import com.aether.sky.api.island.Island;
             import com.aether.sky.api.spi.IslandScannerService;
             import demo.oneblock.OneBlockPublicApi;
-            import io.papermc.paper.command.brigadier.Commands;
             import net.kyori.adventure.text.Component;
-            import org.bukkit.NamespacedKey;
             import org.bukkit.event.EventHandler;
             import org.bukkit.event.EventPriority;
             import org.bukkit.event.Listener;
@@ -209,12 +206,9 @@ class Phase4DualGameModeIntegrationTest {
                             new ActionHintRegistry.ActionHint(ctx.description().id(), null, null, null,
                                     Component.text("Tier lock active (bonus=" + bonus + ")"), true));
 
-                    ctx.commandRegistry().attachGameModeSubcommand(
-                            null,
-                            new IslandCommandRegistry.SubcommandMeta(
-                                    "level", "level", "demo.level.desc", null, "progression", ctx.description().id()),
-                            gm -> Commands.literal("level")
-                    );
+                    ctx.commandRegistry().attachGameModeSpec(null, com.aether.command.dsl.CommandSpec.route("level")
+                            .desc("demo.level.desc").category("progression").owner(ctx.description().id())
+                            .exec(command -> 1));
 
                     ctx.registerListener(new Listener() {
                         @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
@@ -368,7 +362,7 @@ class Phase4DualGameModeIntegrationTest {
 
                 ConfigManager cm = ConfigManager.builder().format(YamlFormat.create()).build();
                 AddonManagerImpl manager = new AddonManagerImpl(
-                        hostPlugin, addonsDir, cm, api, new CommandRegistrarImpl(), ComponentLogger.logger("Phase4Test"));
+                        hostPlugin, addonsDir, cm, api, ComponentLogger.logger("Phase4Test"));
                 IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, worlds, manager, () -> "oneblock");
                 PlaceholderRegistryImpl placeholders = new PlaceholderRegistryImpl("1.0", resolver);
                 IslandCommandRegistryImpl cmdReg = new IslandCommandRegistryImpl(manager);
@@ -462,6 +456,15 @@ class Phase4DualGameModeIntegrationTest {
                 assertTrue(cmdReg.helpPage("oneblock", adminSender, 1, 100, null).entries().stream()
                         .anyMatch(e -> "level".equals(e.literal())));
 
+                var commandSource = mock(CommandSourceStack.class);
+                when(commandSource.getSender()).thenReturn(adminSender);
+                var dispatcher = new CommandDispatcher<CommandSourceStack>();
+                dispatcher.getRoot().addChild(cmdReg.buildGameModeRoot("classic").orElseThrow());
+                dispatcher.getRoot().addChild(cmdReg.buildGameModeRoot("oneblock").orElseThrow());
+                assertEquals(1, dispatcher.execute("is level", commandSource));
+                assertEquals(1, dispatcher.execute("ob level", commandSource));
+                var parsedBeforeUnload = dispatcher.parse("ob level", commandSource);
+
                 // Full-chain /asky why attribution when as_demo_level cancels OneBlock reset
                 assertTrue(protectionHelper.toggleDiagnostic(player));
                 OperationResult<Void> denied = lifecycle.resetIsland(IslandResetRequest.of(oneBlockIsland, player, null)).join();
@@ -505,6 +508,10 @@ class Phase4DualGameModeIntegrationTest {
 
                 // Hot-unload as_demo_level -> service, command, placeholder, action hint, and listener all disappear cleanly
                 assertTrue(manager.unloadAddon("as_demo_level"));
+                assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("is level", commandSource));
+                assertEquals(0, dispatcher.execute(parsedBeforeUnload));
+                assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("ob ", commandSource)).join()
+                        .getList().stream().noneMatch(suggestion -> "level".equals(suggestion.getText())));
                 assertFalse(services.find(IslandScannerService.class).orElseThrow().isAvailable());
                 assertNull(placeholders.resolve(offline, "level_score"));
                 assertTrue(hints.collect(ActionHintRegistry.ActionContext.of(

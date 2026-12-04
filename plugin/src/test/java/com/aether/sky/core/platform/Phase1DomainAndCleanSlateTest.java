@@ -11,7 +11,9 @@ import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.IslandCommandRegistry;
+import com.aether.command.dsl.CommandSpec;
+import com.aether.command.help.CommandMeta;
+import com.aether.command.help.HelpRenderer;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.IslandPreCreateEvent;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
@@ -21,9 +23,6 @@ import com.aether.sky.api.island.IslandCreateRequest;
 import com.aether.sky.api.island.IslandInvite;
 import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandPoint;
-import com.aether.sky.api.island.IslandResetRequest;
-import com.aether.sky.api.island.SkyErrorCodes;
-import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.ui.UiService;
 import com.aether.sky.api.world.WorldEditEngine;
@@ -31,7 +30,6 @@ import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.command.CoreIslandPlayerCommands;
-import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.diagnostics.DiagnosticsService;
 import com.aether.sky.core.island.IslandCoopServiceImpl;
 import com.aether.sky.core.island.IslandCoreState;
@@ -48,7 +46,6 @@ import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
@@ -445,38 +442,32 @@ class Phase1DomainAndCleanSlateTest {
         when(messages.defaultLocale()).thenReturn(Locale.US);
         when(messages.hasKey(any(), anyString())).thenReturn(false);
 
-        List<AutoCloseable> baseline = CoreIslandPlayerCommands.installBaselineSubcommands(registry, api);
-        assertEquals(49, baseline.size());
+        CoreIslandPlayerCommands.installBaselineSubcommands(registry, api);
+        CoreIslandPlayerCommands.registerGameModeRoot(registry, api, gm);
+        registry.attachGameModeSpec(candidate -> "classic".equals(candidate.gameModeId()),
+                CommandSpec.route("shop").desc("cmd.shop").perm("addon.shop.use")
+                        .category("economy").owner("as-shop").exec(ctx -> 1));
 
-        // Addon attaches an extra subcommand into the same command tree
-        registry.attachGameModeSubcommand(
-                candidate -> "classic".equals(candidate.gameModeId()),
-                new IslandCommandRegistry.SubcommandMeta("shop", "shop", "cmd.shop", "addon.shop.use", "economy", "as-shop"),
-                mode -> Commands.literal("shop")
-        );
-
-        // Sender WITH only island.home + help (null perm) + addon.shop.use
         CommandSender limitedSender = mock(CommandSender.class);
         when(limitedSender.hasPermission(anyString())).thenReturn(false);
         when(limitedSender.hasPermission("aethersky.island.home")).thenReturn(true);
         when(limitedSender.hasPermission("addon.shop.use")).thenReturn(true);
 
-        IslandCommandRegistry.HelpPage page = registry.helpPage("classic", limitedSender, 1, 10, null);
-        List<String> visibleLiterals = page.entries().stream().map(IslandCommandRegistry.SubcommandMeta::literal).toList();
-        assertEquals(3, visibleLiterals.size(), "Expected home, help, shop: " + visibleLiterals);
-        assertTrue(visibleLiterals.containsAll(List.of("home", "help", "shop")));
+        HelpRenderer.HelpPage page = registry.helpPage("classic", limitedSender, 1, 10, null);
+        List<String> visibleLiterals = page.entries().stream().map(CommandMeta::literal).toList();
+        assertEquals(Set.of("home", "shop"), Set.copyOf(visibleLiterals));
 
         // Admin sender with all permissions sees paginated results across multiple pages
         CommandSender adminSender = mock(CommandSender.class);
         when(adminSender.hasPermission(anyString())).thenReturn(true);
-        IslandCommandRegistry.HelpPage adminPage1 = registry.helpPage("classic", adminSender, 1, 8, null);
-        assertEquals(50, adminPage1.totalEntries());
+        HelpRenderer.HelpPage adminPage1 = registry.helpPage("classic", adminSender, 1, 8, null);
+        assertEquals(49, adminPage1.totalEntries());
         assertEquals(7, adminPage1.totalPages());
         assertEquals(8, adminPage1.entries().size());
 
         // Render help sends header + entries to sender
         CoreIslandPlayerCommands.renderHelp(api, gm, limitedSender, 1, null);
-        verify(limitedSender, times(4)).sendMessage(any(Component.class));
+        verify(limitedSender, times(3)).sendMessage(any(Component.class));
     }
 
     @Test

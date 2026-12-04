@@ -94,8 +94,8 @@ public final class UiAddon extends AetherAddon {
 
     private void registerCommands(AddonContext ctx) {
         String id = ctx.description().id();
-        ctx.commandRegistry().attachGameModeAnnotated(null, id, new PlayerUiCommand());
-        ctx.commandRegistry().attachAdminAnnotated(id, new AdminUiCommand());
+        ctx.commandRegistry().attachGameMode(null, id, new PlayerUiCommand());
+        ctx.commandRegistry().attachAdmin(id, new AdminUiCommand());
     }
 
     public final class PlayerUiCommand {

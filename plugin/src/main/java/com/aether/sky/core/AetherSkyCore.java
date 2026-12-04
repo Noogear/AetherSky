@@ -73,7 +73,6 @@ import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.sky.core.addon.AddonManagerImpl;
-import com.aether.sky.core.command.CommandRegistrarImpl;
 import com.aether.sky.core.command.CoreAdminCommands;
 import com.aether.sky.core.command.CoreIslandPlayerCommands;
 import com.aether.sky.core.config.CoreConfig;
@@ -130,7 +129,6 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Central Paper/Folia runtime wiring all AetherSky infrastructure components.
@@ -155,7 +153,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final DefaultVisualService visualService;
     private final ServiceRegistry serviceRegistry;
     private final ActionHintRegistryImpl actionHintRegistry;
-    private final CommandRegistrarImpl commandRegistrar;
     private final AddonManagerImpl addonManager;
     private final IslandContextResolverImpl contextResolver;
     private final PlaceholderRegistryImpl placeholderRegistry;
@@ -277,13 +274,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
         this.serviceRegistry.register(EconomyService.class, EconomyService.NOOP, "core", ServicePriority.LOWEST);
         this.actionHintRegistry = new ActionHintRegistryImpl();
-        this.commandRegistrar = new CommandRegistrarImpl();
         this.addonManager = new AddonManagerImpl(
                 plugin,
                 dataDir.resolve("addons"),
                 configManager,
                 this,
-                commandRegistrar,
                 plugin.getComponentLogger(),
                 () -> configHandle.get().effectiveAddons().logConfigDiagnostics()
         );
@@ -301,6 +296,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 contextResolver
         );
         this.islandCommandRegistry = new IslandCommandRegistryImpl(addonManager, plugin, messageBundle);
+        this.islandCommandRegistry.registerSharedSuggestions(this);
         this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
         this.islandState = new IslandCoreState(
                 plugin,
@@ -465,7 +461,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
         pm.registerEvents(new DirtyChunkListener(spatialIndex, storage), plugin);
 
         CoreAdminCommands.register(this);
-        commandRegistrar.attachToLifecycle(plugin);
         islandCommandRegistry.attachToLifecycle(plugin);
 
         // 6. Start periodic write-behind flush, coop sweep, cluster poll, housekeeping & auto-purge timers

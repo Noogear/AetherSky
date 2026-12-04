@@ -6,7 +6,7 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.IslandCommandRegistry.SubcommandMeta;
+import com.aether.command.dsl.CommandSpec;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.command.CoreAdminCommands;
 import com.aether.sky.core.command.CoreIslandPlayerCommands;
@@ -15,12 +15,9 @@ import com.aether.text.SafeMiniMessage;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,9 +45,6 @@ class CommandLocalizationTest {
     private static final Path ADDONS = Path.of("../addons");
     private static final Pattern SUB = Pattern.compile("@Sub\\(([^)]*)\\)");
     private static final Pattern DESCRIPTION = Pattern.compile("\\bdesc\\s*=\\s*\"([^\"]+)\"");
-    private static final Pattern RAW_META = Pattern.compile(
-            "new (?:IslandCommandRegistry\\.)?SubcommandMeta\\(\\s*\"[^\"]+\"\\s*,\\s*\"[^\"]+\"\\s*,\\s*\"([^\"]+)\"");
-
     @Test
     void addonCommandsDeclareKeysInBothLanguagesAndMountTheirNamespace() throws Exception {
         try (var modules = Files.list(ADDONS)) {
@@ -64,11 +58,13 @@ class CommandLocalizationTest {
                     var keys = new java.util.HashSet<String>();
                     var annotations = SUB.matcher(sources);
                     while (annotations.find()) {
+                        if (annotations.group(1).contains("hidden = true")) {
+                            continue;
+                        }
                         var desc = DESCRIPTION.matcher(annotations.group(1));
                         assertTrue(desc.find(), () -> addon + " command has no description key: " + annotations.group());
                         keys.add(desc.group(1));
                     }
-                    RAW_META.matcher(sources).results().map(match -> match.group(1)).forEach(keys::add);
                     if (keys.isEmpty()) {
                         continue;
                     }
@@ -116,12 +112,10 @@ class CommandLocalizationTest {
         CoreIslandPlayerCommands.registerGameModeRoot(registry, core, gameMode);
         CoreAdminCommands.register(core);
 
-        try (var nativeArguments = mockStatic(ArgumentTypes.class);
-             var mounted = messages.mountNamespace("as_warps", warps);
-             var branch = registry.attachAdminSubcommand(new SubcommandMeta("delwarp", "delwarp <name>",
-                     "as_warps:warps.admin-delwarp-desc", "addon.delwarp", "teleport", "warps"),
-                     () -> Commands.literal("delwarp"))) {
-            nativeArguments.when(ArgumentTypes::namespacedKey).thenReturn(NamespacedKeyArgument.INSTANCE);
+        try (var mounted = messages.mountNamespace("as_warps", warps);
+             var branch = registry.attachAdminSpec(CommandSpec.route("delwarp <name>")
+                     .desc("as_warps:warps.admin-delwarp-desc").perm("addon.delwarp")
+                     .category("teleport").owner("warps").exec(ctx -> 1))) {
             var dispatcher = new CommandDispatcher<CommandSourceStack>();
             dispatcher.getRoot().addChild(registry.buildGameModeRoot("classic").orElseThrow());
             dispatcher.getRoot().addChild(registry.buildAdminRoot().orElseThrow());
@@ -140,7 +134,6 @@ class CommandLocalizationTest {
                     }
                 }
             }
-            int addonPage = 1 + (adminEntries.size() - 1) / 8;
             for (Locale locale : List.of(Locale.US, Locale.SIMPLIFIED_CHINESE)) {
                 boolean zh = locale.equals(Locale.SIMPLIFIED_CHINESE);
                 var player = mock(Player.class);
@@ -158,13 +151,18 @@ class CommandLocalizationTest {
                 assertTrue(island.stream().flatMap(CommandLocalizationTest::clicks)
                         .anyMatch(ClickEvent.suggestCommand("/is border ")::equals));
 
-                dispatcher.execute("asky help " + addonPage, source);
+                dispatcher.execute("asky help 1 teleport", source);
                 List<Component> admin = collect(player);
                 String addonDescription = SafeMiniMessage.plainText(warps.render(locale, "warps.admin-delwarp-desc"));
                 assertFalse(addonDescription.isBlank());
                 assertTrue(admin.stream().map(SafeMiniMessage::plainText).anyMatch(line -> line.contains(addonDescription)));
                 assertTrue(java.util.stream.Stream.concat(island.stream(), admin.stream()).map(SafeMiniMessage::plainText)
                         .noneMatch(line -> line.contains("AetherSky »") || line.contains("cmd.") || line.contains("<desc>")));
+
+                when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(false);
+                assertEquals(0, dispatcher.execute("is reset missing", source));
+                assertTrue(collect(player).stream().flatMap(CommandLocalizationTest::clicks).findAny().isEmpty());
+                when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(true);
 
                 dispatcher.execute("is reset missing", source);
                 Component reset = collect(player).getFirst();
@@ -182,11 +180,6 @@ class CommandLocalizationTest {
                 assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("asky help", source));
             }
         }
-    }
-
-    private static final class NamespacedKeyArgument {
-        private static final com.mojang.brigadier.arguments.ArgumentType<NamespacedKey> INSTANCE =
-                reader -> NamespacedKey.fromString(reader.readUnquotedString());
     }
 
     private static MessageBundle load(Path directory, ResourceProvider resources) {

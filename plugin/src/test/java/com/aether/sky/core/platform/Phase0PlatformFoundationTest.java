@@ -7,14 +7,11 @@ import com.aether.extension.ServicePriority;
 import com.aether.extension.ServiceRegistry;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
-import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
-import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandIdentity;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.placeholder.PlaceholderRegistry;
 import com.aether.sky.api.player.PlayerMetaKey;
@@ -23,8 +20,6 @@ import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.addon.AddonManagerImpl;
 import com.aether.sky.core.audit.AuditLogServiceImpl;
-import com.aether.sky.core.command.CommandRegistrarImpl;
-import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
@@ -170,7 +165,7 @@ class Phase0PlatformFoundationTest {
         Plugin hostPlugin = mock(Plugin.class);
         ConfigManager cm = ConfigManager.builder().format(YamlFormat.create()).build();
         AddonManagerImpl manager = new AddonManagerImpl(
-                hostPlugin, addonsDir, cm, api, new CommandRegistrarImpl(), ComponentLogger.logger("Test")
+                hostPlugin, addonsDir, cm, api, ComponentLogger.logger("Test")
         );
         mgrRef[0] = manager;
         IslandContextResolverImpl ctxResolver = new IslandContextResolverImpl(spatial, worlds, manager, () -> null);

@@ -40,8 +40,8 @@ final class PerksCommands {
             PerksListener listener
     ) {
         IslandCommandRegistry cmdReg = api.commandRegistry();
-        cmdReg.attachGameModeAnnotated(null, ownerAddonId, new PlayerFlyHandler(api, messages, listener));
-        cmdReg.attachAdminAnnotated(ownerAddonId, new AdminFlyHandler(api, messages, listener));
+        cmdReg.attachGameMode(null, ownerAddonId, new PlayerFlyHandler(api, messages, listener));
+        cmdReg.attachAdmin(ownerAddonId, new AdminFlyHandler(api, messages, listener));
     }
 
     public static final class PlayerFlyHandler {
@@ -55,9 +55,9 @@ final class PerksCommands {
             this.listener = listener;
         }
 
-        @Sub(value = "fly", desc = "as_perks:perks.fly-cmd-desc", category = "perks")
+        @Sub(value = "fly [mode]", desc = "as_perks:perks.fly-cmd-desc", category = "perks")
         @PlayerOnly
-        public void fly(Player p, @Nullable FlyMode mode) {
+        public void fly(Player p, @Arg(optional = true) @Nullable FlyMode mode) {
             Optional<Island> islOpt = api.spatial().getIslandAt(p.getLocation());
             if (islOpt.isEmpty()) {
                 messages.send(p, "perks.fly-no-island-here");

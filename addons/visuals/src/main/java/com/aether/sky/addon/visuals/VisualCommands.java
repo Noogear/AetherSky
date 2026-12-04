@@ -1,9 +1,11 @@
 package com.aether.sky.addon.visuals;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.api.command.SkyCommandSuggestions;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.permission.BuiltInPermissions;
@@ -13,11 +15,6 @@ import com.aether.sky.api.visual.NpcHandle;
 import com.aether.sky.api.visual.NpcService;
 import com.aether.text.SafeMiniMessage;
 import com.aether.text.SafeProfile;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -52,167 +49,130 @@ final class VisualCommands {
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier
     ) {
-        IslandCommandRegistry cmdReg = api.commandRegistry();
-        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), b);
-
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "hologram", "hologram [list|add <text>|remove <id>|clear]",
-                        "as_visuals:visual.hologram-cmd-desc", null, "visuals", ownerAddonId
-                ),
-                gm -> buildPlayerHologramBranch(api, messages, visualService, manager, configSupplier)
-        );
-
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "npc", "npc [list|spawn <name>|remove <id>|clear]",
-                        "as_visuals:visual.npc-cmd-desc", null, "visuals", ownerAddonId
-                ),
-                gm -> buildPlayerNpcBranch(api, messages, visualService, manager, configSupplier)
-        );
-
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "hologram", "hologram <list|create|remove|clear> <player> ...",
-                        "as_visuals:visual.admin-hologram-desc", "aethersky.admin", "visuals", ownerAddonId
-                ),
-                () -> buildAdminHologramBranch(api, messages, manager, configSupplier, onlinePlayers)
-        );
-
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "npc", "npc <list|spawn|remove|clear> <player> ...",
-                        "as_visuals:visual.admin-npc-desc", "aethersky.admin", "visuals", ownerAddonId
-                ),
-                () -> buildAdminNpcBranch(api, messages, manager, onlinePlayers)
-        );
+        IslandCommandRegistry registry = api.commandRegistry();
+        registry.attachGameMode(null, ownerAddonId,
+                new PlayerVisualCommands(api, messages, visualService, manager, configSupplier));
+        registry.attachAdmin(ownerAddonId, new AdminVisualCommands(api, messages, manager, configSupplier));
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildPlayerHologramBranch(
+    private record PlayerVisualCommands(
             AetherSkyProvider api,
             MessageBundle messages,
             AddonVisualService visuals,
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier
     ) {
-        return Commands.literal("hologram")
-                .requires(s -> s.getSender() instanceof Player)
-                .executes(c -> listPlayerHolograms(api, messages, visuals, c.getSource()))
-                .then(Commands.literal("list")
-                        .executes(c -> listPlayerHolograms(api, messages, visuals, c.getSource())))
-                .then(Commands.literal("add")
-                        .then(Commands.argument("text", StringArgumentType.greedyString())
-                                .executes(c -> addPlayerHologram(api, messages, visuals, manager, configSupplier,
-                                        c.getSource(), StringArgumentType.getString(c, "text")))))
-                .then(Commands.literal("remove")
-                        .then(Commands.argument("id", StringArgumentType.word())
-                                .executes(c -> removePlayerHologram(api, messages, visuals, manager,
-                                        c.getSource(), StringArgumentType.getString(c, "id")))))
-                .then(Commands.literal("clear")
-                        .executes(c -> clearPlayerHolograms(api, messages, visuals, manager, c.getSource())));
+        @Sub(value = "hologram", usage = "hologram [list|add <text>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.hologram-cmd-desc")
+        private int hologramCommand(Player actor) {
+            return listPlayerHolograms(api, messages, visuals, actor);
+        }
+
+        @Sub(value = "hologram list", hidden = true)
+        private int hologramListCommand(Player actor) {
+            return listPlayerHolograms(api, messages, visuals, actor);
+        }
+
+        @Sub(value = "hologram add <text...>", hidden = true)
+        private int hologramAddCommand(Player actor, String text) {
+            return addPlayerHologram(api, messages, visuals, manager, configSupplier, actor, text);
+        }
+
+        @Sub(value = "hologram remove <id>", hidden = true)
+        private int hologramRemoveCommand(Player actor, String id) {
+            return removePlayerHologram(api, messages, visuals, manager, actor, id);
+        }
+
+        @Sub(value = "hologram clear", hidden = true)
+        private int hologramClearCommand(Player actor) {
+            return clearPlayerHolograms(api, messages, visuals, manager, actor);
+        }
+
+        @Sub(value = "npc", usage = "npc [list|spawn <name>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.npc-cmd-desc")
+        private int npcCommand(Player actor) {
+            return listPlayerNpcs(api, messages, visuals, actor);
+        }
+
+        @Sub(value = "npc list", hidden = true)
+        private int npcListCommand(Player actor) {
+            return listPlayerNpcs(api, messages, visuals, actor);
+        }
+
+        @Sub(value = "npc spawn <name...>", hidden = true)
+        private int npcSpawnCommand(Player actor, String name) {
+            return spawnPlayerNpc(api, messages, visuals, manager, configSupplier, actor, name);
+        }
+
+        @Sub(value = "npc remove <id>", hidden = true)
+        private int npcRemoveCommand(Player actor, String id) {
+            return removePlayerNpc(api, messages, visuals, manager, actor, id);
+        }
+
+        @Sub(value = "npc clear", hidden = true)
+        private int npcClearCommand(Player actor) {
+            return clearPlayerNpcs(api, messages, visuals, manager, actor);
+        }
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildPlayerNpcBranch(
+    @Perm("aethersky.admin")
+    private record AdminVisualCommands(
             AetherSkyProvider api,
             MessageBundle messages,
-            AddonVisualService visuals,
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier
     ) {
-        return Commands.literal("npc")
-                .requires(s -> s.getSender() instanceof Player)
-                .executes(c -> listPlayerNpcs(api, messages, visuals, c.getSource()))
-                .then(Commands.literal("list")
-                        .executes(c -> listPlayerNpcs(api, messages, visuals, c.getSource())))
-                .then(Commands.literal("spawn")
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
-                                .executes(c -> spawnPlayerNpc(api, messages, visuals, manager, configSupplier,
-                                        c.getSource(), StringArgumentType.getString(c, "name")))))
-                .then(Commands.literal("remove")
-                        .then(Commands.argument("id", StringArgumentType.word())
-                                .executes(c -> removePlayerNpc(api, messages, visuals, manager,
-                                        c.getSource(), StringArgumentType.getString(c, "id")))))
-                .then(Commands.literal("clear")
-                        .executes(c -> clearPlayerNpcs(api, messages, visuals, manager, c.getSource())));
-    }
+        @Sub(value = "hologram list <player>", usage = "hologram <list|create|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-hologram-desc")
+        private int hologramListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+            return adminHoloList(api, messages, manager, configSupplier, sender, player);
+        }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildAdminHologramBranch(
-            AetherSkyProvider api,
-            MessageBundle messages,
-            IslandVisualManager manager,
-            Supplier<VisualsConfig> configSupplier,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
-    ) {
-        return Commands.literal("hologram")
-                .then(Commands.literal("list")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminHoloList(api, messages, manager, configSupplier,
-                                        ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))))
-                .then(Commands.literal("create")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("text", StringArgumentType.greedyString())
-                                        .executes(ctx -> adminHoloCreate(api, messages, manager, configSupplier,
-                                                ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "text"))))))
-                .then(Commands.literal("remove")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> adminHoloRemove(api, messages, manager,
-                                                ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "id"))))))
-                .then(Commands.literal("clear")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminHoloClear(api, messages, manager,
-                                        ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))));
-    }
+        @Sub(value = "hologram create <player> <text...>", hidden = true)
+        private int hologramCreateCommand(
+                CommandSender sender,
+                @Arg(suggest = "online_players") String player,
+                String text
+        ) {
+            return adminHoloCreate(api, messages, manager, configSupplier, sender, player, text);
+        }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildAdminNpcBranch(
-            AetherSkyProvider api,
-            MessageBundle messages,
-            IslandVisualManager manager,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
-    ) {
-        return Commands.literal("npc")
-                .then(Commands.literal("list")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminNpcList(api, messages, manager,
-                                        ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))))
-                .then(Commands.literal("spawn")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> adminNpcSpawn(api, messages, manager,
-                                                ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "name"), null, null))
-                                        .then(Commands.argument("skin", StringArgumentType.word())
-                                                .executes(ctx -> adminNpcSpawn(api, messages, manager,
-                                                        ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "name"),
-                                                        StringArgumentType.getString(ctx, "skin"), null))
-                                                .then(Commands.argument("command", StringArgumentType.greedyString())
-                                                        .executes(ctx -> adminNpcSpawn(api, messages, manager,
-                                                                ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "player"),
-                                                                StringArgumentType.getString(ctx, "name"),
-                                                                StringArgumentType.getString(ctx, "skin"),
-                                                                StringArgumentType.getString(ctx, "command"))))))))
-                .then(Commands.literal("remove")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> adminNpcRemove(api, messages, manager,
-                                                ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "id"))))))
-                .then(Commands.literal("clear")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminNpcClear(api, messages, manager,
-                                        ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))));
+        @Sub(value = "hologram remove <player> <id>", hidden = true)
+        private int hologramRemoveCommand(
+                CommandSender sender,
+                @Arg(suggest = "online_players") String player,
+                String id
+        ) {
+            return adminHoloRemove(api, messages, manager, sender, player, id);
+        }
+
+        @Sub(value = "hologram clear <player>", hidden = true)
+        private int hologramClearCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+            return adminHoloClear(api, messages, manager, sender, player);
+        }
+
+        @Sub(value = "npc list <player>", usage = "npc <list|spawn|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-npc-desc")
+        private int npcListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+            return adminNpcList(api, messages, manager, sender, player);
+        }
+
+        @Sub(value = "npc spawn <player> <name> [skin] [command...]", hidden = true)
+        private int npcSpawnCommand(
+                CommandSender sender,
+                @Arg(suggest = "online_players") String player,
+                String name,
+                @Nullable String skin,
+                @Nullable String command
+        ) {
+            return adminNpcSpawn(api, messages, manager, sender, player, name, skin, command);
+        }
+
+        @Sub(value = "npc remove <player> <id>", hidden = true)
+        private int npcRemoveCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String id) {
+            return adminNpcRemove(api, messages, manager, sender, player, id);
+        }
+
+        @Sub(value = "npc clear <player>", hidden = true)
+        private int npcClearCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+            return adminNpcClear(api, messages, manager, sender, player);
+        }
     }
 
     private static Optional<Island> requireMemberIsland(AetherSkyProvider api, MessageBundle messages, Player p) {
@@ -240,9 +200,8 @@ final class VisualCommands {
             AetherSkyProvider api,
             MessageBundle messages,
             AddonVisualService visuals,
-            CommandSourceStack src
+            Player p
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireMemberIsland(api, messages, p);
         if (isl.isEmpty()) return 1;
         HologramService svc = visuals.holograms();
@@ -268,10 +227,9 @@ final class VisualCommands {
             AddonVisualService visuals,
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier,
-            CommandSourceStack src,
+            Player p,
             String rawText
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> islOpt = requireManagePerm(api, messages, p);
         if (islOpt.isEmpty()) return 1;
         Island isl = islOpt.get();
@@ -321,10 +279,9 @@ final class VisualCommands {
             MessageBundle messages,
             AddonVisualService visuals,
             IslandVisualManager manager,
-            CommandSourceStack src,
+            Player p,
             String idPrefix
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireManagePerm(api, messages, p);
         if (isl.isEmpty()) return 1;
         if (!visuals.holograms().isAvailable()) {
@@ -344,9 +301,8 @@ final class VisualCommands {
             MessageBundle messages,
             AddonVisualService visuals,
             IslandVisualManager manager,
-            CommandSourceStack src
+            Player p
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireManagePerm(api, messages, p);
         if (isl.isEmpty()) return 1;
         if (!visuals.holograms().isAvailable()) {
@@ -362,9 +318,8 @@ final class VisualCommands {
             AetherSkyProvider api,
             MessageBundle messages,
             AddonVisualService visuals,
-            CommandSourceStack src
+            Player p
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireMemberIsland(api, messages, p);
         if (isl.isEmpty()) return 1;
         NpcService svc = visuals.npcs();
@@ -388,10 +343,9 @@ final class VisualCommands {
             AddonVisualService visuals,
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier,
-            CommandSourceStack src,
+            Player p,
             String name
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> islOpt = requireManagePerm(api, messages, p);
         if (islOpt.isEmpty()) return 1;
         Island isl = islOpt.get();
@@ -445,10 +399,9 @@ final class VisualCommands {
             MessageBundle messages,
             AddonVisualService visuals,
             IslandVisualManager manager,
-            CommandSourceStack src,
+            Player p,
             String idPrefix
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireManagePerm(api, messages, p);
         if (isl.isEmpty()) return 1;
         if (!visuals.npcs().isAvailable()) {
@@ -468,9 +421,8 @@ final class VisualCommands {
             MessageBundle messages,
             AddonVisualService visuals,
             IslandVisualManager manager,
-            CommandSourceStack src
+            Player p
     ) {
-        Player p = (Player) src.getSender();
         Optional<Island> isl = requireManagePerm(api, messages, p);
         if (isl.isEmpty()) return 1;
         if (!visuals.npcs().isAvailable()) {

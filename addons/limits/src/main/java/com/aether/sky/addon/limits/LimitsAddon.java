@@ -107,7 +107,7 @@ public final class LimitsAddon extends AetherAddon {
     }
 
     private void registerAdminCommand(AddonContext ctx) {
-        ctx.commandRegistry().attachAdminAnnotated(ctx.description().id(), new AdminLimitsHandler(ctx));
+        ctx.commandRegistry().attachAdmin(ctx.description().id(), new AdminLimitsHandler(ctx));
     }
 
     public final class AdminLimitsHandler {

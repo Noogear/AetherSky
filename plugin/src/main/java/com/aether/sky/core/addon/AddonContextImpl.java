@@ -7,7 +7,6 @@ import com.aether.extension.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AddonDescription;
-import com.aether.sky.api.command.CommandRegistrar;
 import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
@@ -32,7 +31,6 @@ public final class AddonContextImpl implements AddonContext {
     private final ConfigManager configManager;
     private final ResourceProvider resources;
     private final AetherSkyProvider api;
-    private final CommandRegistrar commands;
     private final ComponentLogger logger;
     private final BooleanSupplier logConfigDiagnostics;
     private final ResourceScope scope;
@@ -44,10 +42,9 @@ public final class AddonContextImpl implements AddonContext {
             ConfigManager configManager,
             ResourceProvider resources,
             AetherSkyProvider api,
-            CommandRegistrar commands,
             ComponentLogger logger
     ) {
-        this(hostPlugin, description, dataFolder, configManager, resources, api, commands, logger, () -> true);
+        this(hostPlugin, description, dataFolder, configManager, resources, api, logger, () -> true);
     }
 
     public AddonContextImpl(
@@ -57,7 +54,6 @@ public final class AddonContextImpl implements AddonContext {
             ConfigManager configManager,
             ResourceProvider resources,
             AetherSkyProvider api,
-            CommandRegistrar commands,
             ComponentLogger logger,
             BooleanSupplier logConfigDiagnostics
     ) {
@@ -67,7 +63,6 @@ public final class AddonContextImpl implements AddonContext {
         this.configManager = configManager;
         this.resources = resources;
         this.api = api;
-        this.commands = commands;
         this.logger = logger;
         this.logConfigDiagnostics = logConfigDiagnostics;
         this.scope = new ResourceScope(err -> logger.warn("Cleanup error for addon '{}': {}", description.id(), err.getMessage()));
@@ -96,11 +91,6 @@ public final class AddonContextImpl implements AddonContext {
     @Override
     public AetherSkyProvider api() {
         return api;
-    }
-
-    @Override
-    public CommandRegistrar commands() {
-        return commands;
     }
 
     @Override

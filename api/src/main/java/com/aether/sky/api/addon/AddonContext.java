@@ -7,7 +7,6 @@ import com.aether.extension.ResourceScope;
 import com.aether.extension.ServicePriority;
 import com.aether.extension.ServiceRegistry;
 import com.aether.sky.api.AetherSkyProvider;
-import com.aether.sky.api.command.CommandRegistrar;
 import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.permission.FlagGroup;
@@ -38,8 +37,6 @@ public interface AddonContext {
     ResourceProvider resources();
 
     AetherSkyProvider api();
-
-    CommandRegistrar commands();
 
     ComponentLogger logger();
 

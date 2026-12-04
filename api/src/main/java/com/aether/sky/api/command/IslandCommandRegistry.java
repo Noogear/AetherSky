@@ -1,98 +1,61 @@
 package com.aether.sky.api.command;
 
 import com.aether.command.AetherCommands;
+import com.aether.command.RegistrationHandle;
+import com.aether.command.dsl.CommandSpec;
+import com.aether.command.help.HelpRenderer;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
-/**
- * Extensible Brigadier command registry allowing {@link GameModeAddon}s to declare root command slots
- * and feature addons to attach subcommands to game-mode or admin command trees with automatic
- * permission-filtered paginated help generation and teardown handles.
- */
+/** Declares game-mode command roots and attaches owner-scoped command groups or routes. */
 public interface IslandCommandRegistry {
-
-    record SubcommandMeta(
-            String literal,
-            String usage,
-            String descriptionKey,
-            @Nullable String permission,
-            String category,
-            String ownerAddonId
-    ) {
-        public SubcommandMeta {
-            Objects.requireNonNull(literal, "literal");
-            usage = (usage == null || usage.isBlank()) ? literal : usage.trim();
-            descriptionKey = descriptionKey != null ? descriptionKey.trim() : "";
-            if (permission != null && permission.isBlank()) {
-                permission = null;
-            }
-            category = (category == null || category.isBlank()) ? "general" : category.trim().toLowerCase(Locale.ROOT);
-            ownerAddonId = (ownerAddonId == null || ownerAddonId.isBlank()) ? "core" : ownerAddonId.trim();
-        }
-    }
-
-    record HelpPage(
-            int page,
-            int totalPages,
-            int totalEntries,
-            List<SubcommandMeta> entries
-    ) {
-        public HelpPage {
-            entries = List.copyOf(entries);
-        }
-    }
 
     IslandCommandRegistry NOOP = new IslandCommandRegistry() {
         @Override
-        public AutoCloseable defineGameModeRoot(
-                GameModeAddon gameMode,
-                Supplier<LiteralArgumentBuilder<CommandSourceStack>> baseBuilder,
-                @Nullable String description,
+        public RegistrationHandle defineGameModeRoot(
+                GameModeAddon gameMode, @Nullable Object rootHandler, @Nullable String description,
                 Collection<String> aliases
         ) {
-            return () -> {
-            };
+            return RegistrationHandle.NOOP;
         }
 
         @Override
-        public AutoCloseable attachGameModeSubcommand(
-                @Nullable Predicate<GameModeAddon> targetFilter,
-                SubcommandMeta meta,
-                Function<GameModeAddon, LiteralArgumentBuilder<CommandSourceStack>> branchFactory
+        public RegistrationHandle attachGameMode(
+                @Nullable Predicate<GameModeAddon> filter, String ownerAddonId, Object subcommandGroup
         ) {
-            return () -> {
-            };
+            return RegistrationHandle.NOOP;
         }
 
         @Override
-        public AutoCloseable attachAdminSubcommand(
-                SubcommandMeta meta,
-                Supplier<LiteralArgumentBuilder<CommandSourceStack>> branchFactory
-        ) {
-            return () -> {
-            };
+        public RegistrationHandle attachGameModeSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec) {
+            return RegistrationHandle.NOOP;
         }
 
         @Override
-        public HelpPage helpPage(
-                String gameModeId,
-                @Nullable CommandSender viewer,
-                int page,
-                int pageSize,
-                @Nullable String category
+        public RegistrationHandle attachAdmin(String ownerAddonId, Object subcommandGroup) {
+            return RegistrationHandle.NOOP;
+        }
+
+        @Override
+        public RegistrationHandle attachAdminSpec(CommandSpec spec) {
+            return RegistrationHandle.NOOP;
+        }
+
+        @Override
+        public @Nullable AetherCommands commands() {
+            return null;
+        }
+
+        @Override
+        public HelpRenderer.HelpPage helpPage(
+                String gameModeId, @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
         ) {
-            return new HelpPage(1, 1, 0, List.of());
+            return new HelpRenderer.HelpPage(1, 1, 0, List.of());
         }
 
         @Override
@@ -101,59 +64,27 @@ public interface IslandCommandRegistry {
         }
     };
 
-    AutoCloseable defineGameModeRoot(
+    RegistrationHandle defineGameModeRoot(
             GameModeAddon gameMode,
-            Supplier<LiteralArgumentBuilder<CommandSourceStack>> baseBuilder,
+            @Nullable Object rootHandler,
             @Nullable String description,
             Collection<String> aliases
     );
 
-    AutoCloseable attachGameModeSubcommand(
-            @Nullable Predicate<GameModeAddon> targetFilter,
-            SubcommandMeta meta,
-            Function<GameModeAddon, LiteralArgumentBuilder<CommandSourceStack>> branchFactory
+    RegistrationHandle attachGameMode(
+            @Nullable Predicate<GameModeAddon> filter, String ownerAddonId, Object subcommandGroup
     );
 
-    AutoCloseable attachAdminSubcommand(
-            SubcommandMeta meta,
-            Supplier<LiteralArgumentBuilder<CommandSourceStack>> branchFactory
-    );
+    RegistrationHandle attachGameModeSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec);
 
-    /**
-     * Attaches an {@code @Sub}-annotated command handler object to matching GameMode root slots
-     * via {@link AetherCommands} v2. Handlers may inject {@link GameModeAddon} directly as a
-     * parameter (resolved automatically from each slot's attributes).
-     */
-    default AutoCloseable attachGameModeAnnotated(
-            @Nullable Predicate<GameModeAddon> targetFilter,
-            String ownerAddonId,
-            Object subcommandGroup
-    ) {
-        return () -> {
-        };
-    }
+    RegistrationHandle attachAdmin(String ownerAddonId, Object subcommandGroup);
 
-    /**
-     * Attaches an {@code @Sub}-annotated command handler object to the core admin root slot.
-     */
-    default AutoCloseable attachAdminAnnotated(String ownerAddonId, Object subcommandGroup) {
-        return () -> {
-        };
-    }
+    RegistrationHandle attachAdminSpec(CommandSpec spec);
 
-    /**
-     * Returns the underlying {@link AetherCommands} v2 engine when available.
-     */
-    default @Nullable AetherCommands commands() {
-        return null;
-    }
+    @Nullable AetherCommands commands();
 
-    HelpPage helpPage(
-            String gameModeId,
-            @Nullable CommandSender viewer,
-            int page,
-            int pageSize,
-            @Nullable String category
+    HelpRenderer.HelpPage helpPage(
+            String gameModeId, @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
     );
 
     int unregisterOwner(String ownerAddonId);

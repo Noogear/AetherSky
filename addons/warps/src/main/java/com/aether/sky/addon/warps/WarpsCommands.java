@@ -1,20 +1,21 @@
 package com.aether.sky.addon.warps;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
+import com.aether.command.argument.SuggestionSource;
+import com.aether.command.argument.Suggest;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.api.command.SkyCommandSuggestions;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.BuiltInPermissions;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
+import org.jetbrains.annotations.Nullable;
 import org.bukkit.entity.Player;
 
 import java.util.List;
@@ -37,97 +38,76 @@ final class WarpsCommands {
             MessageBundle messages,
             WarpService warps
     ) {
-        IslandCommandRegistry cmdReg = api.commandRegistry();
-        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), b);
-
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "warps", "warps",
-                        "as_warps:warps.cmd-list-desc", null, "teleport", ownerAddonId
-                ),
-                gm -> Commands.literal("warps")
-                        .requires(s -> s.getSender() instanceof Player)
-                        .executes(c -> openOrListWarps(api, messages, warps, gm, (Player) c.getSource().getSender()))
-        );
-
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "warp", "warp <name> [player]",
-                        "as_warps:warps.cmd-warp-desc", null, "teleport", ownerAddonId
-                ),
-                gm -> {
-                    SuggestionProvider<CommandSourceStack> warpNames = (c, b) -> {
-                        if (!(c.getSource().getSender() instanceof Player p)) {
-                            return b.buildFuture();
-                        }
-                        Optional<Island> isl = resolveIslandForMode(api, p, gm);
-                        List<String> own = isl.map(i -> warps.listWarps(i.id()).stream().map(WarpRecord::name).toList())
-                                .orElse(List.of());
-                        return SkyCommandSuggestions.suggestMatching(own, b);
-                    };
-                    return Commands.literal("warp")
-                            .requires(s -> s.getSender() instanceof Player)
-                            .executes(c -> openOrListWarps(api, messages, warps, gm, (Player) c.getSource().getSender()))
-                            .then(Commands.argument("name", StringArgumentType.word()).suggests(warpNames)
-                                    .executes(c -> teleportOwnWarp(api, messages, warps, gm,
-                                            (Player) c.getSource().getSender(),
-                                            StringArgumentType.getString(c, "name")))
-                                    .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                            .executes(c -> teleportOtherWarp(api, messages, warps, gm,
-                                                    (Player) c.getSource().getSender(),
-                                                    StringArgumentType.getString(c, "player"),
-                                                    StringArgumentType.getString(c, "name")))));
+        IslandCommandRegistry registry = api.commandRegistry();
+        var commands = registry.commands();
+        if (commands != null) {
+            commands.registerSuggester(ownerAddonId, "as_warps:own_warps", SuggestionSource.direct((ctx, builder) -> {
+                Player player = ctx.player();
+                GameModeAddon mode = ctx.context(GameModeAddon.class);
+                if (player == null || mode == null) {
+                    return;
                 }
-        );
+                resolveIslandForMode(api, player, mode).ifPresent(island -> {
+                    for (WarpRecord warp : warps.listWarps(island.id())) {
+                        Suggest.prefix(builder, warp.name());
+                    }
+                });
+            }));
+        }
+        registry.attachGameMode(null, ownerAddonId, new PlayerWarpsCommands(api, messages, warps));
+        registry.attachAdmin(ownerAddonId, new AdminWarpsCommands(api, messages, warps));
+    }
 
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "setwarp", "setwarp <name> [public]",
-                        "as_warps:warps.cmd-setwarp-desc", null, "teleport", ownerAddonId
-                ),
-                gm -> Commands.literal("setwarp")
-                        .requires(s -> s.getSender() instanceof Player)
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(c -> setWarp(api, messages, warps, gm,
-                                        (Player) c.getSource().getSender(),
-                                        StringArgumentType.getString(c, "name"), false))
-                                .then(Commands.literal("public")
-                                        .executes(c -> setWarp(api, messages, warps, gm,
-                                                (Player) c.getSource().getSender(),
-                                                StringArgumentType.getString(c, "name"), true))))
-        );
+    private record PlayerWarpsCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            WarpService warps
+    ) {
+        @Sub(value = "warps", category = "teleport", desc = "as_warps:warps.cmd-list-desc")
+        private int warpsCommand(Player actor, GameModeAddon gm) {
+            return openOrListWarps(api, messages, warps, gm, actor);
+        }
 
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "delwarp", "delwarp <name>",
-                        "as_warps:warps.cmd-delwarp-desc", null, "teleport", ownerAddonId
-                ),
-                gm -> Commands.literal("delwarp")
-                        .requires(s -> s.getSender() instanceof Player)
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(c -> delWarp(api, messages, warps, gm,
-                                        (Player) c.getSource().getSender(),
-                                        StringArgumentType.getString(c, "name"))))
-        );
+        @Sub(value = "warp [name] [player]", category = "teleport", desc = "as_warps:warps.cmd-warp-desc")
+        private int warpCommand(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(suggest = "as_warps:own_warps") @Nullable String name,
+                @Arg(suggest = "online_players") @Nullable String player
+        ) {
+            if (name == null) {
+                return openOrListWarps(api, messages, warps, gm, actor);
+            }
+            return player == null ? teleportOwnWarp(api, messages, warps, gm, actor, name)
+                    : teleportOtherWarp(api, messages, warps, gm, actor, player, name);
+        }
 
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "delwarp", "delwarp <player> <warp>",
-                        "as_warps:warps.admin-delwarp-desc", "aethersky.admin", "warps", ownerAddonId
-                ),
-                () -> Commands.literal("delwarp")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("warp", StringArgumentType.word())
-                                        .executes(c -> adminDelWarp(api, messages, warps,
-                                                c.getSource().getSender(),
-                                                StringArgumentType.getString(c, "player"),
-                                                StringArgumentType.getString(c, "warp")))))
-        );
+        @Sub(value = "setwarp <name>", usage = "setwarp <name> [public]", category = "teleport", desc = "as_warps:warps.cmd-setwarp-desc")
+        private int setwarpCommand(Player actor, GameModeAddon gm, String name) {
+            return setWarp(api, messages, warps, gm, actor, name, false);
+        }
+
+        @Sub(value = "setwarp <name> public", hidden = true)
+        private int setwarpPublicCommand(Player actor, GameModeAddon gm, String name) {
+            return setWarp(api, messages, warps, gm, actor, name, true);
+        }
+
+        @Sub(value = "delwarp <name>", category = "teleport", desc = "as_warps:warps.cmd-delwarp-desc")
+        private int delwarpCommand(Player actor, GameModeAddon gm, String name) {
+            return delWarp(api, messages, warps, gm, actor, name);
+        }
+    }
+
+    @Perm("aethersky.admin")
+    private record AdminWarpsCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            WarpService warps
+    ) {
+        @Sub(value = "delwarp <player> <warp>", category = "warps", desc = "as_warps:warps.admin-delwarp-desc")
+        private int delwarpCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String warp) {
+            return adminDelWarp(api, messages, warps, sender, player, warp);
+        }
     }
 
     private static Optional<Island> resolveIslandForMode(AetherSkyProvider api, Player p, GameModeAddon gm) {

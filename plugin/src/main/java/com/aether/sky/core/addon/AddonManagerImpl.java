@@ -13,7 +13,6 @@ import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.AddonState;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.CommandRegistrar;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
@@ -68,7 +67,6 @@ public final class AddonManagerImpl implements AddonManager {
     private final Path addonsDir;
     private final ConfigManager baseConfigManager;
     private final AetherSkyProvider api;
-    private final CommandRegistrar commands;
     private final ComponentLogger logger;
     private final java.util.function.BooleanSupplier logConfigDiagnostics;
 
@@ -80,10 +78,9 @@ public final class AddonManagerImpl implements AddonManager {
             Path addonsDir,
             ConfigManager baseConfigManager,
             AetherSkyProvider api,
-            CommandRegistrar commands,
             ComponentLogger logger
     ) {
-        this(hostPlugin, addonsDir, baseConfigManager, api, commands, logger, () -> true);
+        this(hostPlugin, addonsDir, baseConfigManager, api, logger, () -> true);
     }
 
     public AddonManagerImpl(
@@ -91,7 +88,6 @@ public final class AddonManagerImpl implements AddonManager {
             Path addonsDir,
             ConfigManager baseConfigManager,
             AetherSkyProvider api,
-            CommandRegistrar commands,
             ComponentLogger logger,
             java.util.function.BooleanSupplier logConfigDiagnostics
     ) {
@@ -99,7 +95,6 @@ public final class AddonManagerImpl implements AddonManager {
         this.addonsDir = addonsDir;
         this.baseConfigManager = baseConfigManager;
         this.api = api;
-        this.commands = commands;
         this.logger = logger;
         this.logConfigDiagnostics = logConfigDiagnostics;
     }
@@ -177,7 +172,6 @@ public final class AddonManagerImpl implements AddonManager {
                     baseConfigManager.fork().build(),
                     ResourceProvider.fromClassLoader(loader),
                     api,
-                    commands,
                     ComponentLogger.logger("AetherSky/" + desc.name()),
                     logConfigDiagnostics
             );
@@ -324,7 +318,6 @@ public final class AddonManagerImpl implements AddonManager {
                 baseConfigManager.fork().build(),
                 ResourceProvider.fromClassLoader(ownerPlugin.getClass().getClassLoader()),
                 api,
-                commands,
                 ownerPlugin.getComponentLogger(),
                 logConfigDiagnostics
         );

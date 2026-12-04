@@ -458,6 +458,7 @@ player-cmd:
   template-created: "<green>已创建模板 <template>。"
   template-not-owned: "<red>模板 <template> 不存在或不属于你。"
   template-deleted: "<yellow>已删除模板 <template>。"
+  template-info: "模板 <template>（<name>）· <scope> · <entries> 条规则"
   template-unknown: "<red>未知模板：<template>"
   player-unknown: "<red>未知玩家：<player>"
   template-applied: "<green>已应用模板 <template>（<mode>）。"
@@ -536,9 +537,7 @@ cmd:
   member: "设置指定成员的权限覆盖规则"
   template: "创建、删除或应用权限模板"
   setting: "查看或修改空岛环境设置"
-  help: "浏览有权使用的空岛命令"
   admin:
-    help: "浏览有权使用的管理命令"
     reload: "重载核心配置和附属模块"
     save: "立即将待保存的变更写入数据库"
     doctor: "显示服务器诊断报告"

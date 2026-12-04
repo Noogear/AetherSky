@@ -1,17 +1,15 @@
 package com.aether.sky.addon.biomes;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
+import com.aether.command.argument.SuggestionSource;
+import com.aether.command.argument.Suggest;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.api.command.SkyCommandSuggestions;
 import com.aether.sky.api.island.Island;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
@@ -21,16 +19,14 @@ import org.bukkit.World;
 import org.bukkit.block.Biome;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Registers player ({@code /<gm> biome [gui|info|island|chunk|range|<biome>]})
- * and admin ({@code /asky biome <set|chunk|range|reload>}) Brigadier subcommands.
+ * and admin ({@code /asky biome <set|chunk|range|reload>}) subcommands.
  */
 final class BiomesCommands {
 
@@ -44,122 +40,135 @@ final class BiomesCommands {
             BiomeService service,
             Runnable reloadAction
     ) {
-        IslandCommandRegistry cmdReg = api.commandRegistry();
+        IslandCommandRegistry registry = api.commandRegistry();
+        var commands = registry.commands();
+        if (commands != null) {
+            commands.registerSuggester(ownerAddonId, "as_biomes:admin", SuggestionSource.direct((ctx, builder) ->
+                    Suggest.matchStrings(BiomeCatalog.allRegistrySuggestions(), builder)));
+            commands.registerSuggester(ownerAddonId, "as_biomes:player", SuggestionSource.direct((ctx, builder) -> {
+                Player player = ctx.player();
+                if (player == null) {
+                    return;
+                }
+                if (!service.config().enforceCatalogWhitelist() || player.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
+                    Suggest.matchStrings(BiomeCatalog.allRegistrySuggestions(), builder);
+                    return;
+                }
+                World.Environment environment = player.getWorld() != null
+                        ? player.getWorld().getEnvironment()
+                        : World.Environment.NORMAL;
+                for (var entry : service.catalog().entriesForEnvironment(environment)) {
+                    if (entry.hasPermission(player)) {
+                        Suggest.prefix(builder, entry.shortOrFullKey());
+                    }
+                }
+            }));
+        }
+        registry.attachGameMode(null, ownerAddonId, new PlayerBiomeCommands(api, messages, service));
+        registry.attachAdmin(ownerAddonId, new AdminBiomeCommands(api, messages, service, reloadAction));
+    }
 
-        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), b);
+    @Perm(BiomesFlags.PERM_USE)
+    private record PlayerBiomeCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            BiomeService service
+    ) {
+        @Sub(value = "biome", usage = "biome [gui|info|island|chunk|range|<biome>]", category = "island", desc = "as_biomes:biomes.cmd-desc")
+        private int biomeCommand(Player actor, GameModeAddon gm) {
+            return openGuiOrUsage(api, messages, service, gm, actor);
+        }
 
-        SuggestionProvider<CommandSourceStack> dimensions = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                List.of("overworld", "nether", "end"), b);
+        @Sub(value = "biome gui", hidden = true)
+        private int biomeGuiCommand(Player actor, GameModeAddon gm) {
+            return openGuiOrUsage(api, messages, service, gm, actor);
+        }
 
-        SuggestionProvider<CommandSourceStack> adminBiomeSug = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                BiomeCatalog.allRegistrySuggestions(), b);
+        @Sub(value = "biome info", hidden = true)
+        private int biomeInfoCommand(Player actor, GameModeAddon gm) {
+            return showBiomeInfo(api, messages, service, gm, actor);
+        }
 
-        SuggestionProvider<CommandSourceStack> playerBiomeSug = (c, b) -> {
-            CommandSender sender = c.getSource().getSender();
+        @Sub(value = "biome island <biome>", hidden = true)
+        private int biomeIslandCommand(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(suggest = "as_biomes:player") NamespacedKey biome
+        ) {
+            return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.ISLAND, 0);
+        }
+
+        @Sub(value = "biome chunk <biome>", hidden = true)
+        private int biomeChunkCommand(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(suggest = "as_biomes:player") NamespacedKey biome
+        ) {
+            return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.CHUNK, 0);
+        }
+
+        @Sub(value = "biome range <radius> <biome>", hidden = true)
+        private int biomeRangeCommand(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(min = 1, max = 512) int radius,
+                @Arg(suggest = "as_biomes:player") NamespacedKey biome
+        ) {
+            return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.RANGE, radius);
+        }
+
+        @Sub(value = "biome <biome>", hidden = true)
+        private int biomeWithBiome(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(suggest = "as_biomes:player") NamespacedKey biome
+        ) {
             BiomesConfig cfg = service.config();
-            if (!cfg.enforceCatalogWhitelist() || sender.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
-                return SkyCommandSuggestions.suggestMatching(BiomeCatalog.allRegistrySuggestions(), b);
-            }
-            World.Environment env = (sender instanceof Player p && p.getWorld() != null)
-                    ? p.getWorld().getEnvironment()
-                    : World.Environment.NORMAL;
-            List<String> keys = service.catalog().entriesForEnvironment(env).stream()
-                    .filter(e -> !(sender instanceof Player p) || e.hasPermission(p))
-                    .map(BiomeCatalog.CatalogEntry::shortOrFullKey)
-                    .toList();
-            return SkyCommandSuggestions.suggestMatching(keys, b);
-        };
+            return runPlayerChange(api, messages, service, gm,
+                    actor,
+                    biome,
+                    cfg.effectiveDefaultScope(),
+                    cfg.defaultRangeRadius());
+        }
+    }
 
-        cmdReg.attachGameModeSubcommand(
-                null,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "biome", "biome [gui|info|island|chunk|range|<biome>]",
-                        "as_biomes:biomes.cmd-desc", BiomesFlags.PERM_USE, "island", ownerAddonId
-                ),
-                gm -> Commands.literal("biome")
-                        .requires(s -> s.getSender() instanceof Player && s.getSender().hasPermission(BiomesFlags.PERM_USE))
-                        .executes(ctx -> openGuiOrUsage(api, messages, service, gm, (Player) ctx.getSource().getSender()))
-                        .then(Commands.literal("gui")
-                                .executes(ctx -> openGuiOrUsage(api, messages, service, gm, (Player) ctx.getSource().getSender())))
-                        .then(Commands.literal("info")
-                                .executes(ctx -> showBiomeInfo(api, messages, service, gm, (Player) ctx.getSource().getSender())))
-                        .then(Commands.literal("island")
-                                .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(playerBiomeSug)
-                                        .executes(ctx -> runPlayerChange(api, messages, service, gm,
-                                                (Player) ctx.getSource().getSender(),
-                                                ctx.getArgument("biome", NamespacedKey.class),
-                                                BiomeScope.ISLAND, 0))))
-                        .then(Commands.literal("chunk")
-                                .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(playerBiomeSug)
-                                        .executes(ctx -> runPlayerChange(api, messages, service, gm,
-                                                (Player) ctx.getSource().getSender(),
-                                                ctx.getArgument("biome", NamespacedKey.class),
-                                                BiomeScope.CHUNK, 0))))
-                        .then(Commands.literal("range")
-                                .then(Commands.argument("radius", IntegerArgumentType.integer(1, 512))
-                                        .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(playerBiomeSug)
-                                                .executes(ctx -> runPlayerChange(api, messages, service, gm,
-                                                        (Player) ctx.getSource().getSender(),
-                                                        ctx.getArgument("biome", NamespacedKey.class),
-                                                        BiomeScope.RANGE,
-                                                        IntegerArgumentType.getInteger(ctx, "radius"))))))
-                        .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(playerBiomeSug)
-                                .executes(ctx -> {
-                                    BiomesConfig cfg = service.config();
-                                    return runPlayerChange(api, messages, service, gm,
-                                            (Player) ctx.getSource().getSender(),
-                                            ctx.getArgument("biome", NamespacedKey.class),
-                                            cfg.effectiveDefaultScope(),
-                                            cfg.defaultRangeRadius());
-                                }))
-        );
+    @Perm({BiomesFlags.PERM_ADMIN, "aethersky.admin"})
+    private record AdminBiomeCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            BiomeService service,
+            Runnable reloadAction
+    ) {
+        @Sub(value = "biome reload", usage = "biome <set|chunk|range|reload>", category = "admin", desc = "as_biomes:biomes.admin-cmd-desc")
+        private int biomeReloadCommand(CommandSender sender) {
+            reloadAction.run();
+            messages.send(sender, localeOf(sender), "biomes.reloaded");
+            return 1;
+        }
 
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "biome", "biome <set|chunk|range|reload>",
-                        "as_biomes:biomes.admin-cmd-desc", BiomesFlags.PERM_ADMIN, "admin", ownerAddonId
-                ),
-                () -> Commands.literal("biome")
-                        .requires(s -> s.getSender().hasPermission(BiomesFlags.PERM_ADMIN)
-                                || s.getSender().hasPermission("aethersky.admin"))
-                        .then(Commands.literal("reload")
-                                .executes(ctx -> {
-                                    reloadAction.run();
-                                    messages.send(ctx.getSource().getSender(), localeOf(ctx.getSource().getSender()), "biomes.reloaded");
-                                    return 1;
-                                }))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                        .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(adminBiomeSug)
-                                                .executes(ctx -> adminSetIslandBiome(api, messages, service,
-                                                        ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        ctx.getArgument("biome", NamespacedKey.class),
-                                                        "overworld"))
-                                                .then(Commands.argument("dimension", StringArgumentType.word()).suggests(dimensions)
-                                                        .executes(ctx -> adminSetIslandBiome(api, messages, service,
-                                                                ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "player"),
-                                                                ctx.getArgument("biome", NamespacedKey.class),
-                                                                StringArgumentType.getString(ctx, "dimension")))))))
-                        .then(Commands.literal("chunk")
-                                .requires(s -> s.getSender() instanceof Player)
-                                .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(adminBiomeSug)
-                                        .executes(ctx -> adminLocalChange(api, messages, service,
-                                                (Player) ctx.getSource().getSender(),
-                                                ctx.getArgument("biome", NamespacedKey.class),
-                                                BiomeScope.CHUNK, 0))))
-                        .then(Commands.literal("range")
-                                .requires(s -> s.getSender() instanceof Player)
-                                .then(Commands.argument("radius", IntegerArgumentType.integer(1, 512))
-                                        .then(Commands.argument("biome", ArgumentTypes.namespacedKey()).suggests(adminBiomeSug)
-                                                .executes(ctx -> adminLocalChange(api, messages, service,
-                                                        (Player) ctx.getSource().getSender(),
-                                                        ctx.getArgument("biome", NamespacedKey.class),
-                                                        BiomeScope.RANGE,
-                                                        IntegerArgumentType.getInteger(ctx, "radius"))))))
-        );
+        @Sub(value = "biome set <player> <biome> [dimension]", hidden = true)
+        private int biomeSetCommand(
+                CommandSender sender,
+                @Arg(suggest = "online_players") String player,
+                @Arg(suggest = "as_biomes:admin") NamespacedKey biome,
+                @Arg(suggest = "sky:dimensions", def = "overworld") String dimension
+        ) {
+            return adminSetIslandBiome(api, messages, service, sender, player, biome, dimension);
+        }
+
+        @Sub(value = "biome chunk <biome>", hidden = true)
+        private int biomeChunkCommand(Player actor, @Arg(suggest = "as_biomes:admin") NamespacedKey biome) {
+            return adminLocalChange(api, messages, service, actor, biome, BiomeScope.CHUNK, 0);
+        }
+
+        @Sub(value = "biome range <radius> <biome>", hidden = true)
+        private int biomeRangeCommand(
+                Player actor,
+                @Arg(min = 1, max = 512) int radius,
+                @Arg(suggest = "as_biomes:admin") NamespacedKey biome
+        ) {
+            return adminLocalChange(api, messages, service, actor, biome, BiomeScope.RANGE, radius);
+        }
     }
 
     private static int openGuiOrUsage(

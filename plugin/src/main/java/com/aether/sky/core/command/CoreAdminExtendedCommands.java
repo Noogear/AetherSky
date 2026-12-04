@@ -1,30 +1,20 @@
 package com.aether.sky.core.command;
 
-import com.aether.command.argument.Suggest;
-import com.aether.sky.api.command.IslandCommandRegistry;
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.sky.api.island.CoopGrantOptions;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
-import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
-import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.PermissionTemplate;
-import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TriState;
-import com.aether.sky.api.player.PlayerProfile;
+import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.core.AetherSkyCore;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -34,14 +24,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.aether.sky.core.command.CoreAdminCommands.attach;
 import static com.aether.sky.core.command.CoreAdminCommands.localeOf;
 import static com.aether.sky.core.command.CoreAdminCommands.requirePlayer;
 import static com.aether.sky.core.command.CoreAdminCommands.resolveIslandByPlayer;
@@ -53,279 +41,284 @@ import static com.aether.sky.core.command.CoreAdminCommands.runAsync;
  * delegation, protection rules inspection, permission/setting registries, server presets,
  * and player profile management.
  */
+@Perm("aethersky.admin")
 final class CoreAdminExtendedCommands {
 
-    private CoreAdminExtendedCommands() {
+    private final AetherSkyCore core;
+
+    CoreAdminExtendedCommands(AetherSkyCore core) {
+        this.core = core;
     }
 
-    static void attachAll(
-            IslandCommandRegistry registry,
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
+    @Sub(value = "ban <player> <target>", category = "admin", desc = "cmd.admin.ban")
+    private int banCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
     ) {
-        SuggestionProvider<CommandSourceStack> permSuggestions = (c, b) -> Suggest.matchStrings(
-                core.permissions().allPermissions().stream().map(p -> p.key().getKey()).toList(), b);
-        SuggestionProvider<CommandSourceStack> stateSuggestions = (c, b) -> Suggest.matchStrings(
-                List.of("allow", "deny", "inherit"), b);
-        SuggestionProvider<CommandSourceStack> presetSuggestions = (c, b) -> Suggest.matchStrings(
-                core.templates().listPresets().stream().map(PermissionTemplate::key).toList(), b);
-        SuggestionProvider<CommandSourceStack> flagSuggestions = (c, b) -> {
-            List<String> all = new ArrayList<>();
-            for (IslandPermission p : core.permissions().allPermissions()) all.add(p.key().getKey());
-            for (IslandSetting s : core.permissions().allSettings()) all.add(s.key().getKey());
-            return Suggest.matchStrings(all, b);
-        };
-
-        attach(registry, "ban <player> <target>", () -> Commands.literal("ban")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminBan(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "target"), true)))));
-        attach(registry, "unban <player> <target>", () -> Commands.literal("unban")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> adminBan(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "target"), false)))));
-        attach(registry, "role <player> <list|create|delete|assign|set>", () -> buildRoleBranch(core, onlinePlayers, permSuggestions, stateSuggestions));
-        attach(registry, "guest <player> set <permission> <state>", () -> Commands.literal("guest")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSuggestions)
-                                        .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSuggestions)
-                                                .executes(ctx -> adminGuestSet(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "permission"),
-                                                        StringArgumentType.getString(ctx, "state"))))))));
-        attach(registry, "member <player> set <target> <permission> <state>", () -> Commands.literal("member")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                        .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSuggestions)
-                                                .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSuggestions)
-                                                        .executes(ctx -> adminMemberSet(core, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "player"),
-                                                                StringArgumentType.getString(ctx, "target"),
-                                                                StringArgumentType.getString(ctx, "permission"),
-                                                                StringArgumentType.getString(ctx, "state")))))))));
-        attach(registry, "coop <player> <list|add|remove>", () -> buildCoopBranch(core, onlinePlayers));
-        attach(registry, "home <player> <list|set|delete>", () -> buildHomeBranch(core, onlinePlayers));
-        attach(registry, "meta <player> <list|get|set|remove>", () -> buildMetaBranch(core, onlinePlayers));
-        attach(registry, "rules <list|check>", () -> buildRulesBranch(core));
-        attach(registry, "perms list", () -> buildPermsBranch(core));
-        attach(registry, "settings list", () -> buildSettingsListBranch(core));
-        attach(registry, "preset <list|reload|create|set|delete>", () -> buildPresetBranch(core, presetSuggestions, flagSuggestions, stateSuggestions));
-        attach(registry, "player <info|border|lang> <player>", () -> buildPlayerBranch(core, onlinePlayers));
+        return adminBan(core, sender, player, target, true);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildRoleBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers,
-            SuggestionProvider<CommandSourceStack> permSuggestions,
-            SuggestionProvider<CommandSourceStack> stateSuggestions
+    @Sub(value = "unban <player> <target>", category = "admin", desc = "cmd.admin.unban")
+    private int unbanCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
     ) {
-        return Commands.literal("role")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("list").executes(ctx -> adminRoleList(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"))))
-                        .then(Commands.literal("create")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .then(Commands.argument("priority", IntegerArgumentType.integer(0, 1000))
-                                                .executes(ctx -> adminRoleCreate(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "name"),
-                                                        IntegerArgumentType.getInteger(ctx, "priority"))))))
-                        .then(Commands.literal("delete")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> adminRoleDelete(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "name")))))
-                        .then(Commands.literal("assign")
-                                .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                        .then(Commands.argument("role", StringArgumentType.word())
-                                                .executes(ctx -> adminRoleAssign(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "target"),
-                                                        StringArgumentType.getString(ctx, "role"))))))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("role", StringArgumentType.word())
-                                        .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSuggestions)
-                                                .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSuggestions)
-                                                        .executes(ctx -> adminRoleSet(core, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "player"),
-                                                                StringArgumentType.getString(ctx, "role"),
-                                                                StringArgumentType.getString(ctx, "permission"),
-                                                                StringArgumentType.getString(ctx, "state"))))))));
+        return adminBan(core, sender, player, target, false);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildCoopBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
+    @Sub(value = "role <player> list", usage = "role <player> <list|create|delete|assign|set>", category = "admin", desc = "cmd.admin.role")
+    private int roleListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminRoleList(core, sender, player);
+    }
+
+    @Sub(value = "role <player> create <name> <priority>", hidden = true)
+    private int roleCreateCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String name,
+            @Arg(min = 0, max = 1000) int priority
     ) {
-        return Commands.literal("coop")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("list").executes(ctx -> adminCoopList(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"))))
-                        .then(Commands.literal("add")
-                                .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                        .executes(ctx -> adminCoopAdd(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "target"), null))
-                                        .then(Commands.argument("minutes", IntegerArgumentType.integer(0, 43200))
-                                                .executes(ctx -> adminCoopAdd(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "target"),
-                                                        IntegerArgumentType.getInteger(ctx, "minutes"))))))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("target", StringArgumentType.word()).suggests(onlinePlayers)
-                                        .executes(ctx -> adminCoopRemove(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "target"))))));
+        return adminRoleCreate(core, sender, player, name, priority);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildHomeBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
+    @Sub(value = "role <player> delete <name>", hidden = true)
+    private int roleDeleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
+        return adminRoleDelete(core, sender, player, name);
+    }
+
+    @Sub(value = "role <player> assign <target> <role>", hidden = true)
+    private int roleAssignCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target,
+            String role
     ) {
-        return Commands.literal("home")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("list").executes(ctx -> adminHomeList(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"))))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> adminHomeSet(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "name")))))
-                        .then(Commands.literal("delete")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> adminHomeDelete(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "name"))))));
+        return adminRoleAssign(core, sender, player, target, role);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildMetaBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
+    @Sub(value = "role <player> set <role> <permission> <state>", hidden = true)
+    private int roleSetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String role,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
     ) {
-        return Commands.literal("meta")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .then(Commands.literal("list").executes(ctx -> adminMetaList(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"))))
-                        .then(Commands.literal("get")
-                                .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                        .executes(ctx -> adminMetaGet(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                ctx.getArgument("key", NamespacedKey.class)))))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                        .then(Commands.argument("value", StringArgumentType.greedyString())
-                                                .executes(ctx -> adminMetaSet(core, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        ctx.getArgument("key", NamespacedKey.class),
-                                                        StringArgumentType.getString(ctx, "value"))))))
-                        .then(Commands.literal("remove")
-                                .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                        .executes(ctx -> adminMetaRemove(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                ctx.getArgument("key", NamespacedKey.class))))));
+        return adminRoleSet(core, sender, player, role, permission, state);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildRulesBranch(AetherSkyCore core) {
-        return Commands.literal("rules")
-                .then(Commands.literal("list")
-                        .executes(ctx -> rulesList(core, ctx.getSource().getSender(), "interact", 1))
-                        .then(Commands.argument("type", StringArgumentType.word())
-                                .executes(ctx -> rulesList(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "type"), 1))
-                                .then(Commands.argument("page", IntegerArgumentType.integer(1, 500))
-                                        .executes(ctx -> rulesList(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "type"),
-                                                IntegerArgumentType.getInteger(ctx, "page"))))))
-                .then(Commands.literal("check")
-                        .then(Commands.argument("material", StringArgumentType.word())
-                                .executes(ctx -> rulesCheck(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "material")))));
-    }
-
-    static LiteralArgumentBuilder<CommandSourceStack> buildPermsBranch(AetherSkyCore core) {
-        return Commands.literal("perms")
-                .executes(ctx -> CoreAdminExtendedHandlers.permsList(core, ctx.getSource().getSender(), null))
-                .then(Commands.literal("list")
-                        .executes(ctx -> CoreAdminExtendedHandlers.permsList(core, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("group", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminExtendedHandlers.permsList(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "group")))));
-    }
-
-    static LiteralArgumentBuilder<CommandSourceStack> buildSettingsListBranch(AetherSkyCore core) {
-        return Commands.literal("settings")
-                .executes(ctx -> CoreAdminExtendedHandlers.settingsList(core, ctx.getSource().getSender(), null))
-                .then(Commands.literal("list")
-                        .executes(ctx -> CoreAdminExtendedHandlers.settingsList(core, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("group", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminExtendedHandlers.settingsList(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "group")))));
-    }
-
-    static LiteralArgumentBuilder<CommandSourceStack> buildPresetBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> presetSuggestions,
-            SuggestionProvider<CommandSourceStack> flagSuggestions,
-            SuggestionProvider<CommandSourceStack> stateSuggestions
+    @Sub(value = "guest <player> set <permission> <state>", category = "admin", desc = "cmd.admin.guest")
+    private int guestSetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
     ) {
-        return Commands.literal("preset")
-                .then(Commands.literal("list").executes(ctx -> CoreAdminExtendedHandlers.presetList(core, ctx.getSource().getSender())))
-                .then(Commands.literal("reload").executes(ctx -> CoreAdminExtendedHandlers.presetReload(core, ctx.getSource().getSender())))
-                .then(Commands.literal("create")
-                        .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                .then(Commands.argument("scope", StringArgumentType.word())
-                                        .executes(ctx -> CoreAdminExtendedHandlers.presetCreate(core, ctx.getSource().getSender(),
-                                                CoreAdminExtendedHandlers.extractKey(ctx.getArgument("key", NamespacedKey.class)),
-                                                StringArgumentType.getString(ctx, "scope"), null))
-                                        .then(Commands.argument("displayName", StringArgumentType.greedyString())
-                                                .executes(ctx -> CoreAdminExtendedHandlers.presetCreate(core, ctx.getSource().getSender(),
-                                                        CoreAdminExtendedHandlers.extractKey(ctx.getArgument("key", NamespacedKey.class)),
-                                                        StringArgumentType.getString(ctx, "scope"),
-                                                        StringArgumentType.getString(ctx, "displayName")))))))
-                .then(Commands.literal("set")
-                        .then(Commands.argument("key", ArgumentTypes.namespacedKey()).suggests(presetSuggestions)
-                                .then(Commands.argument("flag", StringArgumentType.word()).suggests(flagSuggestions)
-                                        .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSuggestions)
-                                                .executes(ctx -> CoreAdminExtendedHandlers.presetSet(core, ctx.getSource().getSender(),
-                                                        CoreAdminExtendedHandlers.extractKey(ctx.getArgument("key", NamespacedKey.class)),
-                                                        StringArgumentType.getString(ctx, "flag"),
-                                                        StringArgumentType.getString(ctx, "state")))))))
-                .then(Commands.literal("delete")
-                        .then(Commands.argument("key", ArgumentTypes.namespacedKey()).suggests(presetSuggestions)
-                                .executes(ctx -> CoreAdminExtendedHandlers.presetDelete(core, ctx.getSource().getSender(),
-                                        CoreAdminExtendedHandlers.extractKey(ctx.getArgument("key", NamespacedKey.class))))));
+        return adminGuestSet(core, sender, player, permission, state);
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> buildPlayerBranch(
-            AetherSkyCore core,
-            SuggestionProvider<CommandSourceStack> onlinePlayers
+    @Sub(value = "member <player> set <target> <permission> <state>", category = "admin", desc = "cmd.admin.member")
+    private int memberSetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
     ) {
-        return Commands.literal("player")
-                .then(Commands.literal("info")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> CoreAdminExtendedHandlers.playerInfo(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player")))))
-                .then(Commands.literal("border")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("color", StringArgumentType.word())
-                                        .executes(ctx -> CoreAdminExtendedHandlers.playerBorder(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "color"))))))
-                .then(Commands.literal("lang")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("locale", StringArgumentType.word())
-                                        .executes(ctx -> CoreAdminExtendedHandlers.playerLang(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "locale"))))));
+        return adminMemberSet(core, sender, player, target, permission, state);
     }
 
-    // ==================== Implementations ====================
+    @Sub(value = "coop <player> list", usage = "coop <player> <list|add|remove>", category = "admin", desc = "cmd.admin.coop")
+    private int coopListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminCoopList(core, sender, player);
+    }
+
+    @Sub(value = "coop <player> add <target>", hidden = true)
+    private int coopAddCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
+    ) {
+        return adminCoopAdd(core, sender, player, target, null);
+    }
+
+    @Sub(value = "coop <player> add <target> <minutes>", hidden = true)
+    private int coopAddWithPlayerTargetMinutes(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target,
+            @Arg(min = 0, max = 43200) int minutes
+    ) {
+        return adminCoopAdd(core, sender, player, target, minutes);
+    }
+
+    @Sub(value = "coop <player> remove <target>", hidden = true)
+    private int coopRemoveCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
+    ) {
+        return adminCoopRemove(core, sender, player, target);
+    }
+
+    @Sub(value = "home <player> list", usage = "home <player> <list|set|delete>", category = "admin", desc = "cmd.admin.home")
+    private int homeListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminHomeList(core, sender, player);
+    }
+
+    @Sub(value = "home <player> set <name>", hidden = true)
+    private int homeSetCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
+        return adminHomeSet(core, sender, player, name);
+    }
+
+    @Sub(value = "home <player> delete <name>", hidden = true)
+    private int homeDeleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
+        return adminHomeDelete(core, sender, player, name);
+    }
+
+    @Sub(value = "meta <player> list", usage = "meta <player> <list|get|set|remove>", category = "admin", desc = "cmd.admin.meta")
+    private int metaListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminMetaList(core, sender, player);
+    }
+
+    @Sub(value = "meta <player> get <key>", hidden = true)
+    private int metaGetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            NamespacedKey key
+    ) {
+        return adminMetaGet(core, sender, player, key);
+    }
+
+    @Sub(value = "meta <player> set <key> <value...>", hidden = true)
+    private int metaSetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            NamespacedKey key,
+            String value
+    ) {
+        return adminMetaSet(core, sender, player, key, value);
+    }
+
+    @Sub(value = "meta <player> remove <key>", hidden = true)
+    private int metaRemoveCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            NamespacedKey key
+    ) {
+        return adminMetaRemove(core, sender, player, key);
+    }
+
+    @Sub(value = "rules list", usage = "rules <list|check>", category = "admin", desc = "cmd.admin.rules")
+    private int rulesListCommand(CommandSender sender) {
+        return rulesList(core, sender, "interact", 1);
+    }
+
+    @Sub(value = "rules list <type>", hidden = true)
+    private int rulesListWithType(CommandSender sender, String type) {
+        return rulesList(core, sender, type, 1);
+    }
+
+    @Sub(value = "rules list <type> <page>", hidden = true)
+    private int rulesListWithTypePage(CommandSender sender, String type, @Arg(min = 1, max = 500) int page) {
+        return rulesList(core, sender, type, page);
+    }
+
+    @Sub(value = "rules check <material>", hidden = true)
+    private int rulesCheckCommand(CommandSender sender, String material) {
+        return rulesCheck(core, sender, material);
+    }
+
+    @Sub(value = "perms", usage = "perms list", category = "admin", desc = "cmd.admin.perms")
+    private int permsCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.permsList(core, sender, null);
+    }
+
+    @Sub(value = "perms list", hidden = true)
+    private int permsListCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.permsList(core, sender, null);
+    }
+
+    @Sub(value = "perms list <group>", hidden = true)
+    private int permsListWithGroup(CommandSender sender, String group) {
+        return CoreAdminExtendedHandlers.permsList(core, sender, group);
+    }
+
+    @Sub(value = "settings", usage = "settings list", category = "admin", desc = "cmd.admin.settings")
+    private int settingsCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.settingsList(core, sender, null);
+    }
+
+    @Sub(value = "settings list", hidden = true)
+    private int settingsListCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.settingsList(core, sender, null);
+    }
+
+    @Sub(value = "settings list <group>", hidden = true)
+    private int settingsListWithGroup(CommandSender sender, String group) {
+        return CoreAdminExtendedHandlers.settingsList(core, sender, group);
+    }
+
+    @Sub(value = "preset list", usage = "preset <list|reload|create|set|delete>", category = "admin", desc = "cmd.admin.preset")
+    private int presetListCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.presetList(core, sender);
+    }
+
+    @Sub(value = "preset reload", hidden = true)
+    private int presetReloadCommand(CommandSender sender) {
+        return CoreAdminExtendedHandlers.presetReload(core, sender);
+    }
+
+    @Sub(value = "preset create <key> <scope> [displayName...]", hidden = true)
+    private int presetCreateCommand(
+            CommandSender sender,
+            NamespacedKey key,
+            TemplateScope scope,
+            @Nullable String displayName
+    ) {
+        return CoreAdminExtendedHandlers.presetCreate(core,
+                sender, CoreAdminExtendedHandlers.extractKey(key), scope, displayName);
+    }
+
+    @Sub(value = "preset set <key> <flag> <state>", hidden = true)
+    private int presetSetCommand(
+            CommandSender sender,
+            @Arg(suggest = "sky:presets") NamespacedKey key,
+            @Arg(suggest = "sky:flags") String flag,
+            TriState state
+    ) {
+        return CoreAdminExtendedHandlers.presetSet(core, sender, CoreAdminExtendedHandlers.extractKey(key), flag, state);
+    }
+
+    @Sub(value = "preset delete <key>", hidden = true)
+    private int presetDeleteCommand(CommandSender sender, @Arg(suggest = "sky:presets") NamespacedKey key) {
+        return CoreAdminExtendedHandlers.presetDelete(core, sender, CoreAdminExtendedHandlers.extractKey(key));
+    }
+
+    @Sub(value = "player info <player>", usage = "player <info|border|lang> <player>", category = "admin", desc = "cmd.admin.player")
+    private int playerInfoCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminExtendedHandlers.playerInfo(core, sender, player);
+    }
+
+    @Sub(value = "player border <player> <color>", hidden = true)
+    private int playerBorderCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            BorderColor color
+    ) {
+        return CoreAdminExtendedHandlers.playerBorder(core, sender, player, color);
+    }
+
+    @Sub(value = "player lang <player> <locale>", hidden = true)
+    private int playerLangCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String locale
+    ) {
+        return CoreAdminExtendedHandlers.playerLang(core, sender, player, locale);
+    }
 
     static int adminBan(AetherSkyCore core, CommandSender sender, String islandPlayer, String targetName, boolean ban) {
         Optional<Island> isl = resolveIslandByPlayer(core, sender, islandPlayer);
@@ -391,7 +384,7 @@ final class CoreAdminExtendedCommands {
     }
 
     static int adminRoleSet(AetherSkyCore core, CommandSender sender, String playerName, String roleName,
-                                    String permRaw, String stateRaw) {
+                                    String permRaw, TriState state) {
         Optional<Island> isl = resolveIslandByPlayer(core, sender, playerName);
         if (isl.isEmpty()) return 1;
         Optional<IslandRole> role = isl.get().membership().roleByName(roleName);
@@ -404,14 +397,13 @@ final class CoreAdminExtendedCommands {
             core.messages().send(sender, localeOf(sender), "admin.error-unknown-permission", Placeholder.unparsed("perm", permRaw));
             return 1;
         }
-        TriState state = CoreAdminExtendedHandlers.parseTriState(stateRaw);
         runAsync(core, sender, localeOf(sender), core.islandPermissions().setRolePermission(isl.get(), role.get().id(), perm.get(), state),
                 "admin.role-perm-updated", Placeholder.unparsed("role", roleName),
                 Placeholder.unparsed("perm", perm.get().key().getKey()), Placeholder.unparsed("state", state.name()));
         return 1;
     }
 
-    static int adminGuestSet(AetherSkyCore core, CommandSender sender, String playerName, String permRaw, String stateRaw) {
+    static int adminGuestSet(AetherSkyCore core, CommandSender sender, String playerName, String permRaw, TriState state) {
         Optional<Island> isl = resolveIslandByPlayer(core, sender, playerName);
         Optional<IslandPermission> perm = core.permissions().getPermission(permRaw);
         if (isl.isEmpty() || perm.isEmpty()) {
@@ -420,7 +412,6 @@ final class CoreAdminExtendedCommands {
             }
             return 1;
         }
-        TriState state = CoreAdminExtendedHandlers.parseTriState(stateRaw);
         runAsync(core, sender, localeOf(sender), core.islandPermissions().setGuestPermission(isl.get(), perm.get(), state),
                 "admin.guest-perm-updated", Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("perm", perm.get().key().getKey()), Placeholder.unparsed("state", state.name()));
@@ -428,12 +419,11 @@ final class CoreAdminExtendedCommands {
     }
 
     static int adminMemberSet(AetherSkyCore core, CommandSender sender, String playerName, String targetName,
-                                      String permRaw, String stateRaw) {
+                                      String permRaw, TriState state) {
         Optional<Island> isl = resolveIslandByPlayer(core, sender, playerName);
         UUID targetId = resolvePlayerUuid(core, sender, targetName);
         Optional<IslandPermission> perm = core.permissions().getPermission(permRaw);
         if (isl.isEmpty() || targetId == null || perm.isEmpty()) return 1;
-        TriState state = CoreAdminExtendedHandlers.parseTriState(stateRaw);
         runAsync(core, sender, localeOf(sender), core.islandPermissions().setMemberOverride(isl.get(), targetId, perm.get(), state),
                 "admin.member-perm-updated", Placeholder.unparsed("target", targetName),
                 Placeholder.unparsed("perm", perm.get().key().getKey()), Placeholder.unparsed("state", state.name()));

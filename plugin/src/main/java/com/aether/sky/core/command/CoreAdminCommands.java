@@ -1,26 +1,16 @@
 package com.aether.sky.core.command;
 
-import com.aether.command.argument.Suggest;
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.core.platform.IslandCommandRegistryImpl;
 import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.island.Island;
 import java.time.Instant;
 import com.aether.sky.api.island.IslandPoint;
-import com.aether.sky.api.permission.BuiltInSettings;
-import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.core.AetherSkyCore;
-import com.aether.sky.core.island.IslandImpl;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -30,288 +20,389 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
-import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 
 /**
- * Core {@code /aethersky} administrative Brigadier commands.
+ * Core {@code /aethersky} administrative commands.
  */
+@Perm("aethersky.admin")
 public final class CoreAdminCommands {
 
-    private CoreAdminCommands() {
+    private final AetherSkyCore core;
+
+    private CoreAdminCommands(AetherSkyCore core) {
+        this.core = core;
     }
 
     public static void register(AetherSkyCore core) {
-        SuggestionProvider<CommandSourceStack> onlinePlayers = (c, b) -> Suggest.onlinePlayers(b);
-        SuggestionProvider<CommandSourceStack> gameModes = (c, b) -> Suggest.matchStrings(
-                core.addons().gameModes().stream().map(GameModeAddon::gameModeId).toList(), b);
-        SuggestionProvider<CommandSourceStack> dimensions = (c, b) -> Suggest.matchStrings(
-                List.of("overworld", "nether", "end"), b);
-        SuggestionProvider<CommandSourceStack> settingSuggestions = (c, b) -> Suggest.matchStrings(
-                core.permissions().allSettings().stream().map(s -> s.key().getKey()).toList(), b);
-
-        var cmdCfg = core.config().effectiveCommands();
-        IslandCommandRegistryImpl registry = core.commandRegistryImpl();
-        registry.defineAdminRoot(
-                () -> Commands.literal(cmdCfg.effectiveAdminCommand())
-                        .requires(src -> src.getSender().hasPermission("aethersky.admin")),
-                cmdCfg.effectiveAdminDescription(), cmdCfg.effectiveAdminAliases());
-
-        attach(registry, "help [page]", () -> Commands.literal("help")
-                .executes(ctx -> renderHelp(registry, ctx.getSource().getSender(), 1))
-                .then(Commands.argument("page", IntegerArgumentType.integer(1, 999))
-                        .executes(ctx -> renderHelp(registry, ctx.getSource().getSender(),
-                                IntegerArgumentType.getInteger(ctx, "page")))));
-        attach(registry, "reload", () -> Commands.literal("reload").executes(ctx -> reloadAll(core, ctx.getSource().getSender())));
-        attach(registry, "save", () -> Commands.literal("save").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())));
-        attach(registry, "doctor", () -> Commands.literal("doctor").executes(ctx -> runDoctor(core, ctx.getSource().getSender())));
-        attach(registry, "dump", () -> Commands.literal("dump").executes(ctx -> dumpDiagnostics(core, ctx.getSource().getSender())));
-        attach(registry, "housekeeping run", () -> Commands.literal("housekeeping")
-                .then(Commands.literal("run").executes(ctx -> runHousekeeping(core, ctx.getSource().getSender()))));
-        attach(registry, "regions <scan|purge> <world>", () -> Commands.literal("regions")
-                .then(Commands.literal("scan")
-                        .then(Commands.argument("world", StringArgumentType.word())
-                                .executes(ctx -> regionsAction(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "world"), false))))
-                .then(Commands.literal("purge")
-                        .then(Commands.argument("world", StringArgumentType.word())
-                                .executes(ctx -> regionsAction(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "world"), true)))));
-        attach(registry, "pregen <start|status|stop>", () -> Commands.literal("pregen")
-                .then(Commands.literal("status").executes(ctx -> pregenStatus(core, ctx.getSource().getSender())))
-                .then(Commands.literal("stop").executes(ctx -> pregenStop(core, ctx.getSource().getSender())))
-                .then(Commands.literal("start")
-                        .then(Commands.argument("gamemode", StringArgumentType.word()).suggests(gameModes)
-                                .then(Commands.argument("slots", IntegerArgumentType.integer(1, 500))
-                                        .executes(ctx -> pregenStart(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "gamemode"), IntegerArgumentType.getInteger(ctx, "slots"), 2))))));
-        attach(registry, "snapshot <create|list|restore|delete> <player>", () -> Commands.literal("snapshot")
-                .then(Commands.literal("create")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> snapshotCreate(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), null))
-                                .then(Commands.argument("label", StringArgumentType.word())
-                                        .executes(ctx -> snapshotCreate(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "label"))))))
-                .then(Commands.literal("list")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .executes(ctx -> snapshotList(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player")))))
-                .then(Commands.literal("restore")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> snapshotRestore(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "name"))))))
-                .then(Commands.literal("delete")
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> snapshotDelete(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "name")))))));
-        attach(registry, "audit <player> [limit]", () -> Commands.literal("audit")
-                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlinePlayers)
-                        .executes(ctx -> showAudit(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), 10))
-                        .then(Commands.argument("limit", IntegerArgumentType.integer(1, 50))
-                                .executes(ctx -> showAudit(core, ctx.getSource().getSender(), StringArgumentType.getString(ctx, "player"), IntegerArgumentType.getInteger(ctx, "limit"))))));
-        attach(registry, "addons", () -> Commands.literal("addons").executes(ctx -> listAddons(core, ctx.getSource().getSender())));
-        attach(registry, "addon <list|info|reload|unload>", () -> Commands.literal("addon")
-                .then(Commands.literal("list").executes(ctx -> listAddons(core, ctx.getSource().getSender())))
-                .then(Commands.literal("info")
-                        .then(Commands.argument("id", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminHandlers.addonInfo(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "id")))))
-                .then(Commands.literal("reload")
-                        .then(Commands.argument("id", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminHandlers.addonReload(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "id")))))
-                .then(Commands.literal("unload")
-                        .then(Commands.argument("id", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminHandlers.addonUnload(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "id"))))));
-        attach(registry, "info [player]", () -> Commands.literal("info")
-                .executes(ctx -> showSystemInfo(core, ctx.getSource().getSender()))
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> inspectPlayerIsland(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player")))));
-        attach(registry, "inspect", () -> Commands.literal("inspect").executes(ctx -> inspectHere(core, ctx.getSource().getSender())));
-        attach(registry, "bypass", () -> Commands.literal("bypass").executes(ctx -> toggleBypass(core, ctx.getSource().getSender())));
-        attach(registry, "why", () -> Commands.literal("why").executes(ctx -> toggleWhy(core, ctx.getSource().getSender())));
-        attach(registry, "setspawn", () -> Commands.literal("setspawn").executes(ctx -> setServerSpawn(core, ctx.getSource().getSender())));
-        attach(registry, "clearspawn", () -> Commands.literal("clearspawn").executes(ctx -> CoreAdminHandlers.clearServerSpawn(core, ctx.getSource().getSender())));
-        attach(registry, "safeloc", () -> Commands.literal("safeloc").executes(ctx -> CoreAdminHandlers.checkSafeLocation(core, ctx.getSource().getSender())));
-        attach(registry, "spawn [player]", () -> Commands.literal("spawn")
-                .executes(ctx -> spawnSelf(core, ctx.getSource().getSender()))
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> spawnOther(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player")))));
-        attach(registry, "tp <player> [dimension]", () -> Commands.literal("tp")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> adminTp(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), "overworld"))
-                        .then(Commands.argument("dimension", StringArgumentType.word())
-                                .suggests(dimensions)
-                                .executes(ctx -> adminTp(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "dimension"))))));
-        attach(registry, "create <player> [gamemode] [schematic]", () -> Commands.literal("create")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> adminCreate(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), null, null))
-                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                .suggests(gameModes)
-                                .executes(ctx -> adminCreate(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "gameMode"), null))
-                                .then(Commands.argument("schematic", StringArgumentType.word())
-                                        .executes(ctx -> adminCreate(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "gameMode"),
-                                                StringArgumentType.getString(ctx, "schematic")))))));
-        attach(registry, "delete <player> [hard]", () -> Commands.literal("delete")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> adminDelete(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), false))
-                        .then(Commands.literal("hard")
-                                .executes(ctx -> adminDelete(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"), true)))));
-        attach(registry, "reset <player> [schematic]", () -> Commands.literal("reset")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> adminReset(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), null))
-                        .then(Commands.argument("schematic", StringArgumentType.word())
-                                .executes(ctx -> adminReset(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "schematic"))))));
-        attach(registry, "evacuate <player>", () -> Commands.literal("evacuate")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> CoreAdminHandlers.adminEvacuate(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player")))));
-        attach(registry, "resethomes <player>", () -> Commands.literal("resethomes")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> CoreAdminHandlers.adminResetHomes(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player")))));
-        attach(registry, "setname <player> <name>", () -> Commands.literal("setname")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
-                                .executes(ctx -> CoreAdminHandlers.adminSetName(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "name"))))));
-        attach(registry, "setdesc <player> <description>", () -> Commands.literal("setdesc")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("description", StringArgumentType.greedyString())
-                                .executes(ctx -> CoreAdminHandlers.adminSetDesc(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "description"))))));
-        attach(registry, "setowner <player> <newOwner>", () -> Commands.literal("setowner")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("newOwner", StringArgumentType.word())
-                                .suggests(onlinePlayers)
-                                .executes(ctx -> adminSetOwner(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "newOwner"))))));
-        attach(registry, "addmember <player> <target>", () -> Commands.literal("addmember")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("target", StringArgumentType.word())
-                                .suggests(onlinePlayers)
-                                .executes(ctx -> adminAddMember(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "target"))))));
-        attach(registry, "kick <player> <target>", () -> Commands.literal("kick")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("target", StringArgumentType.word())
-                                .suggests(onlinePlayers)
-                                .executes(ctx -> adminKickMember(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "target"))))));
-        attach(registry, "setradius <player> <radius>", () -> Commands.literal("setradius")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("radius", IntegerArgumentType.integer(1, 2048))
-                                .executes(ctx -> adminSetRadius(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        IntegerArgumentType.getInteger(ctx, "radius"))))));
-        attach(registry, "setmaxradius <player> <maxRadius>", () -> Commands.literal("setmaxradius")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("maxRadius", IntegerArgumentType.integer(1, 2048))
-                                .executes(ctx -> adminSetMaxRadius(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        IntegerArgumentType.getInteger(ctx, "maxRadius"))))));
-        attach(registry, "setting <player> <setting> <value>", () -> Commands.literal("setting")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("setting", StringArgumentType.word())
-                                .suggests(settingSuggestions)
-                                .then(Commands.argument("value", BoolArgumentType.bool())
-                                        .executes(ctx -> CoreAdminHandlers.adminSetSetting(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "setting"),
-                                                BoolArgumentType.getBool(ctx, "value")))))));
-        attach(registry, "lock <player>", () -> Commands.literal("lock")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> CoreAdminHandlers.adminSetLock(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), true))));
-        attach(registry, "open <player>", () -> Commands.literal("open")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .executes(ctx -> CoreAdminHandlers.adminSetLock(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "player"), false))));
-        attach(registry, "undelete [islandId]", () -> Commands.literal("undelete")
-                .executes(ctx -> CoreAdminHandlers.listSoftDeleted(core, ctx.getSource().getSender()))
-                .then(Commands.argument("islandId", StringArgumentType.word())
-                        .executes(ctx -> CoreAdminHandlers.adminUndelete(core, ctx.getSource().getSender(),
-                                StringArgumentType.getString(ctx, "islandId")))));
-        attach(registry, "purge <days|protect>", () -> Commands.literal("purge")
-                .then(Commands.literal("protect")
-                        .executes(ctx -> CoreAdminHandlers.togglePurgeProtectHere(core, ctx.getSource().getSender()))
-                        .then(Commands.argument("player", StringArgumentType.word())
-                                .suggests(onlinePlayers)
-                                .executes(ctx -> CoreAdminHandlers.togglePurgeProtectPlayer(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player")))))
-                .then(Commands.argument("days", IntegerArgumentType.integer(1, 3650))
-                        .executes(ctx -> CoreAdminHandlers.adminPurge(core, ctx.getSource().getSender(),
-                                IntegerArgumentType.getInteger(ctx, "days")))));
-        attach(registry, "cluster <status|poll|prune>", () -> Commands.literal("cluster")
-                .then(Commands.literal("status").executes(ctx -> CoreAdminHandlers.clusterStatus(core, ctx.getSource().getSender())))
-                .then(Commands.literal("poll").executes(ctx -> CoreAdminHandlers.clusterPoll(core, ctx.getSource().getSender())))
-                .then(Commands.literal("prune").executes(ctx -> CoreAdminHandlers.clusterPrune(core, ctx.getSource().getSender()))));
-        attach(registry, "db <status|flush|export|import>", () -> Commands.literal("db")
-                .then(Commands.literal("status").executes(ctx -> CoreAdminHandlers.dbStatus(core, ctx.getSource().getSender())))
-                .then(Commands.literal("flush").executes(ctx -> CoreAdminHandlers.dbFlush(core, ctx.getSource().getSender())))
-                .then(Commands.literal("export")
-                        .executes(ctx -> CoreAdminHandlers.dbExport(core, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("file", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminHandlers.dbExport(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "file")))))
-                .then(Commands.literal("import")
-                        .then(Commands.argument("file", StringArgumentType.word())
-                                .executes(ctx -> CoreAdminHandlers.dbImport(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "file"))))));
-        CoreAdminExtendedCommands.attachAll(registry, core, onlinePlayers);
+        var config = core.config().effectiveCommands();
+        var registry = core.commandRegistryImpl();
+        registry.defineAdminRoot(config.effectiveAdminCommand(), config.effectiveAdminDescription(),
+                config.effectiveAdminAliases());
+        registry.attachAdmin("core", new CoreAdminCommands(core));
+        registry.attachAdmin("core", new CoreAdminExtendedCommands(core));
     }
 
-    static void attach(IslandCommandRegistry registry, String usage,
-                       Supplier<LiteralArgumentBuilder<CommandSourceStack>> factory) {
-        int argumentStart = usage.indexOf(' ');
-        String literal = argumentStart < 0 ? usage : usage.substring(0, argumentStart);
-        registry.attachAdminSubcommand(new IslandCommandRegistry.SubcommandMeta(
-                literal, usage, "cmd.admin." + literal, "aethersky.admin", "admin", "core"), factory);
+    @Sub(value = "reload", category = "admin", desc = "cmd.admin.reload")
+    private int reloadCommand(CommandSender sender) {
+        return reloadAll(core, sender);
     }
 
-    private static int renderHelp(IslandCommandRegistry registry, CommandSender sender, int page) {
-        registry.commands().renderHelp(IslandCommandRegistryImpl.ADMIN_SLOT, sender, page, null);
-        return 1;
+    @Sub(value = "save", category = "admin", desc = "cmd.admin.save")
+    private int saveCommand(CommandSender sender) {
+        return CoreAdminHandlers.dbFlush(core, sender);
+    }
+
+    @Sub(value = "doctor", category = "admin", desc = "cmd.admin.doctor")
+    private int doctorCommand(CommandSender sender) {
+        return runDoctor(core, sender);
+    }
+
+    @Sub(value = "dump", category = "admin", desc = "cmd.admin.dump")
+    private int dumpCommand(CommandSender sender) {
+        return dumpDiagnostics(core, sender);
+    }
+
+    @Sub(value = "housekeeping run", category = "admin", desc = "cmd.admin.housekeeping")
+    private int housekeepingRunCommand(CommandSender sender) {
+        return runHousekeeping(core, sender);
+    }
+
+    @Sub(value = "regions scan <world>", usage = "regions <scan|purge> <world>", category = "admin", desc = "cmd.admin.regions")
+    private int regionsScanCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
+        return regionsAction(core, sender, world, false);
+    }
+
+    @Sub(value = "regions purge <world>", hidden = true)
+    private int regionsPurgeCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
+        return regionsAction(core, sender, world, true);
+    }
+
+    @Sub(value = "pregen status", usage = "pregen <start|status|stop>", category = "admin", desc = "cmd.admin.pregen")
+    private int pregenStatusCommand(CommandSender sender) {
+        return pregenStatus(core, sender);
+    }
+
+    @Sub(value = "pregen stop", hidden = true)
+    private int pregenStopCommand(CommandSender sender) {
+        return pregenStop(core, sender);
+    }
+
+    @Sub(value = "pregen start <gamemode> <slots>", hidden = true)
+    private int pregenStartCommand(
+            CommandSender sender,
+            @Arg(suggest = "sky:gamemodes") String gamemode,
+            @Arg(min = 1, max = 500) int slots
+    ) {
+        return pregenStart(core, sender, gamemode, slots, 2);
+    }
+
+    @Sub(value = "snapshot create <player> [label]", usage = "snapshot <create|list|restore|delete> <player> ...", category = "admin", desc = "cmd.admin.snapshot")
+    private int snapshotCreateCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Nullable String label
+    ) {
+        return snapshotCreate(core, sender, player, label);
+    }
+
+    @Sub(value = "snapshot list <player>", hidden = true)
+    private int snapshotListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return snapshotList(core, sender, player);
+    }
+
+    @Sub(value = "snapshot restore <player> <name>", hidden = true)
+    private int snapshotRestoreCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String name
+    ) {
+        return snapshotRestore(core, sender, player, name);
+    }
+
+    @Sub(value = "snapshot delete <player> <name>", hidden = true)
+    private int snapshotDeleteCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String name
+    ) {
+        return snapshotDelete(core, sender, player, name);
+    }
+
+    @Sub(value = "audit <player> [limit]", category = "admin", desc = "cmd.admin.audit")
+    private int auditCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(def = "10", min = 1, max = 50) int limit
+    ) {
+        return showAudit(core, sender, player, limit);
+    }
+
+    @Sub(value = "addons", category = "admin", desc = "cmd.admin.addons")
+    private int addonsCommand(CommandSender sender) {
+        return listAddons(core, sender);
+    }
+
+    @Sub(value = "addon list", usage = "addon <list|info|reload|unload>", category = "admin", desc = "cmd.admin.addon")
+    private int addonListCommand(CommandSender sender) {
+        return listAddons(core, sender);
+    }
+
+    @Sub(value = "addon info <id>", hidden = true)
+    private int addonInfoCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
+        return CoreAdminHandlers.addonInfo(core, sender, id);
+    }
+
+    @Sub(value = "addon reload <id>", hidden = true)
+    private int addonReloadCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
+        return CoreAdminHandlers.addonReload(core, sender, id);
+    }
+
+    @Sub(value = "addon unload <id>", hidden = true)
+    private int addonUnloadCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
+        return CoreAdminHandlers.addonUnload(core, sender, id);
+    }
+
+    @Sub(value = "info", usage = "info [player]", category = "admin", desc = "cmd.admin.info")
+    private int infoCommand(CommandSender sender) {
+        return showSystemInfo(core, sender);
+    }
+
+    @Sub(value = "info <player>", hidden = true)
+    private int infoWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return inspectPlayerIsland(core, sender, player);
+    }
+
+    @Sub(value = "inspect", category = "admin", desc = "cmd.admin.inspect")
+    private int inspectCommand(CommandSender sender) {
+        return inspectHere(core, sender);
+    }
+
+    @Sub(value = "bypass", category = "admin", desc = "cmd.admin.bypass")
+    private int bypassCommand(CommandSender sender) {
+        return toggleBypass(core, sender);
+    }
+
+    @Sub(value = "why", category = "admin", desc = "cmd.admin.why")
+    private int whyCommand(CommandSender sender) {
+        return toggleWhy(core, sender);
+    }
+
+    @Sub(value = "setspawn", category = "admin", desc = "cmd.admin.setspawn")
+    private int setspawnCommand(CommandSender sender) {
+        return setServerSpawn(core, sender);
+    }
+
+    @Sub(value = "clearspawn", category = "admin", desc = "cmd.admin.clearspawn")
+    private int clearspawnCommand(CommandSender sender) {
+        return CoreAdminHandlers.clearServerSpawn(core, sender);
+    }
+
+    @Sub(value = "safeloc", category = "admin", desc = "cmd.admin.safeloc")
+    private int safelocCommand(CommandSender sender) {
+        return CoreAdminHandlers.checkSafeLocation(core, sender);
+    }
+
+    @Sub(value = "spawn", usage = "spawn [player]", category = "admin", desc = "cmd.admin.spawn")
+    private int spawnCommand(CommandSender sender) {
+        return spawnSelf(core, sender);
+    }
+
+    @Sub(value = "spawn <player>", hidden = true)
+    private int spawnWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return spawnOther(core, sender, player);
+    }
+
+    @Sub(value = "tp <player> [dimension]", category = "admin", desc = "cmd.admin.tp")
+    private int tpCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "sky:dimensions", def = "overworld") String dimension
+    ) {
+        return adminTp(core, sender, player, dimension);
+    }
+
+    @Sub(value = "create <player> [gameMode] [schematic]", category = "admin", desc = "cmd.admin.create")
+    private int createCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "sky:gamemodes") @Nullable String gameMode,
+            @Nullable String schematic
+    ) {
+        return adminCreate(core, sender, player, gameMode, schematic);
+    }
+
+    @Sub(value = "delete <player>", usage = "delete <player> [hard]", category = "admin", desc = "cmd.admin.delete")
+    private int deleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminDelete(core, sender, player, false);
+    }
+
+    @Sub(value = "delete <player> hard", hidden = true)
+    private int deleteHardCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return adminDelete(core, sender, player, true);
+    }
+
+    @Sub(value = "reset <player> [schematic]", category = "admin", desc = "cmd.admin.reset")
+    private int resetCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Nullable String schematic
+    ) {
+        return adminReset(core, sender, player, schematic);
+    }
+
+    @Sub(value = "evacuate <player>", category = "admin", desc = "cmd.admin.evacuate")
+    private int evacuateCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminHandlers.adminEvacuate(core, sender, player);
+    }
+
+    @Sub(value = "resethomes <player>", category = "admin", desc = "cmd.admin.resethomes")
+    private int resethomesCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminHandlers.adminResetHomes(core, sender, player);
+    }
+
+    @Sub(value = "setname <player> <name...>", usage = "setname <player> <name>", category = "admin", desc = "cmd.admin.setname")
+    private int setnameCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
+        return CoreAdminHandlers.adminSetName(core, sender, player, name);
+    }
+
+    @Sub(value = "setdesc <player> <description...>", usage = "setdesc <player> <description>", category = "admin", desc = "cmd.admin.setdesc")
+    private int setdescCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            String description
+    ) {
+        return CoreAdminHandlers.adminSetDesc(core, sender, player, description);
+    }
+
+    @Sub(value = "setowner <player> <newOwner>", category = "admin", desc = "cmd.admin.setowner")
+    private int setownerCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String newOwner
+    ) {
+        return adminSetOwner(core, sender, player, newOwner);
+    }
+
+    @Sub(value = "addmember <player> <target>", category = "admin", desc = "cmd.admin.addmember")
+    private int addmemberCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
+    ) {
+        return adminAddMember(core, sender, player, target);
+    }
+
+    @Sub(value = "kick <player> <target>", category = "admin", desc = "cmd.admin.kick")
+    private int kickCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "online_players") String target
+    ) {
+        return adminKickMember(core, sender, player, target);
+    }
+
+    @Sub(value = "setradius <player> <radius>", category = "admin", desc = "cmd.admin.setradius")
+    private int setradiusCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(min = 1, max = 2048) int radius
+    ) {
+        return adminSetRadius(core, sender, player, radius);
+    }
+
+    @Sub(value = "setmaxradius <player> <maxRadius>", category = "admin", desc = "cmd.admin.setmaxradius")
+    private int setmaxradiusCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(min = 1, max = 2048) int maxRadius
+    ) {
+        return adminSetMaxRadius(core, sender, player, maxRadius);
+    }
+
+    @Sub(value = "setting <player> <setting> <value>", category = "admin", desc = "cmd.admin.setting")
+    private int settingCommand(
+            CommandSender sender,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "sky:settings") String setting,
+            boolean value
+    ) {
+        return CoreAdminHandlers.adminSetSetting(core, sender, player, setting, value);
+    }
+
+    @Sub(value = "lock <player>", category = "admin", desc = "cmd.admin.lock")
+    private int lockCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminHandlers.adminSetLock(core, sender, player, true);
+    }
+
+    @Sub(value = "open <player>", category = "admin", desc = "cmd.admin.open")
+    private int openCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminHandlers.adminSetLock(core, sender, player, false);
+    }
+
+    @Sub(value = "undelete", usage = "undelete [islandId]", category = "admin", desc = "cmd.admin.undelete")
+    private int undeleteCommand(CommandSender sender) {
+        return CoreAdminHandlers.listSoftDeleted(core, sender);
+    }
+
+    @Sub(value = "undelete <islandId>", hidden = true)
+    private int undeleteWithIslandId(CommandSender sender, String islandId) {
+        return CoreAdminHandlers.adminUndelete(core, sender, islandId);
+    }
+
+    @Sub(value = "purge protect", usage = "purge <days|protect>", category = "admin", desc = "cmd.admin.purge")
+    private int purgeProtectCommand(CommandSender sender) {
+        return CoreAdminHandlers.togglePurgeProtectHere(core, sender);
+    }
+
+    @Sub(value = "purge protect <player>", hidden = true)
+    private int purgeProtectWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
+        return CoreAdminHandlers.togglePurgeProtectPlayer(core, sender, player);
+    }
+
+    @Sub(value = "purge <days>", hidden = true)
+    private int purgeCommand(CommandSender sender, @Arg(min = 1, max = 3650) int days) {
+        return CoreAdminHandlers.adminPurge(core, sender, days);
+    }
+
+    @Sub(value = "cluster status", usage = "cluster <status|poll|prune>", category = "admin", desc = "cmd.admin.cluster")
+    private int clusterStatusCommand(CommandSender sender) {
+        return CoreAdminHandlers.clusterStatus(core, sender);
+    }
+
+    @Sub(value = "cluster poll", hidden = true)
+    private int clusterPollCommand(CommandSender sender) {
+        return CoreAdminHandlers.clusterPoll(core, sender);
+    }
+
+    @Sub(value = "cluster prune", hidden = true)
+    private int clusterPruneCommand(CommandSender sender) {
+        return CoreAdminHandlers.clusterPrune(core, sender);
+    }
+
+    @Sub(value = "db status", usage = "db <status|flush|export|import>", category = "admin", desc = "cmd.admin.db")
+    private int dbStatusCommand(CommandSender sender) {
+        return CoreAdminHandlers.dbStatus(core, sender);
+    }
+
+    @Sub(value = "db flush", hidden = true)
+    private int dbFlushCommand(CommandSender sender) {
+        return CoreAdminHandlers.dbFlush(core, sender);
+    }
+
+    @Sub(value = "db export [file]", hidden = true)
+    private int dbExportCommand(CommandSender sender, @Nullable String file) {
+        return CoreAdminHandlers.dbExport(core, sender, file);
+    }
+
+    @Sub(value = "db import <file>", hidden = true)
+    private int dbImportCommand(CommandSender sender, String file) {
+        return CoreAdminHandlers.dbImport(core, sender, file);
     }
 
     static int runDoctor(AetherSkyCore core, CommandSender sender) {

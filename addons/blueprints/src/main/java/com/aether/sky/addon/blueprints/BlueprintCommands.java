@@ -1,20 +1,17 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
+import com.aether.command.argument.SuggestionSource;
+import com.aether.command.argument.Suggest;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.blueprint.PreviewResult;
 import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.api.command.SkyCommandSuggestions;
 import com.aether.sky.api.world.SchematicPasteOptions;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -47,86 +44,194 @@ final class BlueprintCommands {
             SchematicCaptureService capture,
             Supplier<BlueprintsConfig> configSupplier
     ) {
-        IslandCommandRegistry cmdReg = api.commandRegistry();
-
-        SuggestionProvider<CommandSourceStack> gameModes = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                api.addons().gameModes().stream().map(GameModeAddon::gameModeId).toList(), b);
-
-        SuggestionProvider<CommandSourceStack> schemFiles = (c, b) -> SkyCommandSuggestions.suggestMatching(
-                blueprints.listSchematicFiles(null).stream().map(p -> p.getFileName().toString()).toList(), b);
-
-        SuggestionProvider<CommandSourceStack> rotations = (c, b) ->
-                SkyCommandSuggestions.suggestMatching(List.of("0", "90", "180", "270"), b);
-
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "schem", "schem <wand|pos1|pos2|origin|show|save|paste|list|delete|rename|clearcache>",
-                        "as_blueprints:blueprint.admin-schem-desc", "aethersky.admin.schem", "blueprints", ownerAddonId
-                ),
-                () -> buildSchemBranch(api, messages, blueprints, capture, configSupplier, gameModes, schemFiles, rotations)
-        );
-
-        cmdReg.attachAdminSubcommand(
-                new IslandCommandRegistry.SubcommandMeta(
-                        "blueprint", "blueprint <list|info|manage|reload>",
-                        "as_blueprints:blueprint.admin-blueprint-desc", "aethersky.admin.blueprint", "blueprints", ownerAddonId
-                ),
-                () -> buildBlueprintBranch(api, messages, blueprints, gameModes)
-        );
-
-        cmdReg.attachGameModeSubcommand(
-                GameModeAddon::supportsBlueprints,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "preview", "preview <blueprint|stop>",
-                        "as_blueprints:blueprint.preview-cmd-desc", null, "blueprints", ownerAddonId
-                ),
-                gm -> buildPreviewBranch(api, messages, blueprints, gm)
-        );
-
-        cmdReg.attachGameModeSubcommand(
-                GameModeAddon::supportsBlueprints,
-                new IslandCommandRegistry.SubcommandMeta(
-                        "blueprint", "blueprint",
-                        "as_blueprints:blueprint.admin-blueprint-desc", "aethersky.admin.blueprint", "blueprints", ownerAddonId
-                ),
-                gm -> Commands.literal("blueprint")
-                        .requires(s -> s.getSender() instanceof Player && s.getSender().hasPermission("aethersky.admin.blueprint"))
-                        .executes(c -> {
-                            Player p = (Player) c.getSource().getSender();
-                            if (!gm.openBlueprintManager(p)) {
-                                messages.send(p, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
-                                return 0;
-                            }
-                            return 1;
-                        })
-        );
+        IslandCommandRegistry registry = api.commandRegistry();
+        var commands = registry.commands();
+        if (commands != null) {
+            commands.registerSuggester(ownerAddonId, "as_blueprints:schem_files", SuggestionSource.direct((ctx, builder) -> {
+                for (Path file : blueprints.listSchematicFiles(null)) {
+                    Suggest.prefix(builder, file.getFileName().toString());
+                }
+            }));
+            commands.registerSuggester(ownerAddonId, "as_blueprints:rotations",
+                    SuggestionSource.staticStrings("0", "90", "180", "270"));
+            commands.registerSuggester(ownerAddonId, "as_blueprints:bundles", SuggestionSource.direct((ctx, builder) -> {
+                GameModeAddon gameMode = ctx.requireContext(GameModeAddon.class);
+                var bundles = blueprints.listBundles(gameMode.gameModeId());
+                if (bundles.isEmpty()) {
+                    gameMode.blueprintBundles().keySet().forEach(id -> Suggest.prefix(builder, id));
+                } else {
+                    for (BlueprintBundle bundle : bundles) {
+                        Suggest.prefix(builder, bundle.id());
+                    }
+                }
+            }));
+        }
+        registry.attachAdmin(ownerAddonId, new AdminSchemCommands(api, messages, blueprints, capture, configSupplier));
+        registry.attachAdmin(ownerAddonId, new AdminBlueprintCommands(api, messages, blueprints));
+        registry.attachGameMode(GameModeAddon::supportsBlueprints, ownerAddonId,
+                new PlayerBlueprintCommands(api, messages, blueprints));
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildPreviewBranch(
+    @Perm("aethersky.admin.schem")
+    private record AdminSchemCommands(
             AetherSkyProvider api,
             MessageBundle messages,
             BlueprintServiceImpl blueprints,
-            GameModeAddon gm
+            SchematicCaptureService capture,
+            Supplier<BlueprintsConfig> cfgSupplier
     ) {
-        SuggestionProvider<CommandSourceStack> bundles = (c, b) -> {
-            List<String> keys = blueprints.listBundles(gm.gameModeId()).stream().map(BlueprintBundle::id).toList();
-            return SkyCommandSuggestions.suggestMatching(
-                    keys.isEmpty() ? gm.blueprintBundles().keySet() : keys, b);
-        };
-        return Commands.literal("preview")
-                .requires(s -> s.getSender() instanceof Player)
-                .then(Commands.literal("stop").executes(c -> {
-                    Player p = (Player) c.getSource().getSender();
-                    if (blueprints.stopPreview(p)) {
-                        messages.send(p, "blueprint.preview-stopped");
-                    }
-                    return 1;
-                }))
-                .then(Commands.argument("blueprint", StringArgumentType.word())
-                        .suggests(bundles)
-                        .executes(c -> startPreview(api, messages, blueprints, gm,
-                                (Player) c.getSource().getSender(),
-                                StringArgumentType.getString(c, "blueprint"))));
+        @Sub(value = "schem wand", usage = "schem <wand|pos1|pos2|origin|show|save|paste|list|delete|rename|clearcache>", category = "blueprints", desc = "as_blueprints:blueprint.admin-schem-desc")
+        private int schemWandCommand(CommandSender sender) {
+            return schemWand(messages, capture, sender);
+        }
+
+        @Sub(value = "schem pos1", hidden = true)
+        private int schemPos1Command(CommandSender sender) {
+            return schemPos(messages, capture, sender, true);
+        }
+
+        @Sub(value = "schem pos2", hidden = true)
+        private int schemPos2Command(CommandSender sender) {
+            return schemPos(messages, capture, sender, false);
+        }
+
+        @Sub(value = "schem origin", hidden = true)
+        private int schemOriginCommand(CommandSender sender) {
+            return schemOrigin(messages, capture, sender);
+        }
+
+        @Sub(value = "schem show", hidden = true)
+        private int schemShowCommand(CommandSender sender) {
+            return schemShow(messages, capture, sender);
+        }
+
+        @Sub(value = "schem clearcache", hidden = true)
+        private int schemClearcacheCommand(CommandSender sender) {
+            api.worldEdit().invalidateCache();
+            messages.send(sender, localeOf(sender), "admin.schem-cache-cleared");
+            return 1;
+        }
+
+        @Sub(value = "schem list [gameMode]", hidden = true)
+        private int schemListCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") @Nullable String gameMode) {
+            return schemList(messages, blueprints, sender, gameMode);
+        }
+
+        @Sub(value = "schem save <name> [saveAir] [gameMode]", hidden = true)
+        private int schemSaveCommand(
+                CommandSender sender,
+                String name,
+                @Arg(def = "false") boolean saveAir,
+                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+        ) {
+            return schemSave(api, messages, capture, sender, name, saveAir, gameMode);
+        }
+
+        @Sub(value = "schem paste <name> [rotation] [ignoreAir] [copyEntities] [copyBiomes]", hidden = true)
+        private int schemPasteCommand(
+                CommandSender sender,
+                @Arg(suggest = "as_blueprints:schem_files") String name,
+                @Arg(min = 0, max = 270, suggest = "as_blueprints:rotations") @Nullable Integer rotation,
+                @Nullable Boolean ignoreAir,
+                @Nullable Boolean copyEntities,
+                @Nullable Boolean copyBiomes
+        ) {
+            var defaults = cfgSupplier.get();
+            return schemPaste(messages, blueprints, capture, sender, name,
+                    rotation != null ? rotation : defaults.defaultRotationDegrees(),
+                    ignoreAir != null ? ignoreAir : defaults.defaultIgnoreAir(),
+                    copyEntities != null ? copyEntities : defaults.defaultCopyEntities(),
+                    copyBiomes != null ? copyBiomes : defaults.defaultCopyBiomes());
+        }
+
+        @Sub(value = "schem delete <name> [gameMode]", hidden = true)
+        private int schemDeleteCommand(
+                CommandSender sender,
+                @Arg(suggest = "as_blueprints:schem_files") String name,
+                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+        ) {
+            return schemDelete(messages, blueprints, sender, name, gameMode);
+        }
+
+        @Sub(value = "schem rename <oldName> <newName> [gameMode]", hidden = true)
+        private int schemRenameCommand(
+                CommandSender sender,
+                @Arg(suggest = "as_blueprints:schem_files") String oldName,
+                String newName,
+                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+        ) {
+            return schemRename(messages, blueprints, sender, oldName, newName, gameMode);
+        }
+    }
+
+    @Perm("aethersky.admin.blueprint")
+    private record AdminBlueprintCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            BlueprintServiceImpl blueprints
+    ) {
+        @Sub(value = "blueprint reload", usage = "blueprint <list|info|manage|reload>", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
+        private int blueprintReloadCommand(CommandSender sender) {
+            return blueprintReload(api, messages, blueprints, sender);
+        }
+
+        @Sub(value = "blueprint manage [gameMode]", hidden = true)
+        private int blueprintManageCommand(
+                CommandSender sender,
+                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+        ) {
+            return blueprintManage(api, messages, sender, gameMode);
+        }
+
+        @Sub(value = "blueprint list [gameMode]", hidden = true)
+        private int blueprintListCommand(
+                CommandSender sender,
+                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+        ) {
+            return blueprintList(api, messages, blueprints, sender, gameMode);
+        }
+
+        @Sub(value = "blueprint info <gameMode> <id>", hidden = true)
+        private int blueprintInfoCommand(
+                CommandSender sender,
+                @Arg(suggest = "sky:gamemodes") String gameMode,
+                String id
+        ) {
+            return blueprintInfo(api, messages, blueprints, sender, gameMode, id);
+        }
+    }
+
+    private record PlayerBlueprintCommands(
+            AetherSkyProvider api,
+            MessageBundle messages,
+            BlueprintServiceImpl blueprints
+    ) {
+        @Sub(value = "preview stop", usage = "preview <blueprint|stop>", category = "blueprints", desc = "as_blueprints:blueprint.preview-cmd-desc")
+        private int previewStopCommand(Player actor) {
+                                if (blueprints.stopPreview(actor)) {
+                messages.send(actor, "blueprint.preview-stopped");
+            }
+            return 1;
+        }
+
+        @Sub(value = "preview <blueprint>", hidden = true)
+        private int previewCommand(
+                Player actor,
+                GameModeAddon gm,
+                @Arg(suggest = "as_blueprints:bundles") String blueprint
+        ) {
+            return startPreview(api, messages, blueprints, gm, actor, blueprint);
+        }
+
+        @Sub(value = "blueprint", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
+        @Perm("aethersky.admin.blueprint")
+        private int blueprintCommand(Player actor, GameModeAddon gm) {
+                                        if (!gm.openBlueprintManager(actor)) {
+                messages.send(actor, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
+                return 0;
+            }
+            return 1;
+        }
     }
 
     private static int startPreview(
@@ -177,148 +282,6 @@ final class BlueprintCommands {
             default -> {
             }
         }
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> buildSchemBranch(
-            AetherSkyProvider api,
-            MessageBundle messages,
-            BlueprintServiceImpl blueprints,
-            SchematicCaptureService capture,
-            Supplier<BlueprintsConfig> cfgSupplier,
-            SuggestionProvider<CommandSourceStack> gameModes,
-            SuggestionProvider<CommandSourceStack> schemFiles,
-            SuggestionProvider<CommandSourceStack> rotations
-    ) {
-        return Commands.literal("schem")
-                .requires(s -> s.getSender().hasPermission("aethersky.admin.schem"))
-                .then(Commands.literal("wand").executes(ctx -> schemWand(messages, capture, ctx.getSource().getSender())))
-                .then(Commands.literal("pos1").executes(ctx -> schemPos(messages, capture, ctx.getSource().getSender(), true)))
-                .then(Commands.literal("pos2").executes(ctx -> schemPos(messages, capture, ctx.getSource().getSender(), false)))
-                .then(Commands.literal("origin").executes(ctx -> schemOrigin(messages, capture, ctx.getSource().getSender())))
-                .then(Commands.literal("show").executes(ctx -> schemShow(messages, capture, ctx.getSource().getSender())))
-                .then(Commands.literal("clearcache").executes(ctx -> {
-                    api.worldEdit().invalidateCache();
-                    messages.send(ctx.getSource().getSender(), localeOf(ctx.getSource().getSender()), "admin.schem-cache-cleared");
-                    return 1;
-                }))
-                .then(Commands.literal("list")
-                        .executes(ctx -> schemList(messages, blueprints, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                .suggests(gameModes)
-                                .executes(ctx -> schemList(messages, blueprints, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "gameMode")))))
-                .then(Commands.literal("save")
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(ctx -> schemSave(api, messages, capture, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"), false, null))
-                                .then(Commands.argument("saveAir", BoolArgumentType.bool())
-                                        .executes(ctx -> schemSave(api, messages, capture, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "name"),
-                                                BoolArgumentType.getBool(ctx, "saveAir"), null))
-                                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                                .suggests(gameModes)
-                                                .executes(ctx -> schemSave(api, messages, capture, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "name"),
-                                                        BoolArgumentType.getBool(ctx, "saveAir"),
-                                                        StringArgumentType.getString(ctx, "gameMode")))))))
-                .then(Commands.literal("paste")
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .suggests(schemFiles)
-                                .executes(ctx -> {
-                                    var bp = cfgSupplier.get();
-                                    return schemPaste(messages, blueprints, capture, ctx.getSource().getSender(),
-                                            StringArgumentType.getString(ctx, "name"),
-                                            bp.defaultRotationDegrees(), bp.defaultIgnoreAir(),
-                                            bp.defaultCopyEntities(), bp.defaultCopyBiomes());
-                                })
-                                .then(Commands.argument("rotation", IntegerArgumentType.integer(0, 270))
-                                        .suggests(rotations)
-                                        .executes(ctx -> {
-                                            var bp = cfgSupplier.get();
-                                            return schemPaste(messages, blueprints, capture, ctx.getSource().getSender(),
-                                                    StringArgumentType.getString(ctx, "name"),
-                                                    IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                    bp.defaultIgnoreAir(), bp.defaultCopyEntities(), bp.defaultCopyBiomes());
-                                        })
-                                        .then(Commands.argument("ignoreAir", BoolArgumentType.bool())
-                                                .executes(ctx -> {
-                                                    var bp = cfgSupplier.get();
-                                                    return schemPaste(messages, blueprints, capture, ctx.getSource().getSender(),
-                                                            StringArgumentType.getString(ctx, "name"),
-                                                            IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                            BoolArgumentType.getBool(ctx, "ignoreAir"),
-                                                            bp.defaultCopyEntities(), bp.defaultCopyBiomes());
-                                                })
-                                                .then(Commands.argument("copyEntities", BoolArgumentType.bool())
-                                                        .executes(ctx -> {
-                                                            var bp = cfgSupplier.get();
-                                                            return schemPaste(messages, blueprints, capture, ctx.getSource().getSender(),
-                                                                    StringArgumentType.getString(ctx, "name"),
-                                                                    IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                                    BoolArgumentType.getBool(ctx, "ignoreAir"),
-                                                                    BoolArgumentType.getBool(ctx, "copyEntities"),
-                                                                    bp.defaultCopyBiomes());
-                                                        })
-                                                        .then(Commands.argument("copyBiomes", BoolArgumentType.bool())
-                                                                .executes(ctx -> schemPaste(messages, blueprints, capture, ctx.getSource().getSender(),
-                                                                        StringArgumentType.getString(ctx, "name"),
-                                                                        IntegerArgumentType.getInteger(ctx, "rotation"),
-                                                                        BoolArgumentType.getBool(ctx, "ignoreAir"),
-                                                                        BoolArgumentType.getBool(ctx, "copyEntities"),
-                                                                        BoolArgumentType.getBool(ctx, "copyBiomes")))))))))
-                .then(Commands.literal("delete")
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .suggests(schemFiles)
-                                .executes(ctx -> schemDelete(messages, blueprints, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"), null))
-                                .then(Commands.argument("gameMode", StringArgumentType.word())
-                                        .suggests(gameModes)
-                                        .executes(ctx -> schemDelete(messages, blueprints, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "name"),
-                                                StringArgumentType.getString(ctx, "gameMode"))))))
-                .then(Commands.literal("rename")
-                        .then(Commands.argument("oldName", StringArgumentType.word())
-                                .suggests(schemFiles)
-                                .then(Commands.argument("newName", StringArgumentType.word())
-                                        .executes(ctx -> schemRename(messages, blueprints, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "oldName"),
-                                                StringArgumentType.getString(ctx, "newName"), null))
-                                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                                .suggests(gameModes)
-                                                .executes(ctx -> schemRename(messages, blueprints, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "oldName"),
-                                                        StringArgumentType.getString(ctx, "newName"),
-                                                        StringArgumentType.getString(ctx, "gameMode")))))));
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> buildBlueprintBranch(
-            AetherSkyProvider api,
-            MessageBundle messages,
-            BlueprintServiceImpl blueprints,
-            SuggestionProvider<CommandSourceStack> gameModes
-    ) {
-        return Commands.literal("blueprint")
-                .requires(s -> s.getSender().hasPermission("aethersky.admin.blueprint"))
-                .then(Commands.literal("reload").executes(ctx -> blueprintReload(api, messages, blueprints, ctx.getSource().getSender())))
-                .then(Commands.literal("manage")
-                        .executes(ctx -> blueprintManage(api, messages, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                .suggests(gameModes)
-                                .executes(ctx -> blueprintManage(api, messages, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "gameMode")))))
-                .then(Commands.literal("list")
-                        .executes(ctx -> blueprintList(api, messages, blueprints, ctx.getSource().getSender(), null))
-                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                .suggests(gameModes)
-                                .executes(ctx -> blueprintList(api, messages, blueprints, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "gameMode")))))
-                .then(Commands.literal("info")
-                        .then(Commands.argument("gameMode", StringArgumentType.word())
-                                .suggests(gameModes)
-                                .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> blueprintInfo(api, messages, blueprints, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "gameMode"),
-                                                StringArgumentType.getString(ctx, "id"))))));
     }
 
     private static int schemPos(MessageBundle messages, SchematicCaptureService capture, CommandSender sender, boolean pos1) {

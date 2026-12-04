@@ -30,8 +30,8 @@ final class ChatCommands {
             TeamChatService chatService
     ) {
         IslandCommandRegistry cmdReg = api.commandRegistry();
-        cmdReg.attachGameModeAnnotated(null, ownerAddonId, new PlayerChatHandler(api, messages, chatService));
-        cmdReg.attachAdminAnnotated(ownerAddonId, new AdminSpyHandler(messages, chatService));
+        cmdReg.attachGameMode(null, ownerAddonId, new PlayerChatHandler(api, messages, chatService));
+        cmdReg.attachAdmin(ownerAddonId, new AdminSpyHandler(messages, chatService));
     }
 
     public static final class PlayerChatHandler {
@@ -45,9 +45,9 @@ final class ChatCommands {
             this.chatService = chatService;
         }
 
-        @Sub(value = "chat", desc = "as_chat:chat.cmd-desc", category = "chat")
+        @Sub(value = "chat [message...]", desc = "as_chat:chat.cmd-desc", category = "chat")
         @PlayerOnly
-        public void chat(Player p, GameModeAddon gm, @Arg(greedy = true) @Nullable String message) {
+        public void chat(Player p, GameModeAddon gm, @Arg(greedy = true, optional = true) @Nullable String message) {
             Optional<Island> isl = api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId())
                     .or(() -> api.contextResolver().resolveForPlayer(p));
             if (isl.isEmpty()) {

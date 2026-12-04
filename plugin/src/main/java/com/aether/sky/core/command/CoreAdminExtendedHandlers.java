@@ -1,12 +1,4 @@
 package com.aether.sky.core.command;
-import com.aether.sky.api.island.CoopGrantOptions;
-import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandCoop;
-import com.aether.sky.api.island.IslandMember;
-import com.aether.sky.api.island.IslandMetaKey;
-import com.aether.sky.api.island.IslandPoint;
-import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.PermissionTemplate;
@@ -16,21 +8,10 @@ import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.player.PlayerProfile;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.core.AetherSkyCore;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,8 +20,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import static com.aether.sky.core.command.CoreAdminCommands.localeOf;
-import static com.aether.sky.core.command.CoreAdminCommands.requirePlayer;
-import static com.aether.sky.core.command.CoreAdminCommands.resolveIslandByPlayer;
 import static com.aether.sky.core.command.CoreAdminCommands.resolvePlayerUuid;
 import static com.aether.sky.core.command.CoreAdminCommands.runAsync;
 
@@ -112,21 +91,14 @@ final class CoreAdminExtendedHandlers {
         return 1;
     }
 
-    static int presetCreate(AetherSkyCore core, CommandSender sender, String key, String scopeStr, @Nullable String displayName) {
-        TemplateScope scope;
-        try {
-            scope = TemplateScope.valueOf(scopeStr.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.error-invalid-scope", Placeholder.unparsed("scope", scopeStr));
-            return 1;
-        }
+    static int presetCreate(AetherSkyCore core, CommandSender sender, String key, TemplateScope scope, @Nullable String displayName) {
         String name = (displayName != null && !displayName.isBlank()) ? displayName : key;
         runAsync(core, sender, localeOf(sender), core.mutableTemplates().saveServerPreset(key, name, scope, Map.of()),
                 "admin.preset-created", Placeholder.unparsed("key", key), Placeholder.unparsed("scope", scope.name()));
         return 1;
     }
 
-    static int presetSet(AetherSkyCore core, CommandSender sender, String key, String flagRaw, String stateRaw) {
+    static int presetSet(AetherSkyCore core, CommandSender sender, String key, String flagRaw, TriState state) {
         Locale loc = localeOf(sender);
         Optional<PermissionTemplate> tplOpt = core.templates().findTemplate(key, null);
         if (tplOpt.isEmpty()) {
@@ -141,7 +113,6 @@ final class CoreAdminExtendedHandlers {
             core.messages().send(sender, loc, "admin.error-unknown-flag", Placeholder.unparsed("flag", flagRaw));
             return 1;
         }
-        TriState state = parseTriState(stateRaw);
         Map<NamespacedKey, TriState> entries = new LinkedHashMap<>(tpl.entries());
         if (state == TriState.INHERIT) {
             entries.remove(flagKey);
@@ -185,16 +156,9 @@ final class CoreAdminExtendedHandlers {
         return 1;
     }
 
-    static int playerBorder(AetherSkyCore core, CommandSender sender, String playerName, String colorStr) {
+    static int playerBorder(AetherSkyCore core, CommandSender sender, String playerName, BorderColor color) {
         UUID pid = resolvePlayerUuid(core, sender, playerName);
         if (pid == null) return 1;
-        BorderColor color;
-        try {
-            color = BorderColor.valueOf(colorStr.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.error-invalid-color", Placeholder.unparsed("color", colorStr));
-            return 1;
-        }
         var meta = core.players().meta(pid);
         meta.set(PlayerMetaKeys.BORDER_COLOR, color == BorderColor.OFF ? BorderColor.BLUE : color);
         meta.set(PlayerMetaKeys.BORDER_ENABLED, color != BorderColor.OFF);
@@ -212,14 +176,6 @@ final class CoreAdminExtendedHandlers {
                 "admin.player-updated", Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("field", "locale"), Placeholder.unparsed("value", val != null ? val : "auto"));
         return 1;
-    }
-
-    static TriState parseTriState(String raw) {
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "allow", "true", "on", "yes" -> TriState.ALLOW;
-            case "deny", "false", "off", "no" -> TriState.DENY;
-            default -> TriState.INHERIT;
-        };
     }
 
     static String extractKey(NamespacedKey key) {

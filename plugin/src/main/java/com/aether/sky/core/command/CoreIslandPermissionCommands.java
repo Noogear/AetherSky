@@ -1,9 +1,10 @@
 package com.aether.sky.core.command;
 
-import com.aether.command.argument.Suggest;
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandRole;
 import com.aether.sky.api.permission.BuiltInPermissions;
@@ -15,25 +16,14 @@ import com.aether.sky.api.permission.TemplateBindingMode;
 import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.permission.TriState;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import org.bukkit.NamespacedKey;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -46,180 +36,223 @@ import static com.aether.sky.core.command.CoreIslandPlayerCommands.send;
  */
 final class CoreIslandPermissionCommands {
 
-    private CoreIslandPermissionCommands() {
+    private final AetherSkyProvider api;
+
+    CoreIslandPermissionCommands(AetherSkyProvider api) {
+        this.api = api;
     }
 
-    static void installAll(
-            IslandCommandRegistry registry,
-            AetherSkyProvider api,
-            List<AutoCloseable> handles
-    ) {
-        SuggestionProvider<CommandSourceStack> permSug = (c, b) -> Suggest.matchStrings(
-                api.permissions().allPermissions().stream().map(p -> p.key().getKey()).toList(), b);
-        SuggestionProvider<CommandSourceStack> settingSug = (c, b) -> Suggest.matchStrings(
-                api.permissions().allSettings().stream().map(s -> s.key().getKey()).toList(), b);
-        SuggestionProvider<CommandSourceStack> stateSug = (c, b) -> Suggest.matchStrings(
-                List.of("allow", "deny", "inherit"), b);
-        SuggestionProvider<CommandSourceStack> onlineSug = (c, b) -> Suggest.onlinePlayers(b);
-        SuggestionProvider<CommandSourceStack> tplSug = (c, b) -> suggestTemplates(api, c.getSource().getSender(), b);
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "settings", "settings", "cmd.settings",
-                "aethersky.island.settings", "management", gm -> Commands.literal("settings")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.settings"))
-                        .executes(ctx -> openSettingsUi(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "perms", "perms", "cmd.perms",
-                "aethersky.island.role", "management", gm -> Commands.literal("perms")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.role"))
-                        .executes(ctx -> openPermsUi(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "templates", "templates", "cmd.templates",
-                "aethersky.island.template", "management", gm -> Commands.literal("templates")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.template"))
-                        .executes(ctx -> listTemplates(api, gm, ctx.getSource().getSender(), true))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "role", "role <list|create|delete|assign|set>",
-                "cmd.role", "aethersky.island.role", "management", gm -> Commands.literal("role")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.role"))
-                        .executes(ctx -> showRoleList(api, gm, ctx.getSource().getSender()))
-                        .then(Commands.literal("list").executes(ctx -> showRoleList(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.literal("info")
-                                .then(Commands.argument("role", StringArgumentType.word())
-                                        .executes(ctx -> showRoleInfo(api, gm, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "role")))))
-                        .then(Commands.literal("create")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .then(Commands.argument("priority", IntegerArgumentType.integer(0, 1000))
-                                                .executes(ctx -> createRole(api, gm, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "name"),
-                                                        IntegerArgumentType.getInteger(ctx, "priority"))))))
-                        .then(Commands.literal("delete")
-                                .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(ctx -> deleteRole(api, gm, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "name")))))
-                        .then(Commands.literal("assign")
-                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                        .then(Commands.argument("role", StringArgumentType.word())
-                                                .executes(ctx -> assignRole(api, gm, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "player"),
-                                                        StringArgumentType.getString(ctx, "role"))))))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("role", StringArgumentType.word())
-                                        .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSug)
-                                                .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSug)
-                                                        .executes(ctx -> setRolePerm(api, gm, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "role"),
-                                                                StringArgumentType.getString(ctx, "permission"),
-                                                                StringArgumentType.getString(ctx, "state")))))))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "guest", "guest <list|set>",
-                "cmd.guest", "aethersky.island.role", "management", gm -> Commands.literal("guest")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.role"))
-                        .then(Commands.literal("list")
-                                .executes(ctx -> showGuestPerms(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSug)
-                                        .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSug)
-                                                .executes(ctx -> setGuestPerm(api, gm, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "permission"),
-                                                        StringArgumentType.getString(ctx, "state"))))))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "member", "member set <player> <perm> <state>",
-                "cmd.member", "aethersky.island.role", "management", gm -> Commands.literal("member")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.role"))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                        .then(Commands.argument("permission", StringArgumentType.word()).suggests(permSug)
-                                                .then(Commands.argument("state", StringArgumentType.word()).suggests(stateSug)
-                                                        .executes(ctx -> setMemberPerm(api, gm, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "player"),
-                                                                StringArgumentType.getString(ctx, "permission"),
-                                                                StringArgumentType.getString(ctx, "state")))))))));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "template", "template <list|create|info|delete|apply>",
-                "cmd.template", "aethersky.island.template", "management", gm -> buildTemplateCommand(api, gm, tplSug)));
-
-        handles.add(CoreIslandPlayerCommands.attach(registry, "setting", "setting <list|set>",
-                "cmd.setting", "aethersky.island.settings", "management", gm -> Commands.literal("setting")
-                        .requires(CoreIslandPlayerCommands.perm("aethersky.island.settings"))
-                        .executes(ctx -> openSettingsUi(api, gm, ctx.getSource().getSender()))
-                        .then(Commands.literal("list")
-                                .executes(ctx -> listSettings(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.literal("set")
-                                .then(Commands.argument("setting", StringArgumentType.word()).suggests(settingSug)
-                                        .then(Commands.argument("value", BoolArgumentType.bool())
-                                                .executes(ctx -> setSetting(api, gm, ctx.getSource().getSender(),
-                                                        StringArgumentType.getString(ctx, "setting"),
-                                                        BoolArgumentType.getBool(ctx, "value"))))))));
+    @Sub(value = "settings", category = "management", desc = "cmd.settings")
+    @Perm("aethersky.island.settings")
+    private int settingsCommand(Player actor, GameModeAddon gm) {
+        return openSettingsUi(api, gm, actor);
     }
 
-    private static LiteralArgumentBuilder<CommandSourceStack> buildTemplateCommand(
-            AetherSkyProvider api,
+    @Sub(value = "perms", category = "management", desc = "cmd.perms")
+    @Perm("aethersky.island.role")
+    private int permsCommand(Player actor, GameModeAddon gm) {
+        return openPermsUi(api, gm, actor);
+    }
+
+    @Sub(value = "templates", category = "management", desc = "cmd.templates")
+    @Perm("aethersky.island.template")
+    private int templatesCommand(Player actor, GameModeAddon gm) {
+        return listTemplates(api, gm, actor, true);
+    }
+
+    @Sub(value = "role", usage = "role <list|info|create|delete|assign|set>", category = "management", desc = "cmd.role")
+    @Perm("aethersky.island.role")
+    private int roleCommand(Player actor, GameModeAddon gm) {
+        return showRoleList(api, gm, actor);
+    }
+
+    @Sub(value = "role list", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleListCommand(Player actor, GameModeAddon gm) {
+        return showRoleList(api, gm, actor);
+    }
+
+    @Sub(value = "role info <role>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleInfoCommand(Player actor, GameModeAddon gm, String role) {
+        return showRoleInfo(api, gm, actor, role);
+    }
+
+    @Sub(value = "role create <name> <priority>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleCreateCommand(
+            Player actor,
             GameModeAddon gm,
-            SuggestionProvider<CommandSourceStack> tplSug
+            String name,
+            @Arg(min = 0, max = 1000) int priority
     ) {
-        SuggestionProvider<CommandSourceStack> scopeSug = (c, b) -> {
-            for (TemplateScope s : TemplateScope.values()) {
-                b.suggest(s.name().toLowerCase(Locale.ROOT));
-            }
-            return b.buildFuture();
-        };
-        SuggestionProvider<CommandSourceStack> modeSug = (c, b) ->
-                Suggest.matchStrings(List.of("linked", "snapshot"), b);
-        return Commands.literal("template")
-                .requires(CoreIslandPlayerCommands.perm("aethersky.island.template"))
-                .executes(ctx -> listTemplates(api, gm, ctx.getSource().getSender(), true))
-                .then(Commands.literal("list")
-                        .executes(ctx -> listTemplates(api, gm, ctx.getSource().getSender(), false)))
-                .then(Commands.literal("create")
-                        .then(Commands.argument("key", ArgumentTypes.namespacedKey())
-                                .then(Commands.argument("scope", StringArgumentType.word()).suggests(scopeSug)
-                                        .executes(ctx -> createTemplate(api, gm, ctx.getSource().getSender(),
-                                                extractKey(ctx.getArgument("key", NamespacedKey.class)),
-                                                StringArgumentType.getString(ctx, "scope"))))))
-                .then(Commands.literal("delete")
-                        .then(Commands.argument("template", ArgumentTypes.namespacedKey()).suggests(tplSug)
-                                .executes(ctx -> deleteTemplate(api, gm, ctx.getSource().getSender(),
-                                        extractKey(ctx.getArgument("template", NamespacedKey.class))))))
-                .then(Commands.literal("apply")
-                        .then(Commands.argument("scope", StringArgumentType.word()).suggests(scopeSug)
-                                .then(Commands.argument("target", StringArgumentType.word())
-                                        .then(Commands.argument("template", ArgumentTypes.namespacedKey()).suggests(tplSug)
-                                                .then(Commands.argument("mode", StringArgumentType.word()).suggests(modeSug)
-                                                        .executes(ctx -> applyTemplate(api, gm, ctx.getSource().getSender(),
-                                                                StringArgumentType.getString(ctx, "scope"),
-                                                                StringArgumentType.getString(ctx, "target"),
-                                                                extractKey(ctx.getArgument("template", NamespacedKey.class)),
-                                                                StringArgumentType.getString(ctx, "mode"))))))));
+        return createRole(api, gm, actor, name, priority);
     }
 
-    private static int openSettingsUi(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    @Sub(value = "role delete <name>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleDeleteCommand(Player actor, GameModeAddon gm, String name) {
+        return deleteRole(api, gm, actor, name);
+    }
+
+    @Sub(value = "role assign <player> <role>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleAssignCommand(
+            Player actor,
+            GameModeAddon gm,
+            @Arg(suggest = "online_players") String player,
+            String role
+    ) {
+        return assignRole(api, gm, actor, player, role);
+    }
+
+    @Sub(value = "role set <role> <permission> <state>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int roleSetCommand(
+            Player actor,
+            GameModeAddon gm,
+            String role,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
+    ) {
+        return setRolePerm(api, gm, actor, role, permission, state);
+    }
+
+    @Sub(value = "guest list", usage = "guest <list|set>", category = "management", desc = "cmd.guest")
+    @Perm("aethersky.island.role")
+    private int guestListCommand(Player actor, GameModeAddon gm) {
+        return showGuestPerms(api, gm, actor);
+    }
+
+    @Sub(value = "guest set <permission> <state>", hidden = true)
+    @Perm("aethersky.island.role")
+    private int guestSetCommand(
+            Player actor,
+            GameModeAddon gm,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
+    ) {
+        return setGuestPerm(api, gm, actor, permission, state);
+    }
+
+    @Sub(value = "member set <player> <permission> <state>", usage = "member set <player> <perm> <state>", category = "management", desc = "cmd.member")
+    @Perm("aethersky.island.role")
+    private int memberSetCommand(
+            Player actor,
+            GameModeAddon gm,
+            @Arg(suggest = "online_players") String player,
+            @Arg(suggest = "sky:permissions") String permission,
+            TriState state
+    ) {
+        return setMemberPerm(api, gm, actor, player, permission, state);
+    }
+
+    @Sub(value = "template", usage = "template <list|create|info|delete|apply>", category = "management", desc = "cmd.template")
+    @Perm("aethersky.island.template")
+    private int templateCommand(Player actor, GameModeAddon gm) {
+        return listTemplates(api, gm, actor, true);
+    }
+
+    @Sub(value = "template list", hidden = true)
+    @Perm("aethersky.island.template")
+    private int templateListCommand(Player actor, GameModeAddon gm) {
+        return listTemplates(api, gm, actor, false);
+    }
+
+    @Sub(value = "template create <key> <scope>", hidden = true)
+    @Perm("aethersky.island.template")
+    private int templateCreateCommand(
+            Player actor,
+            GameModeAddon gm,
+            NamespacedKey key,
+            TemplateScope scope
+    ) {
+        return createTemplate(api, gm, actor, extractKey(key), scope);
+    }
+
+    @Sub(value = "template info <template>", hidden = true)
+    @Perm("aethersky.island.template")
+    private int templateInfoCommand(Player player, @Arg(suggest = "sky:templates") NamespacedKey template) {
+        String key = extractKey(template);
+        var found = api.templates().findTemplate(key, player.getUniqueId());
+        if (found.isEmpty()) {
+            send(api, player, "player-cmd.template-unknown", "template", key);
+            return 0;
+        }
+        var info = found.get();
+        send(api, player, "player-cmd.template-info", "template", info.key(), "name", info.displayName(),
+                "scope", CoreIslandPlayerCommands.label(api, player, "template-scope", info.scope()),
+                "entries", info.entries().size());
+        return 1;
+    }
+
+    @Sub(value = "template delete <template>", hidden = true)
+    @Perm("aethersky.island.template")
+    private int templateDeleteCommand(
+            Player actor,
+            GameModeAddon gm,
+            @Arg(suggest = "sky:templates") NamespacedKey template
+    ) {
+        return deleteTemplate(api, gm, actor, extractKey(template));
+    }
+
+    @Sub(value = "template apply <scope> <target> <template> <mode>", hidden = true)
+    @Perm("aethersky.island.template")
+    private int templateApplyCommand(
+            Player actor,
+            GameModeAddon gm,
+            TemplateScope scope,
+            String target,
+            @Arg(suggest = "sky:templates") NamespacedKey template,
+            TemplateBindingMode mode
+    ) {
+        return applyTemplate(api, gm, actor, scope, target, extractKey(template), mode);
+    }
+
+    @Sub(value = "setting", usage = "setting <list|set>", category = "management", desc = "cmd.setting")
+    @Perm("aethersky.island.settings")
+    private int settingCommand(Player actor, GameModeAddon gm) {
+        return openSettingsUi(api, gm, actor);
+    }
+
+    @Sub(value = "setting list", hidden = true)
+    @Perm("aethersky.island.settings")
+    private int settingListCommand(Player actor, GameModeAddon gm) {
+        return listSettings(api, gm, actor);
+    }
+
+    @Sub(value = "setting set <setting> <value>", hidden = true)
+    @Perm("aethersky.island.settings")
+    private int settingSetCommand(
+            Player actor,
+            GameModeAddon gm,
+            @Arg(suggest = "sky:settings") String setting,
+            boolean value
+    ) {
+        return setSetting(api, gm, actor, setting, value);
+    }
+
+    private static int openSettingsUi(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
             api.ui().openSettingsMenu(p, isl.get());
             return 1;
         }
-        return listSettings(api, gm, sender);
+        return listSettings(api, gm, p);
     }
 
-    private static int openPermsUi(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openPermsUi(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
             api.ui().openPermissionsMenu(p, isl.get(), null);
             return 1;
         }
-        return showRoleList(api, gm, sender);
+        return showRoleList(api, gm, p);
     }
 
-    private static int showRoleList(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showRoleList(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         List<IslandRole> roles = isl.get().membership().roles().stream()
@@ -232,9 +265,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int showRoleInfo(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String roleName) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showRoleInfo(AetherSkyProvider api, GameModeAddon gm, Player p, String roleName) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         Optional<IslandRole> role = findRole(isl.get(), roleName);
@@ -253,9 +284,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int createRole(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String name, int prio) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int createRole(AetherSkyProvider api, GameModeAddon gm, Player p, String name, int prio) {
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         api.islandPermissions().createRole(isl.get(), name, prio)
@@ -263,9 +292,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int deleteRole(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String name) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int deleteRole(AetherSkyProvider api, GameModeAddon gm, Player p, String name) {
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         Optional<IslandRole> role = findRole(isl.get(), name);
@@ -278,9 +305,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int assignRole(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String target, String roleName) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int assignRole(AetherSkyProvider api, GameModeAddon gm, Player p, String target, String roleName) {
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(target);
@@ -299,15 +324,12 @@ final class CoreIslandPermissionCommands {
     }
 
     private static int setRolePerm(
-            AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String roleName, String permRaw, String stateRaw
+            AetherSkyProvider api, GameModeAddon gm, Player p, String roleName, String permRaw, TriState state
     ) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         Optional<IslandRole> role = findRole(isl.get(), roleName);
         Optional<IslandPermission> perm = findPermission(api, permRaw);
-        TriState state = parseTriState(stateRaw);
         if (role.isEmpty() || perm.isEmpty() || state == null) {
             send(api, p, "player-cmd.role-permission-invalid");
             return 0;
@@ -319,9 +341,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int showGuestPerms(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showGuestPerms(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         send(api, p, "player-cmd.guest-permissions");
@@ -338,13 +358,10 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int setGuestPerm(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String permRaw, String stateRaw) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setGuestPerm(AetherSkyProvider api, GameModeAddon gm, Player p, String permRaw, TriState state) {
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         Optional<IslandPermission> perm = findPermission(api, permRaw);
-        TriState state = parseTriState(stateRaw);
         if (perm.isEmpty() || state == null) {
             send(api, p, "player-cmd.permission-invalid");
             return 0;
@@ -356,15 +373,12 @@ final class CoreIslandPermissionCommands {
     }
 
     private static int setMemberPerm(
-            AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String target, String permRaw, String stateRaw
+            AetherSkyProvider api, GameModeAddon gm, Player p, String target, String permRaw, TriState state
     ) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_ROLES);
         if (isl.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(target);
         Optional<IslandPermission> perm = findPermission(api, permRaw);
-        TriState state = parseTriState(stateRaw);
         if (tid.isEmpty() || isl.get().membership().member(tid.get()).isEmpty() || perm.isEmpty() || state == null) {
             send(api, p, "player-cmd.member-permission-invalid");
             return 0;
@@ -376,9 +390,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int listTemplates(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean preferUi) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listTemplates(AetherSkyProvider api, GameModeAddon gm, Player p, boolean preferUi) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         if (preferUi && api.ui().isAvailable()) {
@@ -399,17 +411,8 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int createTemplate(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String key, String scopeRaw) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int createTemplate(AetherSkyProvider api, GameModeAddon gm, Player p, String key, TemplateScope scope) {
         if (CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_TEMPLATES).isEmpty()) {
-            return 0;
-        }
-        TemplateScope scope;
-        try {
-            scope = TemplateScope.valueOf(scopeRaw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            send(api, p, "player-cmd.template-scope-unknown", "scope", scopeRaw);
             return 0;
         }
         api.templates().createTemplate(key, key, scope, TemplateSource.PLAYER_CUSTOM, p.getUniqueId(), new LinkedHashMap<>())
@@ -417,9 +420,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int deleteTemplate(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String key) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int deleteTemplate(AetherSkyProvider api, GameModeAddon gm, Player p, String key) {
         if (CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_TEMPLATES).isEmpty()) {
             return 0;
         }
@@ -434,11 +435,9 @@ final class CoreIslandPermissionCommands {
     }
 
     private static int applyTemplate(
-            AetherSkyProvider api, GameModeAddon gm, CommandSender sender,
-            String scopeRaw, String target, String tplKey, String modeRaw
+            AetherSkyProvider api, GameModeAddon gm, Player p,
+            TemplateScope scope, String target, String tplKey, TemplateBindingMode mode
     ) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_TEMPLATES);
         if (isl.isEmpty()) return 0;
         Optional<PermissionTemplate> tpl = api.templates().findTemplate(tplKey, p.getUniqueId());
@@ -446,13 +445,11 @@ final class CoreIslandPermissionCommands {
             send(api, p, "player-cmd.template-unknown", "template", tplKey);
             return 0;
         }
-        TemplateBindingMode mode = "linked".equalsIgnoreCase(modeRaw) ? TemplateBindingMode.LINKED : TemplateBindingMode.SNAPSHOT;
-        String scope = scopeRaw.trim().toLowerCase(Locale.ROOT);
         CompletableFuture<Void> application;
         switch (scope) {
-            case "guest" -> application = api.templates().applyToGuest(isl.get(), tpl.get().id(), mode);
-            case "settings" -> application = api.templates().applyToSettings(isl.get(), tpl.get().id(), mode);
-            case "role" -> {
+            case GUEST -> application = api.templates().applyToGuest(isl.get(), tpl.get().id(), mode);
+            case SETTING -> application = api.templates().applyToSettings(isl.get(), tpl.get().id(), mode);
+            case ROLE -> {
                 Optional<IslandRole> role = findRole(isl.get(), target);
                 if (role.isEmpty()) {
                     send(api, p, "player-cmd.role-unknown", "role", target);
@@ -460,7 +457,7 @@ final class CoreIslandPermissionCommands {
                 }
                 application = api.templates().applyToRole(isl.get(), role.get().id(), tpl.get().id(), mode);
             }
-            case "member" -> {
+            case MEMBER -> {
                 Optional<UUID> tid = api.players().resolveUuid(target);
                 if (tid.isEmpty()) {
                     send(api, p, "player-cmd.player-unknown", "player", target);
@@ -468,10 +465,7 @@ final class CoreIslandPermissionCommands {
                 }
                 application = api.templates().applyToMember(isl.get(), tid.get(), tpl.get().id(), mode);
             }
-            default -> {
-                send(api, p, "player-cmd.template-scope-unknown", "scope", scopeRaw);
-                return 0;
-            }
+            default -> throw new IllegalStateException("Unexpected scope " + scope);
         }
         application.whenComplete((ignored, error) -> {
             if (error != null) {
@@ -484,9 +478,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int listSettings(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listSettings(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = CoreIslandPlayerCommands.resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         send(api, p, "player-cmd.settings-header");
@@ -497,9 +489,7 @@ final class CoreIslandPermissionCommands {
         return 1;
     }
 
-    private static int setSetting(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String rawKey, boolean value) {
-        Player p = CoreIslandPlayerCommands.requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setSetting(AetherSkyProvider api, GameModeAddon gm, Player p, String rawKey, boolean value) {
         Optional<Island> isl = CoreIslandPlayerCommands.requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (isl.isEmpty()) return 0;
         Optional<IslandSetting> setting = findSetting(api, rawKey);
@@ -512,21 +502,6 @@ final class CoreIslandPermissionCommands {
                         "state", api.messages().render(api.messages().resolveLocale(p),
                                 value ? "player-cmd.enabled" : "player-cmd.disabled")));
         return 1;
-    }
-
-    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestTemplates(
-            AetherSkyProvider api, CommandSender sender, com.mojang.brigadier.suggestion.SuggestionsBuilder b
-    ) {
-        String rem = b.getRemainingLowerCase();
-        for (PermissionTemplate tpl : api.templates().listPresets()) {
-            if (tpl.key().toLowerCase(Locale.ROOT).startsWith(rem)) b.suggest(tpl.key());
-        }
-        if (sender instanceof Player p) {
-            for (PermissionTemplate tpl : api.templates().listOwnerTemplates(p.getUniqueId())) {
-                if (tpl.key().toLowerCase(Locale.ROOT).startsWith(rem)) b.suggest(tpl.key());
-            }
-        }
-        return b.buildFuture();
     }
 
     private static Optional<IslandRole> findRole(Island isl, String name) {
@@ -553,15 +528,6 @@ final class CoreIslandPermissionCommands {
             }
         }
         return Optional.empty();
-    }
-
-    private static @Nullable TriState parseTriState(String raw) {
-        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
-            case "allow", "true", "on", "yes" -> TriState.ALLOW;
-            case "deny", "false", "off", "no" -> TriState.DENY;
-            case "inherit", "default", "reset" -> TriState.INHERIT;
-            default -> null;
-        };
     }
 
     private static String extractKey(NamespacedKey key) {

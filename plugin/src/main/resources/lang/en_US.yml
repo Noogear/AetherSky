@@ -458,6 +458,7 @@ player-cmd:
   template-created: "<green>Created template <template>."
   template-not-owned: "<red>Template <template> does not exist or belongs to someone else."
   template-deleted: "<yellow>Deleted template <template>."
+  template-info: "Template <template> (<name>) · <scope> · <entries> entries"
   template-unknown: "<red>Unknown template: <template>"
   player-unknown: "<red>Unknown player: <player>"
   template-applied: "<green>Applied template <template> (<mode>)."
@@ -536,9 +537,7 @@ cmd:
   member: "Set permission overrides for a member"
   template: "Create, delete, or apply permission templates"
   setting: "View or change island environment settings"
-  help: "Browse available island commands"
   admin:
-    help: "Browse available administrative commands"
     reload: "Reload Core configuration and addons"
     save: "Flush pending changes to the database"
     doctor: "Display the server diagnostics report"

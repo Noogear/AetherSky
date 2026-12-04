@@ -1,14 +1,18 @@
 package com.aether.sky.core.command;
 
+import com.aether.command.CommandContext;
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Confirm;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.text.TagArgs;
-import com.aether.command.argument.Suggest;
 import com.aether.extension.OperationResult;
 import com.aether.text.SafeMiniMessage;
 import com.aether.text.SafeProfile;
+import com.aether.command.RegistrationHandle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.command.IslandCommandRegistry;
-import com.aether.sky.api.command.IslandCommandRegistry.SubcommandMeta;
 import com.aether.sky.core.platform.IslandCommandRegistryImpl;
 import com.aether.sky.api.island.CoopGrantOptions;
 import com.aether.sky.api.island.Island;
@@ -26,12 +30,6 @@ import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.visual.BorderColor;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
@@ -40,7 +38,6 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -59,270 +56,356 @@ public final class CoreIslandPlayerCommands {
 
     private static final int DEFAULT_HELP_PAGE_SIZE = 8;
 
-    private CoreIslandPlayerCommands() {
+    private final AetherSkyProvider api;
+
+    private CoreIslandPlayerCommands(AetherSkyProvider api) {
+        this.api = api;
     }
 
-    public static List<AutoCloseable> installBaselineSubcommands(
-            IslandCommandRegistry registry,
-            AetherSkyProvider api
-    ) {
-        List<AutoCloseable> handles = new ArrayList<>();
-        SuggestionProvider<CommandSourceStack> onlineSug = (c, b) -> Suggest.onlinePlayers(b);
-        SuggestionProvider<CommandSourceStack> colorSug = (c, b) -> Suggest.enumValues(BorderColor.values(), b);
-
-        handles.add(attach(registry, "panel", "panel", "cmd.panel", "aethersky.island.panel", "island", gm ->
-                Commands.literal("panel").requires(perm("aethersky.island.panel"))
-                        .executes(ctx -> openPanel(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "menu", "menu", "cmd.menu", "aethersky.island.panel", "island", gm ->
-                Commands.literal("menu").requires(perm("aethersky.island.panel"))
-                        .executes(ctx -> openPanel(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "create", "create [gui|<blueprint>]", "cmd.create", "aethersky.island.create", "island", gm ->
-                Commands.literal("create").requires(perm("aethersky.island.create"))
-                        .executes(ctx -> createIsland(api, gm, ctx.getSource().getSender(), null))
-                        .then(Commands.literal("gui").executes(ctx -> openCreateMenu(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.argument("blueprint", StringArgumentType.word())
-                                .executes(ctx -> createIsland(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "blueprint"))))));
-
-        handles.add(attach(registry, "home", "home [name]", "cmd.home", "aethersky.island.home", "island", gm ->
-                Commands.literal("home").requires(perm("aethersky.island.home"))
-                        .executes(ctx -> goHome(api, gm, ctx.getSource().getSender(), "default"))
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(ctx -> goHome(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"))))));
-
-        handles.add(attach(registry, "sethome", "sethome [name]", "cmd.sethome", "aethersky.island.sethome", "island", gm ->
-                Commands.literal("sethome").requires(perm("aethersky.island.sethome"))
-                        .executes(ctx -> setHome(api, gm, ctx.getSource().getSender(), "default"))
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(ctx -> setHome(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"))))));
-
-        handles.add(attach(registry, "delhome", "delhome <name>", "cmd.delhome", "aethersky.island.sethome", "island", gm ->
-                Commands.literal("delhome").requires(perm("aethersky.island.sethome"))
-                        .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(ctx -> delHome(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"))))));
-
-        handles.add(attach(registry, "renamehome", "renamehome <old> <new>", "cmd.renamehome", "aethersky.island.sethome", "island", gm ->
-                Commands.literal("renamehome").requires(perm("aethersky.island.sethome"))
-                        .then(Commands.argument("oldName", StringArgumentType.word())
-                                .then(Commands.argument("newName", StringArgumentType.word())
-                                        .executes(ctx -> renameHome(api, gm, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "oldName"),
-                                                StringArgumentType.getString(ctx, "newName")))))));
-
-        handles.add(attach(registry, "homes", "homes [gui]", "cmd.homes", "aethersky.island.homes", "island", gm ->
-                Commands.literal("homes").requires(perm("aethersky.island.homes"))
-                        .executes(ctx -> listHomes(api, gm, ctx.getSource().getSender(), false))
-                        .then(Commands.literal("gui").executes(ctx -> listHomes(api, gm, ctx.getSource().getSender(), true)))));
-
-        handles.add(attach(registry, "resethomes", "resethomes", "cmd.resethomes", "aethersky.island.sethome", "island", gm ->
-                Commands.literal("resethomes").requires(perm("aethersky.island.sethome"))
-                        .executes(ctx -> resetHomes(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "spawn", "spawn", "cmd.spawn", "aethersky.island.spawn", "island", gm ->
-                Commands.literal("spawn").requires(perm("aethersky.island.spawn"))
-                        .executes(ctx -> teleportSpawn(api, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "reset", "reset [gui|<blueprint>]", "cmd.reset", "aethersky.island.reset", "island", gm ->
-                Commands.literal("reset").requires(perm("aethersky.island.reset"))
-                        .executes(ctx -> confirmOrRun(api, registry, ctx.getSource().getSender(),
-                                gm.primaryCommand() + " reset", "command.confirm-reset",
-                                () -> resetIsland(api, gm, ctx.getSource().getSender(), null)))
-                        .then(Commands.literal("gui").executes(ctx -> openResetMenu(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.argument("blueprint", StringArgumentType.word())
-                                .executes(ctx -> {
-                                    if (!gm.allowBlueprintChoiceOnReset()
-                                            && (!(ctx.getSource().getSender() instanceof Player p) || !api.isBypassing(p))) {
-                                        send(api, ctx.getSource().getSender(), "error.reset-blueprint-choice-disabled");
-                                        return 0;
-                                    }
-                                    String bp = StringArgumentType.getString(ctx, "blueprint");
-                                    return confirmOrRun(api, registry, ctx.getSource().getSender(),
-                                            gm.primaryCommand() + " reset " + bp, "command.confirm-reset",
-                                            () -> resetIsland(api, gm, ctx.getSource().getSender(), bp));
-                                }))));
-
-        handles.add(attach(registry, "delete", "delete", "cmd.delete", "aethersky.island.delete", "island", gm ->
-                Commands.literal("delete").requires(perm("aethersky.island.delete"))
-                        .executes(ctx -> confirmOrRun(api, registry, ctx.getSource().getSender(),
-                                gm.primaryCommand() + " delete", "command.confirm-delete",
-                                () -> deleteIsland(api, gm, ctx.getSource().getSender())))));
-
-        handles.add(attach(registry, "name", "name <name>", "cmd.name", "aethersky.island.settings", "island", gm ->
-                Commands.literal("name").requires(perm("aethersky.island.settings"))
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
-                                .executes(ctx -> setIslandName(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "name"))))));
-
-        handles.add(attach(registry, "desc", "desc <description>", "cmd.desc", "aethersky.island.settings", "island", gm ->
-                Commands.literal("desc").requires(perm("aethersky.island.settings"))
-                        .then(Commands.argument("description", StringArgumentType.greedyString())
-                                .executes(ctx -> setIslandDesc(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "description"))))));
-
-        handles.add(attach(registry, "radius", "radius [gui|info|<size>]", "cmd.radius", "aethersky.island.radius", "island", gm ->
-                Commands.literal("radius").requires(perm("aethersky.island.radius"))
-                        .executes(ctx -> openOrShowRadius(api, gm, ctx.getSource().getSender()))
-                        .then(Commands.literal("gui").executes(ctx -> openRadiusMenu(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.literal("info").executes(ctx -> showRadiusInfo(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.argument("size", IntegerArgumentType.integer(1, 2048))
-                                .executes(ctx -> setRadius(api, gm, ctx.getSource().getSender(),
-                                        IntegerArgumentType.getInteger(ctx, "size"))))));
-
-        handles.add(attach(registry, "border", "border [color]", "cmd.border", "aethersky.island.border", "island", gm ->
-                Commands.literal("border").requires(perm("aethersky.island.border"))
-                        .executes(ctx -> openBorderMenu(api, gm, ctx.getSource().getSender()))
-                        .then(Commands.argument("color", StringArgumentType.word()).suggests(colorSug)
-                                .executes(ctx -> setBorder(api, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "color"))))));
-
-        handles.add(attach(registry, "lang", "lang <locale>", "cmd.lang", "aethersky.island.lang", "general", gm ->
-                Commands.literal("lang").requires(perm("aethersky.island.lang"))
-                        .then(Commands.argument("locale", StringArgumentType.word())
-                                .executes(ctx -> setLocale(api, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "locale"))))));
-
-        handles.add(attach(registry, "members", "members [gui]", "cmd.members", "aethersky.island.members", "team", gm ->
-                Commands.literal("members").requires(perm("aethersky.island.members"))
-                        .executes(ctx -> listMembers(api, gm, ctx.getSource().getSender(), true))
-                        .then(Commands.literal("gui").executes(ctx -> listMembers(api, gm, ctx.getSource().getSender(), true)))));
-
-        handles.add(attach(registry, "team", "team", "cmd.team", "aethersky.island.members", "team", gm ->
-                Commands.literal("team").requires(perm("aethersky.island.members"))
-                        .executes(ctx -> listMembers(api, gm, ctx.getSource().getSender(), false))));
-
-        handles.add(attach(registry, "invite", "invite <player>", "cmd.invite", "aethersky.island.invite", "team", gm ->
-                Commands.literal("invite").requires(perm("aethersky.island.invite"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> invitePlayer(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "accept", "accept", "cmd.accept", "aethersky.island.invite", "team", gm ->
-                Commands.literal("accept").requires(perm("aethersky.island.invite"))
-                        .executes(ctx -> acceptInvite(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "decline", "decline", "cmd.decline", "aethersky.island.invite", "team", gm ->
-                Commands.literal("decline").requires(perm("aethersky.island.invite"))
-                        .executes(ctx -> declineInvite(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "uninvite", "uninvite <player>", "cmd.uninvite", "aethersky.island.invite", "team", gm ->
-                Commands.literal("uninvite").requires(perm("aethersky.island.invite"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> cancelInvite(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "leave", "leave", "cmd.leave", "aethersky.island.leave", "team", gm ->
-                Commands.literal("leave").requires(perm("aethersky.island.leave"))
-                        .executes(ctx -> leaveIsland(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "kick", "kick <player>", "cmd.kick", "aethersky.island.kick", "team", gm ->
-                Commands.literal("kick").requires(perm("aethersky.island.kick"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> kickMember(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "transfer", "transfer <player>", "cmd.transfer", "aethersky.island.transfer", "team", gm ->
-                Commands.literal("transfer").requires(perm("aethersky.island.transfer"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> transferOwner(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "ban", "ban <player>", "cmd.ban", "aethersky.island.ban", "safety", gm ->
-                Commands.literal("ban").requires(perm("aethersky.island.ban"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> banPlayer(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "unban", "unban <player>", "cmd.unban", "aethersky.island.ban", "safety", gm ->
-                Commands.literal("unban").requires(perm("aethersky.island.ban"))
-                        .then(Commands.argument("player", StringArgumentType.word())
-                                .executes(ctx -> unbanPlayer(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "bans", "bans", "cmd.bans", "aethersky.island.ban", "safety", gm ->
-                Commands.literal("bans").requires(perm("aethersky.island.ban"))
-                        .executes(ctx -> listBans(api, gm, ctx.getSource().getSender(), true))));
-
-        handles.add(attach(registry, "banlist", "banlist [gui]", "cmd.banlist", "aethersky.island.ban", "safety", gm ->
-                Commands.literal("banlist").requires(perm("aethersky.island.ban"))
-                        .executes(ctx -> listBans(api, gm, ctx.getSource().getSender(), false))
-                        .then(Commands.literal("gui").executes(ctx -> listBans(api, gm, ctx.getSource().getSender(), true)))));
-
-        handles.add(attach(registry, "expel", "expel [all|<player>]", "cmd.expel", "aethersky.island.expel", "safety", gm ->
-                Commands.literal("expel").requires(perm("aethersky.island.expel"))
-                        .then(Commands.literal("all").executes(ctx -> expelAll(api, gm, ctx.getSource().getSender())))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> expelPlayer(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "visit", "visit <player>", "cmd.visit", "aethersky.island.visit", "social", gm ->
-                Commands.literal("visit").requires(perm("aethersky.island.visit"))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> visitIsland(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "setvisit", "setvisit", "cmd.setvisit", "aethersky.island.sethome", "social", gm ->
-                Commands.literal("setvisit").requires(perm("aethersky.island.sethome"))
-                        .executes(ctx -> setHome(api, gm, ctx.getSource().getSender(), "visit"))));
-
-        handles.add(attach(registry, "visitors", "visitors", "cmd.visitors", "aethersky.island.visitors", "safety", gm ->
-                Commands.literal("visitors").requires(perm("aethersky.island.visitors"))
-                        .executes(ctx -> showVisitors(api, gm, ctx.getSource().getSender()))));
-
-        handles.add(attach(registry, "coop", "coop <player|list|add>", "cmd.coop", "aethersky.island.coop", "team", gm ->
-                Commands.literal("coop").requires(perm("aethersky.island.coop"))
-                        .then(Commands.literal("list").executes(ctx -> listCoops(api, gm, ctx.getSource().getSender(), false)))
-                        .then(Commands.literal("add")
-                                .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                        .executes(ctx -> addCoop(api, gm, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player")))))
-                        .then(Commands.argument("player", StringArgumentType.word()).suggests(onlineSug)
-                                .executes(ctx -> addCoop(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "uncoop", "uncoop <player>", "cmd.uncoop", "aethersky.island.coop", "team", gm ->
-                Commands.literal("uncoop").requires(perm("aethersky.island.coop"))
-                        .then(Commands.argument("player", StringArgumentType.word())
-                                .executes(ctx -> removeCoop(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"))))));
-
-        handles.add(attach(registry, "coops", "coops", "cmd.coops", "aethersky.island.coop", "team", gm ->
-                Commands.literal("coops").requires(perm("aethersky.island.coop"))
-                        .executes(ctx -> listCoops(api, gm, ctx.getSource().getSender(), true))));
-
-        handles.add(attach(registry, "lock", "lock", "cmd.lock", "aethersky.island.settings", "safety", gm ->
-                Commands.literal("lock").requires(perm("aethersky.island.settings"))
-                        .executes(ctx -> setLocked(api, gm, ctx.getSource().getSender(), true))));
-
-        handles.add(attach(registry, "open", "open", "cmd.open", "aethersky.island.settings", "safety", gm ->
-                Commands.literal("open").requires(perm("aethersky.island.settings"))
-                        .executes(ctx -> setLocked(api, gm, ctx.getSource().getSender(), false))));
-
-        handles.add(attach(registry, "info", "info", "cmd.info", "aethersky.island.info", "general", gm ->
-                Commands.literal("info").requires(perm("aethersky.island.info"))
-                        .executes(ctx -> showInfo(api, gm, ctx.getSource().getSender()))));
-
-        CoreIslandPermissionCommands.installAll(registry, api, handles);
-
-        handles.add(attach(registry, "help", "help [page] [category]", "cmd.help", null, "general", gm ->
-                Commands.literal("help")
-                        .executes(ctx -> renderHelp(api, gm, ctx.getSource().getSender(), 1, null))
-                        .then(Commands.argument("page", IntegerArgumentType.integer(1, 999))
-                                .executes(ctx -> renderHelp(api, gm, ctx.getSource().getSender(),
-                                        IntegerArgumentType.getInteger(ctx, "page"), null))
-                                .then(Commands.argument("category", StringArgumentType.word())
-                                        .executes(ctx -> renderHelp(api, gm, ctx.getSource().getSender(),
-                                                IntegerArgumentType.getInteger(ctx, "page"),
-                                                StringArgumentType.getString(ctx, "category")))))));
-
-        return handles;
+    public static RegistrationHandle installBaselineSubcommands(IslandCommandRegistry registry, AetherSkyProvider api) {
+        return registry.attachGameMode(null, "core", new CoreIslandPlayerCommands(api))
+                .and(registry.attachGameMode(null, "core", new CoreIslandPermissionCommands(api)));
     }
 
-    public static @Nullable AutoCloseable registerGameModeRoot(
+    private record RootHandler(AetherSkyProvider api) {
+        @Sub(value = "", hidden = true)
+        private int root(CommandSender sender, GameModeAddon gameMode) {
+            return handleRootExecution(api, gameMode, sender);
+        }
+    }
+
+    @Sub(value = "panel", category = "island", desc = "cmd.panel")
+    @Perm("aethersky.island.panel")
+    private int panelCommand(Player actor, GameModeAddon gm) {
+        return openPanel(api, gm, actor);
+    }
+
+    @Sub(value = "menu", category = "island", desc = "cmd.menu")
+    @Perm("aethersky.island.panel")
+    private int menuCommand(Player actor, GameModeAddon gm) {
+        return openPanel(api, gm, actor);
+    }
+
+    @Sub(value = "create", usage = "create [gui|<blueprint>]", category = "island", desc = "cmd.create")
+    @Perm("aethersky.island.create")
+    private int createCommand(Player actor, GameModeAddon gm) {
+        return createIsland(api, gm, actor, null);
+    }
+
+    @Sub(value = "create gui", hidden = true)
+    @Perm("aethersky.island.create")
+    private int createGuiCommand(Player actor, GameModeAddon gm) {
+        return openCreateMenu(api, gm, actor);
+    }
+
+    @Sub(value = "create <blueprint>", hidden = true)
+    @Perm("aethersky.island.create")
+    private int createWithBlueprint(Player actor, GameModeAddon gm, String blueprint) {
+        return createIsland(api, gm, actor, blueprint);
+    }
+
+    @Sub(value = "home [name]", category = "island", desc = "cmd.home")
+    @Perm("aethersky.island.home")
+    private int homeCommand(Player actor, GameModeAddon gm, @Arg(def = "default") String name) {
+        return goHome(api, gm, actor, name);
+    }
+
+    @Sub(value = "sethome [name]", category = "island", desc = "cmd.sethome")
+    @Perm("aethersky.island.sethome")
+    private int sethomeCommand(Player actor, GameModeAddon gm, @Arg(def = "default") String name) {
+        return setHome(api, gm, actor, name);
+    }
+
+    @Sub(value = "delhome <name>", category = "island", desc = "cmd.delhome")
+    @Perm("aethersky.island.sethome")
+    private int delhomeCommand(Player actor, GameModeAddon gm, String name) {
+        return delHome(api, gm, actor, name);
+    }
+
+    @Sub(value = "renamehome <oldName> <newName>", usage = "renamehome <old> <new>", category = "island", desc = "cmd.renamehome")
+    @Perm("aethersky.island.sethome")
+    private int renamehomeCommand(Player actor, GameModeAddon gm, String oldName, String newName) {
+        return renameHome(api, gm, actor, oldName, newName);
+    }
+
+    @Sub(value = "homes", usage = "homes [gui]", category = "island", desc = "cmd.homes")
+    @Perm("aethersky.island.homes")
+    private int homesCommand(Player actor, GameModeAddon gm) {
+        return listHomes(api, gm, actor, false);
+    }
+
+    @Sub(value = "homes gui", hidden = true)
+    @Perm("aethersky.island.homes")
+    private int homesGuiCommand(Player actor, GameModeAddon gm) {
+        return listHomes(api, gm, actor, true);
+    }
+
+    @Sub(value = "resethomes", category = "island", desc = "cmd.resethomes")
+    @Perm("aethersky.island.sethome")
+    private int resethomesCommand(Player actor, GameModeAddon gm) {
+        return resetHomes(api, gm, actor);
+    }
+
+    @Sub(value = "spawn", category = "island", desc = "cmd.spawn")
+    @Perm("aethersky.island.spawn")
+    private int spawnCommand(Player actor) {
+        return teleportSpawn(api, actor);
+    }
+
+    @Sub(value = "reset", usage = "reset [gui|<blueprint>]", category = "island", desc = "cmd.reset")
+    @Perm("aethersky.island.reset")
+    @Confirm(timeoutSeconds = 15, messageKey = "command.confirm-reset")
+    private int resetCommand(Player actor, GameModeAddon gm) {
+        return resetIsland(api, gm, actor, null);
+    }
+
+    @Sub(value = "reset gui", hidden = true)
+    @Perm("aethersky.island.reset")
+    private int resetGuiCommand(Player actor, GameModeAddon gm, CommandContext ctx) {
+        return openResetMenu(api, gm, actor, ctx);
+    }
+
+    @Sub(value = "reset <blueprint>", hidden = true)
+    @Perm("aethersky.island.reset")
+    private int resetWithBlueprint(Player actor, GameModeAddon gm, CommandContext ctx, String blueprint) {
+        if (!gm.allowBlueprintChoiceOnReset() && !api.isBypassing(actor)) {
+            send(api, actor, "error.reset-blueprint-choice-disabled");
+            return 0;
+        }
+        ctx.confirm(15, "command.confirm-reset", true, () -> resetIsland(api, gm, actor, blueprint));
+        return 1;
+    }
+
+    @Sub(value = "delete", category = "island", desc = "cmd.delete")
+    @Perm("aethersky.island.delete")
+    @Confirm(timeoutSeconds = 15, messageKey = "command.confirm-delete")
+    private int deleteCommand(Player actor, GameModeAddon gm) {
+        return deleteIsland(api, gm, actor);
+    }
+
+    @Sub(value = "name <name...>", usage = "name <name>", category = "island", desc = "cmd.name")
+    @Perm("aethersky.island.settings")
+    private int nameCommand(Player actor, GameModeAddon gm, String name) {
+        return setIslandName(api, gm, actor, name);
+    }
+
+    @Sub(value = "desc <description...>", usage = "desc <description>", category = "island", desc = "cmd.desc")
+    @Perm("aethersky.island.settings")
+    private int descCommand(Player actor, GameModeAddon gm, String description) {
+        return setIslandDesc(api, gm, actor, description);
+    }
+
+    @Sub(value = "radius", usage = "radius [gui|info|<size>]", category = "island", desc = "cmd.radius")
+    @Perm("aethersky.island.radius")
+    private int radiusCommand(Player actor, GameModeAddon gm) {
+        return openOrShowRadius(api, gm, actor);
+    }
+
+    @Sub(value = "radius gui", hidden = true)
+    @Perm("aethersky.island.radius")
+    private int radiusGuiCommand(Player actor, GameModeAddon gm) {
+        return openRadiusMenu(api, gm, actor);
+    }
+
+    @Sub(value = "radius info", hidden = true)
+    @Perm("aethersky.island.radius")
+    private int radiusInfoCommand(Player actor, GameModeAddon gm) {
+        return showRadiusInfo(api, gm, actor);
+    }
+
+    @Sub(value = "radius <size>", hidden = true)
+    @Perm("aethersky.island.radius")
+    private int radiusWithSize(Player actor, GameModeAddon gm, @Arg(min = 1, max = 2048) int size) {
+        return setRadius(api, gm, actor, size);
+    }
+
+    @Sub(value = "border", usage = "border [color]", category = "island", desc = "cmd.border")
+    @Perm("aethersky.island.border")
+    private int borderCommand(Player actor, GameModeAddon gm) {
+        return openBorderMenu(api, gm, actor);
+    }
+
+    @Sub(value = "border <color>", hidden = true)
+    @Perm("aethersky.island.border")
+    private int borderWithColor(Player actor, BorderColor color) {
+        return setBorder(api, actor, color);
+    }
+
+    @Sub(value = "lang <locale>", category = "general", desc = "cmd.lang")
+    @Perm("aethersky.island.lang")
+    private int langCommand(Player actor, String locale) {
+        return setLocale(api, actor, locale);
+    }
+
+    @Sub(value = "members", usage = "members [gui]", category = "team", desc = "cmd.members")
+    @Perm("aethersky.island.members")
+    private int membersCommand(Player actor, GameModeAddon gm) {
+        return listMembers(api, gm, actor, true);
+    }
+
+    @Sub(value = "members gui", hidden = true)
+    @Perm("aethersky.island.members")
+    private int membersGuiCommand(Player actor, GameModeAddon gm) {
+        return listMembers(api, gm, actor, true);
+    }
+
+    @Sub(value = "team", category = "team", desc = "cmd.team")
+    @Perm("aethersky.island.members")
+    private int teamCommand(Player actor, GameModeAddon gm) {
+        return listMembers(api, gm, actor, false);
+    }
+
+    @Sub(value = "invite <player>", category = "team", desc = "cmd.invite")
+    @Perm("aethersky.island.invite")
+    private int inviteCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return invitePlayer(api, gm, actor, player);
+    }
+
+    @Sub(value = "accept", category = "team", desc = "cmd.accept")
+    @Perm("aethersky.island.invite")
+    private int acceptCommand(Player actor, GameModeAddon gm) {
+        return acceptInvite(api, gm, actor);
+    }
+
+    @Sub(value = "decline", category = "team", desc = "cmd.decline")
+    @Perm("aethersky.island.invite")
+    private int declineCommand(Player actor, GameModeAddon gm) {
+        return declineInvite(api, gm, actor);
+    }
+
+    @Sub(value = "uninvite <player>", category = "team", desc = "cmd.uninvite")
+    @Perm("aethersky.island.invite")
+    private int uninviteCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return cancelInvite(api, gm, actor, player);
+    }
+
+    @Sub(value = "leave", category = "team", desc = "cmd.leave")
+    @Perm("aethersky.island.leave")
+    private int leaveCommand(Player actor, GameModeAddon gm) {
+        return leaveIsland(api, gm, actor);
+    }
+
+    @Sub(value = "kick <player>", category = "team", desc = "cmd.kick")
+    @Perm("aethersky.island.kick")
+    private int kickCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return kickMember(api, gm, actor, player);
+    }
+
+    @Sub(value = "transfer <player>", category = "team", desc = "cmd.transfer")
+    @Perm("aethersky.island.transfer")
+    private int transferCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return transferOwner(api, gm, actor, player);
+    }
+
+    @Sub(value = "ban <player>", category = "safety", desc = "cmd.ban")
+    @Perm("aethersky.island.ban")
+    private int banCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return banPlayer(api, gm, actor, player);
+    }
+
+    @Sub(value = "unban <player>", category = "safety", desc = "cmd.unban")
+    @Perm("aethersky.island.ban")
+    private int unbanCommand(Player actor, GameModeAddon gm, String player) {
+        return unbanPlayer(api, gm, actor, player);
+    }
+
+    @Sub(value = "bans", category = "safety", desc = "cmd.bans")
+    @Perm("aethersky.island.ban")
+    private int bansCommand(Player actor, GameModeAddon gm) {
+        return listBans(api, gm, actor, true);
+    }
+
+    @Sub(value = "banlist", usage = "banlist [gui]", category = "safety", desc = "cmd.banlist")
+    @Perm("aethersky.island.ban")
+    private int banlistCommand(Player actor, GameModeAddon gm) {
+        return listBans(api, gm, actor, false);
+    }
+
+    @Sub(value = "banlist gui", hidden = true)
+    @Perm("aethersky.island.ban")
+    private int banlistGuiCommand(Player actor, GameModeAddon gm) {
+        return listBans(api, gm, actor, true);
+    }
+
+    @Sub(value = "expel all", usage = "expel [all|<player>]", category = "safety", desc = "cmd.expel")
+    @Perm("aethersky.island.expel")
+    private int expelAllCommand(Player actor, GameModeAddon gm) {
+        return expelAll(api, gm, actor);
+    }
+
+    @Sub(value = "expel <player>", hidden = true)
+    @Perm("aethersky.island.expel")
+    private int expelCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return expelPlayer(api, gm, actor, player);
+    }
+
+    @Sub(value = "visit <player>", category = "social", desc = "cmd.visit")
+    @Perm("aethersky.island.visit")
+    private int visitCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return visitIsland(api, gm, actor, player);
+    }
+
+    @Sub(value = "setvisit", category = "social", desc = "cmd.setvisit")
+    @Perm("aethersky.island.sethome")
+    private int setvisitCommand(Player actor, GameModeAddon gm) {
+        return setHome(api, gm, actor, "visit");
+    }
+
+    @Sub(value = "visitors", category = "safety", desc = "cmd.visitors")
+    @Perm("aethersky.island.visitors")
+    private int visitorsCommand(Player actor, GameModeAddon gm) {
+        return showVisitors(api, gm, actor);
+    }
+
+    @Sub(value = "coop list", usage = "coop <player|list|add>", category = "team", desc = "cmd.coop")
+    @Perm("aethersky.island.coop")
+    private int coopListCommand(Player actor, GameModeAddon gm) {
+        return listCoops(api, gm, actor, false);
+    }
+
+    @Sub(value = "coop add <player>", hidden = true)
+    @Perm("aethersky.island.coop")
+    private int coopAddCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return addCoop(api, gm, actor, player);
+    }
+
+    @Sub(value = "coop <player>", hidden = true)
+    @Perm("aethersky.island.coop")
+    private int coopCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
+        return addCoop(api, gm, actor, player);
+    }
+
+    @Sub(value = "uncoop <player>", category = "team", desc = "cmd.uncoop")
+    @Perm("aethersky.island.coop")
+    private int uncoopCommand(Player actor, GameModeAddon gm, String player) {
+        return removeCoop(api, gm, actor, player);
+    }
+
+    @Sub(value = "coops", category = "team", desc = "cmd.coops")
+    @Perm("aethersky.island.coop")
+    private int coopsCommand(Player actor, GameModeAddon gm) {
+        return listCoops(api, gm, actor, true);
+    }
+
+    @Sub(value = "lock", category = "safety", desc = "cmd.lock")
+    @Perm("aethersky.island.settings")
+    private int lockCommand(Player actor, GameModeAddon gm) {
+        return setLocked(api, gm, actor, true);
+    }
+
+    @Sub(value = "open", category = "safety", desc = "cmd.open")
+    @Perm("aethersky.island.settings")
+    private int openCommand(Player actor, GameModeAddon gm) {
+        return setLocked(api, gm, actor, false);
+    }
+
+    @Sub(value = "info", category = "general", desc = "cmd.info")
+    @Perm("aethersky.island.info")
+    private int infoCommand(Player actor, GameModeAddon gm) {
+        return showInfo(api, gm, actor);
+    }
+
+    public static @Nullable RegistrationHandle registerGameModeRoot(
             IslandCommandRegistry registry,
             AetherSkyProvider api,
             GameModeAddon gameMode
@@ -340,8 +423,7 @@ public final class CoreIslandPlayerCommands {
         }
         return registry.defineGameModeRoot(
                 gameMode,
-                () -> Commands.literal(label.trim())
-                        .executes(ctx -> handleRootExecution(api, gameMode, ctx.getSource().getSender())),
+                new RootHandler(api),
                 desc,
                 gameMode.commandAliases()
         );
@@ -358,22 +440,6 @@ public final class CoreIslandPlayerCommands {
                 IslandCommandRegistryImpl.gameModeSlot(gameMode.gameModeId()), gameMode.primaryCommand(),
                 sender, page, DEFAULT_HELP_PAGE_SIZE, category);
         return 1;
-    }
-
-    static AutoCloseable attach(
-            IslandCommandRegistry registry,
-            String literal,
-            String usage,
-            String descKey,
-            @Nullable String perm,
-            String category,
-            java.util.function.Function<GameModeAddon, LiteralArgumentBuilder<CommandSourceStack>> factory
-    ) {
-        return registry.attachGameModeSubcommand(
-                null,
-                new SubcommandMeta(literal, usage, descKey, perm, category, "core"),
-                factory
-        );
     }
 
     private static int handleRootExecution(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
@@ -393,12 +459,10 @@ public final class CoreIslandPlayerCommands {
             api.ui().openCreateMenu(p, gm);
             return 1;
         }
-        return createIsland(api, gm, sender, null);
+        return createIsland(api, gm, p, null);
     }
 
-    private static int openPanel(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openPanel(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> isl = resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) {
             if (api.ui().isAvailable()) {
@@ -410,12 +474,10 @@ public final class CoreIslandPlayerCommands {
             api.ui().openMainPanel(p, isl.get(), gm);
             return 1;
         }
-        return showInfo(api, gm, sender);
+        return showInfo(api, gm, p);
     }
 
-    private static int openCreateMenu(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openCreateMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
         if (api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId()).isPresent()) {
             send(api, p, "island.already-has-island");
             return 0;
@@ -424,25 +486,21 @@ public final class CoreIslandPlayerCommands {
             api.ui().openCreateMenu(p, gm);
             return 1;
         }
-        return createIsland(api, gm, sender, null);
+        return createIsland(api, gm, p, null);
     }
 
-    private static int openResetMenu(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openResetMenu(AetherSkyProvider api, GameModeAddon gm, Player p, CommandContext ctx) {
         Optional<Island> isl = resolveMemberIsland(api, gm, p);
         if (isl.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
             api.ui().openResetMenu(p, isl.get(), gm);
             return 1;
         }
-        return confirmOrRun(api, api.commandRegistry(), sender, gm.primaryCommand() + " reset",
-                "command.confirm-reset", () -> resetIsland(api, gm, sender, null));
+        ctx.confirm(15, "command.confirm-reset", true, () -> resetIsland(api, gm, p, null));
+        return 1;
     }
 
-    private static int createIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, @Nullable String blueprint) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int createIsland(AetherSkyProvider api, GameModeAddon gm, Player p, @Nullable String blueprint) {
         IslandCreateRequest req = api.isBypassing(p)
                 ? IslandCreateRequest.admin(p.getUniqueId(), gm, blueprint)
                 : IslandCreateRequest.of(p.getUniqueId(), gm, blueprint);
@@ -465,18 +523,14 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int goHome(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String homeName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int goHome(AetherSkyProvider api, GameModeAddon gm, Player p, String homeName) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         api.teleports().teleportToIsland(p, own.get(), homeName);
         return 1;
     }
 
-    private static int setHome(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String homeName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setHome(AetherSkyProvider api, GameModeAddon gm, Player p, String homeName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         Island island = own.get();
@@ -495,9 +549,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int delHome(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String homeName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int delHome(AetherSkyProvider api, GameModeAddon gm, Player p, String homeName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         api.geometry().deleteHome(own.get(), homeName).thenAccept(ok ->
@@ -505,9 +557,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int renameHome(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String oldName, String newName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int renameHome(AetherSkyProvider api, GameModeAddon gm, Player p, String oldName, String newName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         api.geometry().renameHome(own.get(), oldName, newName).thenAccept(ok ->
@@ -515,9 +565,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int listHomes(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean preferUi) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listHomes(AetherSkyProvider api, GameModeAddon gm, Player p, boolean preferUi) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (preferUi && api.ui().isAvailable()) {
@@ -530,9 +578,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int resetHomes(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int resetHomes(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         api.geometry().resetHomesToDefault(own.get())
@@ -540,9 +586,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int teleportSpawn(AetherSkyProvider api, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int teleportSpawn(AetherSkyProvider api, Player p) {
         api.teleports().teleportToSpawn(p).thenAccept(ok -> {
             if (Boolean.TRUE.equals(ok)) {
                 send(api, p, "player-cmd.spawn-teleported");
@@ -551,9 +595,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int resetIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, @Nullable String blueprint) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int resetIsland(AetherSkyProvider api, GameModeAddon gm, Player p, @Nullable String blueprint) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (!own.get().owner().equals(p.getUniqueId()) && !api.isBypassing(p)) {
@@ -579,9 +621,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int deleteIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int deleteIsland(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (!own.get().owner().equals(p.getUniqueId()) && !api.isBypassing(p)) {
@@ -600,9 +640,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setIslandName(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String name) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setIslandName(AetherSkyProvider api, GameModeAddon gm, Player p, String name) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         var safe = SafeMiniMessage.parseAndValidate(SafeProfile.SAFE_USER, name, 1, 64, 256);
@@ -615,9 +653,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setIslandDesc(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String desc) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setIslandDesc(AetherSkyProvider api, GameModeAddon gm, Player p, String desc) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         var safe = SafeMiniMessage.parseAndValidate(SafeProfile.SAFE_USER, desc, 0, 160, 512);
@@ -630,25 +666,21 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int openOrShowRadius(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        return api.ui().isAvailable() ? openRadiusMenu(api, gm, sender) : showRadiusInfo(api, gm, sender);
+    private static int openOrShowRadius(AetherSkyProvider api, GameModeAddon gm, Player p) {
+        return api.ui().isAvailable() ? openRadiusMenu(api, gm, p) : showRadiusInfo(api, gm, p);
     }
 
-    private static int openRadiusMenu(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openRadiusMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
             api.ui().openRadiusMenu(p, own.get());
             return 1;
         }
-        return showRadiusInfo(api, gm, sender);
+        return showRadiusInfo(api, gm, p);
     }
 
-    private static int showRadiusInfo(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showRadiusInfo(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         RadiusBounds b = api.geometry().radiusBounds(own.get());
@@ -657,9 +689,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setRadius(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, int size) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setRadius(AetherSkyProvider api, GameModeAddon gm, Player p, int size) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_BORDER);
         if (own.isEmpty()) return 0;
         RadiusBounds b = api.geometry().radiusBounds(own.get());
@@ -672,9 +702,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int openBorderMenu(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int openBorderMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
@@ -685,16 +713,8 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setBorder(AetherSkyProvider api, CommandSender sender, String colorStr) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
-        BorderColor color;
-        try {
-            color = BorderColor.valueOf(colorStr.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            send(api, p, "player-cmd.border-invalid", "color", colorStr);
-            return 0;
-        }
+    private static int setBorder(AetherSkyProvider api, Player p, BorderColor color) {
+
         var meta = api.players().meta(p.getUniqueId());
         meta.set(PlayerMetaKeys.BORDER_COLOR, color == BorderColor.OFF ? BorderColor.BLUE : color);
         meta.set(PlayerMetaKeys.BORDER_ENABLED, color != BorderColor.OFF);
@@ -709,9 +729,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setLocale(AetherSkyProvider api, CommandSender sender, String rawLocale) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setLocale(AetherSkyProvider api, Player p, String rawLocale) {
         String target = "reset".equalsIgnoreCase(rawLocale) || "auto".equalsIgnoreCase(rawLocale) ? null : rawLocale;
         if (target != null && Locale.forLanguageTag(target.replace('_', '-')).getLanguage().isEmpty()) {
             send(api, p, "player-cmd.locale-invalid", "locale", target);
@@ -722,9 +740,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int listMembers(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean preferUi) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listMembers(AetherSkyProvider api, GameModeAddon gm, Player p, boolean preferUi) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (preferUi && api.ui().isAvailable()) {
@@ -742,9 +758,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int invitePlayer(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int invitePlayer(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.INVITE_MEMBER);
         if (own.isEmpty()) return 0;
         Player target = Bukkit.getPlayerExact(targetName);
@@ -764,9 +778,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int acceptInvite(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int acceptInvite(AetherSkyProvider api, GameModeAddon gm, Player p) {
         api.invites().acceptInvite(p.getUniqueId(), gm.gameModeId()).whenComplete((res, err) -> {
             if (err != null) {
                 sendOperationFailure(api, p, "player-cmd.invite-accept-failed", err);
@@ -782,17 +794,13 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int declineInvite(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int declineInvite(AetherSkyProvider api, GameModeAddon gm, Player p) {
         boolean ok = api.invites().declineInvite(p.getUniqueId(), gm.gameModeId());
         send(api, p, (ok ? "player-cmd.invite-declined" : "player-cmd.invite-none"));
         return ok ? 1 : 0;
     }
 
-    private static int cancelInvite(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int cancelInvite(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.INVITE_MEMBER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -805,9 +813,7 @@ public final class CoreIslandPlayerCommands {
         return ok ? 1 : 0;
     }
 
-    private static int leaveIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int leaveIsland(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (own.get().owner().equals(p.getUniqueId())) {
@@ -819,9 +825,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int kickMember(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int kickMember(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.KICK_MEMBER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -834,9 +838,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int transferOwner(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int transferOwner(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty() || !own.get().owner().equals(p.getUniqueId())) {
             send(api, p, "player-cmd.transfer-owner-only");
@@ -852,9 +854,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int banPlayer(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int banPlayer(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.BAN_PLAYER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -867,9 +867,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int unbanPlayer(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int unbanPlayer(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.BAN_PLAYER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -882,9 +880,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int listBans(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean preferUi) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listBans(AetherSkyProvider api, GameModeAddon gm, Player p, boolean preferUi) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (preferUi && api.ui().isAvailable()) {
@@ -899,9 +895,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int expelAll(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int expelAll(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.KICK_MEMBER);
         if (own.isEmpty()) return 0;
         api.membership().evacuateVisitors(own.get())
@@ -909,9 +903,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int expelPlayer(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int expelPlayer(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.KICK_MEMBER);
         if (own.isEmpty()) return 0;
         Player target = Bukkit.getPlayerExact(targetName);
@@ -924,9 +916,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int visitIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String ownerName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int visitIsland(AetherSkyProvider api, GameModeAddon gm, Player p, String ownerName) {
         Optional<UUID> tid = api.players().resolveUuid(ownerName);
         if (tid.isEmpty()) {
             api.messages().send(p, "error.player-not-found", Placeholder.unparsed("player", ownerName));
@@ -942,9 +932,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int showVisitors(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showVisitors(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
@@ -962,9 +950,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int addCoop(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int addCoop(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.INVITE_MEMBER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -983,9 +969,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int removeCoop(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String targetName) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int removeCoop(AetherSkyProvider api, GameModeAddon gm, Player p, String targetName) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.KICK_MEMBER);
         if (own.isEmpty()) return 0;
         Optional<UUID> tid = api.players().resolveUuid(targetName);
@@ -998,9 +982,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int listCoops(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean preferUi) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int listCoops(AetherSkyProvider api, GameModeAddon gm, Player p, boolean preferUi) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (preferUi && api.ui().isAvailable()) {
@@ -1015,9 +997,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int setLocked(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, boolean locked) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int setLocked(AetherSkyProvider api, GameModeAddon gm, Player p, boolean locked) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
         if (own.isEmpty()) return 0;
         api.islandPermissions().setSetting(own.get(), BuiltInSettings.VISITOR_ALLOW, !locked)
@@ -1025,9 +1005,7 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int showInfo(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
+    private static int showInfo(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = api.spatial().getIslandAt(p.getLocation())
                 .or(() -> api.contextResolver().resolveForPlayer(p, gm.gameModeId()));
         if (own.isEmpty()) {
@@ -1037,14 +1015,6 @@ public final class CoreIslandPlayerCommands {
         Island isl = own.get();
         send(api, p, "player-cmd.island-info", "id", isl.id().toString().substring(0, 8), "mode", isl.gameModeId(), "owner", api.players().resolveName(isl.owner()), "members", isl.membership().members().size(), "coops", isl.membership().coops().size(), "radius", isl.geometry().protectionRadius(), "max", isl.geometry().maxRadius());
         return 1;
-    }
-
-    static @Nullable Player requirePlayer(AetherSkyProvider api, CommandSender sender) {
-        if (sender instanceof Player p) {
-            return p;
-        }
-        api.messages().send(sender, "error.player-only");
-        return null;
     }
 
     static Optional<Island> resolveMemberIsland(AetherSkyProvider api, GameModeAddon gm, Player p) {
@@ -1073,25 +1043,6 @@ public final class CoreIslandPlayerCommands {
             return Optional.empty();
         }
         return own;
-    }
-
-    static java.util.function.Predicate<CommandSourceStack> perm(String node) {
-        return src -> src.getSender().hasPermission(node);
-    }
-
-    private static int confirmOrRun(
-            AetherSkyProvider api,
-            IslandCommandRegistry registry,
-            CommandSender sender,
-            String fullInput,
-            String messageKey,
-            Runnable action
-    ) {
-        if (requirePlayer(api, sender) == null) {
-            return 0;
-        }
-        registry.commands().confirmOrPrompt(sender, fullInput, 15, true, messageKey, action);
-        return 1;
     }
 
     static void send(AetherSkyProvider api, CommandSender sender, String key, Object... args) {
