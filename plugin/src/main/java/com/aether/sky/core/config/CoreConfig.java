@@ -85,32 +85,6 @@ public record CoreConfig(
         UiSection ui
 ) {
 
-    public CoreConfig(
-            Locale locale,
-            CommandSection commands,
-            HooksSection hooks,
-            DatabaseConfig database,
-            WorldEngineSection worldEngine,
-            ProtectionSection protection,
-            IslandDefaultsSection islandDefaults,
-            CoopSection coop,
-            PlayerLifecycleSection playerLifecycle,
-            PerformanceSection performance,
-            LimitsSection limits,
-            ClusterSection cluster,
-            MaintenanceSection maintenance,
-            EconomySection economy,
-            BlueprintSection blueprints,
-            VisualSection visuals,
-            AddonSection addons
-    ) {
-        this(
-                locale, commands, hooks, database, worldEngine, protection, islandDefaults,
-                coop, playerLifecycle, performance, limits, cluster, maintenance,
-                economy, blueprints, visuals, addons, FeedbackSection.DEFAULTS, UiSection.DEFAULTS
-        );
-    }
-
     public FeedbackSection effectiveFeedback() {
         return feedback != null ? feedback : FeedbackSection.DEFAULTS;
     }
@@ -218,26 +192,6 @@ public record CoreConfig(
             @Comment({"Marker label format for unnamed islands on BlueMap/Dynmap (placeholder: {owner})."})
             @Default("{owner}'s Island") String mapMarkerUntitledTemplate
     ) {
-        public HooksSection(
-                boolean placeholderApiEnabled,
-                boolean worldGuardEnabled,
-                String worldGuardFlagName,
-                boolean blueMapEnabled,
-                String blueMapMarkerSetLabel,
-                boolean dynmapEnabled,
-                String dynmapMarkerSetLabel,
-                boolean afkCheckEnabled,
-                boolean customItemProtectionEnabled
-        ) {
-            this(
-                    placeholderApiEnabled, worldGuardEnabled, worldGuardFlagName,
-                    blueMapEnabled, blueMapMarkerSetLabel,
-                    dynmapEnabled, dynmapMarkerSetLabel,
-                    afkCheckEnabled, customItemProtectionEnabled,
-                    true, "{island} ({owner})", "{owner}'s Island"
-            );
-        }
-
         public static final HooksSection DEFAULTS = new HooksSection(
                 true, true, "aethersky-allow",
                 true, "AetherSky Islands",
@@ -350,31 +304,6 @@ public record CoreConfig(
             @Range(min = 0, max = 24000)
             @Default("18000") long timeLockNightTicks
     ) {
-        public ProtectionSection(
-                boolean voidTeleportEnabled,
-                int voidTeleportY,
-                boolean allowOffIslandInteract,
-                boolean restrictPlayerMovement,
-                boolean enablePortalRouting,
-                int portalCooldownMs,
-                BorderColor defaultBorderColor,
-                boolean enableObsidianToLava,
-                boolean disableVanillaStructuresInIslandWorlds,
-                boolean disableEndDragonInIslandEnd,
-                boolean allowEntityPortals,
-                boolean requireBypassToggle,
-                SpawnRegion spawnRegion,
-                Map<String, Boolean> worldDefaultSettings
-        ) {
-            this(
-                    voidTeleportEnabled, voidTeleportY, allowOffIslandInteract, restrictPlayerMovement,
-                    enablePortalRouting, portalCooldownMs, defaultBorderColor, enableObsidianToLava,
-                    disableVanillaStructuresInIslandWorlds, disableEndDragonInIslandEnd, allowEntityPortals,
-                    requireBypassToggle, spawnRegion, worldDefaultSettings,
-                    VoidRescueMode.CURRENT_OR_OWN, false, 0.0, 0.0, 0, 0, 6000L, 18000L
-            );
-        }
-
         public static final ProtectionSection DEFAULTS = new ProtectionSection(
                 true, -64, false, false, false, 1500, BorderColor.BLUE, false,
                 true, true, false, false, SpawnRegion.DISABLED, Map.of(),
@@ -429,29 +358,6 @@ public record CoreConfig(
             @Comment({"GameRules automatically applied to auto-created Skyblock worlds (e.g. doFireTick: 'false', doInsomnia: 'false')."})
             Map<String, String> defaultWorldGameRules
     ) {
-        public IslandDefaultsSection(
-                int defaultCenterY,
-                int maxIslandsPerGameMode,
-                boolean preventDeletionWithMembers,
-                String defaultMemberRoleName,
-                String defaultMemberPreset,
-                String defaultAdminRoleName,
-                String defaultAdminPreset,
-                String defaultGuestTemplate,
-                String defaultSettingTemplate,
-                Map<String, Boolean> defaultSettings,
-                boolean overrideSpacingSafetyCheck,
-                boolean lazyPasteExtraDimensions,
-                int maxWarps
-        ) {
-            this(
-                    defaultCenterY, maxIslandsPerGameMode, preventDeletionWithMembers,
-                    defaultMemberRoleName, defaultMemberPreset, defaultAdminRoleName, defaultAdminPreset,
-                    defaultGuestTemplate, defaultSettingTemplate, defaultSettings,
-                    overrideSpacingSafetyCheck, lazyPasteExtraDimensions, maxWarps, "", Map.of()
-            );
-        }
-
         public static final IslandDefaultsSection DEFAULTS = new IslandDefaultsSection(
                 100, 0, false,
                 "member", "roles/member",
@@ -491,23 +397,6 @@ public record CoreConfig(
             @Range(min = 1, max = 1440)
             @Default("30") int quickExtendMinutes
     ) {
-        public CoopSection(
-                String defaultTemplate,
-                int defaultDurationMinutes,
-                int maxDurationMinutes,
-                boolean revokeOnOwnerOffline,
-                boolean revokeOnAllMembersOffline,
-                boolean revokeOnCoopOffline,
-                int sweepIntervalSeconds,
-                boolean notifyOnExpire
-        ) {
-            this(
-                    defaultTemplate, defaultDurationMinutes, maxDurationMinutes,
-                    revokeOnOwnerOffline, revokeOnAllMembersOffline, revokeOnCoopOffline,
-                    sweepIntervalSeconds, notifyOnExpire, false, 30
-            );
-        }
-
         public static final CoopSection DEFAULTS = new CoopSection(
                 "roles/coop", 60, 1440, true, false, false, 10, true, false, 30
         );
@@ -594,36 +483,6 @@ public record CoreConfig(
             @Comment({"Default blueprint ID used when createIslandOnFirstLogin triggers (blank = addon default)."})
             @Default("") String firstLoginDefaultBlueprint
     ) {
-        public PlayerLifecycleSection(
-                ClearPolicy onLeave,
-                ClearPolicy onKicked,
-                ClearPolicy onDelete,
-                ClearPolicy onReset,
-                boolean teleportOnJoinToOwnIsland,
-                boolean teleportOnRespawnToIsland,
-                int safeTeleportSearchRadiusY,
-                boolean respectBedAndAnchorRespawn,
-                int safeTeleportSearchRadiusXZ,
-                boolean createFallbackPlatformOnUnsafe,
-                int teleportWarmupSeconds,
-                boolean preventTeleportWhenFalling,
-                boolean createIslandOnFirstLogin,
-                int maxResets,
-                String enterExitDisplayMode,
-                List<String> visitorBlockedCommands,
-                List<String> fallingBlockedCommands
-        ) {
-            this(
-                    onLeave, onKicked, onDelete, onReset,
-                    teleportOnJoinToOwnIsland, teleportOnRespawnToIsland, safeTeleportSearchRadiusY,
-                    respectBedAndAnchorRespawn, safeTeleportSearchRadiusXZ, createFallbackPlatformOnUnsafe,
-                    teleportWarmupSeconds, preventTeleportWhenFalling, createIslandOnFirstLogin,
-                    maxResets, enterExitDisplayMode, visitorBlockedCommands, fallingBlockedCommands,
-                    200, 1800, 400, List.of(), List.of(), "COBBLESTONE",
-                    true, true, 2.5f, "", ""
-            );
-        }
-
         public static final PlayerLifecycleSection DEFAULTS = new PlayerLifecycleSection(
                 ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE,
                 false, true, 8, true, 4, false, 0, true, false, 0, "ACTION_BAR", List.of(), List.of(),
@@ -871,39 +730,6 @@ public record CoreConfig(
             @Range(min = 1, max = 64)
             @Default("16") int radiusPreviewMaxOffsetY
     ) {
-        public BlueprintSection(
-                boolean defaultIgnoreAir,
-                boolean defaultCopyEntities,
-                boolean defaultCopyBiomes,
-                int defaultRotationDegrees,
-                boolean clipToIslandBounds,
-                int maxCaptureBlocks,
-                boolean previewEnabled,
-                int previewDurationSeconds,
-                int previewMaxBlocks,
-                boolean selectionParticleEnabled,
-                int selectionParticleIntervalTicks,
-                boolean saveToGameModeDirectory,
-                boolean previewUseHologramModel,
-                int previewModelTargetSize,
-                boolean previewModelRotate,
-                int previewMaxModelBlocks,
-                String selectionWallMaterial,
-                String selectionWandMaterial,
-                boolean showBlueprintCostInLore,
-                boolean showBlueprintPreviewHint
-        ) {
-            this(
-                    defaultIgnoreAir, defaultCopyEntities, defaultCopyBiomes, defaultRotationDegrees,
-                    clipToIslandBounds, maxCaptureBlocks, previewEnabled, previewDurationSeconds,
-                    previewMaxBlocks, selectionParticleEnabled, selectionParticleIntervalTicks,
-                    saveToGameModeDirectory, previewUseHologramModel, previewModelTargetSize,
-                    previewModelRotate, previewMaxModelBlocks, selectionWallMaterial, selectionWandMaterial,
-                    showBlueprintCostInLore, showBlueprintPreviewHint,
-                    "#00B4FF", "#55FF55", 3.0, "LIME_STAINED_GLASS", 100, -4, 16
-            );
-        }
-
         public static final BlueprintSection DEFAULTS = new BlueprintSection(
                 true, true, true, 0, true, 2_000_000, true, 60, 50_000, true, 20, true,
                 true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE", true, true,
@@ -969,32 +795,6 @@ public record CoreConfig(
             @Range(min = 0, max = 20)
             @Default("2") int hologramInterpolationDuration
     ) {
-        public VisualSection(
-                boolean hologramsEnabled,
-                int maxHologramsPerIsland,
-                double hologramViewDistance,
-                String hologramLineDelimiter,
-                boolean npcsEnabled,
-                int maxNpcsPerIsland,
-                double npcViewDistance,
-                String npcDefaultClickCommand,
-                boolean defaultIslandNpcEnabled,
-                String defaultIslandNpcName,
-                String defaultIslandNpcSkin,
-                double defaultIslandNpcOffsetX,
-                double defaultIslandNpcOffsetY,
-                double defaultIslandNpcOffsetZ,
-                String defaultIslandNpcCommand
-        ) {
-            this(
-                    hologramsEnabled, maxHologramsPerIsland, hologramViewDistance, hologramLineDelimiter,
-                    npcsEnabled, maxNpcsPerIsland, npcViewDistance, npcDefaultClickCommand,
-                    defaultIslandNpcEnabled, defaultIslandNpcName, defaultIslandNpcSkin,
-                    defaultIslandNpcOffsetX, defaultIslandNpcOffsetY, defaultIslandNpcOffsetZ, defaultIslandNpcCommand,
-                    "VILLAGER", "OWNER", "CENTER", "#40000000", (byte) -1, 220, true, false, 1.0f, 2
-            );
-        }
-
         public static final VisualSection DEFAULTS = new VisualSection(
                 true, 5, 48.0, "|", true, 3, 48.0, "is panel",
                 false, "<gold><bold>Island Guide</bold></gold>", "", 2.5, 1.0, 0.5, "is panel",

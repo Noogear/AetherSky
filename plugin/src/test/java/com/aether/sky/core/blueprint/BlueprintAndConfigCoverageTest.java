@@ -230,9 +230,7 @@ class BlueprintAndConfigCoverageTest {
         assertNotNull(pasteResult.pastedBounds());
         assertEquals(105, pasteResult.pastedBounds().maxY());
 
-        // 3D ClipBounds containment and 4-arg backwards compatibility
-        SchematicPasteOptions.ClipBounds bounds2d = new SchematicPasteOptions.ClipBounds(-10, 10, -10, 10);
-        assertTrue(bounds2d.contains(0, 500, 0));
+        // 3D ClipBounds containment
         SchematicPasteOptions.ClipBounds bounds3d = new SchematicPasteOptions.ClipBounds(-10, 10, 0, 100, -10, 10);
         assertTrue(bounds3d.contains(0, 50, 0));
         assertFalse(bounds3d.contains(0, 101, 0));
@@ -259,7 +257,7 @@ class BlueprintAndConfigCoverageTest {
                 Map.of(World.Environment.NORMAL, "vip.schem"),
                 true, "aethersky.bp.vip", 0.0, 0, true,
                 0.0, 1.0, 0.0, 0.0f, 0.0f, true, null,
-                SchematicPasteOptions.DEFAULT, List.of()
+                SchematicPasteOptions.DEFAULT, List.of(), 0, 0, Map.of()
         );
         Player player = mock(Player.class);
         when(player.hasPermission("aethersky.admin.bypass")).thenReturn(false);
@@ -277,7 +275,7 @@ class BlueprintAndConfigCoverageTest {
                 Map.of(World.Environment.NORMAL, "vip.schem"),
                 false, null, 0.0, 0, false,
                 0.0, 1.0, 0.0, 0.0f, 0.0f, true, null,
-                SchematicPasteOptions.DEFAULT, List.of()
+                SchematicPasteOptions.DEFAULT, List.of(), 0, 0, Map.of()
         );
         assertEquals(PreviewResult.DISABLED, service.startPreviewDetailed(player, gm, noPreview).join());
     }

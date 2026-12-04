@@ -1,5 +1,11 @@
 prefix: "<gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>»</dark_gray> "
 
+gui:
+  back: "<yellow>返回"
+  close: "<red>关闭"
+  prev-page: "<yellow>上一页 <gray>({current}/{total})"
+  next-page: "<yellow>下一页 <gray>({current}/{total})"
+
 protection:
   denied: "<red>你没有在此空岛执行该操作的权限（<yellow><flag></yellow>）。"
   visitor-banned: "<red>你已被该空岛封禁，无法进入。"

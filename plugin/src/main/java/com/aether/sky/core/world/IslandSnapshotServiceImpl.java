@@ -120,7 +120,8 @@ public final class IslandSnapshotServiceImpl implements IslandSnapshotService {
                         geo.minBlockX(), geo.maxBlockX(),
                         world.getMinHeight(), world.getMaxHeight() - 1,
                         geo.minBlockZ(), geo.maxBlockZ()
-                )
+                ),
+                java.util.Map.of()
         );
         return engine.clearRegion(world, geo.minBlockX(), geo.maxBlockX(), geo.minBlockZ(), geo.maxBlockZ(), island.dirtyChunks().snapshotDirtyChunks(geo.primaryWorld()))
                 .thenCompose(v -> engine.paste(source, world, geo.centerX(), geo.centerY(), geo.centerZ(), opts))

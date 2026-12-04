@@ -2,7 +2,7 @@
 # 数据源: sky:settings
 # 条目占位符: {setting}, {state}, {setting.enabled}, {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: toggle_setting (别名 toggle-setting) / open: main / page: prev / page: next
+# 动作: call: toggle-setting / open: main / page: prev / page: next
 title: '<lang:ui.settings-title>'
 title-update: 0
 options:
@@ -46,7 +46,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: toggle_setting'
+      - 'call: toggle-setting'
   'X':
     display:
       material: BARRIER

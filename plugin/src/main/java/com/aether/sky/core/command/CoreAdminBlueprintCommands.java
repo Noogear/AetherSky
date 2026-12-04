@@ -310,7 +310,7 @@ final class CoreAdminBlueprintCommands {
             core.messages().send(p, "admin.schem-not-found", Placeholder.unparsed("file", name));
             return 1;
         }
-        SchematicPasteOptions opts = new SchematicPasteOptions(ignoreAir, copyEntities, copyBiomes, rotation);
+        SchematicPasteOptions opts = new SchematicPasteOptions(ignoreAir, copyEntities, copyBiomes, rotation, null, java.util.Map.of());
         core.schematicCapture().pasteAt(p.getUniqueId(), p.getLocation(), file.get(), opts).whenComplete((res, err) -> {
             if (err != null) {
                 core.messages().send(p, "admin.action-failed",

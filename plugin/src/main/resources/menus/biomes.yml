@@ -2,7 +2,7 @@
 # 数据源: sky:biomes (可选列表与图标映射见下方 extra 节点)
 # 条目占位符: {biome}, {biome_name}, {biome_material}, {cost}, {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: select_biome (别名 select-biome) / open: main / page: prev / page: next
+# 动作: call: select-biome / open: main / page: prev / page: next
 title: '<lang:ui.biome-title>'
 title-update: 0
 options:
@@ -38,7 +38,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: select_biome'
+      - 'call: select-biome'
   'X':
     display:
       material: BARRIER

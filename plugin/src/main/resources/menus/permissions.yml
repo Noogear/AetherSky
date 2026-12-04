@@ -3,7 +3,7 @@
 # 菜单占位符: {role}
 # 条目占位符: {permission}, {state}, {perm.state} (ALLOW / DENY / INHERIT), {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: toggle_permission (别名 toggle-permission) / call: switch-permission-role /
+# 动作: call: toggle-permission / call: switch-permission-role /
 #       open: main / page: prev / page: next
 title: '<lang:ui.permissions-title>'
 title-update: 0
@@ -48,7 +48,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: toggle_permission'
+      - 'call: toggle-permission'
   'X':
     display:
       material: BARRIER

@@ -141,7 +141,7 @@ class IslandLifecycleAndSafetyTest {
                 Map.of(World.Environment.NORMAL, "vip.schem"),
                 true, "aethersky.bp.vip", 500.0, 0, true,
                 0.0, 1.0, 0.0, 0.0f, 0.0f, true, null,
-                SchematicPasteOptions.DEFAULT, List.of()
+                SchematicPasteOptions.DEFAULT, List.of(), 0, 0, Map.of()
         );
         GameModeAddon gm = mock(GameModeAddon.class);
         when(gm.gameModeId()).thenReturn("classic");
@@ -299,7 +299,7 @@ class IslandLifecycleAndSafetyTest {
                 () -> engine, id -> gm, 2, new NoOpClusterSyncBus("test"),
                 () -> CoreConfig.IslandDefaultsSection.DEFAULTS,
                 () -> CoreConfig.PlayerLifecycleSection.DEFAULTS,
-                () -> new CoreConfig.CoopSection("roles/coop", 60, 1440, true, false, false, 10, true),
+                () -> new CoreConfig.CoopSection("roles/coop", 60, 1440, true, false, false, 10, true, false, 30),
                 null, worldManager, null
         );
 
@@ -422,7 +422,7 @@ class IslandLifecycleAndSafetyTest {
                 Map.of(World.Environment.NORMAL, "vip.schem"),
                 true, "aethersky.bp.vip", 0.0, 0, true,
                 0.0, 1.0, 0.0, 0.0f, 0.0f, true, null,
-                SchematicPasteOptions.DEFAULT, List.of()
+                SchematicPasteOptions.DEFAULT, List.of(), 0, 0, Map.of()
         );
         GameModeAddon gm = mock(GameModeAddon.class);
         when(gm.gameModeId()).thenReturn("classic");

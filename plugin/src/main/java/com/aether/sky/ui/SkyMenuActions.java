@@ -182,7 +182,7 @@ final class SkyMenuActions implements MenuModule {
             });
         });
 
-        registry.registerActionAliases(List.of("toggle_permission", "toggle-permission"), ctx -> {
+        registry.registerAction("toggle-permission", ctx -> {
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandPermission perm = ctx.require(SkyMenuKeys.PERMISSION);
             TriState cur = ctx.require(SkyMenuKeys.PERM_STATE);
@@ -243,7 +243,7 @@ final class SkyMenuActions implements MenuModule {
     }
 
     private void registerLocationAndBiomeActions(MenuRegistry registry) {
-        registry.registerActionAliases(List.of("select_biome", "select-biome"), ctx -> {
+        registry.registerAction("select-biome", ctx -> {
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Biome biome = ctx.require(SkyMenuKeys.BIOME);
             Player p = ctx.player();
@@ -399,7 +399,7 @@ final class SkyMenuActions implements MenuModule {
     }
 
     private void registerIslandSettingsAndSocialActions(MenuRegistry registry) {
-        registry.registerActionAliases(List.of("toggle_setting", "toggle-setting"), ctx -> {
+        registry.registerAction("toggle-setting", ctx -> {
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandSetting setting = ctx.require(SkyMenuKeys.SETTING);
             Boolean cur = ctx.require(SkyMenuKeys.SETTING_VALUE);

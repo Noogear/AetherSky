@@ -119,7 +119,8 @@ public abstract class GameModeAddon extends AetherAddon {
                     key, key, List.of(), "GRASS_BLOCK", -1, envMap,
                     false, null, 0.0, 0, true,
                     0.0, 1.0, 0.0, 0.0f, 0.0f, true, null,
-                    com.aether.sky.api.world.SchematicPasteOptions.DEFAULT, List.of()
+                    com.aether.sky.api.world.SchematicPasteOptions.DEFAULT, List.of(),
+                    0, 0, Map.of()
             ));
         }
         return Collections.unmodifiableMap(out);

@@ -40,68 +40,6 @@ public record BlueprintBundle(
         Map<World.Environment, Integer> dimensionHeights
 ) {
 
-    /**
-     * Convenience constructor without per-blueprint radius or dimension height overrides.
-     */
-    public BlueprintBundle(
-            String id,
-            String displayName,
-            List<String> description,
-            String icon,
-            int slot,
-            Map<World.Environment, String> schematics,
-            boolean requirePermission,
-            @Nullable String permission,
-            double cost,
-            int maxUses,
-            boolean previewEnabled,
-            double spawnOffsetX,
-            double spawnOffsetY,
-            double spawnOffsetZ,
-            float spawnYaw,
-            float spawnPitch,
-            boolean detectBedrockAnchor,
-            @Nullable String defaultBiome,
-            SchematicPasteOptions pasteOptions,
-            List<String> postPasteCommands
-    ) {
-        this(id, displayName, description, icon, slot, schematics, requirePermission, permission, cost, maxUses,
-                previewEnabled, spawnOffsetX, spawnOffsetY, spawnOffsetZ, spawnYaw, spawnPitch, detectBedrockAnchor,
-                defaultBiome, pasteOptions, postPasteCommands, 0, 0, Map.of());
-    }
-
-    /**
-     * Convenience constructor without per-dimension height overrides.
-     */
-    public BlueprintBundle(
-            String id,
-            String displayName,
-            List<String> description,
-            String icon,
-            int slot,
-            Map<World.Environment, String> schematics,
-            boolean requirePermission,
-            @Nullable String permission,
-            double cost,
-            int maxUses,
-            boolean previewEnabled,
-            double spawnOffsetX,
-            double spawnOffsetY,
-            double spawnOffsetZ,
-            float spawnYaw,
-            float spawnPitch,
-            boolean detectBedrockAnchor,
-            @Nullable String defaultBiome,
-            SchematicPasteOptions pasteOptions,
-            List<String> postPasteCommands,
-            int initialRadius,
-            int maxRadius
-    ) {
-        this(id, displayName, description, icon, slot, schematics, requirePermission, permission, cost, maxUses,
-                previewEnabled, spawnOffsetX, spawnOffsetY, spawnOffsetZ, spawnYaw, spawnPitch, detectBedrockAnchor,
-                defaultBiome, pasteOptions, postPasteCommands, initialRadius, maxRadius, Map.of());
-    }
-
     public BlueprintBundle {
         initialRadius = Math.max(0, initialRadius);
         maxRadius = Math.max(0, maxRadius);
@@ -154,7 +92,10 @@ public record BlueprintBundle(
                 true,
                 null,
                 SchematicPasteOptions.DEFAULT,
-                List.of()
+                List.of(),
+                0,
+                0,
+                Map.of()
         );
     }
 

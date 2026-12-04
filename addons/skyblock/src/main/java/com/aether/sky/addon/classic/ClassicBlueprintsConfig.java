@@ -263,7 +263,7 @@ public record ClassicBlueprintsConfig(
                     spawnPitch,
                     detectBedrockAnchor,
                     defaultBiome,
-                    new SchematicPasteOptions(ignoreAir, copyEntities, copyBiomes, rotation),
+                    new SchematicPasteOptions(ignoreAir, copyEntities, copyBiomes, rotation, null, Map.of()),
                     postPasteCommands != null ? postPasteCommands : List.of(),
                     initialRadius,
                     maxRadius,

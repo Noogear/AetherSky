@@ -859,7 +859,9 @@ public final class IslandManagerImpl implements IslandManager {
                         cfg.defaultIgnoreAir(),
                         cfg.defaultCopyEntities(),
                         cfg.defaultCopyBiomes(),
-                        cfg.defaultRotationDegrees()
+                        cfg.defaultRotationDegrees(),
+                        null,
+                        Map.of()
                 );
         String ownerName = memberOps.resolveName(island.owner());
         String actorName = memberOps.resolveName(actorId);

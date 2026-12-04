@@ -1,5 +1,11 @@
 prefix: "<gradient:#38bdf8:#60a5fa>AetherSky</gradient> <dark_gray>»</dark_gray> "
 
+gui:
+  back: "<yellow>Back"
+  close: "<red>Close"
+  prev-page: "<yellow>Previous <gray>({current}/{total})"
+  next-page: "<yellow>Next <gray>({current}/{total})"
+
 protection:
   denied: "<red>You do not have permission (<yellow><flag></yellow>) on this island."
   visitor-banned: "<red>You are banned from visiting this island."
