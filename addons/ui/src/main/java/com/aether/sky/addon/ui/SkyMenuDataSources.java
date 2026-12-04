@@ -25,9 +25,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.block.Biome;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -105,10 +103,6 @@ final class SkyMenuDataSources implements MenuModule {
         registry.registerDataSource("sky:homes", MenuDataSource.ofList(
                 (viewer, session) -> loadHomes(session.get(SkyMenuKeys.ISLAND)),
                 this::projectHome
-        ));
-        registry.registerDataSource("sky:biomes", MenuDataSource.ofList(
-                (viewer, session) -> SkyMenuKeys.resolveConfiguredBiomes(ui.menuSpec("biomes")),
-                this::projectBiome
         ));
         registry.registerDataSource("sky:coops", MenuDataSource.ofList(
                 (viewer, session) -> loadActiveCoops(session.get(SkyMenuKeys.ISLAND)),
@@ -419,35 +413,6 @@ final class SkyMenuDataSources implements MenuModule {
                 .var("y", (int) Math.floor(pt.y()))
                 .var("z", (int) Math.floor(pt.z()))
                 .loreVar("home.action_lore", actionLore)
-                .build();
-    }
-
-    private EntryData projectBiome(Player viewer, MenuSession parent, Biome biome) {
-        Island island = parent.get(SkyMenuKeys.ISLAND);
-        boolean canEdit = Boolean.TRUE.equals(parent.get(SkyMenuKeys.CAN_EDIT));
-        String biomeKey = biome.getKey().getKey();
-        Material biomeIcon = SkyMenuKeys.resolveBiomeIcon(ui.menuSpec("biomes"), biome);
-        List<ActionHintRegistry.ActionHint> hints = ui.provider.actionHints().collect(
-                new ActionHintRegistry.ActionContext(ActionHintRegistry.SET_BIOME, viewer, island, ui.resolveGameMode(island), Map.of("biome", biomeKey))
-        );
-        String cost = ui.formatMoney(0.0);
-        for (ActionHintRegistry.ActionHint h : hints) {
-            if (h.formattedCost() != null && !h.formattedCost().isBlank()) {
-                cost = h.formattedCost();
-                break;
-            }
-            if (h.monetaryCost() != null && h.monetaryCost() > 0.0) {
-                cost = ui.formatMoney(h.monetaryCost());
-                break;
-            }
-        }
-        return EntryData.builder(parent)
-                .attr(SkyMenuKeys.BIOME, biome)
-                .var("biome", biomeKey)
-                .var("biome_name", biomeKey)
-                .var("biome_material", biomeIcon.name())
-                .var("cost", cost)
-                .componentVar("edit_hint", ui.msg(viewer, canEdit ? "ui.lore-click-biome" : "ui.lore-read-only"))
                 .build();
     }
 

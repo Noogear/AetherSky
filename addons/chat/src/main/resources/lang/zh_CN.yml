@@ -2,7 +2,6 @@ chat:
   enabled: "<aqua>空岛队伍聊天模式已开启。"
   disabled: "<yellow>空岛队伍聊天模式已关闭。"
   no-island: "<red>你尚未加入任何空岛。"
-  player-only: "<red>该指令只能由在线玩家在游戏内执行。"
   spy-enabled: "<aqua>空岛队伍聊天监控已开启。"
   spy-disabled: "<gray>空岛队伍聊天监控已关闭。"
   team-format: "<aqua>[空岛频道]</aqua> <white><player></white><gray>:</gray> <white><message>"

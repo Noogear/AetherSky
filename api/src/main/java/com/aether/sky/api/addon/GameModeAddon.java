@@ -37,6 +37,76 @@ public abstract class GameModeAddon extends AetherAddon {
     }
 
     /**
+     * Command description shown in {@code /help} for {@link #primaryCommand()}.
+     */
+    public String commandDescription() {
+        return "AetherSky " + gameModeId() + " island command";
+    }
+
+    /**
+     * Default maximum total team size (including the island owner) before quota overrides; {@code <= 0} disables the cap.
+     */
+    public int maxMembers() {
+        return 8;
+    }
+
+    /**
+     * Default maximum number of island homes before quota overrides; {@code <= 0} disables the cap.
+     */
+    public int maxHomes() {
+        return 5;
+    }
+
+    /**
+     * Default expiration time in seconds for pending island invitations.
+     */
+    public int inviteExpireSeconds() {
+        return 60;
+    }
+
+    /**
+     * Cooldown in seconds between island creations per player ({@code <= 0} disables cooldown).
+     */
+    public int createCooldownSeconds() {
+        return 0;
+    }
+
+    /**
+     * Cooldown in seconds between island resets per player ({@code <= 0} disables cooldown).
+     */
+    public int resetCooldownSeconds() {
+        return 0;
+    }
+
+    /**
+     * Whether to automatically teleport the owner to their newly created island.
+     */
+    public boolean teleportOnCreate() {
+        return true;
+    }
+
+    /**
+     * Whether to automatically teleport the actor back to the island after resetting it.
+     */
+    public boolean teleportOnReset() {
+        return true;
+    }
+
+    /**
+     * Whether to automatically teleport a player to the island upon accepting an invite.
+     */
+    public boolean teleportOnAccept() {
+        return true;
+    }
+
+    /**
+     * Whether players may pick a different blueprint when resetting their island.
+     */
+    public boolean allowBlueprintChoiceOnReset() {
+        return true;
+    }
+
+    /**
      * Whether Core should automatically register the standard player command skeleton
      * ({@code create}, {@code home}, {@code invite}, {@code coop}, {@code help}, etc.) under
      * {@link #primaryCommand()} using {@link com.aether.sky.api.command.IslandCommandRegistry}.

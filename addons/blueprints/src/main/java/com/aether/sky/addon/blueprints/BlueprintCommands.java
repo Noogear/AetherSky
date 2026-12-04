@@ -94,7 +94,7 @@ final class BlueprintCommands {
                         .executes(c -> {
                             Player p = (Player) c.getSource().getSender();
                             if (!gm.openBlueprintManager(p)) {
-                                messages.send(p, "blueprint.manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
+                                messages.send(p, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
                                 return 0;
                             }
                             return 1;

@@ -3,11 +3,8 @@ package com.aether.sky.core.island;
 import com.aether.extension.OperationResult;
 import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.addon.GameModeAddon;
-import com.aether.sky.api.audit.AuditAction;
-import com.aether.sky.api.event.IslandBiomeChangeEvent;
 import com.aether.sky.api.event.IslandHomeChangeEvent;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
-import com.aether.sky.api.event.IslandPreBiomeChangeEvent;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
 import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
 import com.aether.sky.api.event.IslandRadiusChangeEvent;
@@ -23,7 +20,6 @@ import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,8 +33,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Pure core {@link IslandGeometryService} managing homes, protection radii, biomes, lazy dimension pasting,
- * identity labels, and activity tracking with zero economy/blueprint hardcoding.
+ * Pure core {@link IslandGeometryService} managing homes, protection radii, lazy dimension pasting,
+ * identity labels, and activity tracking with zero economy/blueprint/biome hardcoding.
  */
 public final class IslandGeometryServiceImpl implements IslandGeometryService {
 
@@ -49,12 +45,34 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
     }
 
     @Override
-    public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId) {
+    public CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId, boolean adminBypass) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
         UUID opId = UUID.randomUUID();
         Optional<IslandPoint> prevHome = impl.geometry().home(name);
+        if (!adminBypass && prevHome.isEmpty()
+                && !"default".equalsIgnoreCase(name) && !"visit".equalsIgnoreCase(name)) {
+            GameModeAddon gm = state.gameModeLookup.apply(impl.gameModeId());
+            int defaultMaxHomes = gm != null ? gm.maxHomes() : 0;
+            Player quotaTarget = null;
+            if (Bukkit.getServer() != null) {
+                quotaTarget = actorId != null ? Bukkit.getPlayer(actorId) : Bukkit.getPlayer(impl.owner());
+                if (quotaTarget == null) {
+                    quotaTarget = Bukkit.getPlayer(impl.owner());
+                }
+            }
+            int maxHomes = state.quotaResolver.resolveQuota(quotaTarget, impl, "homes", defaultMaxHomes);
+            long countedHomes = impl.geometry().homes().keySet().stream()
+                    .filter(k -> !"visit".equalsIgnoreCase(k))
+                    .count();
+            if (maxHomes > 0 && countedHomes >= maxHomes) {
+                OperationResult<Void> fail = OperationResult.fail(SkyErrorCodes.MAX_HOMES_REACHED,
+                        Map.of("max", String.valueOf(maxHomes)));
+                state.traceOperationDenied(actorId != null ? actorId : impl.owner(), "sethome", fail);
+                return CompletableFuture.failedFuture(new IslandOperationException(fail));
+            }
+        }
         IslandPreHomeSetEvent pre = new IslandPreHomeSetEvent(
-                opId, impl, name, point, actorId, PaperRuntime.isCurrentThreadAsync());
+                opId, impl, name, point, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
             OperationResult<Void> cancelled = pre.toCancelledResult();
@@ -133,7 +151,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
     }
 
     @Override
-    public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) {
+    public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId, boolean adminBypass) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
         int oldRadius = impl.geometry().protectionRadius();
         RadiusBounds bounds = radiusBounds(impl);
@@ -143,7 +161,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         }
         UUID opId = UUID.randomUUID();
         IslandPreRadiusChangeEvent pre = new IslandPreRadiusChangeEvent(
-                opId, impl, oldRadius, newRadius, actorId, PaperRuntime.isCurrentThreadAsync());
+                opId, impl, oldRadius, newRadius, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
             OperationResult<Void> cancelled = pre.toCancelledResult();
@@ -193,9 +211,11 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                                 err, pre.attributes());
                     } else {
                         state.syncBus.publishIslandUpdate(impl.id());
-                        CoreConfig.FeedbackSection fb = state.feedback();
-                        state.playPlayerFeedback(actorId != null ? actorId : impl.owner(),
-                                fb.radiusChangeSound(), fb.radiusChangeParticle());
+                        if (!adminBypass || actorId != null) {
+                            CoreConfig.FeedbackSection fb = state.feedback();
+                            state.playPlayerFeedback(actorId != null ? actorId : impl.owner(),
+                                    fb.radiusChangeSound(), fb.radiusChangeParticle());
+                        }
                     }
                 });
     }
@@ -224,55 +244,6 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         }
         state.syncBus.publishIslandUpdate(impl.id());
         return state.storage.updateRadii(impl.id(), impl.geometry().protectionRadius(), impl.geometry().maxRadius());
-    }
-
-    @Override
-    public CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment, @Nullable UUID actorId) {
-        IslandImpl impl = IslandCoreState.requireImpl(island);
-        String worldName = (environment == World.Environment.NORMAL || state.worldManager == null)
-                ? impl.geometry().primaryWorld()
-                : state.worldManager.worldForGameMode(impl.gameModeId(), environment).orElse(null);
-        if (worldName == null) {
-            return CompletableFuture.failedFuture(new IllegalStateException("Dimension world not configured: " + environment));
-        }
-        World world = Bukkit.getWorld(worldName);
-        if (world == null) {
-            return CompletableFuture.failedFuture(new IllegalStateException("World not loaded: " + worldName));
-        }
-        UUID effectiveActor = actorId != null ? actorId : impl.owner();
-        UUID opId = UUID.randomUUID();
-        IslandPreBiomeChangeEvent pre = new IslandPreBiomeChangeEvent(
-                opId, impl, biome, environment, effectiveActor, PaperRuntime.isCurrentThreadAsync());
-        PaperRuntime.callEvent(pre);
-        if (pre.isCancelled()) {
-            OperationResult<Void> cancelled = pre.toCancelledResult();
-            state.traceOperationDenied(effectiveActor, "set-biome", cancelled);
-            return CompletableFuture.failedFuture(new IslandOperationException(cancelled));
-        }
-        Biome effectiveBiome = pre.biome();
-        IslandBiomeChangeEvent biomeEvent = new IslandBiomeChangeEvent(
-                impl, effectiveBiome, effectiveActor, PaperRuntime.isCurrentThreadAsync());
-        PaperRuntime.callEvent(biomeEvent);
-        if (biomeEvent.isCancelled()) {
-            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_BIOME,
-                    impl, effectiveActor, SkyErrorCodes.CANCELLED, null, pre.attributes());
-            return CompletableFuture.completedFuture(null);
-        }
-        return state.worldEditSupplier.get().setBiome(
-                world,
-                impl.geometry().minBlockX(), impl.geometry().maxBlockX(),
-                impl.geometry().minBlockZ(), impl.geometry().maxBlockZ(),
-                effectiveBiome
-        ).whenComplete((v, err) -> {
-            if (err != null) {
-                state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_BIOME,
-                        impl, effectiveActor, SkyErrorCodes.INTERNAL_ERROR, err, pre.attributes());
-            } else {
-                state.recordAudit(impl.id(), AuditAction.BIOME_CHANGE, effectiveActor, null, effectiveBiome.key().value());
-                CoreConfig.FeedbackSection fb = state.feedback();
-                state.playPlayerFeedback(effectiveActor, fb.biomeChangeSound(), fb.biomeChangeParticle());
-            }
-        });
     }
 
     @Override

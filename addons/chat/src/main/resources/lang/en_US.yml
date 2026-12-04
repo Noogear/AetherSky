@@ -2,7 +2,6 @@ chat:
   enabled: "<aqua>Team chat mode ENABLED."
   disabled: "<yellow>Team chat mode DISABLED."
   no-island: "<red>You do not belong to an island."
-  player-only: "<red>Only players can toggle team chat spy."
   spy-enabled: "<aqua>Team chat spy ENABLED."
   spy-disabled: "<gray>Team chat spy DISABLED."
   team-format: "<aqua>[Team Chat]</aqua> <white><player></white><gray>:</gray> <white><message>"

@@ -32,14 +32,9 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.registry.RegistryAccess;
-import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
-import org.bukkit.NamespacedKey;
-import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -74,19 +69,6 @@ public final class CoreIslandPlayerCommands {
         List<AutoCloseable> handles = new ArrayList<>();
         SuggestionProvider<CommandSourceStack> onlineSug = (c, b) -> Suggest.onlinePlayers(b);
         SuggestionProvider<CommandSourceStack> colorSug = (c, b) -> Suggest.enumValues(BorderColor.values(), b);
-        SuggestionProvider<CommandSourceStack> biomeSug = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            try {
-                for (Biome biome : RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME)) {
-                    String k = biome.key().value();
-                    if (k.startsWith(rem)) {
-                        b.suggest(k);
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-            return b.buildFuture();
-        };
 
         handles.add(attach(registry, "panel", "panel", "cmd.panel", "aethersky.island.panel", "island", gm ->
                 Commands.literal("panel").requires(perm("aethersky.island.panel"))
@@ -153,6 +135,11 @@ public final class CoreIslandPlayerCommands {
                         .then(Commands.literal("gui").executes(ctx -> openResetMenu(api, gm, ctx.getSource().getSender())))
                         .then(Commands.argument("blueprint", StringArgumentType.word())
                                 .executes(ctx -> {
+                                    if (!gm.allowBlueprintChoiceOnReset()
+                                            && (!(ctx.getSource().getSender() instanceof Player p) || !api.isBypassing(p))) {
+                                        send(api, ctx.getSource().getSender(), "error.reset-blueprint-choice-disabled");
+                                        return 0;
+                                    }
                                     String bp = StringArgumentType.getString(ctx, "blueprint");
                                     return confirmOrRun(api, registry, ctx.getSource().getSender(),
                                             gm.primaryCommand() + " reset " + bp, "command.confirm-reset",
@@ -176,13 +163,6 @@ public final class CoreIslandPlayerCommands {
                         .then(Commands.argument("description", StringArgumentType.greedyString())
                                 .executes(ctx -> setIslandDesc(api, gm, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "description"))))));
-
-        handles.add(attach(registry, "biome", "biome [biome]", "cmd.biome", "aethersky.island.biome", "island", gm ->
-                Commands.literal("biome").requires(perm("aethersky.island.biome"))
-                        .executes(ctx -> openBiomeMenu(api, gm, ctx.getSource().getSender()))
-                        .then(Commands.argument("biome", StringArgumentType.word()).suggests(biomeSug)
-                                .executes(ctx -> setBiome(api, gm, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "biome"))))));
 
         handles.add(attach(registry, "radius", "radius [gui|info|<size>]", "cmd.radius", "aethersky.island.radius", "island", gm ->
                 Commands.literal("radius").requires(perm("aethersky.island.radius"))
@@ -354,11 +334,15 @@ public final class CoreIslandPlayerCommands {
         if (label == null || label.isBlank()) {
             return null;
         }
+        String desc = gameMode.commandDescription();
+        if (desc == null || desc.isBlank()) {
+            desc = "AetherSky " + gameMode.gameModeId() + " island command";
+        }
         return registry.defineGameModeRoot(
                 gameMode,
                 () -> Commands.literal(label.trim())
                         .executes(ctx -> handleRootExecution(api, gameMode, ctx.getSource().getSender())),
-                "AetherSky " + gameMode.gameModeId() + " island command",
+                desc,
                 gameMode.commandAliases()
         );
     }
@@ -459,7 +443,10 @@ public final class CoreIslandPlayerCommands {
     private static int createIsland(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, @Nullable String blueprint) {
         Player p = requirePlayer(api, sender);
         if (p == null) return 0;
-        api.lifecycle().createIsland(IslandCreateRequest.of(p.getUniqueId(), gm, blueprint))
+        IslandCreateRequest req = api.isBypassing(p)
+                ? IslandCreateRequest.admin(p.getUniqueId(), gm, blueprint)
+                : IslandCreateRequest.of(p.getUniqueId(), gm, blueprint);
+        api.lifecycle().createIsland(req)
                 .whenComplete((res, err) -> {
                     if (err != null) {
                         sendOperationFailure(api, p, "player-cmd.create-failed", err);
@@ -470,7 +457,8 @@ public final class CoreIslandPlayerCommands {
                         return;
                     }
                     Island created = res.value();
-                    if (created != null) {
+                    send(api, p, "player-cmd.created");
+                    if (created != null && gm.teleportOnCreate()) {
                         api.teleports().teleportToIsland(p, created, "default");
                     }
                 });
@@ -496,7 +484,7 @@ public final class CoreIslandPlayerCommands {
             send(api, p, "player-cmd.home-outside");
             return 0;
         }
-        api.geometry().setHome(island, homeName, IslandPoint.of(p.getLocation()), p.getUniqueId())
+        api.geometry().setHome(island, homeName, IslandPoint.of(p.getLocation()), p.getUniqueId(), api.isBypassing(p))
                 .whenComplete((v, err) -> {
                     if (err != null) {
                         sendOperationFailure(api, p, "player-cmd.home-set-failed", err);
@@ -572,14 +560,20 @@ public final class CoreIslandPlayerCommands {
             send(api, p, "player-cmd.reset-owner-only");
             return 0;
         }
-        api.lifecycle().resetIsland(IslandResetRequest.of(own.get(), p, blueprint))
+        IslandResetRequest req = api.isBypassing(p)
+                ? IslandResetRequest.admin(own.get(), p, blueprint)
+                : IslandResetRequest.of(own.get(), p, blueprint);
+        api.lifecycle().resetIsland(req)
                 .whenComplete((res, err) -> {
                     if (err != null) {
                         sendOperationFailure(api, p, "player-cmd.reset-failed", err);
                     } else if (res.isFailure()) {
                         sendOperationFailure(api, p, res);
                     } else {
-                        api.teleports().teleportToIsland(p, own.get(), "default");
+                        send(api, p, "player-cmd.reset-done");
+                        if (gm.teleportOnReset()) {
+                            api.teleports().teleportToIsland(p, own.get(), "default");
+                        }
                     }
                 });
         return 1;
@@ -633,35 +627,6 @@ public final class CoreIslandPlayerCommands {
         }
         api.geometry().setDescription(own.get(), safe.text().raw())
                 .thenRun(() -> send(api, p, "player-cmd.description-updated"));
-        return 1;
-    }
-
-    private static int openBiomeMenu(AetherSkyProvider api, GameModeAddon gm, CommandSender sender) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
-        Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
-        if (own.isEmpty()) return 0;
-        if (api.ui().isAvailable()) {
-            api.ui().openBiomeMenu(p, own.get());
-        } else {
-            send(api, p, "player-cmd.biome-usage", "root", gm.primaryCommand());
-        }
-        return 1;
-    }
-
-    private static int setBiome(AetherSkyProvider api, GameModeAddon gm, CommandSender sender, String rawBiome) {
-        Player p = requirePlayer(api, sender);
-        if (p == null) return 0;
-        Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_SETTINGS);
-        if (own.isEmpty()) return 0;
-        NamespacedKey key = NamespacedKey.fromString(rawBiome.trim().toLowerCase(Locale.ROOT));
-        Biome biome = key != null ? RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key) : null;
-        if (biome == null) {
-            send(api, p, "player-cmd.biome-unknown", "biome", rawBiome);
-            return 0;
-        }
-        api.geometry().setBiome(own.get(), biome, World.Environment.NORMAL, p.getUniqueId())
-                .thenRun(() -> send(api, p, "player-cmd.biome-updated", "biome", key.value()));
         return 1;
     }
 
@@ -788,7 +753,8 @@ public final class CoreIslandPlayerCommands {
             return 0;
         }
         OperationResult<IslandInvite> res = api.invites().sendInvite(
-                own.get(), p.getUniqueId(), target.getUniqueId(), Duration.ofSeconds(60));
+                own.get(), p.getUniqueId(), target.getUniqueId(),
+                Duration.ofSeconds(Math.max(1, gm.inviteExpireSeconds())));
         if (res.isFailure()) {
             sendOperationFailure(api, p, res);
             return 0;
@@ -808,7 +774,9 @@ public final class CoreIslandPlayerCommands {
                 sendOperationFailure(api, p, res);
             } else if (res.value() != null) {
                 send(api, p, "player-cmd.invite-accepted");
-                api.teleports().teleportToIsland(p, res.value(), "default");
+                if (gm.teleportOnAccept()) {
+                    api.teleports().teleportToIsland(p, res.value(), "default");
+                }
             }
         });
         return 1;

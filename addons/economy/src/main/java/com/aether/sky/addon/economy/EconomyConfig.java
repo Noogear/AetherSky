@@ -18,7 +18,7 @@ public record EconomyConfig(
         @Comment({"Enable Vault economy charges when Vault and an economy provider are present."})
         @Default("true") boolean enabled,
 
-        @Comment({"Who pays for paid island operations (setHome, setWarp, setBiome, expandRadius, reset): ACTOR or OWNER."})
+        @Comment({"Who pays for paid core island operations (setHome, expandRadius, reset): ACTOR or OWNER."})
         @Default("ACTOR") ChargeTarget chargeTarget,
 
         @Comment({"Base cost to create a new island (added on top of blueprint bundle cost)."})
@@ -29,17 +29,9 @@ public record EconomyConfig(
         @Range(min = 0, max = 1_000_000_000)
         @Default("0.0") double resetIslandCost,
 
-        @Comment({"Cost to change an island biome."})
-        @Range(min = 0, max = 1_000_000_000)
-        @Default("0.0") double changeBiomeCost,
-
         @Comment({"Cost per block when expanding island protection radius."})
         @Range(min = 0, max = 1_000_000_000)
         @Default("0.0") double expandRadiusCostPerBlock,
-
-        @Comment({"Cost to create a new island warp."})
-        @Range(min = 0, max = 1_000_000_000)
-        @Default("0.0") double createWarpCost,
 
         @Comment({"Cost to create a new named home (beyond default)."})
         @Range(min = 0, max = 1_000_000_000)
@@ -67,8 +59,6 @@ public record EconomyConfig(
     public static final EconomyConfig DEFAULTS = new EconomyConfig(
             true,
             ChargeTarget.ACTOR,
-            0.0,
-            0.0,
             0.0,
             0.0,
             0.0,

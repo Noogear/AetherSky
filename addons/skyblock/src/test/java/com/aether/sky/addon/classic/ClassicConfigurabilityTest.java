@@ -89,7 +89,7 @@ class ClassicConfigurabilityTest {
     }
 
     @Test
-    void classicLangSupportsCommandPlaceholderTriStateButtonsAndDurationUnits(@TempDir Path tempDir) {
+    void classicLangRendersBlueprintEditorAndPreviewPlaceholders(@TempDir Path tempDir) {
         ConfigManager manager = ConfigManager.builder()
                 .format(YamlFormat.create())
                 .codecs(PaperCodecs::registerDefaults)
@@ -102,26 +102,25 @@ class ClassicConfigurabilityTest {
                 .load();
 
         for (Locale loc : List.of(Locale.US, Locale.SIMPLIFIED_CHINESE)) {
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.allow"));
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.allow-active"));
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.deny"));
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.deny-active"));
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.inherit"));
-            assertTrue(bundle.hasKey(loc, "common.tri-btn.inherit-active"));
+            assertTrue(bundle.hasKey(loc, "preview.unavailable"));
+            assertTrue(bundle.hasKey(loc, "preview.no-permission"));
+            assertTrue(bundle.hasKey(loc, "blueprint-editor.badge-true"));
+            assertTrue(bundle.hasKey(loc, "blueprint-editor.badge-false"));
 
-            String noIsland = PlainTextComponentSerializer.plainText().serialize(
-                    bundle.render(loc, "root.no-island", Placeholder.unparsed("command", "sb")));
-            assertFalse(noIsland.contains("<command>"));
+            String noPerm = PlainTextComponentSerializer.plainText().serialize(
+                    bundle.render(loc, "preview.no-permission", Placeholder.unparsed("permission", "aethersky.bp.vip")));
+            assertTrue(noPerm.contains("aethersky.bp.vip"), "Expected permission placeholder in: " + noPerm);
 
-            String already = PlainTextComponentSerializer.plainText().serialize(
-                    bundle.render(loc, "create.already-has-island", Placeholder.unparsed("command", "sb")));
-            assertTrue(already.contains("/sb home"), "Expected /sb home in: " + already);
+            String promptBody = PlainTextComponentSerializer.plainText().serialize(
+                    bundle.render(loc, "blueprint-editor.prompt-body",
+                            Placeholder.unparsed("bundle", "default"),
+                            Placeholder.unparsed("field", "cost")));
+            assertTrue(promptBody.contains("default.cost"), "Expected bundle.field in: " + promptBody);
 
-            String unitHours = PlainTextComponentSerializer.plainText().serialize(
-                    bundle.render(loc, "common.unit-hours-minutes",
-                            Placeholder.unparsed("hours", "2"),
-                            Placeholder.unparsed("minutes", "15")));
-            assertTrue(unitHours.contains("2") && unitHours.contains("15"));
+            String deleteBody = PlainTextComponentSerializer.plainText().serialize(
+                    bundle.render(loc, "blueprint-gui.confirm-delete-body",
+                            Placeholder.unparsed("id", "desert")));
+            assertTrue(deleteBody.contains("desert"), "Expected bundle id in: " + deleteBody);
         }
     }
 
@@ -216,5 +215,55 @@ class ClassicConfigurabilityTest {
         when(admin.hasPermission("aethersky.admin")).thenReturn(true);
         assertTrue(integration.openList(admin));
         verify(mount).openMenu(eq("blueprint-manager"), eq(admin), anyMap(), anyMap());
+    }
+
+    @Test
+    void classicAddonExposesAllConfiguredGameModePolicies(@TempDir Path tempDir) throws Exception {
+        ConfigManager manager = ConfigManager.builder()
+                .format(YamlFormat.create())
+                .codecs(PaperCodecs::registerDefaults)
+                .syncMode(SyncMode.PATCH_MISSING)
+                .build();
+
+        Files.writeString(tempDir.resolve("config.yml"), """
+                config-version: 2
+                max-members: 12
+                max-homes: 9
+                invite-expire-seconds: 45
+                create-cooldown-seconds: 120
+                reset-cooldown-seconds: 240
+                teleport-on-create: false
+                teleport-on-reset: false
+                teleport-on-accept: false
+                command-description: "Custom Skyblock Help"
+                reset-allow-blueprint-choice: false
+                """);
+
+        MessageBundle coreMessages = MessageBundle.builder(manager, tempDir.resolve("core-lang"))
+                .defaultLocale(Locale.US)
+                .load();
+        AetherSkyProvider api = mock(AetherSkyProvider.class);
+        when(api.messages()).thenReturn(coreMessages);
+
+        AddonContext ctx = mock(AddonContext.class);
+        when(ctx.api()).thenReturn(api);
+        when(ctx.configManager()).thenReturn(manager);
+        when(ctx.dataFolder()).thenReturn(tempDir);
+        when(ctx.resources()).thenReturn(ResourceProvider.fromClassLoader(ClassicSkyblockAddon.class.getClassLoader()));
+        when(ctx.logger()).thenReturn(mock(net.kyori.adventure.text.logger.slf4j.ComponentLogger.class));
+
+        ClassicSkyblockAddon addon = new ClassicSkyblockAddon();
+        addon.onLoad(ctx);
+
+        assertEquals(12, addon.maxMembers());
+        assertEquals(9, addon.maxHomes());
+        assertEquals(45, addon.inviteExpireSeconds());
+        assertEquals(120, addon.createCooldownSeconds());
+        assertEquals(240, addon.resetCooldownSeconds());
+        assertFalse(addon.teleportOnCreate());
+        assertFalse(addon.teleportOnReset());
+        assertFalse(addon.teleportOnAccept());
+        assertEquals("Custom Skyblock Help", addon.commandDescription());
+        assertFalse(addon.allowBlueprintChoiceOnReset());
     }
 }

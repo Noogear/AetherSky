@@ -33,6 +33,8 @@ public final class SkyErrorCodes {
     public static final ErrorCode BLUEPRINT_NOT_FOUND = ErrorCode.of(NS, "blueprint_not_found");
     public static final ErrorCode BLUEPRINT_NO_PERMISSION = ErrorCode.of(NS, "blueprint_no_permission");
     public static final ErrorCode BLUEPRINT_MAX_USES = ErrorCode.of(NS, "blueprint_max_uses");
+    public static final ErrorCode RESET_BLUEPRINT_CHOICE_DISABLED = ErrorCode.of(NS, "reset_blueprint_choice_disabled");
+    public static final ErrorCode COOLDOWN_ACTIVE = ErrorCode.of(NS, "cooldown_active");
     public static final ErrorCode MAX_RESETS_EXCEEDED = ErrorCode.of(NS, "max_resets_exceeded");
     public static final ErrorCode CLUSTER_LOCK_BUSY = ErrorCode.of(NS, "cluster_lock_busy");
     public static final ErrorCode PASTE_FAILED = ErrorCode.of(NS, "paste_failed");

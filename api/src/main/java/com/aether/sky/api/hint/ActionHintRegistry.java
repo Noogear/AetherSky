@@ -24,7 +24,6 @@ public interface ActionHintRegistry {
     NamespacedKey CREATE_ISLAND = new NamespacedKey("aethersky", "create_island");
     NamespacedKey RESET_ISLAND = new NamespacedKey("aethersky", "reset_island");
     NamespacedKey EXPAND_RADIUS = new NamespacedKey("aethersky", "expand_radius");
-    NamespacedKey SET_BIOME = new NamespacedKey("aethersky", "set_biome");
     NamespacedKey SET_HOME = new NamespacedKey("aethersky", "set_home");
     NamespacedKey SET_WARP = new NamespacedKey("aethersky", "set_warp");
     NamespacedKey VOID_RESCUE = new NamespacedKey("aethersky", "void_rescue");

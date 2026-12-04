@@ -1,0 +1,195 @@
+# AS-Biomes 生物群系管理菜单
+# 数据源: biomes:catalog
+# 窗口占位符: {scope.island}, {scope.chunk}, {scope.range}, {range.radius}, {range.diameter}, {range.max},
+#             {island.diameter}, {chunk.x}, {chunk.z}, {biome.dimension}, {biome.here}, {biome.recorded},
+#             {biome.backend}, {biome.cooldown}
+# 条目占位符: {biome.key}, {biome.material}, {biome.is_current}, {biome.locked}, {biome.name}, {biome.lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: biomes:mode-island / biomes:mode-chunk / biomes:mode-range / biomes:range-input / biomes:apply / biomes:back-main
+title: '<lang:as_biomes:biomes.ui-title>'
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
+layout:
+- '#I#C#R#S#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'I':
+    icons:
+    - condition: '{scope.island} == true'
+      display:
+        material: GRASS_BLOCK
+        glow: true
+        name: '<lang:as_biomes:biomes.ui-btn-island>'
+        lore:
+        - '<lang:as_biomes:biomes.ui-lore-island-1>'
+        - '<lang:as_biomes:biomes.ui-lore-island-2>'
+        - '<lang:as_biomes:biomes.ui-scope-active>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: biomes:mode-island'
+    display:
+      material: GRASS_BLOCK
+      name: '<lang:as_biomes:biomes.ui-btn-island>'
+      lore:
+      - '<lang:as_biomes:biomes.ui-lore-island-1>'
+      - '<lang:as_biomes:biomes.ui-lore-island-2>'
+      - '<lang:as_biomes:biomes.ui-scope-click>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:mode-island'
+  'C':
+    icons:
+    - condition: '{scope.chunk} == true'
+      display:
+        material: FILLED_MAP
+        glow: true
+        name: '<lang:as_biomes:biomes.ui-btn-chunk>'
+        lore:
+        - '<lang:as_biomes:biomes.ui-lore-chunk-1>'
+        - '<lang:as_biomes:biomes.ui-lore-chunk-2>'
+        - '<lang:as_biomes:biomes.ui-scope-active>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: biomes:mode-chunk'
+    display:
+      material: MAP
+      name: '<lang:as_biomes:biomes.ui-btn-chunk>'
+      lore:
+      - '<lang:as_biomes:biomes.ui-lore-chunk-1>'
+      - '<lang:as_biomes:biomes.ui-lore-chunk-2>'
+      - '<lang:as_biomes:biomes.ui-scope-click>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:mode-chunk'
+  'R':
+    icons:
+    - condition: '{scope.range} == true'
+      display:
+        material: RECOVERY_COMPASS
+        glow: true
+        name: '<lang:as_biomes:biomes.ui-btn-range>'
+        lore:
+        - '<lang:as_biomes:biomes.ui-lore-range-1>'
+        - '<lang:as_biomes:biomes.ui-lore-range-2>'
+        - '<lang:as_biomes:biomes.ui-lore-range-3>'
+        - '<lang:as_biomes:biomes.ui-scope-active>'
+      actions:
+        left:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: biomes:mode-range'
+        right:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: biomes:range-input'
+    display:
+      material: COMPASS
+      name: '<lang:as_biomes:biomes.ui-btn-range>'
+      lore:
+      - '<lang:as_biomes:biomes.ui-lore-range-1>'
+      - '<lang:as_biomes:biomes.ui-lore-range-2>'
+      - '<lang:as_biomes:biomes.ui-lore-range-3>'
+      - '<lang:as_biomes:biomes.ui-scope-click>'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:mode-range'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:range-input'
+  'S':
+    display:
+      material: SPYGLASS
+      name: '<lang:as_biomes:biomes.ui-btn-info>'
+      lore:
+      - '<lang:as_biomes:biomes.ui-lore-info-dim>'
+      - '<lang:as_biomes:biomes.ui-lore-info-here>'
+      - '<lang:as_biomes:biomes.ui-lore-info-island>'
+      - '<lang:as_biomes:biomes.ui-lore-info-backend>'
+      - '<lang:as_biomes:biomes.ui-lore-info-cooldown>'
+  '.':
+    source: 'biomes:catalog'
+    empty-icon: 'X'
+    icons:
+    - condition: '{biome.is_current} == true'
+      display:
+        material: '{biome.material}'
+        glow: true
+        name: '<green>{biome.name}'
+        lore:
+        - '{biome.lore}'
+    - condition: '{biome.locked} == true'
+      display:
+        material: '{biome.material}'
+        name: '<red>{biome.name}'
+        lore:
+        - '{biome.lore}'
+    display:
+      material: '{biome.material}'
+      name: '<aqua>{biome.name}'
+      lore:
+      - '{biome.lore}'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:apply'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:as_biomes:biomes.ui-empty-name>'
+      lore:
+      - '<lang:as_biomes:biomes.ui-empty-lore>'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
+  '>':
+    icons:
+    - condition: '{page.has_next} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
+  'B':
+    display:
+      material: DARK_OAK_DOOR
+      name: '<lang:as_biomes:biomes.ui-btn-back>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: biomes:back-main'

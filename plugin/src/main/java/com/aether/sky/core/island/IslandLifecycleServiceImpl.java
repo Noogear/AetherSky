@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -89,6 +90,16 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             if (currentCount >= maxIslands) {
                 OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.MAX_ISLANDS_REACHED,
                         Map.of("max", String.valueOf(maxIslands)));
+                state.traceOperationDenied(ownerId, "create", res);
+                return CompletableFuture.completedFuture(res);
+            }
+        }
+        int createCooldownSec = gameMode.createCooldownSeconds();
+        if (!request.adminBypass() && createCooldownSec > 0) {
+            long remaining = state.cooldowns().remainingSeconds(ownerId, cooldownKey(gameMode.gameModeId(), "create"));
+            if (remaining > 0L) {
+                OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.COOLDOWN_ACTIVE,
+                        Map.of("seconds", String.valueOf(remaining), "action", "create"));
                 state.traceOperationDenied(ownerId, "create", res);
                 return CompletableFuture.completedFuture(res);
             }
@@ -304,6 +315,10 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         state.spatialIndex.syncActiveStatus(island);
         state.storage.updateIslandStatus(island.id(), IslandStatus.ACTIVE);
         state.storage.queueDirtyChunksWrite(island);
+        if (!pre.adminBypass() && gameMode.createCooldownSeconds() > 0) {
+            state.cooldowns().setCooldown(ownerId, cooldownKey(gameMode.gameModeId(), "create"),
+                    Duration.ofSeconds(gameMode.createCooldownSeconds()));
+        }
 
         if (schem != null && !defaults.lazyPasteExtraDimensions()) {
             geometryService.ensureDimensionPasted(island, World.Environment.NETHER);
@@ -345,6 +360,10 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         }
         state.syncBus.publishIslandUpdate(island.id());
         return OperationResult.ok(island);
+    }
+
+    private static String cooldownKey(String gameModeId, String action) {
+        return gameModeId.trim().toLowerCase(Locale.ROOT) + ":" + action;
     }
 
     private void attachDefaultRolesAndTemplates(IslandImpl island, CoreConfig.IslandDefaultsSection defaults) {
@@ -412,6 +431,22 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         if (gm == null) {
             return CompletableFuture.completedFuture(OperationResult.fail(SkyErrorCodes.GAMEMODE_NOT_LOADED,
                     Map.of("gamemode", impl.gameModeId())));
+        }
+        if (!request.adminBypass() && !gm.allowBlueprintChoiceOnReset()
+                && request.blueprintKey() != null && !request.blueprintKey().isBlank()) {
+            OperationResult<Void> denied = OperationResult.fail(SkyErrorCodes.RESET_BLUEPRINT_CHOICE_DISABLED);
+            state.traceOperationDenied(actor, "reset", denied);
+            return CompletableFuture.completedFuture(denied);
+        }
+        int resetCooldownSec = gm.resetCooldownSeconds();
+        if (!request.adminBypass() && resetCooldownSec > 0) {
+            long remaining = state.cooldowns().remainingSeconds(actorId, cooldownKey(gm.gameModeId(), "reset"));
+            if (remaining > 0L) {
+                OperationResult<Void> denied = OperationResult.fail(SkyErrorCodes.COOLDOWN_ACTIVE,
+                        Map.of("seconds", String.valueOf(remaining), "action", "reset"));
+                state.traceOperationDenied(actor, "reset", denied);
+                return CompletableFuture.completedFuture(denied);
+            }
         }
 
         UUID opId = UUID.randomUUID();
@@ -595,6 +630,10 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 geometryService.ensureDimensionPasted(impl, World.Environment.THE_END);
             }
             state.syncBus.publishIslandUpdate(impl.id());
+            if (!pre.adminBypass() && gm.resetCooldownSeconds() > 0) {
+                state.cooldowns().setCooldown(actorId, cooldownKey(gm.gameModeId(), "reset"),
+                        Duration.ofSeconds(gm.resetCooldownSeconds()));
+            }
             state.recordAudit(impl.id(), AuditAction.RESET, actorId, null,
                     pre.schematicName() != null ? pre.schematicName() : "default");
 

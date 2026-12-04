@@ -101,6 +101,7 @@ class CommandLocalizationTest {
         when(gameMode.gameModeId()).thenReturn("classic");
         when(gameMode.primaryCommand()).thenReturn("is");
         when(gameMode.registerCorePlayerCommands()).thenReturn(true);
+        when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(true);
         var addons = mock(AddonManager.class);
         when(addons.getGameMode("classic")).thenReturn(Optional.of(gameMode));
         var registry = new IslandCommandRegistryImpl(addons, null, messages);
@@ -155,7 +156,7 @@ class CommandLocalizationTest {
                 assertTrue(island.stream().flatMap(CommandLocalizationTest::clicks)
                         .anyMatch(ClickEvent.runCommand("/is help 2 island")::equals));
                 assertTrue(island.stream().flatMap(CommandLocalizationTest::clicks)
-                        .anyMatch(ClickEvent.suggestCommand("/is biome ")::equals));
+                        .anyMatch(ClickEvent.suggestCommand("/is border ")::equals));
 
                 dispatcher.execute("asky help " + addonPage, source);
                 List<Component> admin = collect(player);

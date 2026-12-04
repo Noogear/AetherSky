@@ -268,8 +268,8 @@ final class WarpsUiIntegration {
                                                 Placeholder.unparsed("max", outcome.detail() != null ? outcome.detail() : "?"));
                                         case INSUFFICIENT_FUNDS -> messages.send(viewer, "warps.insufficient-funds",
                                                 Placeholder.unparsed("cost", outcome.detail() != null ? outcome.detail() : "?"));
-                                        case ERROR -> messages.send(viewer, "warps.failed",
-                                                Placeholder.unparsed("error", outcome.detail() != null ? outcome.detail() : "error"));
+                                        case CANCELLED, ERROR -> messages.send(viewer, "warps.failed",
+                                                Placeholder.unparsed("error", outcome.detail() != null ? outcome.detail() : "cancelled"));
                                     }
                                     openWarpsMenu(ctx.api(), viewer, isl, gm);
                                 }));

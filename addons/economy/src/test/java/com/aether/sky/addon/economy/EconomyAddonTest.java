@@ -80,7 +80,7 @@ class EconomyAddonTest {
 
         EconomyConfig cfg = new EconomyConfig(
                 true, EconomyConfig.ChargeTarget.ACTOR,
-                25.0, 50.0, 15.0, 10.0, 20.0, 30.0, 40.0,
+                25.0, 50.0, 10.0, 30.0, 40.0,
                 "aethersky.economy.bypass", "$", "#,##0.##"
         );
         EconomyBridgeListener listener = new EconomyBridgeListener(() -> cfg, () -> eco, null);
@@ -150,6 +150,20 @@ class EconomyAddonTest {
             assertEquals(EconomyBridgeListener.SOURCE_ID, resetFail.deniedBySource());
             assertEquals(Map.of("detail", "$70.0", "cost", "$70.0"), resetFail.errorParams());
             assertEquals(40.0, balance.get(), 0.001);
+
+            // 6. adminBypass=true on radius change & home set must never charge or cancel (even when balance is insufficient)
+            balance.set(0.0);
+            IslandPreRadiusChangeEvent adminRadius = new IslandPreRadiusChangeEvent(
+                    UUID.randomUUID(), island, 16, 40, null, true, false);
+            listener.onPreRadiusChange(adminRadius);
+            assertFalse(adminRadius.isCancelled());
+            assertEquals(0.0, balance.get(), 0.001);
+
+            IslandPreHomeSetEvent adminHome = new IslandPreHomeSetEvent(
+                    UUID.randomUUID(), island, "vip_spot", new IslandPoint("sky", 10, 65, 10, 0f, 0f), null, true, false);
+            listener.onPreHomeSet(adminHome);
+            assertFalse(adminHome.isCancelled());
+            assertEquals(0.0, balance.get(), 0.001);
         }
     }
 }

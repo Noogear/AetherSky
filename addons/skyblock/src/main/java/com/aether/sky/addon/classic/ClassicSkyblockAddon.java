@@ -281,6 +281,56 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     }
 
     @Override
+    public String commandDescription() {
+        return configHandle != null ? configHandle.get().effectiveCommandDescription() : "Classic Skyblock island command";
+    }
+
+    @Override
+    public int maxMembers() {
+        return configHandle != null ? configHandle.get().maxMembers() : 8;
+    }
+
+    @Override
+    public int maxHomes() {
+        return configHandle != null ? configHandle.get().maxHomes() : 5;
+    }
+
+    @Override
+    public int inviteExpireSeconds() {
+        return configHandle != null ? configHandle.get().inviteExpireSeconds() : 60;
+    }
+
+    @Override
+    public int createCooldownSeconds() {
+        return configHandle != null ? configHandle.get().createCooldownSeconds() : 300;
+    }
+
+    @Override
+    public int resetCooldownSeconds() {
+        return configHandle != null ? configHandle.get().resetCooldownSeconds() : 300;
+    }
+
+    @Override
+    public boolean teleportOnCreate() {
+        return configHandle == null || configHandle.get().teleportOnCreate();
+    }
+
+    @Override
+    public boolean teleportOnReset() {
+        return configHandle == null || configHandle.get().teleportOnReset();
+    }
+
+    @Override
+    public boolean teleportOnAccept() {
+        return configHandle == null || configHandle.get().teleportOnAccept();
+    }
+
+    @Override
+    public boolean allowBlueprintChoiceOnReset() {
+        return configHandle == null || configHandle.get().resetAllowBlueprintChoice();
+    }
+
+    @Override
     public WorldSpec primaryWorldSpec() {
         ClassicConfig cfg = configHandle.get();
         return new WorldSpec(cfg.worldName(), cfg.environment(), true, cfg.worldSeed(), cfg.primaryDefaultBiome());

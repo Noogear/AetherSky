@@ -446,7 +446,7 @@ class Phase1DomainAndCleanSlateTest {
         when(messages.hasKey(any(), anyString())).thenReturn(false);
 
         List<AutoCloseable> baseline = CoreIslandPlayerCommands.installBaselineSubcommands(registry, api);
-        assertEquals(50, baseline.size());
+        assertEquals(49, baseline.size());
 
         // Addon attaches an extra subcommand into the same command tree
         registry.attachGameModeSubcommand(
@@ -470,7 +470,7 @@ class Phase1DomainAndCleanSlateTest {
         CommandSender adminSender = mock(CommandSender.class);
         when(adminSender.hasPermission(anyString())).thenReturn(true);
         IslandCommandRegistry.HelpPage adminPage1 = registry.helpPage("classic", adminSender, 1, 8, null);
-        assertEquals(51, adminPage1.totalEntries());
+        assertEquals(50, adminPage1.totalEntries());
         assertEquals(7, adminPage1.totalPages());
         assertEquals(8, adminPage1.entries().size());
 

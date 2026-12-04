@@ -14,7 +14,6 @@ import com.aether.sky.world.fawe.FaweWorldEditEngine;
 import com.aether.sky.world.nativeengine.NativeFoliaWorldEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
@@ -172,18 +171,6 @@ public final class AetherSkyPlugin extends JavaPlugin {
                 @Nullable Collection<Long> dirtyChunks
         ) {
             return delegate.clearRegion(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, dirtyChunks);
-        }
-
-        @Override
-        public CompletableFuture<Void> setBiome(
-                World world,
-                int minBlockX,
-                int maxBlockX,
-                int minBlockZ,
-                int maxBlockZ,
-                Biome biome
-        ) {
-            return delegate.setBiome(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ, biome);
         }
 
         @Override

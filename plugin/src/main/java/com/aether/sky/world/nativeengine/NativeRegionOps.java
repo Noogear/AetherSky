@@ -22,7 +22,6 @@ import org.bukkit.Registry;
 import org.bukkit.Rotation;
 import org.bukkit.World;
 import org.bukkit.block.Banner;
-import org.bukkit.block.Biome;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.CreatureSpawner;
@@ -80,7 +79,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Region clear, biome update, schematic capture, and preview operations extracted from {@link NativeFoliaWorldEngine}.
+ * Region clear, schematic capture, and preview operations extracted from {@link NativeFoliaWorldEngine}.
  */
 final class NativeRegionOps {
 
@@ -210,44 +209,6 @@ final class NativeRegionOps {
                 }
             }
         }
-    }
-
-    public CompletableFuture<Void> setBiome(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            Biome biome
-    ) {
-        int minCx = minBlockX >> 4;
-        int maxCx = maxBlockX >> 4;
-        int minCz = minBlockZ >> 4;
-        int maxCz = maxBlockZ >> 4;
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        int minY = world.getMinHeight();
-        int maxY = world.getMaxHeight();
-
-        for (int cx = minCx; cx <= maxCx; cx++) {
-            for (int cz = minCz; cz <= maxCz; cz++) {
-                final int fcx = cx;
-                final int fcz = cz;
-                futures.add(world.getChunkAtAsync(fcx, fcz, true).thenAccept(chunk -> {
-                    int bx0 = Math.max(minBlockX, fcx << 4);
-                    int bx1 = Math.min(maxBlockX, (fcx << 4) + 15);
-                    int bz0 = Math.max(minBlockZ, fcz << 4);
-                    int bz1 = Math.min(maxBlockZ, (fcz << 4) + 15);
-                    for (int x = bx0; x <= bx1; x += 4) {
-                        for (int z = bz0; z <= bz1; z += 4) {
-                            for (int y = minY; y < maxY; y += 4) {
-                                world.setBiome(x, y, z, biome);
-                            }
-                        }
-                    }
-                }));
-            }
-        }
-        return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
     }
 
     public CompletableFuture<Void> captureRegion(

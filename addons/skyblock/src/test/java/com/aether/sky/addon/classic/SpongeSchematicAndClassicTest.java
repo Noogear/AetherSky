@@ -106,18 +106,11 @@ class SpongeSchematicAndClassicTest {
                         "lang/en_US.yml", "lang/zh_CN.yml")
                 .load();
 
-        assertTrue(bundle.hasKey(Locale.US, "info.body"));
-        assertTrue(bundle.hasKey(Locale.SIMPLIFIED_CHINESE, "info.body"));
-        assertNotNull(bundle.render(Locale.SIMPLIFIED_CHINESE, "info.body",
-                Placeholder.unparsed("owner", "Steve"),
-                Placeholder.unparsed("gx", "0"),
-                Placeholder.unparsed("gz", "0"),
-                Placeholder.unparsed("cx", "0"),
-                Placeholder.unparsed("cz", "0"),
-                Placeholder.unparsed("radius", "64"),
-                Placeholder.unparsed("max_radius", "200"),
-                Placeholder.unparsed("members", "1"),
-                Placeholder.unparsed("max_members", "8")));
+        assertTrue(bundle.hasKey(Locale.US, "blueprint-gui.list-title"));
+        assertTrue(bundle.hasKey(Locale.SIMPLIFIED_CHINESE, "blueprint-gui.list-title"));
+        assertNotNull(bundle.render(Locale.SIMPLIFIED_CHINESE, "blueprint-editor.prompt-body",
+                Placeholder.unparsed("bundle", "default"),
+                Placeholder.unparsed("field", "cost")));
 
         // Verify exact key parity between en_US.yml and zh_CN.yml
         Map<String, Object> enRaw = new org.yaml.snakeyaml.Yaml().load(Files.readString(langDir.resolve("en_US.yml")));

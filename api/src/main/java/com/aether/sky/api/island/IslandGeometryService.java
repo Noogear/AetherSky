@@ -1,22 +1,25 @@
 package com.aether.sky.api.island;
 
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Domain service managing island homes, protection radii, biomes, lazy extra dimensions,
+ * Domain service managing island homes, protection radii, lazy extra dimensions,
  * identity labels, and activity timestamps.
  */
 public interface IslandGeometryService {
 
-    CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId);
+    CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId, boolean adminBypass);
+
+    default CompletableFuture<Void> setHome(Island island, String name, IslandPoint point, @Nullable UUID actorId) {
+        return setHome(island, name, point, actorId, false);
+    }
 
     default CompletableFuture<Void> setHome(Island island, String name, IslandPoint point) {
-        return setHome(island, name, point, null);
+        return setHome(island, name, point, null, false);
     }
 
     CompletableFuture<Boolean> deleteHome(Island island, String name);
@@ -25,25 +28,19 @@ public interface IslandGeometryService {
 
     CompletableFuture<Void> resetHomesToDefault(Island island);
 
-    CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId);
+    CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId, boolean adminBypass);
+
+    default CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) {
+        return setProtectionRadius(island, newRadius, actorId, false);
+    }
 
     default CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) {
-        return setProtectionRadius(island, newRadius, null);
+        return setProtectionRadius(island, newRadius, null, false);
     }
 
     CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius);
 
     RadiusBounds radiusBounds(Island island);
-
-    CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment, @Nullable UUID actorId);
-
-    default CompletableFuture<Void> setBiome(Island island, Biome biome, World.Environment environment) {
-        return setBiome(island, biome, environment, null);
-    }
-
-    default CompletableFuture<Void> setBiome(Island island, Biome biome) {
-        return setBiome(island, biome, World.Environment.NORMAL, null);
-    }
 
     CompletableFuture<Void> ensureDimensionPasted(Island island, World.Environment environment);
 

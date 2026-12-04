@@ -21,15 +21,11 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.registry.RegistryAccess;
-import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
-import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -59,18 +55,6 @@ public final class CoreAdminCommands {
                 List.of("overworld", "nether", "end"), b);
         SuggestionProvider<CommandSourceStack> settingSuggestions = (c, b) -> Suggest.matchStrings(
                 core.permissions().allSettings().stream().map(s -> s.key().getKey()).toList(), b);
-        SuggestionProvider<CommandSourceStack> biomeSuggestions = (c, b) -> {
-            String rem = b.getRemainingLowerCase();
-            try {
-                for (Biome biome : RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME)) {
-                    if (biome.key().value().startsWith(rem)) {
-                        b.suggest(biome.key().value());
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-            return b.buildFuture();
-        };
 
         var cmdCfg = core.config().effectiveCommands();
         IslandCommandRegistryImpl registry = core.commandRegistryImpl();
@@ -263,20 +247,6 @@ public final class CoreAdminCommands {
                                 .executes(ctx -> adminSetMaxRadius(core, ctx.getSource().getSender(),
                                         StringArgumentType.getString(ctx, "player"),
                                         IntegerArgumentType.getInteger(ctx, "maxRadius"))))));
-        attach(registry, "setbiome <player> <biome> [dimension]", () -> Commands.literal("setbiome")
-                .then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(onlinePlayers)
-                        .then(Commands.argument("biome", StringArgumentType.word())
-                                .suggests(biomeSuggestions)
-                                .executes(ctx -> adminSetBiome(core, ctx.getSource().getSender(),
-                                        StringArgumentType.getString(ctx, "player"),
-                                        StringArgumentType.getString(ctx, "biome"), "overworld"))
-                                .then(Commands.argument("dimension", StringArgumentType.word())
-                                        .suggests(dimensions)
-                                        .executes(ctx -> adminSetBiome(core, ctx.getSource().getSender(),
-                                                StringArgumentType.getString(ctx, "player"),
-                                                StringArgumentType.getString(ctx, "biome"),
-                                                StringArgumentType.getString(ctx, "dimension")))))));
         attach(registry, "setting <player> <setting> <value>", () -> Commands.literal("setting")
                 .then(Commands.argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -791,8 +761,9 @@ public final class CoreAdminCommands {
     }
 
     static int adminSetRadius(AetherSkyCore core, CommandSender sender, String playerName, int radius) {
+        UUID adminId = sender instanceof Player p ? p.getUniqueId() : null;
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runRadiusAsync(core, sender, core.geometry().setProtectionRadius(isl, radius), () ->
+                runRadiusAsync(core, sender, core.geometry().setProtectionRadius(isl, radius, adminId, true), () ->
                         core.messages().send(sender, localeOf(sender), "admin.radius-updated",
                                 Placeholder.unparsed("player", playerName),
                                 Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
@@ -832,36 +803,6 @@ public final class CoreAdminCommands {
                         Placeholder.unparsed("error", String.valueOf(msg)));
             }
         });
-    }
-
-    @SuppressWarnings("UnstableApiUsage")
-    static int adminSetBiome(
-            AetherSkyCore core,
-            CommandSender sender,
-            String playerName,
-            String biomeRaw,
-            String dimRaw
-    ) {
-        Locale locale = localeOf(sender);
-        Optional<Island> islOpt = resolveIslandByPlayer(core, sender, playerName);
-        if (islOpt.isEmpty()) {
-            return 1;
-        }
-        NamespacedKey key = NamespacedKey.fromString(biomeRaw.trim().toLowerCase(Locale.ROOT));
-        Biome biome = key != null ? RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key) : null;
-        if (biome == null) {
-            core.messages().send(sender, locale, "admin.unknown-biome", Placeholder.unparsed("biome", biomeRaw));
-            return 1;
-        }
-        World.Environment env = switch (dimRaw.toLowerCase(Locale.ROOT)) {
-            case "nether", "the_nether" -> World.Environment.NETHER;
-            case "end", "the_end" -> World.Environment.THE_END;
-            default -> World.Environment.NORMAL;
-        };
-        runAsync(core, sender, locale, core.geometry().setBiome(islOpt.get(), biome, env),
-                "admin.biome-updated", Placeholder.unparsed("player", playerName),
-                Placeholder.unparsed("biome", biome.key().value()));
-        return 1;
     }
 
     static void runAsync(AetherSkyCore core, CommandSender sender, @Nullable Locale locale,

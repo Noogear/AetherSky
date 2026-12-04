@@ -6,10 +6,16 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.extension.ServicePriority;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
+import com.aether.sky.api.economy.EconomyService;
+import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * {@code AS-Warps} modular addon providing persistent SQL-backed island warps,
@@ -50,6 +56,33 @@ public final class WarpsAddon extends AetherAddon {
         ctx.registerListener(warpService);
 
         WarpsCommands.registerAll(ctx.description().id(), ctx.api(), messages, warpService);
+
+        ctx.registerActionHint(ActionHintRegistry.SET_WARP, ac -> {
+            WarpsConfig cfg = effectiveConfig();
+            double cost = Math.max(0.0, cfg.createWarpCost());
+            if (cost <= 0.0) {
+                return null;
+            }
+            Player viewer = ac.player();
+            if (viewer != null && (viewer.hasPermission(WarpService.ADMIN_BYPASS)
+                    || viewer.hasPermission(cfg.effectiveBypassPermission()))) {
+                return null;
+            }
+            EconomyService eco = ctx.api().economy();
+            if (eco == null || !eco.isAvailable()) {
+                return null;
+            }
+            UUID payer = ac.island() != null
+                    ? WarpService.resolvePayer(ac.island(), viewer != null ? viewer.getUniqueId() : null, cfg)
+                    : (viewer != null ? viewer.getUniqueId() : null);
+            String formatted = eco.format(cost);
+            boolean insufficient = payer != null && !eco.has(payer, cost);
+            Component status = (insufficient && viewer != null)
+                    ? messages.render(viewer.locale(), "warps.insufficient-funds", Placeholder.unparsed("cost", formatted))
+                    : null;
+            return new ActionHintRegistry.ActionHint(
+                    ctx.description().id(), cost, formatted, null, status, insufficient);
+        });
 
         ctx.registerPlaceholder("warps", (player, island, subKey) -> {
             if (island == null) {

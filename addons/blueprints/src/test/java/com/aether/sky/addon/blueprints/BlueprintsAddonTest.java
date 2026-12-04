@@ -137,4 +137,53 @@ class BlueprintsAddonTest {
         assertEquals(com.aether.sky.api.blueprint.PreviewResult.DISABLED,
                 service.startPreviewDetailed(player, gm, noPreview).join());
     }
+
+    @Test
+    void postCreateSetsDefaultHomeWithAdminBypass(@TempDir Path tempDir) {
+        AetherSkyProvider api = mock(AetherSkyProvider.class);
+        com.aether.sky.api.island.IslandGeometryService geometrySvc = mock(com.aether.sky.api.island.IslandGeometryService.class);
+        when(api.geometry()).thenReturn(geometrySvc);
+        when(geometrySvc.setHome(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        BlueprintServiceImpl bpService = new BlueprintServiceImpl(api, tempDir, () -> BlueprintsConfig.DEFAULTS, null);
+        BlueprintBridgeListener listener = new BlueprintBridgeListener(api, bpService, () -> BlueprintsConfig.DEFAULTS);
+
+        com.aether.sky.api.island.Island island = mock(com.aether.sky.api.island.Island.class);
+        com.aether.sky.api.island.IslandGeometry geom = mock(com.aether.sky.api.island.IslandGeometry.class);
+        java.util.UUID ownerId = java.util.UUID.randomUUID();
+        when(island.owner()).thenReturn(ownerId);
+        when(island.geometry()).thenReturn(geom);
+        when(geom.centerX()).thenReturn(0);
+        when(geom.centerY()).thenReturn(100);
+        when(geom.centerZ()).thenReturn(0);
+
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("skyblock_world");
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+
+        BlueprintBundle bundle = BlueprintBundle.simple("classic", "classic.schem");
+        com.aether.sky.api.event.IslandPostCreateEvent ev = new com.aether.sky.api.event.IslandPostCreateEvent(
+                java.util.UUID.randomUUID(),
+                island,
+                Map.of(
+                        "blueprint:bundle", bundle,
+                        com.aether.sky.api.island.IslandLifecycleService.ATTR_PASTE_WORLD, world,
+                        com.aether.sky.api.island.IslandLifecycleService.ATTR_PASTE_RESULT, new PasteResult(10, 1, 1L)
+                ),
+                false
+        );
+
+        listener.onPostCreate(ev);
+
+        org.mockito.Mockito.verify(geometrySvc).setHome(
+                org.mockito.ArgumentMatchers.eq(island),
+                org.mockito.ArgumentMatchers.eq("default"),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.eq(ownerId),
+                org.mockito.ArgumentMatchers.eq(true)
+        );
+    }
 }

@@ -13,12 +13,9 @@ import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.SkyErrorCodes;
 import com.aether.sky.api.player.PlayerMetaKey;
 import com.aether.sky.api.world.PasteResult;
-import io.papermc.paper.registry.RegistryAccess;
-import io.papermc.paper.registry.RegistryKey;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -270,17 +267,7 @@ final class BlueprintBridgeListener implements Listener {
                 bundle.spawnYaw(),
                 bundle.spawnPitch()
         );
-        api.geometry().setHome(island, "default", customHome, actorId);
-
-        if (bundle.defaultBiome() != null && !bundle.defaultBiome().isBlank() && Bukkit.getServer() != null) {
-            NamespacedKey key = NamespacedKey.fromString(bundle.defaultBiome().trim().toLowerCase(Locale.ROOT));
-            if (key != null) {
-                Biome b = RegistryAccess.registryAccess().getRegistry(RegistryKey.BIOME).get(key);
-                if (b != null) {
-                    api.geometry().setBiome(island, b);
-                }
-            }
-        }
+        api.geometry().setHome(island, "default", customHome, actorId, true);
 
         if (!bundle.postPasteCommands().isEmpty() && Bukkit.getServer() != null && api.plugin() != null) {
             String actorName = api.players().resolveName(actorId);

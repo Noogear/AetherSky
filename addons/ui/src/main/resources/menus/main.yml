@@ -2,7 +2,7 @@
 # 占位符: {island}, {display_name}, {description}, {members_count},
 #         {border_color}, {coops_count}, {bans_count},
 #         {radius}, {max_radius}, {diameter}
-# 固定扩展槽位: W (@ext:as_warps:main), F (@ext:as_perks:fly)
+# 固定扩展槽位: W (@ext:as_warps:main), G (@ext:as_biomes:main), F (@ext:as_perks:fly)
 # 流式扩展槽位: + (source: extensions -> 自动接收其他功能/模式插件注入的菜单按钮)
 title: '<lang:ui.main-title>'
 title-update: 0
@@ -85,15 +85,8 @@ icons:
       - 'sound: minecraft:ui.button.click'
       - 'open: border'
   'G':
-    display:
-      material: GRASS_BLOCK
-      name: '<lang:ui.btn-biome>'
-      lore:
-      - '<lang:ui.lore-biome>'
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'open: biomes'
+    extension: '@ext:as_biomes:main'
+    empty-icon: '#'
   'O':
     display:
       material: CLOCK

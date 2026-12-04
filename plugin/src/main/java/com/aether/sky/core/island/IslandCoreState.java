@@ -20,6 +20,7 @@ import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.limit.QuotaResolver;
+import com.aether.sky.api.player.CooldownService;
 import com.aether.sky.api.player.PlayerDataService;
 import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.api.world.PasteResult;
@@ -114,6 +115,7 @@ public final class IslandCoreState {
     volatile @Nullable CoreProfiler profiler;
     volatile @Nullable Consumer<Island> radiusChangedHook;
     volatile Supplier<BlueprintService> blueprintServiceSupplier = () -> BlueprintService.NOOP;
+    volatile Supplier<CooldownService> cooldownServiceSupplier = () -> CooldownService.NOOP;
     volatile @Nullable OperationDeniedTracer operationDeniedTracer;
     volatile int defaultMaxMembers = 8;
     volatile Predicate<UUID> onlineChecker = pid -> {
@@ -222,6 +224,19 @@ public final class IslandCoreState {
 
     public void setBlueprintServiceSupplier(@Nullable Supplier<BlueprintService> blueprintServiceSupplier) {
         this.blueprintServiceSupplier = blueprintServiceSupplier != null ? blueprintServiceSupplier : () -> BlueprintService.NOOP;
+    }
+
+    public void setCooldownService(@Nullable CooldownService cooldownService) {
+        this.cooldownServiceSupplier = cooldownService != null ? () -> cooldownService : () -> CooldownService.NOOP;
+    }
+
+    public void setCooldownServiceSupplier(@Nullable Supplier<CooldownService> cooldownServiceSupplier) {
+        this.cooldownServiceSupplier = cooldownServiceSupplier != null ? cooldownServiceSupplier : () -> CooldownService.NOOP;
+    }
+
+    public CooldownService cooldowns() {
+        CooldownService svc = cooldownServiceSupplier.get();
+        return svc != null ? svc : CooldownService.NOOP;
     }
 
     public void setOperationDeniedTracer(@Nullable OperationDeniedTracer tracer) {

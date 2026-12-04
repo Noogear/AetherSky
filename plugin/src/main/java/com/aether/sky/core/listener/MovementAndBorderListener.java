@@ -302,9 +302,14 @@ public final class MovementAndBorderListener implements Listener {
         if (event.cancelReason() != null) {
             player.sendMessage(event.cancelReason());
         } else if (event.errorCode() != null) {
-            String cost = event.errorParams().getOrDefault("cost", event.errorParams().getOrDefault("detail", ""));
-            if (!cost.isEmpty()) {
-                messages.send(player, "errors.insufficient-funds", Placeholder.unparsed("cost", cost));
+            String key = "error." + event.errorCode().key().getKey().toLowerCase(Locale.ROOT).replace('_', '-');
+            Locale loc = messages.resolveLocale(player);
+            if (loc != null && messages.hasKey(loc, key)) {
+                String cost = event.errorParams().getOrDefault("cost", event.errorParams().getOrDefault("detail", ""));
+                messages.send(player, key, Placeholder.unparsed("cost", cost));
+            } else {
+                String detail = event.errorParams().getOrDefault("detail", event.errorCode().asString());
+                messages.send(player, "error.operation-failed", Placeholder.unparsed("error", detail));
             }
         }
     }

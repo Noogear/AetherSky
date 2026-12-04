@@ -115,17 +115,9 @@ public final class EconomyAddon extends AetherAddon {
             UUID payer = resolveHintPayer(ac.island(), ac.player());
             return buildCostHint(ctx, ac.player(), payer, total);
         });
-        ctx.registerActionHint(ActionHintRegistry.SET_BIOME, ac -> {
-            UUID payer = resolveHintPayer(ac.island(), ac.player());
-            return buildCostHint(ctx, ac.player(), payer, Math.max(0.0, effectiveConfig().changeBiomeCost()));
-        });
         ctx.registerActionHint(ActionHintRegistry.SET_HOME, ac -> {
             UUID payer = resolveHintPayer(ac.island(), ac.player());
             return buildCostHint(ctx, ac.player(), payer, Math.max(0.0, effectiveConfig().createHomeCost()));
-        });
-        ctx.registerActionHint(ActionHintRegistry.SET_WARP, ac -> {
-            UUID payer = resolveHintPayer(ac.island(), ac.player());
-            return buildCostHint(ctx, ac.player(), payer, Math.max(0.0, effectiveConfig().createWarpCost()));
         });
         ctx.registerActionHint(ActionHintRegistry.VOID_RESCUE, ac -> {
             UUID payer = ac.player() != null ? ac.player().getUniqueId() : null;

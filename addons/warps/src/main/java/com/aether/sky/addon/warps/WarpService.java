@@ -1,12 +1,11 @@
 package com.aether.sky.addon.warps;
 
 import com.aether.sky.api.AetherSkyProvider;
-import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
-import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -44,6 +43,7 @@ public final class WarpService implements Listener {
         OUT_OF_BOUNDS,
         MAX_WARPS_REACHED,
         INSUFFICIENT_FUNDS,
+        CANCELLED,
         ERROR
     }
 
@@ -183,6 +183,17 @@ public final class WarpService implements Listener {
             Location location,
             boolean isPublic
     ) {
+        return setWarp(island, actor, rawName, location, isPublic, false);
+    }
+
+    public CompletableFuture<SetWarpOutcome> setWarp(
+            Island island,
+            Player actor,
+            String rawName,
+            Location location,
+            boolean isPublic,
+            boolean adminBypass
+    ) {
         WarpsConfig cfg = configSupplier.get();
         if (isPublic && !cfg.allowPublicWarps()) {
             return CompletableFuture.completedFuture(new SetWarpOutcome(SetWarpStatus.PUBLIC_DISABLED, null, null));
@@ -199,7 +210,8 @@ public final class WarpService implements Listener {
         String key = norm(trimmed);
         Map<String, WarpRecord> existing = byIsland.getOrDefault(island.id(), new ConcurrentHashMap<>());
         boolean isNew = !existing.containsKey(key);
-        int maxAllowed = actor.hasPermission(ADMIN_BYPASS)
+        boolean bypassAll = adminBypass || actor.hasPermission(ADMIN_BYPASS);
+        int maxAllowed = bypassAll
                 ? Integer.MAX_VALUE
                 : api.quotas().resolveQuota(actor, island, "warps", cfg.maxWarpsPerIsland());
         if (isNew && maxAllowed > 0 && existing.size() >= maxAllowed) {
@@ -207,10 +219,23 @@ public final class WarpService implements Listener {
                     new SetWarpOutcome(SetWarpStatus.MAX_WARPS_REACHED, null, String.valueOf(maxAllowed)));
         }
 
-        double fee = isNew ? resolveCreateFee(actor, island, trimmed, isPublic) : 0.0;
+        boolean bypassFee = bypassAll || actor.hasPermission(cfg.effectiveBypassPermission());
+        double baseFee = (isNew && !bypassFee) ? Math.max(0.0, cfg.createWarpCost()) : 0.0;
+        boolean async = Bukkit.getServer() != null && !Bukkit.isPrimaryThread();
+        WarpPreSetEvent pre = new WarpPreSetEvent(
+                island, actor, trimmed, location, isPublic, isNew, bypassAll, baseFee, async);
+        if (Bukkit.getServer() != null) {
+            Bukkit.getPluginManager().callEvent(pre);
+        }
+        if (pre.isCancelled()) {
+            return CompletableFuture.completedFuture(
+                    new SetWarpOutcome(SetWarpStatus.CANCELLED, null, pre.cancelReason()));
+        }
+
+        double fee = bypassFee ? 0.0 : Math.max(0.0, pre.cost());
         EconomyService eco = api.economy();
-        UUID payerId = actor.getUniqueId();
-        if (fee > 0.0 && eco.isAvailable()) {
+        UUID payerId = resolvePayer(island, actor.getUniqueId(), cfg);
+        if (fee > 0.0 && eco != null && eco.isAvailable()) {
             if (!eco.has(payerId, fee) || !eco.withdraw(payerId, fee)) {
                 return CompletableFuture.completedFuture(
                         new SetWarpOutcome(SetWarpStatus.INSUFFICIENT_FUNDS, null, eco.format(fee)));
@@ -234,7 +259,7 @@ public final class WarpService implements Listener {
         double chargedFee = fee;
         return upsertSyncAsync(record).handle((ignored, err) -> {
             if (err != null) {
-                if (chargedFee > 0.0 && eco.isAvailable()) {
+                if (chargedFee > 0.0 && eco != null && eco.isAvailable()) {
                     eco.deposit(payerId, chargedFee);
                 }
                 return new SetWarpOutcome(SetWarpStatus.ERROR, null, err.getMessage());
@@ -349,22 +374,11 @@ public final class WarpService implements Listener {
         });
     }
 
-    private double resolveCreateFee(Player actor, Island island, String name, boolean isPublic) {
-        GameModeAddon gm = api.addons().getGameMode(island.gameModeId()).orElse(null);
-        List<ActionHintRegistry.ActionHint> hints = api.actionHints().collect(new ActionHintRegistry.ActionContext(
-                ActionHintRegistry.SET_WARP,
-                actor,
-                island,
-                gm,
-                Map.of("warp", name, "public", isPublic)
-        ));
-        double fee = 0.0;
-        for (ActionHintRegistry.ActionHint hint : hints) {
-            if (hint.monetaryCost() != null && hint.monetaryCost() > fee) {
-                fee = hint.monetaryCost();
-            }
+    static UUID resolvePayer(Island island, @Nullable UUID actorId, WarpsConfig cfg) {
+        if (cfg.effectiveChargeTarget() == WarpsConfig.ChargeTarget.OWNER || actorId == null) {
+            return island.owner();
         }
-        return fee;
+        return actorId;
     }
 
     private static String norm(String name) {

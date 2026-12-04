@@ -504,7 +504,7 @@ final class CoreAdminExtendedCommands {
         Player p = requirePlayer(core, sender);
         Optional<Island> isl = p != null ? resolveIslandByPlayer(core, sender, playerName) : Optional.empty();
         if (p == null || isl.isEmpty()) return 1;
-        runAsync(core, p, p.locale(), core.geometry().setHome(isl.get(), homeName, IslandPoint.of(p.getLocation())),
+        runAsync(core, p, p.locale(), core.geometry().setHome(isl.get(), homeName, IslandPoint.of(p.getLocation()), p.getUniqueId(), true),
                 "admin.home-set", Placeholder.unparsed("home", homeName), Placeholder.unparsed("player", playerName));
         return 1;
     }

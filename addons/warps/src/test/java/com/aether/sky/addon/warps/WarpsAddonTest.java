@@ -35,6 +35,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class WarpsAddonTest {
@@ -124,6 +126,132 @@ class WarpsAddonTest {
 
             assertTrue(reloaded.deleteWarp(islandId, "shop").join());
             assertTrue(reloaded.listWarps(islandId).isEmpty());
+        } finally {
+            exec.shutdownNow();
+            ds.close();
+        }
+    }
+
+    @Test
+    void warpServiceChargesConfiguredFeeRespectingChargeTargetAndNeverReadsActionHints(@TempDir Path tempDir) throws Exception {
+        HikariConfig hc = new HikariConfig();
+        hc.setJdbcUrl("jdbc:sqlite:" + tempDir.resolve("warps_eco.db"));
+        hc.setMaximumPoolSize(2);
+        HikariDataSource ds = new HikariDataSource(hc);
+        ExecutorService exec = Executors.newSingleThreadExecutor();
+        try {
+            java.util.concurrent.atomic.AtomicBoolean failNextWrite = new java.util.concurrent.atomic.AtomicBoolean(false);
+            DatabaseService db = new DatabaseService() {
+                @Override public boolean isSqlite() { return true; }
+                @Override public String tablePrefix() { return "aethersky_"; }
+                @Override public Connection getConnection() throws SQLException { return ds.getConnection(); }
+                @Override public <T> CompletableFuture<T> queryAsync(SqlFunction<Connection, T> action) {
+                    return CompletableFuture.supplyAsync(() -> {
+                        try (Connection c = ds.getConnection()) { return action.apply(c); }
+                        catch (SQLException e) { throw new RuntimeException(e); }
+                    }, exec);
+                }
+                @Override public CompletableFuture<Void> executeAsync(SqlConsumer<Connection> action) {
+                    if (failNextWrite.getAndSet(false)) {
+                        return CompletableFuture.failedFuture(new SQLException("simulated write failure"));
+                    }
+                    return CompletableFuture.runAsync(() -> {
+                        try (Connection c = ds.getConnection()) { action.accept(c); }
+                        catch (SQLException e) { throw new RuntimeException(e); }
+                    }, exec);
+                }
+                @Override public int migrate(String ns, List<SchemaMigrationStep> migrations) throws SQLException {
+                    try (Connection c = ds.getConnection()) {
+                        int max = 0;
+                        for (SchemaMigrationStep step : migrations) {
+                            step.apply(c, SqlDialectKind.SQLITE, tablePrefix());
+                            max = Math.max(max, step.version());
+                        }
+                        return max;
+                    }
+                }
+            };
+
+            UUID islandId = UUID.randomUUID();
+            UUID ownerId = UUID.randomUUID();
+            UUID memberId = UUID.randomUUID();
+
+            java.util.Map<UUID, Double> balances = new java.util.concurrent.ConcurrentHashMap<>();
+            balances.put(ownerId, 100.0);
+            balances.put(memberId, 500.0);
+            EconomyService eco = new EconomyService() {
+                @Override public boolean isAvailable() { return true; }
+                @Override public double balance(UUID id) { return balances.getOrDefault(id, 0.0); }
+                @Override public boolean has(UUID id, double amt) { return balance(id) >= amt; }
+                @Override public boolean withdraw(UUID id, double amt) {
+                    if (!has(id, amt)) return false;
+                    balances.put(id, balance(id) - amt);
+                    return true;
+                }
+                @Override public boolean deposit(UUID id, double amt) {
+                    balances.put(id, balance(id) + amt);
+                    return true;
+                }
+                @Override public String format(double amt) { return "$" + amt; }
+            };
+
+            Island island = mock(Island.class);
+            IslandGeometry geom = mock(IslandGeometry.class);
+            when(island.id()).thenReturn(islandId);
+            when(island.owner()).thenReturn(ownerId);
+            when(island.gameModeId()).thenReturn("classic");
+            when(island.geometry()).thenReturn(geom);
+            when(geom.contains(10, 10)).thenReturn(true);
+
+            Player member = mock(Player.class);
+            when(member.getUniqueId()).thenReturn(memberId);
+            when(member.hasPermission(WarpService.ADMIN_BYPASS)).thenReturn(false);
+            when(member.hasPermission("aethersky.economy.bypass")).thenReturn(false);
+
+            ActionHintRegistry hints = mock(ActionHintRegistry.class);
+            AetherSkyProvider api = mock(AetherSkyProvider.class);
+            when(api.database()).thenReturn(db);
+            when(api.economy()).thenReturn(eco);
+            when(api.actionHints()).thenReturn(hints);
+            QuotaResolver quotas = mock(QuotaResolver.class);
+            when(quotas.resolveQuota(eq(member), eq(island), eq("warps"), anyInt())).thenReturn(5);
+            when(api.quotas()).thenReturn(quotas);
+
+            WarpsConfig cfg = new WarpsConfig(5, true, 75.0, WarpsConfig.ChargeTarget.OWNER, "aethersky.economy.bypass");
+            WarpService svc = new WarpService(api, () -> cfg);
+            svc.initializeAndHydrate();
+
+            World world = mock(World.class);
+            when(world.getName()).thenReturn("skyblock_world");
+            Location loc = new Location(world, 10.5, 100.0, 10.5);
+
+            // 1. New warp charges OWNER (not member), and never reads ActionHintRegistry!
+            var created = svc.setWarp(island, member, "market", loc, true).join();
+            assertTrue(created.isSuccess());
+            assertEquals(25.0, balances.get(ownerId), 0.001);
+            assertEquals(500.0, balances.get(memberId), 0.001);
+            verify(hints, never()).collect(any());
+
+            // 2. Updating existing warp is free
+            var updated = svc.setWarp(island, member, "market", loc, false).join();
+            assertTrue(updated.isSuccess());
+            assertEquals(25.0, balances.get(ownerId), 0.001);
+
+            // 3. Insufficient funds for 2nd warp (owner only has 25 < 75)
+            var broke = svc.setWarp(island, member, "arena", loc, false).join();
+            assertEquals(WarpService.SetWarpStatus.INSUFFICIENT_FUNDS, broke.status());
+
+            // 4. adminBypass=true bypasses fee completely
+            var adminFree = svc.setWarp(island, member, "admin_warp", loc, false, true).join();
+            assertTrue(adminFree.isSuccess());
+            assertEquals(25.0, balances.get(ownerId), 0.001);
+
+            // 5. DB write failure refunds OWNER automatically
+            balances.put(ownerId, 100.0);
+            failNextWrite.set(true);
+            var dbFailed = svc.setWarp(island, member, "refund_me", loc, false).join();
+            assertEquals(WarpService.SetWarpStatus.ERROR, dbFailed.status());
+            assertEquals(100.0, balances.get(ownerId), 0.001);
         } finally {
             exec.shutdownNow();
             ds.close();

@@ -2,6 +2,7 @@ package com.aether.sky.core.island;
 
 import com.aether.extension.OperationResult;
 import com.aether.runtime.PaperRuntime;
+import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.event.IslandInviteEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandInvite;
@@ -61,17 +62,19 @@ public final class IslandInviteServiceImpl implements IslandInviteService {
             state.traceOperationDenied(inviterId, "invite", res);
             return res;
         }
+        GameModeAddon gm = state.gameModeLookup.apply(island.gameModeId());
         Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(island.owner()) : null;
-        int defaultMaxMembers = state.defaultMaxMembers;
+        int defaultMaxMembers = gm != null && gm.maxMembers() > 0 ? gm.maxMembers() : state.defaultMaxMembers;
         int maxMembers = state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
-        if (maxMembers > 0 && island.membership().members().size() >= maxMembers) {
+        if (maxMembers > 0 && (island.membership().members().size() + 1) >= maxMembers) {
             OperationResult<IslandInvite> res = OperationResult.fail(SkyErrorCodes.TEAM_FULL,
                     Map.of("max", String.valueOf(maxMembers)));
             state.traceOperationDenied(inviterId, "invite", res);
             return res;
         }
+        int defaultTtlSec = gm != null && gm.inviteExpireSeconds() > 0 ? gm.inviteExpireSeconds() : 60;
         Duration effectiveTtl = ttl != null && !ttl.isNegative() && !ttl.isZero()
-                ? ttl : Duration.ofSeconds(60);
+                ? ttl : Duration.ofSeconds(defaultTtlSec);
         Instant now = Instant.now();
         IslandInvite invite = new IslandInvite(
                 island.id(), island.gameModeId(), inviterId, targetId, now, now.plus(effectiveTtl));
@@ -179,6 +182,16 @@ public final class IslandInviteServiceImpl implements IslandInviteService {
         Island island = islandOpt.get();
         if (state.spatialIndex.getIslandByMember(targetId, island.gameModeId()).isPresent()) {
             OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.ALREADY_HAS_ISLAND);
+            state.traceOperationDenied(targetId, "invite-accept", res);
+            return CompletableFuture.completedFuture(res);
+        }
+        GameModeAddon gm = state.gameModeLookup.apply(island.gameModeId());
+        Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(island.owner()) : null;
+        int defaultMaxMembers = gm != null && gm.maxMembers() > 0 ? gm.maxMembers() : state.defaultMaxMembers;
+        int maxMembers = state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
+        if (maxMembers > 0 && (island.membership().members().size() + 1) >= maxMembers) {
+            OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.TEAM_FULL,
+                    Map.of("max", String.valueOf(maxMembers)));
             state.traceOperationDenied(targetId, "invite-accept", res);
             return CompletableFuture.completedFuture(res);
         }

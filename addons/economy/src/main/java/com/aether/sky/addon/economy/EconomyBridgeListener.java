@@ -4,7 +4,6 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.CancellableOperationEvent;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
-import com.aether.sky.api.event.IslandPreBiomeChangeEvent;
 import com.aether.sky.api.event.IslandPreCreateEvent;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
 import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
@@ -73,6 +72,9 @@ public final class EconomyBridgeListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onPreRadiusChange(IslandPreRadiusChangeEvent event) {
+        if (event.adminBypass()) {
+            return;
+        }
         int delta = event.newRadius() - event.oldRadius();
         if (delta <= 0) {
             return;
@@ -84,6 +86,9 @@ public final class EconomyBridgeListener implements Listener {
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onPreHomeSet(IslandPreHomeSetEvent event) {
+        if (event.adminBypass()) {
+            return;
+        }
         boolean isNewNamed = !"default".equalsIgnoreCase(event.homeName())
                 && event.island().geometry().home(event.homeName()).isEmpty();
         if (!isNewNamed) {
@@ -91,12 +96,6 @@ public final class EconomyBridgeListener implements Listener {
         }
         UUID payer = resolvePayer(event.island(), event.actorId());
         chargeOrCancel(event, payer, Math.max(0.0, config.get().createHomeCost()), null);
-    }
-
-    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
-    public void onPreBiomeChange(IslandPreBiomeChangeEvent event) {
-        UUID payer = resolvePayer(event.island(), event.actorId());
-        chargeOrCancel(event, payer, Math.max(0.0, config.get().changeBiomeCost()), null);
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)

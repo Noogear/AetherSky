@@ -93,7 +93,8 @@ val standardAddons = minimalAddons + listOf(
     ":addons:economy",
     ":addons:warps",
     ":addons:limits",
-    ":addons:perks"
+    ":addons:perks",
+    ":addons:biomes"
 )
 val fullAddons = standardAddons + listOf(
     ":addons:visuals",

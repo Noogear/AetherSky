@@ -27,7 +27,6 @@ public enum AuditAction {
     COOP_REVOKE,
     WARP_CREATE,
     WARP_DELETE,
-    BIOME_CHANGE,
     SNAPSHOT_BACKUP,
     SNAPSHOT_RESTORE,
     CUSTOM;

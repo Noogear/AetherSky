@@ -1,0 +1,11 @@
+id: as_biomes
+name: AS-Biomes
+version: "${version}"
+apiVersion: "1.0"
+main: com.aether.sky.addon.biomes.BiomesAddon
+softDepend:
+  - as_ui
+  - as_economy
+  - as_blueprints
+authors:
+  - AetherSky

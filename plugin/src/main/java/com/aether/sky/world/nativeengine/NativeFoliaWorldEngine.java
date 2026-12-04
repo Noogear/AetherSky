@@ -832,11 +832,6 @@ public final class NativeFoliaWorldEngine implements WorldEditEngine {
     }
 
     @Override
-    public CompletableFuture<Void> setBiome(World world, int minBlockX, int minBlockZ, int maxBlockX, int maxBlockZ, Biome biome) {
-        return regionOps.setBiome(world, minBlockX, minBlockZ, maxBlockX, maxBlockZ, biome);
-    }
-
-    @Override
     public CompletableFuture<Void> captureRegion(World world, int minBlockX, int minBlockY, int minBlockZ, int maxBlockX, int maxBlockY, int maxBlockZ, Path outputFile) {
         return regionOps.captureRegion(world, minBlockX, minBlockY, minBlockZ, maxBlockX, maxBlockY, maxBlockZ, outputFile);
     }

@@ -50,10 +50,6 @@ public interface UiService {
         }
 
         @Override
-        public void openBiomeMenu(Player player, Island island) {
-        }
-
-        @Override
         public void openBansMenu(Player player, Island island) {
         }
 
@@ -88,8 +84,6 @@ public interface UiService {
     void openSettingsMenu(Player player, Island island);
 
     void openBorderMenu(Player player, Island island);
-
-    void openBiomeMenu(Player player, Island island);
 
     void openBansMenu(Player player, Island island);
 

@@ -21,6 +21,7 @@ public final class IslandPreRadiusChangeEvent extends IslandEvent implements Can
     private final int oldRadius;
     private int newRadius;
     private final @Nullable UUID actorId;
+    private final boolean adminBypass;
     private final Map<String, Object> attributes = new ConcurrentHashMap<>();
 
     private boolean cancelled;
@@ -37,11 +38,24 @@ public final class IslandPreRadiusChangeEvent extends IslandEvent implements Can
             @Nullable UUID actorId,
             boolean async
     ) {
+        this(operationId, island, oldRadius, newRadius, actorId, false, async);
+    }
+
+    public IslandPreRadiusChangeEvent(
+            UUID operationId,
+            Island island,
+            int oldRadius,
+            int newRadius,
+            @Nullable UUID actorId,
+            boolean adminBypass,
+            boolean async
+    ) {
         super(island, async);
         this.operationId = Objects.requireNonNull(operationId, "operationId");
         this.oldRadius = oldRadius;
         this.newRadius = newRadius;
         this.actorId = actorId;
+        this.adminBypass = adminBypass;
     }
 
     @Override public UUID operationId() { return operationId; }
@@ -49,6 +63,7 @@ public final class IslandPreRadiusChangeEvent extends IslandEvent implements Can
     public int newRadius() { return newRadius; }
     public void setNewRadius(int newRadius) { this.newRadius = newRadius; }
     public @Nullable UUID actorId() { return actorId; }
+    public boolean adminBypass() { return adminBypass; }
 
     @Override public boolean isCancelled() { return cancelled; }
     @Override public void setCancelled(boolean cancel) { this.cancelled = cancel; }

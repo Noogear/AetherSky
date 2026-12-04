@@ -190,7 +190,7 @@ public final class PlayerLifecycleListener implements Listener {
                                     ? addonManager.getGameMode(targetGm.trim())
                                     : Optional.empty());
                     if (gmOpt.isPresent()) {
-                        lifecycleService.createIsland(pid, gmOpt.get(), null).thenAccept(created -> {
+                        lifecycleService.createIsland(pid, gmOpt.get(), null, true).thenAccept(created -> {
                             if (teleports != null && player.isOnline()) {
                                 teleports.teleportToIsland(player, created, "default");
                             }

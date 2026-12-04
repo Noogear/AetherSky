@@ -23,8 +23,6 @@ import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.visual.BorderColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
-import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,8 +38,6 @@ import java.util.UUID;
  */
 final class SkyMenuActions implements MenuModule {
 
-    private static final Duration DEFAULT_INVITE_TTL = Duration.ofMinutes(2);
-
     private final SparrowUiService ui;
     private final SparrowSecondaryMenus secondary;
 
@@ -54,7 +50,7 @@ final class SkyMenuActions implements MenuModule {
     public void register(MenuRegistry registry) {
         registerNavigationActions(registry);
         registerMemberAndPermissionActions(registry);
-        registerLocationAndBiomeActions(registry);
+        registerLocationActions(registry);
         registerIslandSettingsAndSocialActions(registry);
     }
 
@@ -76,7 +72,6 @@ final class SkyMenuActions implements MenuModule {
         registry.registerAction("open:settings", ctx -> { ui.openSettingsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:border", ctx -> { ui.openBorderMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:radius", ctx -> { ui.openRadiusMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
-        registry.registerAction("open:biomes", ctx -> { ui.openBiomeMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:coops", ctx -> { ui.openCoopsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:visitors", ctx -> { ui.openVisitorsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:bans", ctx -> { ui.openBansMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
@@ -94,6 +89,7 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.FAIL;
             }
             if (gameMode != null && gameMode.supportsBlueprints()
+                    && gameMode.allowBlueprintChoiceOnReset()
                     && ui.provider.blueprints().listBundles(gameMode.gameModeId()).size() > 1) {
                 ui.openResetMenu(p, island, gameMode);
                 return ActionResult.OK;
@@ -119,6 +115,7 @@ final class SkyMenuActions implements MenuModule {
             p.closeInventory();
             String bp = (bundleId == null || bundleId.isBlank()) ? null : bundleId.trim();
             boolean bypass = ui.provider.isBypassing(p);
+            boolean teleportOnCreate = gameMode.teleportOnCreate();
             IslandCreateRequest req = bypass
                     ? IslandCreateRequest.admin(p.getUniqueId(), gameMode, bp)
                     : IslandCreateRequest.of(p.getUniqueId(), gameMode, bp);
@@ -133,8 +130,12 @@ final class SkyMenuActions implements MenuModule {
                     }
                     return;
                 }
-                ui.messages.send(p, "ui.island-created-success");
-                ui.provider.teleports().teleportToIsland(p, res.value(), "default");
+                if (teleportOnCreate) {
+                    ui.messages.send(p, "ui.island-created-success");
+                    ui.provider.teleports().teleportToIsland(p, res.value(), "default");
+                } else {
+                    ui.messages.send(p, "player-cmd.created");
+                }
             }));
             return ActionResult.OK;
         });
@@ -234,7 +235,11 @@ final class SkyMenuActions implements MenuModule {
                     ui.messages.send(p, "ui.player-not-found", Placeholder.unparsed("player", clean));
                     return;
                 }
-                var res = ui.provider.invites().sendInvite(island, p.getUniqueId(), targetUuid.get(), DEFAULT_INVITE_TTL);
+                GameModeAddon gm = ui.resolveGameMode(island);
+                Duration inviteTtl = gm != null && gm.inviteExpireSeconds() > 0
+                        ? Duration.ofSeconds(gm.inviteExpireSeconds())
+                        : null;
+                var res = ui.provider.invites().sendInvite(island, p.getUniqueId(), targetUuid.get(), inviteTtl);
                 if (res.isFailure()) {
                     ui.sendOperationFailure(p, res);
                 } else {
@@ -316,28 +321,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.TEMPLATE_KEY);
     }
 
-    private void registerLocationAndBiomeActions(MenuRegistry registry) {
-        registry.registerAction("select-biome", ctx -> {
-            Island island = ctx.require(SkyMenuKeys.ISLAND);
-            Biome biome = ctx.require(SkyMenuKeys.BIOME);
-            Player p = ctx.player();
-            if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
-                ui.messages.send(p, "addon.error-no-perm");
-                return ActionResult.FAIL;
-            }
-            p.closeInventory();
-            String biomeKey = biome.getKey().getKey();
-            ui.provider.geometry().setBiome(island, biome, World.Environment.NORMAL, p.getUniqueId())
-                    .whenComplete((v, err) -> ui.runOnPlayer(p, () -> {
-                        if (err != null) {
-                            ui.sendAsyncError(p, err);
-                        } else {
-                            ui.messages.send(p, "ui.biome-applied", Placeholder.unparsed("biome", biomeKey));
-                        }
-                    }));
-            return ActionResult.OK;
-        }, SkyMenuKeys.ISLAND, SkyMenuKeys.BIOME);
-
+    private void registerLocationActions(MenuRegistry registry) {
         registry.registerAction("teleport-named-home", ctx -> {
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             String homeName = ctx.require(SkyMenuKeys.HOME_NAME);
@@ -389,7 +373,7 @@ final class SkyMenuActions implements MenuModule {
                     ui.messages.send(p, "ui.must-stand-inside");
                     return;
                 }
-                ui.provider.geometry().setHome(island, name.trim(), IslandPoint.of(p.getLocation()), p.getUniqueId())
+                ui.provider.geometry().setHome(island, name.trim(), IslandPoint.of(p.getLocation()), p.getUniqueId(), ui.provider.isBypassing(p))
                         .whenComplete((v, err) -> ui.runOnPlayer(p, () -> {
                             if (err != null) {
                                 ui.sendAsyncError(p, err);

@@ -34,21 +34,21 @@ class DeclarativeMenusTest {
 
     private static final List<String> ALL_MENUS = List.of(
             "main", "create", "reset", "members", "permissions", "settings",
-            "border", "radius", "homes", "biomes",
+            "border", "radius", "homes",
             "coops", "templates", "bans", "visitors", "confirm"
     );
 
     private static final List<String> PAGED_MENUS = List.of(
             "create", "reset", "members", "permissions", "settings",
-            "homes", "biomes", "coops", "templates", "bans", "visitors"
+            "homes", "coops", "templates", "bans", "visitors"
     );
 
     private static final List<String> REGISTERED_ACTIONS = List.of(
             "teleport-home", "open:main", "open:homes", "open:members", "open:permissions",
             "open:settings", "open:border", "open:radius",
-            "open:biomes", "open:coops", "open:visitors", "open:bans", "open:templates", "open:reset",
+            "open:coops", "open:visitors", "open:bans", "open:templates", "open:reset",
             "promote-member", "kick-member", "toggle-permission",
-            "toggle-setting", "select-biome",
+            "toggle-setting",
             "create-blueprint", "reset-blueprint", "preview-blueprint",
             "teleport-named-home", "rename-home", "delete-home",
             "inspect-template", "extend-coop", "revoke-coop",
@@ -61,7 +61,7 @@ class DeclarativeMenusTest {
 
     private static final List<String> REGISTERED_SOURCES = List.of(
             "sky:create", "sky:reset", "sky:members", "sky:permissions",
-            "sky:settings", "sky:homes", "sky:biomes",
+            "sky:settings", "sky:homes",
             "sky:coops", "sky:templates", "sky:bans", "sky:visitors"
     );
 
@@ -111,8 +111,10 @@ class DeclarativeMenusTest {
         MenuSpec mainSpec = specs.get("main");
         assertNotNull(mainSpec);
         assertEquals("as_warps:main", mainSpec.icon('W').extensionRef());
+        assertEquals("as_biomes:main", mainSpec.icon('G').extensionRef());
         assertEquals("as_perks:fly", mainSpec.icon('F').extensionRef());
         assertEquals('#', mainSpec.icon('W').emptyIcon());
+        assertEquals('#', mainSpec.icon('G').emptyIcon());
         assertEquals('#', mainSpec.icon('F').emptyIcon());
         assertTrue(mainSpec.icon('+').isExtensionSource());
         assertEquals('#', mainSpec.icon('+').emptyIcon());

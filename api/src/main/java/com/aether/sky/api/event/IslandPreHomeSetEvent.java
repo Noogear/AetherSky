@@ -22,6 +22,7 @@ public final class IslandPreHomeSetEvent extends IslandEvent implements Cancella
     private final String homeName;
     private IslandPoint point;
     private final @Nullable UUID actorId;
+    private final boolean adminBypass;
     private final Map<String, Object> attributes = new ConcurrentHashMap<>();
 
     private boolean cancelled;
@@ -38,11 +39,24 @@ public final class IslandPreHomeSetEvent extends IslandEvent implements Cancella
             @Nullable UUID actorId,
             boolean async
     ) {
+        this(operationId, island, homeName, point, actorId, false, async);
+    }
+
+    public IslandPreHomeSetEvent(
+            UUID operationId,
+            Island island,
+            String homeName,
+            IslandPoint point,
+            @Nullable UUID actorId,
+            boolean adminBypass,
+            boolean async
+    ) {
         super(island, async);
         this.operationId = Objects.requireNonNull(operationId, "operationId");
         this.homeName = Objects.requireNonNull(homeName, "homeName");
         this.point = Objects.requireNonNull(point, "point");
         this.actorId = actorId;
+        this.adminBypass = adminBypass;
     }
 
     @Override public UUID operationId() { return operationId; }
@@ -50,6 +64,7 @@ public final class IslandPreHomeSetEvent extends IslandEvent implements Cancella
     public IslandPoint point() { return point; }
     public void setPoint(IslandPoint point) { this.point = Objects.requireNonNull(point, "point"); }
     public @Nullable UUID actorId() { return actorId; }
+    public boolean adminBypass() { return adminBypass; }
 
     @Override public boolean isCancelled() { return cancelled; }
     @Override public void setCancelled(boolean cancel) { this.cancelled = cancel; }

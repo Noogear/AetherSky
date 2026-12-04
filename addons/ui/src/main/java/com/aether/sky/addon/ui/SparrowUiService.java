@@ -51,7 +51,7 @@ final class SparrowUiService implements UiService {
     private static final List<String> DEFAULT_MENU_RESOURCES = List.of(
             "menus/main.yml", "menus/create.yml", "menus/reset.yml", "menus/members.yml",
             "menus/settings.yml", "menus/permissions.yml", "menus/border.yml",
-            "menus/radius.yml", "menus/homes.yml", "menus/biomes.yml",
+            "menus/radius.yml", "menus/homes.yml",
             "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml",
             "menus/confirm.yml"
     );
@@ -263,6 +263,13 @@ final class SparrowUiService implements UiService {
                     Placeholder.unparsed("max", max != null ? max : "?"));
             return;
         }
+        String errKey = res.errorMessageKey();
+        if (errKey != null && messages.hasKey(locale(player), errKey)) {
+            TagResolver.Builder tb = TagResolver.builder();
+            res.params().forEach((k, v) -> tb.resolver(Placeholder.unparsed(k, String.valueOf(v))));
+            messages.send(player, errKey, tb.build());
+            return;
+        }
         String msg = res.errorCode() != null ? res.errorCode().asString() : "unknown";
         String detail = res.paramString("detail");
         if (detail != null && !detail.isBlank()) {
@@ -298,12 +305,12 @@ final class SparrowUiService implements UiService {
         }
         runOnPlayer(p, () -> {
             switch (res) {
-                case NO_PERMISSION -> messages.send(p, "blueprint.preview-no-permission",
+                case NO_PERMISSION -> messages.send(p, "ui.preview-no-permission",
                         Placeholder.unparsed("permission", bundle.effectivePermission(gameMode.gameModeId())));
-                case SCHEMATIC_MISSING -> messages.send(p, "blueprint.preview-missing-schematic");
-                case EMPTY_SCHEMATIC -> messages.send(p, "blueprint.preview-empty");
-                case ERROR -> messages.send(p, "blueprint.preview-error");
-                case DISABLED -> messages.send(p, "blueprint.preview-unavailable");
+                case SCHEMATIC_MISSING -> messages.send(p, "ui.preview-missing-schematic");
+                case EMPTY_SCHEMATIC -> messages.send(p, "ui.preview-empty");
+                case ERROR -> messages.send(p, "ui.preview-error");
+                case DISABLED -> messages.send(p, "ui.preview-unavailable");
                 default -> {
                 }
             }
@@ -357,11 +364,12 @@ final class SparrowUiService implements UiService {
     @Override
     public void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
         GameModeAddon gm = gameMode != null ? gameMode : resolveGameMode(island);
-        Collection<BlueprintBundle> rawBundles = (gm != null && gm.supportsBlueprints())
+        boolean allowChoice = gm == null || gm.allowBlueprintChoiceOnReset();
+        Collection<BlueprintBundle> rawBundles = (gm != null && gm.supportsBlueprints() && allowChoice)
                 ? provider.blueprints().listBundles(gm.gameModeId())
                 : List.of();
         if (rawBundles.size() <= 1) {
-            String blueprintId = rawBundles.isEmpty() ? null : rawBundles.iterator().next().id();
+            String blueprintId = (!allowChoice || rawBundles.isEmpty()) ? null : rawBundles.iterator().next().id();
             openConfirm(player, msg(player, "ui.confirm-reset-title"), msg(player, "ui.confirm-reset-body"), () -> {
                 player.closeInventory();
                 performReset(player, island, gm, blueprintId);
@@ -392,8 +400,12 @@ final class SparrowUiService implements UiService {
                 }
                 return;
             }
-            messages.send(player, "ui.island-reset-success");
-            provider.teleports().teleportToIsland(player, island, "default");
+            if (gameMode == null || gameMode.teleportOnReset()) {
+                messages.send(player, "ui.island-reset-success");
+                provider.teleports().teleportToIsland(player, island, "default");
+            } else {
+                messages.send(player, "player-cmd.reset-done");
+            }
         }));
     }
 
@@ -442,7 +454,6 @@ final class SparrowUiService implements UiService {
     @Override public void openBorderMenu(Player player, Island island) { secondaryMenus.openBorderMenu(player, island); }
     @Override public void openRadiusMenu(Player player, Island island) { secondaryMenus.openRadiusMenu(player, island); }
     @Override public void openHomesMenu(Player player, Island island) { secondaryMenus.openHomesMenu(player, island); }
-    @Override public void openBiomeMenu(Player player, Island island) { secondaryMenus.openBiomeMenu(player, island); }
     @Override public void openCoopsMenu(Player player, Island island) { secondaryMenus.openCoopsMenu(player, island); }
     @Override public void openTemplatesMenu(Player player, Island island) { secondaryMenus.openTemplatesMenu(player, island); }
     @Override public void openBansMenu(Player player, Island island) { secondaryMenus.openBansMenu(player, island); }

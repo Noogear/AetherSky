@@ -142,7 +142,7 @@ public final class UiAddon extends AetherAddon {
     private void handleAdminSetUi(CommandSender sender, String targetName, UiPreference pref) {
         Optional<UUID> pid = context.api().players().resolveUuid(targetName);
         if (pid.isEmpty()) {
-            context.api().messages().send(sender, "admin.player-not-found", Placeholder.unparsed("player", targetName));
+            context.api().messages().send(sender, "admin.unknown-player", Placeholder.unparsed("player", targetName));
             return;
         }
         context.api().players().meta(pid.get()).set(UiMetaKeys.UI_PREFERENCE, pref);

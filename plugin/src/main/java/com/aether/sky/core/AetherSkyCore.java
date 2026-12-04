@@ -366,6 +366,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.islandState.setBlueprintServiceSupplier(this::blueprints);
         this.auditLogService = new AuditLogServiceImpl(storage);
         this.cooldownService = new CooldownServiceImpl(storage);
+        this.islandState.setCooldownServiceSupplier(this::cooldowns);
         this.modifierService = new DefaultIslandModifierService();
         this.quotaResolver = new QuotaResolverImpl(modifierService);
         this.serviceRegistry.register(IslandModifierService.class, this.modifierService, "core", ServicePriority.LOWEST);

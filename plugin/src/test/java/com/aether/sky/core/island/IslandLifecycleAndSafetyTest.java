@@ -441,6 +441,7 @@ class IslandLifecycleAndSafetyTest {
         when(gm.gameModeId()).thenReturn("classic");
         when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
         when(gm.supportsBlueprints()).thenReturn(true);
+        when(gm.allowBlueprintChoiceOnReset()).thenReturn(true);
         when(gm.schematicsDirectory()).thenReturn(schemDir);
         when(gm.defaultSchematic()).thenReturn(defaultSchem);
         when(gm.blueprintBundles()).thenReturn(Map.of("default", defBundle, "broken", brokenBundle));
@@ -610,5 +611,117 @@ class IslandLifecycleAndSafetyTest {
             assertNotNull(adminCreated.value());
             assertEquals(offlineOwner, adminCreated.value().owner());
         }
+    }
+
+    @Test
+    void adminBypassFlagPropagatesThroughGeometryPreEventsAndFirstLoginCreate(@TempDir Path tempDir) throws Exception {
+        PermissionRegistryImpl reg = new PermissionRegistryImpl();
+        SpatialIslandIndex spatial = new SpatialIslandIndex();
+        HikariStorageEngine storage = mock(HikariStorageEngine.class);
+        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateProtectionRadius(any(), anyInt())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateHomes(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        PermissionTemplateServiceImpl templates = mockTemplates();
+
+        WorldEditEngine engine = mock(WorldEditEngine.class);
+        when(engine.paste(any(), any(), anyInt(), anyInt(), anyInt(), any()))
+                .thenReturn(CompletableFuture.completedFuture(new PasteResult(10, 1, 1L)));
+        Path schem = Files.writeString(tempDir.resolve("classic.schem"), "stub");
+        GameModeAddon gm = mock(GameModeAddon.class);
+        when(gm.gameModeId()).thenReturn("classic");
+        when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
+        when(gm.supportsBlueprints()).thenReturn(true);
+        when(gm.schematicsDirectory()).thenReturn(tempDir);
+        when(gm.defaultSchematic()).thenReturn(schem);
+        when(gm.blueprintBundles()).thenReturn(Map.of());
+        when(gm.islandSpacing()).thenReturn(512);
+        when(gm.minProtectionRadius()).thenReturn(16);
+        when(gm.defaultProtectionRadius()).thenReturn(64);
+        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.defaultIslandY()).thenReturn(100);
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("skyblock_world");
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.isEnabled()).thenReturn(true);
+        AetherScheduler scheduler = new AetherScheduler(plugin);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), scheduler,
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+
+        java.util.concurrent.atomic.AtomicBoolean seenRadiusBypass = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean seenHomeBypass = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Listener spyListener = new Listener() {
+            @EventHandler(priority = EventPriority.NORMAL)
+            public void onPreRadius(IslandPreRadiusChangeEvent ev) {
+                seenRadiusBypass.set(ev.adminBypass());
+            }
+
+            @EventHandler(priority = EventPriority.NORMAL)
+            public void onPreHome(com.aether.sky.api.event.IslandPreHomeSetEvent ev) {
+                seenHomeBypass.set(ev.adminBypass());
+            }
+        };
+
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher(spyListener);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
+            bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
+
+            UUID ownerId = UUID.randomUUID();
+            UUID adminId = UUID.randomUUID();
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(ownerId, gm, null)).join().value();
+
+            geometry.setProtectionRadius(island, 74, adminId, true).join();
+            assertTrue(seenRadiusBypass.get(), "Admin radius mutation must set adminBypass=true on IslandPreRadiusChangeEvent");
+
+            geometry.setHome(island, "admin_home", com.aether.sky.api.island.IslandPoint.of("skyblock_world", 1, 100, 1), adminId, true).join();
+            assertTrue(seenHomeBypass.get(), "Admin/system home mutation must set adminBypass=true on IslandPreHomeSetEvent");
+        }
+
+        // Verify PlayerLifecycleListener first-login auto-create passes adminBypass=true
+        UUID newcomerId = UUID.randomUUID();
+        Player newcomer = mock(Player.class);
+        when(newcomer.getUniqueId()).thenReturn(newcomerId);
+        when(newcomer.getName()).thenReturn("Newcomer");
+        when(newcomer.isOnline()).thenReturn(false);
+
+        HikariStorageEngine loginStorage = mock(HikariStorageEngine.class);
+        when(loginStorage.consumePendingPlayerClear(newcomerId)).thenReturn(CompletableFuture.completedFuture(null));
+        when(loginStorage.consumePendingPlayerAction(newcomerId)).thenReturn(CompletableFuture.completedFuture(null));
+        when(loginStorage.consumeCrossServerTeleport(newcomerId)).thenReturn(CompletableFuture.completedFuture(null));
+
+        com.aether.sky.api.island.IslandLifecycleService mockLifecycle = mock(com.aether.sky.api.island.IslandLifecycleService.class);
+        when(mockLifecycle.createIsland(eq(newcomerId), eq(gm), eq(null), eq(true)))
+                .thenReturn(CompletableFuture.completedFuture(mock(Island.class)));
+        com.aether.sky.api.addon.AddonManager addonMgr = mock(com.aether.sky.api.addon.AddonManager.class);
+        when(addonMgr.gameModes()).thenReturn(List.of(gm));
+        when(addonMgr.getGameMode("classic")).thenReturn(Optional.of(gm));
+
+        CoreConfig.PlayerLifecycleSection firstLoginCfg = new CoreConfig.PlayerLifecycleSection(
+                CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
+                false, true, 8, true, 4, false, 0, true, true, "ACTION_BAR", List.of(), List.of(),
+                200, 1800, 400, List.of(), List.of(), "COBBLESTONE",
+                true, true, 2.5f, "classic");
+        com.aether.sky.core.listener.PlayerLifecycleListener loginListener = new com.aether.sky.core.listener.PlayerLifecycleListener(
+                plugin, loginStorage, mock(com.aether.config.paper.MessageBundle.class),
+                new SpatialIslandIndex(), mock(com.aether.sky.api.world.WorldManager.class),
+                null, () -> firstLoginCfg, null);
+        loginListener.setExtendedDependencies(null, mockLifecycle, addonMgr, null);
+
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            loginListener.onJoin(new org.bukkit.event.player.PlayerJoinEvent(newcomer, net.kyori.adventure.text.Component.empty()));
+        }
+        verify(mockLifecycle).createIsland(eq(newcomerId), eq(gm), eq(null), eq(true));
     }
 }

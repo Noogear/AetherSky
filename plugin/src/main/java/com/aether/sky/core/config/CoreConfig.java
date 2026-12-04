@@ -535,9 +535,7 @@ public record CoreConfig(
             @Default("CLOUD;12;0.4;0.04") ParticleSpec voidRescueParticle,
             @Default("minecraft:entity.villager.no;0.5;1.1") SoundSpec permissionDenySound,
             @Default("minecraft:entity.player.levelup;0.7;1.3") SoundSpec radiusChangeSound,
-            @Default("END_ROD;10;0.5;0.02") ParticleSpec radiusChangeParticle,
-            @Default("minecraft:block.enchantment_table.use;0.8;1.1") SoundSpec biomeChangeSound,
-            @Default("ENCHANT;16;0.5;0.2") ParticleSpec biomeChangeParticle
+            @Default("END_ROD;10;0.5;0.02") ParticleSpec radiusChangeParticle
     ) {
         public static final FeedbackSection DEFAULTS = new FeedbackSection(
                 SoundSpec.parse("minecraft:ui.toast.challenge_complete;0.9;1.0"),
@@ -552,9 +550,7 @@ public record CoreConfig(
                 ParticleSpec.parse("CLOUD;12;0.4;0.04"),
                 SoundSpec.parse("minecraft:entity.villager.no;0.5;1.1"),
                 SoundSpec.parse("minecraft:entity.player.levelup;0.7;1.3"),
-                ParticleSpec.parse("END_ROD;10;0.5;0.02"),
-                SoundSpec.parse("minecraft:block.enchantment_table.use;0.8;1.1"),
-                ParticleSpec.parse("ENCHANT;16;0.5;0.2")
+                ParticleSpec.parse("END_ROD;10;0.5;0.02")
         );
 
         public FeedbackSection {
@@ -571,8 +567,6 @@ public record CoreConfig(
             if (permissionDenySound == null) permissionDenySound = SoundSpec.NONE;
             if (radiusChangeSound == null) radiusChangeSound = SoundSpec.NONE;
             if (radiusChangeParticle == null) radiusChangeParticle = ParticleSpec.NONE;
-            if (biomeChangeSound == null) biomeChangeSound = SoundSpec.NONE;
-            if (biomeChangeParticle == null) biomeChangeParticle = ParticleSpec.NONE;
         }
     }
 

@@ -201,16 +201,6 @@ final class SparrowSecondaryMenus {
         ui.menuHost.open("homes", player, session);
     }
 
-    void openBiomeMenu(Player player, Island island) {
-        boolean canEdit = ui.canManage(player, island, BuiltInPermissions.MANAGE_SETTINGS);
-        MenuSession session = MenuSession.builder()
-                .contextTag("biomes")
-                .attr(SkyMenuKeys.ISLAND, island)
-                .attr(SkyMenuKeys.CAN_EDIT, canEdit)
-                .build();
-        ui.menuHost.open("biomes", player, session);
-    }
-
     void openCoopsMenu(Player player, Island island) {
         boolean canEdit = ui.canManage(player, island, BuiltInPermissions.MANAGE_ROLES)
                 || ui.canManage(player, island, BuiltInPermissions.KICK_MEMBER);

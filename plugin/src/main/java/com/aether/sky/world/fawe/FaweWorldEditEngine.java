@@ -36,7 +36,6 @@ import com.sk89q.worldedit.world.block.BlockTypes;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.bukkit.block.Sign;
 import org.bukkit.block.sign.Side;
 import org.bukkit.block.sign.SignSide;
@@ -297,36 +296,6 @@ public final class FaweWorldEditEngine implements WorldEditEngine {
                             BlockVector3.at(maxBlockX, maxY, maxBlockZ)
                     );
                     session.setBlocks((Region) region, air);
-                }
-            }
-        });
-    }
-
-    @Override
-    public CompletableFuture<Void> setBiome(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            Biome biome
-    ) {
-        return runOnMain(() -> {
-            com.sk89q.worldedit.world.World weWorld = BukkitAdapter.adapt(world);
-            var weBiome = BukkitAdapter.adapt(biome);
-            CuboidRegion region = new CuboidRegion(
-                    weWorld,
-                    BlockVector3.at(minBlockX, world.getMinHeight(), minBlockZ),
-                    BlockVector3.at(maxBlockX, world.getMaxHeight() - 1, maxBlockZ)
-            );
-            try (EditSession session = WorldEdit.getInstance().newEditSessionBuilder()
-                    .world(weWorld)
-                    .fastMode(true)
-                    .build()) {
-                for (BlockVector3 pt : region) {
-                    if ((pt.x() & 3) == 0 && (pt.y() & 3) == 0 && (pt.z() & 3) == 0) {
-                        session.setBiome(pt, weBiome);
-                    }
                 }
             }
         });

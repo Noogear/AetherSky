@@ -1,7 +1,6 @@
 package com.aether.sky.api.world;
 
 import org.bukkit.World;
-import org.bukkit.block.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -35,15 +34,6 @@ public interface WorldEditEngine {
             int minBlockZ,
             int maxBlockZ,
             @Nullable Collection<Long> dirtyChunks
-    );
-
-    CompletableFuture<Void> setBiome(
-            World world,
-            int minBlockX,
-            int maxBlockX,
-            int minBlockZ,
-            int maxBlockZ,
-            Biome biome
     );
 
     default CompletableFuture<Void> captureRegion(
