@@ -1,0 +1,186 @@
+# 空岛主控制面板 (AS-UI 模块化扩展槽位)
+# 占位符: {island}, {display_name}, {description}, {members_count},
+#         {border_color}, {coops_count}, {bans_count},
+#         {radius}, {max_radius}, {diameter}
+# 固定扩展槽位: W (@ext:as_warps:main), F (@ext:as_perks:fly)
+# 流式扩展槽位: + (source: extensions -> 自动接收其他功能/模式插件注入的菜单按钮)
+title: '<lang:ui.main-title>'
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
+layout:
+- '#########'
+- '#H#M#P#S#'
+- '#W#B#G#O#'
+- '#V#X#F#N#'
+- '##T+D+R##'
+- '####C####'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'H':
+    display:
+      material: OAK_DOOR
+      name: '<lang:ui.btn-home>'
+      lore:
+      - '<lang:ui.lore-home>'
+      - '<lang:ui.lore-home-actions>'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: teleport-home'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: homes'
+  'M':
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:ui.btn-members>'
+      lore:
+      - '<lang:ui.lore-members-count>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: members'
+  'P':
+    display:
+      material: SHIELD
+      name: '<lang:ui.btn-permissions>'
+      lore:
+      - '<lang:ui.lore-permissions>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: permissions'
+  'S':
+    display:
+      material: COMPARATOR
+      name: '<lang:ui.btn-settings>'
+      lore:
+      - '<lang:ui.lore-settings>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: settings'
+  'W':
+    extension: '@ext:as_warps:main'
+    empty-icon: '#'
+  'B':
+    display:
+      material: BEACON
+      name: '<lang:ui.btn-border>'
+      lore:
+      - '<lang:ui.lore-border-color>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: border'
+  'G':
+    display:
+      material: GRASS_BLOCK
+      name: '<lang:ui.btn-biome>'
+      lore:
+      - '<lang:ui.lore-biome>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: biomes'
+  'O':
+    display:
+      material: CLOCK
+      name: '<lang:ui.btn-coops>'
+      lore:
+      - '<lang:ui.lore-coops-count>'
+      - '<lang:ui.lore-coops>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: coops'
+  'V':
+    display:
+      material: COMPASS
+      name: '<lang:ui.btn-visitors>'
+      lore:
+      - '<lang:ui.lore-visitors>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: visitors'
+  'X':
+    display:
+      material: IRON_BARS
+      name: '<lang:ui.btn-bans>'
+      lore:
+      - '<lang:ui.lore-bans-count>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: bans'
+  'F':
+    extension: '@ext:as_perks:fly'
+    empty-icon: '#'
+  'N':
+    display:
+      material: NAME_TAG
+      name: '<lang:ui.btn-rename>'
+      lore:
+      - '<lang:ui.lore-rename-current>'
+      - '<lang:ui.lore-desc-current>'
+      - '<lang:ui.lore-rename-desc>'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: rename-island'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: describe-island'
+  'T':
+    display:
+      material: BOOKSHELF
+      name: '<lang:ui.btn-templates>'
+      lore:
+      - '<lang:ui.lore-templates>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: templates'
+  '+':
+    source: 'extensions'
+    empty-icon: '#'
+  'D':
+    display:
+      material: PISTON
+      name: '<lang:ui.btn-radius>'
+      lore:
+      - '<lang:ui.lore-radius>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: radius'
+  'R':
+    display:
+      material: TNT
+      name: '<lang:ui.btn-reset>'
+      lore:
+      - '<lang:ui.lore-reset>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'open: reset'
+  'C':
+    display:
+      material: BARRIER
+      name: '<lang:ui.btn-close>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - close

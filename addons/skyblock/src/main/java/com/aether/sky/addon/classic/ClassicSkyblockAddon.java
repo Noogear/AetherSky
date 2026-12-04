@@ -3,10 +3,7 @@ package com.aether.sky.addon.classic;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.gui.menu.DeclarativeMenuHost;
-import com.aether.gui.menu.MenuRegistry;
-import com.aether.gui.menu.MenuSpec;
-import com.aether.config.paper.MessageTemplate;
+import com.aether.text.CompiledMessage;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
@@ -37,7 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Official Classic Skyblock {@link GameModeAddon} built strictly on {@code aether-sky-api}
- * to validate API completeness, Folia safety, FAWE/Native engines, and PacketEvents hooks.
+ * (plus optional {@code AS-UI} mount integration) with zero shaded runtime libraries or
+ * duplicate player command boilerplate.
  */
 public final class ClassicSkyblockAddon extends GameModeAddon {
 
@@ -46,10 +44,9 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     private ConfigHandle<ClassicConfig> configHandle;
     private ConfigHandle<ClassicBlueprintsConfig> blueprintsHandle;
-    private @Nullable DeclarativeMenuHost menuHost;
     private MessageBundle messages;
     private Path schematicDir;
-    private @Nullable SkyblockBlueprintManagerGui blueprintManagerGui;
+    private volatile @Nullable SkyblockBlueprintUiIntegration blueprintUi;
 
     private final AtomicReference<ClassicBlueprintsConfig> cachedBlueprints = new AtomicReference<>();
     private final Object blueprintsIoLock = new Object();
@@ -65,27 +62,10 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         this.cachedBlueprints.set(blueprintsHandle.get());
         this.messages = MessageBundle.builder(ctx.configManager(), ctx.dataFolder().resolve("lang"))
                 .defaultLocale(ctx.api().messages().defaultLocale())
+                .parent(ctx.api().messages())
                 .defaults(ctx.resources(), DirectoryConfig.DefaultSeedPolicy.FILL_MISSING,
                         "lang/en_US.yml", "lang/zh_CN.yml")
                 .load();
-        this.menuHost = DeclarativeMenuHost.builder(ctx.api().plugin())
-                .messages(this.messages, player -> {
-                    String custom = ctx.api().players().getOrDefault(player.getUniqueId()).preferredLocale();
-                    if (custom != null && !custom.isBlank()) {
-                        java.util.Locale parsed = java.util.Locale.forLanguageTag(custom.replace('_', '-'));
-                        if (!parsed.getLanguage().isEmpty()) {
-                            return parsed;
-                        }
-                    }
-                    return player.locale();
-                })
-                .menusDirectory(
-                        ctx.dataFolder().resolve("menus"),
-                        ctx.configManager(),
-                        ctx.resources(),
-                        List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")
-                )
-                .build();
         this.schematicDir = ctx.dataFolder().resolve("schematics");
         try {
             ClassicConfig cfg = configHandle.get();
@@ -113,10 +93,8 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     @Override
     public void onEnable(AddonContext ctx) {
-        this.blueprintManagerGui = new SkyblockBlueprintManagerGui(ctx, this);
-        if (this.menuHost != null) {
-            this.menuHost.reload();
-        }
+        ctx.onCleanup(ctx.api().messages().mountNamespace("as_skyblock", messages));
+        ctx.registerListener(new ClassicMechanicsListener(ctx.api(), gameModeId(), this::config));
         ctx.registerListener(new Listener() {
             @EventHandler(priority = EventPriority.MONITOR)
             public void onStarterPaste(IslandSchematicPasteEvent event) {
@@ -139,7 +117,26 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                 event.island().meta().set(STARTER_BLOCKS_KEY, sb.toString());
             }
         });
-        new ClassicIslandCommand(ctx, this).register();
+        ensureBlueprintUiMounted(ctx);
+    }
+
+    @Override
+    public void onReady() {
+        ensureBlueprintUiMounted(context());
+    }
+
+    @Override
+    public void onDisable() {
+        this.blueprintUi = null;
+    }
+
+    private void ensureBlueprintUiMounted(@Nullable AddonContext ctx) {
+        if (ctx == null || this.blueprintUi != null) {
+            return;
+        }
+        if (ctx.api().addons().getAddon("as_ui").isPresent()) {
+            this.blueprintUi = SkyblockBlueprintUiIntegration.tryRegister(ctx, this);
+        }
     }
 
     @Override
@@ -149,11 +146,9 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     @Override
     public boolean openBlueprintManager(Player player) {
-        if (blueprintManagerGui == null) {
-            return false;
-        }
-        blueprintManagerGui.openList(player);
-        return true;
+        ensureBlueprintUiMounted(context());
+        SkyblockBlueprintUiIntegration ui = this.blueprintUi;
+        return ui != null && ui.openList(player);
     }
 
     public boolean saveBlueprintsConfig(ClassicBlueprintsConfig updated) {
@@ -216,18 +211,6 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         return blueprintsHandle != null ? blueprintsHandle.get() : ClassicBlueprintsConfig.defaultsFor(config());
     }
 
-    public @Nullable MenuSpec menuSpec(String id) {
-        return menuHost != null ? menuHost.menuSpec(id) : null;
-    }
-
-    public @Nullable DeclarativeMenuHost menuHost() {
-        return menuHost;
-    }
-
-    public MenuRegistry menuRegistry() {
-        return menuHost != null ? menuHost.registry() : new MenuRegistry();
-    }
-
     @Override
     public void onReload() {
         onReloadAsync();
@@ -249,9 +232,6 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                     blueprintsHandle.reload();
                     context().reportConfigDiagnostics(blueprintsHandle.lastDiagnostics());
                     cachedBlueprints.set(blueprintsHandle.get());
-                }
-                if (menuHost != null) {
-                    menuHost.reload();
                 }
             }
         }, io);
@@ -293,6 +273,11 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public String primaryCommand() {
         return configHandle != null ? configHandle.get().effectivePrimaryCommand() : "is";
+    }
+
+    @Override
+    public List<String> commandAliases() {
+        return configHandle != null ? configHandle.get().effectiveCommandAliases() : List.of("island", "skyblock");
     }
 
     @Override
@@ -445,8 +430,8 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                     island.geometry().centerY() + cfg.welcomeHologramOffsetY(),
                     island.geometry().centerZ() + 0.5
             );
-            List<MessageTemplate> templates = cfg.effectiveHologramLines().stream()
-                    .map(line -> MessageTemplate.of(line.replace("<owner>", safeOwner)))
+            List<CompiledMessage> templates = cfg.effectiveHologramLines().stream()
+                    .map(line -> CompiledMessage.compile(line.replace("<owner>", safeOwner)))
                     .toList();
             context().api().visuals().holograms().create(island.id(), holoPoint, templates);
         }

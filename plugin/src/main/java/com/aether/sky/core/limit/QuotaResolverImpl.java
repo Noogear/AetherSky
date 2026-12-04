@@ -4,18 +4,16 @@ import com.aether.hook.permission.PermissionLimitResolver;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.spi.IslandModifierService;
-import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Material;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
-import java.util.Map;
-import java.util.function.Supplier;
+import java.util.UUID;
 
 /**
- * Permission-driven and modifier-aware quota resolver.
+ * Permission-driven and modifier-aware core quota resolver backed by short-TTL Bukkit permission caching.
  * Supports nodes of the form {@code aethersky.limit.<quotaKey>.<number>},
  * {@code aethersky.limit.block.<material>.<number>}, and {@code aethersky.limit.entity.<type>.<number>}.
  */
@@ -23,14 +21,10 @@ public final class QuotaResolverImpl implements QuotaResolver {
 
     public static final String PERMISSION_PREFIX = "aethersky.limit.";
 
-    private final Supplier<CoreConfig.LimitsSection> limitsConfig;
     private final IslandModifierService modifiers;
+    private final PermissionLimitResolver permissionLimits = new PermissionLimitResolver(3_000L);
 
-    public QuotaResolverImpl(
-            Supplier<CoreConfig.LimitsSection> limitsConfig,
-            IslandModifierService modifiers
-    ) {
-        this.limitsConfig = limitsConfig;
+    public QuotaResolverImpl(IslandModifierService modifiers) {
         this.modifiers = modifiers;
     }
 
@@ -39,7 +33,8 @@ public final class QuotaResolverImpl implements QuotaResolver {
         String key = quotaKey.toLowerCase(Locale.ROOT);
         int resolved = defaultValue;
         if (player != null) {
-            int permMax = highestPermissionInt(player, PERMISSION_PREFIX + key + ".");
+            int permMax = permissionLimits.resolveMaxLimit(
+                    player, key, null, PERMISSION_PREFIX + key + ".", null, -1);
             if (permMax > resolved) {
                 resolved = permMax;
             }
@@ -55,45 +50,23 @@ public final class QuotaResolverImpl implements QuotaResolver {
 
     @Override
     public int resolveBlockLimit(Island island, @Nullable Player actor, Material material) {
-        int base = lookupMapLimit(limitsConfig.get().effectiveBlockLimits(), material.name());
-        if (base <= 0) {
-            return 0;
-        }
-        return resolveQuota(actor, island, "block." + material.name().toLowerCase(Locale.ROOT), base);
+        return resolveQuota(actor, island, "block." + material.name().toLowerCase(Locale.ROOT), 0);
     }
 
     @Override
     public int resolveEntityLimit(Island island, @Nullable Player actor, EntityType entityType) {
-        CoreConfig.LimitsSection cfg = limitsConfig.get();
-        int base = lookupMapLimit(cfg.effectiveEntityLimits(), entityType.name());
-        if (base <= 0) {
-            return 0;
-        }
-        String key = "entity." + entityType.name().toLowerCase(Locale.ROOT);
-        return resolveQuota(actor, island, key, base);
+        return resolveQuota(actor, island, "entity." + entityType.name().toLowerCase(Locale.ROOT), 0);
+    }
+
+    public void invalidatePlayer(UUID playerId) {
+        permissionLimits.invalidatePlayer(playerId);
+    }
+
+    public void clearCache() {
+        permissionLimits.invalidateAll();
     }
 
     public static int highestPermissionInt(Player player, String prefix) {
         return PermissionLimitResolver.parseHighestPrefixLimit(player, prefix.toLowerCase(Locale.ROOT), -1);
-    }
-
-    private static int lookupMapLimit(Map<String, Integer> map, String enumName) {
-        if (map == null || map.isEmpty()) {
-            return 0;
-        }
-        Integer exact = map.get(enumName);
-        if (exact != null) {
-            return Math.max(0, exact);
-        }
-        Integer lower = map.get(enumName.toLowerCase(Locale.ROOT));
-        if (lower != null) {
-            return Math.max(0, lower);
-        }
-        for (Map.Entry<String, Integer> entry : map.entrySet()) {
-            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(enumName) && entry.getValue() != null) {
-                return Math.max(0, entry.getValue());
-            }
-        }
-        return 0;
     }
 }

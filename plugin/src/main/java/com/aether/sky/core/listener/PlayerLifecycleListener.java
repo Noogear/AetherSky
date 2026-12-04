@@ -5,13 +5,14 @@ import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.IslandContextResolver;
+import com.aether.sky.api.island.IslandLifecycleService;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.config.CoreConfig;
-import com.aether.sky.core.island.IslandManagerImpl;
+import com.aether.sky.core.island.IslandCoreState;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import org.bukkit.Bukkit;
@@ -46,8 +47,9 @@ public final class PlayerLifecycleListener implements Listener {
     private final Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
     private final @Nullable Consumer<UUID> onPlayerQuit;
     private volatile @Nullable PlayerDataServiceImpl playerData;
-    private volatile @Nullable IslandManager islandManager;
+    private volatile @Nullable IslandLifecycleService lifecycleService;
     private volatile @Nullable AddonManager addonManager;
+    private volatile @Nullable IslandContextResolver contextResolver;
 
     public PlayerLifecycleListener(
             Plugin plugin,
@@ -93,12 +95,14 @@ public final class PlayerLifecycleListener implements Listener {
 
     public void setExtendedDependencies(
             @Nullable PlayerDataServiceImpl playerData,
-            @Nullable IslandManager islandManager,
-            @Nullable AddonManager addonManager
+            @Nullable IslandLifecycleService lifecycleService,
+            @Nullable AddonManager addonManager,
+            @Nullable IslandContextResolver contextResolver
     ) {
         this.playerData = playerData;
-        this.islandManager = islandManager;
+        this.lifecycleService = lifecycleService;
         this.addonManager = addonManager;
+        this.contextResolver = contextResolver;
     }
 
     private static CoreConfig.PlayerLifecycleSection defaultLifecycle() {
@@ -130,7 +134,7 @@ public final class PlayerLifecycleListener implements Listener {
                 if (!player.isOnline()) {
                     return;
                 }
-                IslandManagerImpl.applyClearToOnlinePlayer(player, policy);
+                IslandCoreState.applyClearToOnlinePlayer(player, policy);
                 messages.send(player, "island.offline-cleared");
             }, null);
         });
@@ -176,21 +180,22 @@ public final class PlayerLifecycleListener implements Listener {
                 }
                 CoreConfig.PlayerLifecycleSection cfg = lifecycleConfig.get();
                 if (!hadProfileBefore && cfg.createIslandOnFirstLogin()
-                        && islandManager != null && addonManager != null
+                        && lifecycleService != null && addonManager != null
                         && !addonManager.gameModes().isEmpty()
                         && spatial.getIslandsByMember(pid).isEmpty()) {
                     String targetGm = cfg.firstLoginGameMode();
-                    GameModeAddon gm = (targetGm != null && !targetGm.isBlank())
-                            ? addonManager.getGameMode(targetGm.trim()).orElse(addonManager.gameModes().iterator().next())
-                            : addonManager.gameModes().iterator().next();
-                    String defaultBp = (cfg.firstLoginDefaultBlueprint() != null && !cfg.firstLoginDefaultBlueprint().isBlank())
-                            ? cfg.firstLoginDefaultBlueprint().trim()
-                            : null;
-                    islandManager.createIsland(pid, gm, defaultBp).thenAccept(created -> {
-                        if (teleports != null && player.isOnline()) {
-                            teleports.teleportToIsland(player, created, "default");
-                        }
-                    });
+                    Optional<GameModeAddon> gmOpt = contextResolver != null
+                            ? contextResolver.resolveGameMode(player, targetGm)
+                            : (targetGm != null && !targetGm.isBlank()
+                                    ? addonManager.getGameMode(targetGm.trim())
+                                    : Optional.empty());
+                    if (gmOpt.isPresent()) {
+                        lifecycleService.createIsland(pid, gmOpt.get(), null).thenAccept(created -> {
+                            if (teleports != null && player.isOnline()) {
+                                teleports.teleportToIsland(player, created, "default");
+                            }
+                        });
+                    }
                     return;
                 }
                 if (teleports != null && cfg.teleportOnJoinToOwnIsland()) {
@@ -198,11 +203,13 @@ public final class PlayerLifecycleListener implements Listener {
                         if (!player.isOnline()) {
                             return;
                         }
-                        var own = spatial.getIslandsByMember(pid);
-                        if (own.isEmpty()) {
+                        Optional<Island> targetOpt = contextResolver != null
+                                ? contextResolver.resolveForPlayer(player)
+                                : Optional.empty();
+                        if (targetOpt.isEmpty()) {
                             return;
                         }
-                        Island target = own.iterator().next();
+                        Island target = targetOpt.get();
                         Optional<Island> current = spatial.getIslandAt(player.getLocation());
                         if (current.map(i -> i.id().equals(target.id())).orElse(false)) {
                             return;
@@ -239,12 +246,10 @@ public final class PlayerLifecycleListener implements Listener {
         if (deathLoc.getWorld() == null || !worlds.isIslandWorld(deathLoc.getWorld().getName())) {
             return;
         }
-        Optional<Island> islandOpt = worlds.gameModeForWorld(deathLoc.getWorld().getName())
-                .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm))
-                .or(() -> {
-                    var list = spatial.getIslandsByMember(player.getUniqueId());
-                    return list.isEmpty() ? Optional.empty() : Optional.of(list.iterator().next());
-                });
+        Optional<Island> islandOpt = contextResolver != null
+                ? contextResolver.resolveForPlayer(player)
+                : worlds.gameModeForWorld(deathLoc.getWorld().getName())
+                        .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm));
         if (islandOpt.isEmpty()) {
             return;
         }

@@ -1,0 +1,7 @@
+limits:
+  reached: "<red>当前空岛该类方块的放置数量已达到上限。"
+  admin-setresets-desc: "设置玩家已使用的空岛重置次数"
+  admin-player-not-found: "<red>未找到玩家：<white><player></white>。"
+  setresets-done: "<green>已将玩家 <white><player></white> 的空岛重置计数设置为 <yellow><count></yellow>。"
+  hint-resets-exhausted: "<red>空岛重置次数已用尽（<used>/<max>）"
+  hint-resets-remaining: "<gray>已用重置次数：<yellow><used>/<max>"

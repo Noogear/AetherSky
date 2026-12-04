@@ -5,7 +5,7 @@
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
 # 动作: call: edit-bundle / call: preview-bundle / call: new-bundle / call: reload-bundles /
 #       page: prev / page: next / close
-title: '<lang:blueprint-gui.list-title>'
+title: '<lang:as_skyblock:blueprint-gui.list-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -36,46 +36,46 @@ icons:
       head: '{bundle.icon_head}'
       name: '{bundle.display_name}'
       lore:
-      - '<lang:blueprint-gui.list-entry-id>'
-      - '<lang:blueprint-gui.list-entry-overworld>'
-      - '<lang:blueprint-gui.list-entry-nether>'
-      - '<lang:blueprint-gui.list-entry-end>'
-      - '<lang:blueprint-gui.list-entry-cost-slot>'
-      - '<lang:blueprint-gui.list-entry-perm>'
-      - '<lang:blueprint-gui.list-entry-hint>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-id>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-overworld>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-nether>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-end>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-cost-slot>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-perm>'
+      - '<lang:as_skyblock:blueprint-gui.list-entry-hint>'
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: edit-bundle'
+      - 'call: skyblock:edit-bundle'
       right:
       - 'sound: minecraft:ui.button.click'
-      - 'call: preview-bundle'
+      - 'call: skyblock:preview-bundle'
   'X':
     display:
       material: BARRIER
-      name: '<lang:blueprint-gui.empty-name>'
+      name: '<lang:as_skyblock:blueprint-gui.empty-name>'
       lore:
-      - '<lang:blueprint-gui.empty-lore>'
+      - '<lang:as_skyblock:blueprint-gui.empty-lore>'
   'L':
     display:
       material: EMERALD_BLOCK
-      name: '<lang:blueprint-gui.btn-new-bundle>'
+      name: '<lang:as_skyblock:blueprint-gui.btn-new-bundle>'
       lore:
-      - '<lang:blueprint-gui.lore-new-bundle>'
+      - '<lang:as_skyblock:blueprint-gui.lore-new-bundle>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: new-bundle'
+      - 'call: skyblock:new-bundle'
   'R':
     display:
       material: SUNFLOWER
-      name: '<lang:blueprint-gui.btn-reload>'
+      name: '<lang:as_skyblock:blueprint-gui.btn-reload>'
       lore:
-      - '<lang:blueprint-gui.lore-reload>'
+      - '<lang:as_skyblock:blueprint-gui.lore-reload>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: reload-bundles'
+      - 'call: skyblock:reload-bundles'
   '<':
     icons:
     - condition: '{page.has_prev} == false'
@@ -85,7 +85,7 @@ icons:
         hide-tooltip: true
     display:
       material: ARROW
-      name: '<lang:blueprint-gui.btn-prev-page>'
+      name: '<lang:as_skyblock:blueprint-gui.btn-prev-page>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -99,7 +99,7 @@ icons:
         hide-tooltip: true
     display:
       material: ARROW
-      name: '<lang:blueprint-gui.btn-next-page>'
+      name: '<lang:as_skyblock:blueprint-gui.btn-next-page>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
@@ -107,7 +107,7 @@ icons:
   'B':
     display:
       material: BARRIER
-      name: '<lang:blueprint-gui.btn-close>'
+      name: '<lang:as_skyblock:blueprint-gui.btn-close>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'

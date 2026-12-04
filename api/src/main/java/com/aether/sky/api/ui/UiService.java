@@ -46,10 +46,6 @@ public interface UiService {
         }
 
         @Override
-        public void openWarpsMenu(Player player, @Nullable Island island) {
-        }
-
-        @Override
         public void openBorderMenu(Player player, Island island) {
         }
 
@@ -83,8 +79,6 @@ public interface UiService {
     void openCreateMenu(Player player, GameModeAddon gameMode);
 
     default void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
-        String cmd = gameMode != null ? gameMode.primaryCommand() : "is";
-        player.performCommand(cmd + " reset");
     }
 
     void openMembersMenu(Player player, Island island);
@@ -92,8 +86,6 @@ public interface UiService {
     void openPermissionsMenu(Player player, Island island, @Nullable UUID roleId);
 
     void openSettingsMenu(Player player, Island island);
-
-    void openWarpsMenu(Player player, @Nullable Island island);
 
     void openBorderMenu(Player player, Island island);
 
@@ -114,17 +106,15 @@ public interface UiService {
     }
 
     /**
-     * Opens the protection radius adjustment menu. Falls back to the {@code /is radius} status command.
+     * Opens the protection radius adjustment menu when supported by an installed UI provider.
      */
     default void openRadiusMenu(Player player, Island island) {
-        player.performCommand("is radius");
     }
 
     /**
-     * Opens the island homes management menu. Falls back to {@code /is homes}.
+     * Opens the island homes management menu when supported by an installed UI provider.
      */
     default void openHomesMenu(Player player, Island island) {
-        player.performCommand("is homes");
     }
 
     default void reload() {

@@ -1,22 +1,23 @@
 package com.aether.sky.core.storage;
 
 import com.aether.database.DatabaseConfig;
-
+import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.IslandWarp;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
 import com.aether.sky.api.visual.BorderColor;
-import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
+import com.aether.sky.core.player.PlayerDataServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
@@ -31,11 +32,13 @@ class DatabaseBackupServiceTest {
         Files.createDirectories(db1Dir);
         Files.createDirectories(db2Dir);
 
-        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "backup" + ".db", "127.0.0.1", 3306, "backup", "root", "", "aethersky_"
-        , false, true, 1, 1200L);
+        DatabaseConfig dbCfg = new DatabaseConfig(
+                "SQLITE", "data/backup.db", "127.0.0.1", 3306, "backup", "root", "", "aethersky_",
+                false, true, 1, 1200L);
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         UUID islandId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
+        UUID helperId = UUID.randomUUID();
 
         Path snapshotFile;
         try (var io = Executors.newSingleThreadExecutor();
@@ -47,9 +50,14 @@ class DatabaseBackupServiceTest {
             island.geometry().putHome("default", IslandPoint.of("sky", 0.5, 101.0, 0.5));
             source.insertIsland(island, 1L, false).join();
             source.updateIslandIdentityMeta(islandId, "BackupIsle", "Desc", Instant.now(), null).join();
-            source.upsertWarp(new IslandWarp(islandId, "farm", IslandPoint.of("sky", 3.0, 100.0, 3.0), true, Instant.now())).join();
-            source.upsertPlayerProfile(new PlayerProfile(
-                    ownerId, "BackupOwner", BorderColor.GREEN, true, true, UiPreference.AUTO, "en_US", 1, Instant.now())).join();
+            source.upsertCoop(islandId, new IslandCoop(
+                    helperId, ownerId, null, Instant.now(), Instant.now().plusSeconds(3600),
+                    true, false, false)).join();
+            source.upsertPlayerProfile(new PlayerProfile(ownerId, "BackupOwner", "en_US", Instant.now())).join();
+            PlayerDataServiceImpl pds = new PlayerDataServiceImpl(source);
+            pds.meta(ownerId).set(PlayerMetaKeys.BORDER_ENABLED, true);
+            pds.meta(ownerId).set(PlayerMetaKeys.BORDER_COLOR, BorderColor.GREEN);
+            source.flushAllSync();
 
             DatabaseBackupService exporter = new DatabaseBackupService(source, db1Dir);
             snapshotFile = exporter.exportSnapshot("test-snap.json").join();
@@ -71,9 +79,15 @@ class DatabaseBackupServiceTest {
             IslandImpl restored = hydrated.islands().getFirst();
             assertEquals(islandId, restored.id());
             assertEquals("BackupIsle", restored.identity().name());
-            assertEquals(1, restored.warpsSnapshot().size());
+            assertEquals(1, restored.membership().coops().size());
+            assertTrue(restored.membership().isActiveCoop(helperId));
             assertEquals(1, hydrated.players().size());
             assertEquals("BackupOwner", hydrated.players().getFirst().lastName());
+
+            PlayerDataServiceImpl pds2 = new PlayerDataServiceImpl(target);
+            pds2.loadHydrated(hydrated.players());
+            assertEquals(Optional.of(true), pds2.meta(ownerId).get(PlayerMetaKeys.BORDER_ENABLED));
+            assertEquals(Optional.of(BorderColor.GREEN), pds2.meta(ownerId).get(PlayerMetaKeys.BORDER_COLOR));
         }
     }
 }

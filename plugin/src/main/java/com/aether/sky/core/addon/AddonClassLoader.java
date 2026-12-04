@@ -1,58 +1,45 @@
 package com.aether.sky.core.addon;
 
+import com.aether.extension.DagAddonClassLoader;
+
 import java.io.IOException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.List;
 
 /**
- * Isolated classloader per JAR addon blocking access to internal {@code com.aether.sky.core.*} classes
- * while delegating {@code com.aether.sky.api.*}, {@code com.aether.config.*}, and Paper APIs to the parent.
+ * Factory creating isolated {@link DagAddonClassLoader} instances for AetherSky JAR addons.
+ * Blocks host internals ({@code com.aether.sky.core.*}, {@code com.aether.sky.dist.*}) and
+ * delegates parent-first only for standard platform &amp; un-relocated API packages (no {@code com.aether.sky.libs.*}
+ * relocation leakage), while enabling explicit DAG class delegation across {@code depend}/{@code softDepend} addons.
  */
-public final class AddonClassLoader extends URLClassLoader {
+public final class AddonClassLoader {
 
-    public AddonClassLoader(Path jarPath, ClassLoader parent) throws IOException {
-        super(new URL[]{jarPath.toUri().toURL()}, parent);
+    public static final List<String> BLOCKED_HOST_PREFIXES = List.of(
+            "com.aether.sky.core.",
+            "com.aether.sky.dist."
+    );
+
+    public static final List<String> EXTRA_PARENT_FIRST_PREFIXES = List.of(
+            "com.aether.sky.api."
+    );
+
+    private AddonClassLoader() {
     }
 
-    @Override
-    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-        if (name.startsWith("com.aether.sky.core.")) {
-            throw new ClassNotFoundException("Addons may not access AetherSky internal class: " + name);
-        }
-        synchronized (getClassLoadingLock(name)) {
-            Class<?> loaded = findLoadedClass(name);
-            if (loaded != null) {
-                if (resolve) {
-                    resolveClass(loaded);
-                }
-                return loaded;
-            }
-            // Prefer parent for API, config, relocated GUI/Sparrow, Bukkit/Paper, Adventure, and JDK classes
-            if (name.startsWith("java.")
-                    || name.startsWith("javax.")
-                    || name.startsWith("com.aether.sky.api.")
-                    || name.startsWith("com.aether.config.")
-                    || name.startsWith("com.aether.sky.libs.aether.command.")
-                    || name.startsWith("com.aether.sky.libs.aether.item.")
-                    || name.startsWith("com.aether.sky.libs.aether.gui.")
-                    || name.startsWith("com.aether.sky.libs.sparrow.ui.")
-                    || name.startsWith("org.bukkit.")
-                    || name.startsWith("io.papermc.")
-                    || name.startsWith("net.kyori.")
-                    || name.startsWith("com.mojang.brigadier.")
-                    || name.startsWith("org.slf4j.")) {
-                return super.loadClass(name, resolve);
-            }
-            try {
-                Class<?> local = findClass(name);
-                if (resolve) {
-                    resolveClass(local);
-                }
-                return local;
-            } catch (ClassNotFoundException ignored) {
-                return super.loadClass(name, resolve);
-            }
-        }
+    public static DagAddonClassLoader create(
+            String addonId,
+            Path jarPath,
+            ClassLoader parent,
+            Collection<? extends ClassLoader> dependencyLoaders
+    ) throws IOException {
+        return new DagAddonClassLoader(
+                addonId,
+                jarPath,
+                parent,
+                BLOCKED_HOST_PREFIXES,
+                EXTRA_PARENT_FIRST_PREFIXES,
+                dependencyLoaders
+        );
     }
 }

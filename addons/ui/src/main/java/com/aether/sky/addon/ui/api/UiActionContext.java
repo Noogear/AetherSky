@@ -1,0 +1,28 @@
+package com.aether.sky.addon.ui.api;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
+
+/**
+ * Un-relocated click action execution context passed to addon action handlers registered via {@link UiMountService}.
+ */
+public interface UiActionContext extends UiSessionContext {
+
+    String arg(int index, String defaultValue);
+
+    default @Nullable String arg(int index) {
+        String val = arg(index, "");
+        return val.isEmpty() ? null : val;
+    }
+
+    void close();
+
+    void openMenu(String menuId);
+
+    void openMenu(String menuId, Map<String, Object> extraAttrs, Map<String, Object> extraVars);
+
+    void reopenMainPanel();
+
+    void runOnViewer(Runnable task);
+}

@@ -1,15 +1,17 @@
 package com.aether.sky.core.listener;
 
 import com.aether.config.paper.MessageBundle;
-import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
+import com.aether.sky.api.event.IslandPreVoidRescueEvent;
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.IslandContextResolver;
+import com.aether.sky.api.island.IslandGeometryService;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.WorldManager;
@@ -58,14 +60,14 @@ public final class MovementAndBorderListener implements Listener {
     private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
     private final @Nullable ProtectionHelper helper;
     private volatile @Nullable PlayerDataService playerData;
-    private volatile @Nullable IslandManager islandManager;
-    private volatile @Nullable IslandEnvironmentAndFlyListener envAndFly;
+    private volatile @Nullable IslandGeometryService geometryService;
+    private volatile @Nullable IslandContextResolver contextResolver;
     private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
     private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
-    private volatile Supplier<EconomyService> economySupplier = () -> EconomyService.NOOP;
     private volatile @Nullable AetherScheduler scheduler;
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
     private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> voidRescueDeniedAtMs = new ConcurrentHashMap<>();
 
     public void setPlugin(@Nullable Plugin plugin) {
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
@@ -84,9 +86,7 @@ public final class MovementAndBorderListener implements Listener {
             if (!targetId.equals(playerCurrentIsland.get(online.getUniqueId()))) {
                 continue;
             }
-            BorderColor borderColor = playerData != null
-                    ? playerData.getOrDefault(online.getUniqueId()).effectiveBorderColor()
-                    : protectionConfig.get().defaultBorderColor();
+            BorderColor borderColor = resolveEffectiveBorderColor(online.getUniqueId());
             Runnable task = () -> {
                 if (!online.isOnline()) {
                     return;
@@ -148,31 +148,41 @@ public final class MovementAndBorderListener implements Listener {
 
     public void setExtendedDependencies(
             @Nullable PlayerDataService playerData,
-            @Nullable IslandManager islandManager,
-            @Nullable IslandEnvironmentAndFlyListener envAndFly,
+            @Nullable IslandGeometryService geometryService,
             @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig
     ) {
-        setExtendedDependencies(playerData, islandManager, envAndFly, lifecycleConfig, null, null);
+        setExtendedDependencies(playerData, geometryService, null, lifecycleConfig, null);
     }
 
     public void setExtendedDependencies(
             @Nullable PlayerDataService playerData,
-            @Nullable IslandManager islandManager,
-            @Nullable IslandEnvironmentAndFlyListener envAndFly,
+            @Nullable IslandGeometryService geometryService,
+            @Nullable IslandContextResolver contextResolver,
             @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig,
-            @Nullable Supplier<CoreConfig.FeedbackSection> feedbackConfig,
-            @Nullable Supplier<EconomyService> economySupplier
+            @Nullable Supplier<CoreConfig.FeedbackSection> feedbackConfig
     ) {
         this.playerData = playerData;
-        this.islandManager = islandManager;
-        this.envAndFly = envAndFly;
+        this.geometryService = geometryService;
+        this.contextResolver = contextResolver;
         this.lifecycleConfig = lifecycleConfig;
         if (feedbackConfig != null) {
             this.feedbackConfig = feedbackConfig;
         }
-        if (economySupplier != null) {
-            this.economySupplier = economySupplier;
+    }
+
+    private BorderColor resolveEffectiveBorderColor(UUID playerId) {
+        BorderColor def = protectionConfig.get().defaultBorderColor();
+        if (playerData == null) {
+            return def;
         }
+        var meta = playerData.meta(playerId);
+        boolean enabled = meta.getOrDefault(PlayerMetaKeys.BORDER_ENABLED, def != BorderColor.OFF);
+        if (!enabled) {
+            return BorderColor.OFF;
+        }
+        BorderColor color = meta.getOrDefault(PlayerMetaKeys.BORDER_COLOR,
+                def != null && def != BorderColor.OFF ? def : BorderColor.BLUE);
+        return color != null ? color : BorderColor.BLUE;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -199,12 +209,10 @@ public final class MovementAndBorderListener implements Listener {
     private void attemptVoidRescue(Player player, Location to) {
         CoreConfig.ProtectionSection prot = protectionConfig.get();
         Optional<Island> hereOpt = spatial.getIslandAt(to);
-        Optional<Island> ownOpt = worlds.gameModeForWorld(to.getWorld().getName())
-                .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm))
-                .or(() -> {
-                    var list = spatial.getIslandsByMember(player.getUniqueId());
-                    return list.isEmpty() ? Optional.empty() : Optional.of(list.iterator().next());
-                });
+        Optional<Island> ownOpt = contextResolver != null
+                ? contextResolver.resolveForPlayer(player)
+                : worlds.gameModeForWorld(to.getWorld().getName())
+                        .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm));
         if (prot.voidRescueMembersOnly()
                 && !hasBypass(player)
                 && hereOpt.map(i -> !i.membership().isTrusted(player.getUniqueId())).orElse(ownOpt.isEmpty())) {
@@ -214,17 +222,27 @@ public final class MovementAndBorderListener implements Listener {
         if (!voidRescueInFlight.add(pid)) {
             return;
         }
+        IslandPreVoidRescueEvent preRescue = new IslandPreVoidRescueEvent(
+                UUID.randomUUID(),
+                hereOpt.or(() -> ownOpt).orElse(null),
+                player,
+                to,
+                false
+        );
+        if (Bukkit.getServer() != null) {
+            Bukkit.getPluginManager().callEvent(preRescue);
+        }
+        if (preRescue.isCancelled()) {
+            voidRescueInFlight.remove(pid);
+            notifyVoidRescueDenied(player, preRescue);
+            return;
+        }
+        voidRescueDeniedAtMs.remove(pid);
         player.setFallDistance(0f);
         if (prot.voidRescueDamage() > 0.0 && player.getHealth() > 1.0) {
             double dmg = Math.min(prot.voidRescueDamage(), Math.max(0.0, player.getHealth() - 1.0));
             if (dmg > 0.0) {
                 player.damage(dmg);
-            }
-        }
-        if (prot.voidRescueCost() > 0.0) {
-            EconomyService eco = economySupplier.get();
-            if (eco != null && eco.isAvailable() && !player.hasPermission("aethersky.economy.bypass")) {
-                eco.withdraw(pid, prot.voidRescueCost());
             }
         }
         CoreConfig.FeedbackSection fb = feedbackConfig.get();
@@ -269,12 +287,32 @@ public final class MovementAndBorderListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         UUID pid = event.getPlayer().getUniqueId();
         playerCurrentIsland.remove(pid);
+        spatial.updatePlayerPresence(pid, null);
         voidRescueInFlight.remove(pid);
+        voidRescueDeniedAtMs.remove(pid);
+    }
+
+    private void notifyVoidRescueDenied(Player player, IslandPreVoidRescueEvent event) {
+        long now = System.currentTimeMillis();
+        Long prev = voidRescueDeniedAtMs.get(player.getUniqueId());
+        if (prev != null && now - prev < 2_500L) {
+            return;
+        }
+        voidRescueDeniedAtMs.put(player.getUniqueId(), now);
+        if (event.cancelReason() != null) {
+            player.sendMessage(event.cancelReason());
+        } else if (event.errorCode() != null) {
+            String cost = event.errorParams().getOrDefault("cost", event.errorParams().getOrDefault("detail", ""));
+            if (!cost.isEmpty()) {
+                messages.send(player, "errors.insufficient-funds", Placeholder.unparsed("cost", cost));
+            }
+        }
     }
 
     private boolean handleTransition(Player player, Location to) {
         if (to.getWorld() == null || !worlds.isIslandWorld(to.getWorld().getName())) {
             UUID prevId = playerCurrentIsland.remove(player.getUniqueId());
+            spatial.updatePlayerPresence(player.getUniqueId(), null);
             if (prevId != null) {
                 spatial.getIslandById(prevId).ifPresent(prev -> Bukkit.getPluginManager().callEvent(new IslandLeaveEvent(prev, player)));
                 visuals.borders().clearBorder(player);
@@ -328,27 +366,21 @@ public final class MovementAndBorderListener implements Listener {
         if (nextOpt.isPresent()) {
             Island entered = nextOpt.get();
             playerCurrentIsland.put(player.getUniqueId(), nextId);
-            if (islandManager != null) {
-                islandManager.touchActivity(entered);
+            spatial.updatePlayerPresence(player.getUniqueId(), nextId);
+            if (geometryService != null) {
+                geometryService.touchActivity(entered);
             }
-            BorderColor borderColor = playerData != null
-                    ? playerData.getOrDefault(player.getUniqueId()).effectiveBorderColor()
-                    : protectionConfig.get().defaultBorderColor();
+            BorderColor borderColor = resolveEffectiveBorderColor(player.getUniqueId());
             if (borderColor != null && borderColor != BorderColor.OFF) {
                 visuals.borders().applyBorder(player, entered, borderColor);
             } else {
                 visuals.borders().clearBorder(player);
             }
-            if (envAndFly != null) {
-                envAndFly.onIslandTransition(player, entered);
-            }
             sendTransitionNotice(player, "island.enter", entered);
         } else {
             playerCurrentIsland.remove(player.getUniqueId());
+            spatial.updatePlayerPresence(player.getUniqueId(), null);
             visuals.borders().clearBorder(player);
-            if (envAndFly != null) {
-                envAndFly.onIslandTransition(player, null);
-            }
             if (leftIsland != null) {
                 sendTransitionNotice(player, "island.leave", leftIsland);
             }

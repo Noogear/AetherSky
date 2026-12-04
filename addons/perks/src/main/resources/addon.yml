@@ -1,0 +1,9 @@
+id: as_perks
+name: AS-Perks
+version: "${version}"
+apiVersion: "1.0"
+main: com.aether.sky.addon.perks.PerksAddon
+softDepend:
+  - as_ui
+authors:
+  - AetherSky

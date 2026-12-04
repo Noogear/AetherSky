@@ -1,0 +1,7 @@
+id: as_economy
+name: AS-Economy
+version: "${version}"
+apiVersion: "1.0"
+main: com.aether.sky.addon.economy.EconomyAddon
+authors:
+  - AetherSky

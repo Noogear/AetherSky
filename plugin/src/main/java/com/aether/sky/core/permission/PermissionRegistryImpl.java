@@ -142,6 +142,38 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
     }
 
     @Override
+    public boolean unregisterPermission(NamespacedKey key) {
+        if (key == null) {
+            return false;
+        }
+        IslandPermission removed = permissions.remove(key);
+        if (removed == null) {
+            return false;
+        }
+        for (NamespacedKey alias : removed.aliases()) {
+            permissionAliases.remove(alias, removed);
+        }
+        revision.incrementAndGet();
+        return true;
+    }
+
+    @Override
+    public boolean unregisterSetting(NamespacedKey key) {
+        if (key == null) {
+            return false;
+        }
+        IslandSetting removed = settings.remove(key);
+        if (removed == null) {
+            return false;
+        }
+        for (NamespacedKey alias : removed.aliases()) {
+            settingAliases.remove(alias, removed);
+        }
+        revision.incrementAndGet();
+        return true;
+    }
+
+    @Override
     public Optional<FlagGroup> getGroup(NamespacedKey id) {
         return Optional.ofNullable(groups.get(id));
     }

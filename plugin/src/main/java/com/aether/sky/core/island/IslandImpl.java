@@ -12,7 +12,6 @@ import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.IslandWarp;
 import com.aether.sky.core.grid.GridMath;
 import com.aether.sky.core.permission.CompiledIslandPermissions;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
@@ -49,7 +48,6 @@ public final class IslandImpl implements Island {
     private final CompiledIslandPermissions permissions;
     private final DirtyChunksImpl dirtyChunks;
     private final MetaContainerImpl meta;
-    private final ConcurrentHashMap<String, IslandWarp> warps = new ConcurrentHashMap<>();
 
     private final long spiralIndex;
 
@@ -244,26 +242,6 @@ public final class IslandImpl implements Island {
         }
 
         permissions.publish(compiledRoles, memberOverrideBits, compiledCoops, compiledGuest, compiledSettings);
-    }
-
-    public Collection<IslandWarp> warpsSnapshot() {
-        return Collections.unmodifiableCollection(warps.values());
-    }
-
-    public Optional<IslandWarp> warp(String name) {
-        return Optional.ofNullable(warps.get(name.toLowerCase(java.util.Locale.ROOT)));
-    }
-
-    public void putWarp(IslandWarp warp) {
-        warps.put(warp.name().toLowerCase(java.util.Locale.ROOT), warp);
-    }
-
-    public @Nullable IslandWarp removeWarp(String name) {
-        return warps.remove(name.toLowerCase(java.util.Locale.ROOT));
-    }
-
-    public void clearWarps() {
-        warps.clear();
     }
 
     public static final class IdentityImpl implements IslandIdentity {

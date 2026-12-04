@@ -1,7 +1,7 @@
 package com.aether.sky.core.listener;
 
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.IslandGeometryService;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.permission.BuiltInPermissions;
@@ -49,7 +49,7 @@ public final class WorldBoundaryListener implements Listener {
 
     private final ProtectionHelper helper;
     private final @Nullable TeleportService teleports;
-    private final @Nullable IslandManager islandManager;
+    private final @Nullable IslandGeometryService geometryService;
     private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
     private final Map<UUID, Long> portalCooldowns = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> fallingBlockOrigins = new ConcurrentHashMap<>();
@@ -69,12 +69,12 @@ public final class WorldBoundaryListener implements Listener {
     public WorldBoundaryListener(
             ProtectionHelper helper,
             @Nullable TeleportService teleports,
-            @Nullable IslandManager islandManager,
+            @Nullable IslandGeometryService geometryService,
             Supplier<CoreConfig.ProtectionSection> protectionConfig
     ) {
         this.helper = helper;
         this.teleports = teleports;
-        this.islandManager = islandManager;
+        this.geometryService = geometryService;
         this.protectionConfig = protectionConfig;
     }
 
@@ -320,8 +320,8 @@ public final class WorldBoundaryListener implements Listener {
                 island.geometry().centerZ() + 0.5
         );
 
-        CompletableFuture<Void> ensureReady = islandManager != null && targetEnv != World.Environment.NORMAL
-                ? islandManager.ensureDimensionPasted(island, targetEnv)
+        CompletableFuture<Void> ensureReady = geometryService != null && targetEnv != World.Environment.NORMAL
+                ? geometryService.ensureDimensionPasted(island, targetEnv)
                 : CompletableFuture.completedFuture(null);
         ensureReady.thenRun(() -> teleports.teleportSafe(player, dest));
     }

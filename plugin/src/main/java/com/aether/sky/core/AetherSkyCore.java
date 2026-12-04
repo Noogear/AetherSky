@@ -12,15 +12,28 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperCodecs;
 import com.aether.config.paper.PaperDiagnostics;
 import com.aether.config.yaml.YamlFormat;
+import com.aether.extension.OperationResult;
+import com.aether.extension.ServicePriority;
+import com.aether.extension.ServiceRegistry;
+import com.aether.text.AetherText;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyAPI;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintService;
+import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.api.backup.IslandSnapshotService;
+import com.aether.sky.api.hint.ActionHintRegistry;
+import com.aether.sky.api.island.IslandContextResolver;
+import com.aether.sky.api.placeholder.PlaceholderRegistry;
+import com.aether.sky.api.visual.BorderService;
+import com.aether.sky.core.platform.ActionHintRegistryImpl;
+import com.aether.sky.core.platform.IslandCommandRegistryImpl;
+import com.aether.sky.core.platform.IslandContextResolverImpl;
+import com.aether.sky.core.platform.PlaceholderRegistryImpl;
 import com.aether.sky.core.world.IslandSnapshotServiceImpl;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.limit.QuotaResolver;
@@ -41,7 +54,12 @@ import com.aether.sky.core.limit.QuotaResolverImpl;
 import com.aether.sky.core.player.CooldownServiceImpl;
 import com.aether.sky.core.spi.DefaultIslandModifierService;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
-import com.aether.sky.api.island.IslandManager;
+import com.aether.sky.api.island.IslandCoopService;
+import com.aether.sky.api.island.IslandGeometryService;
+import com.aether.sky.api.island.IslandInviteService;
+import com.aether.sky.api.island.IslandLifecycleService;
+import com.aether.sky.api.island.IslandMembershipService;
+import com.aether.sky.api.island.IslandPermissionService;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.permission.PermissionRegistry;
@@ -55,51 +73,59 @@ import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.sky.core.addon.AddonManagerImpl;
-import com.aether.sky.core.blueprint.BlueprintServiceImpl;
 import com.aether.sky.core.command.CommandRegistrarImpl;
 import com.aether.sky.core.command.CoreAdminCommands;
+import com.aether.sky.core.command.CoreIslandPlayerCommands;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.config.ProtectionRulesConfig;
-import com.aether.sky.core.island.IslandManagerImpl;
+import com.aether.sky.core.island.IslandCoopServiceImpl;
+import com.aether.sky.core.island.IslandCoreState;
+import com.aether.sky.core.island.IslandGeometryServiceImpl;
+import com.aether.sky.core.island.IslandInviteServiceImpl;
+import com.aether.sky.core.island.IslandLifecycleServiceImpl;
+import com.aether.sky.core.island.IslandMembershipServiceImpl;
+import com.aether.sky.core.island.IslandPermissionServiceImpl;
 import com.aether.sky.core.island.SpatialIslandIndex;
 import com.aether.sky.core.listener.BlockProtectionListener;
 import com.aether.sky.core.listener.DirtyChunkListener;
 import com.aether.sky.core.listener.EntityProtectionListener;
 import com.aether.sky.core.listener.EnvironmentProtectionListener;
 import com.aether.sky.core.listener.InteractionProtectionListener;
-import com.aether.sky.core.listener.IslandEnvironmentAndFlyListener;
 import com.aether.sky.core.listener.MovementAndBorderListener;
 import com.aether.sky.core.listener.PlayerActionProtectionListener;
 import com.aether.sky.core.listener.PlayerLifecycleListener;
 import com.aether.sky.core.listener.ProtectionHelper;
 import com.aether.sky.core.listener.VersionedPaperProtectionRegistrar;
+import com.aether.sky.core.listener.VisitorProtectionListener;
 import com.aether.sky.core.listener.WorldBoundaryListener;
 import com.aether.sky.core.listener.WorldSafeguardListener;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
-import com.aether.sky.core.player.TeamChatService;
 import com.aether.sky.core.protection.ProtectionRuleRegistryImpl;
 import com.aether.sky.core.storage.DatabaseBackupService;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
 import com.aether.sky.core.visual.DefaultVisualService;
-import com.aether.sky.core.visual.IslandVisualManager;
-import com.aether.sky.core.world.SchematicCaptureService;
 import com.aether.sky.core.world.TeleportServiceImpl;
 import com.aether.sky.core.world.VoidChunkGenerator;
 import com.aether.sky.core.world.WorldManagerImpl;
+import com.aether.protection.ProtectionProvider;
+import com.aether.protection.RegionQuotaProvider;
+import com.aether.sky.hook.compat.AetherSkyProtectionProvider;
+import com.aether.sky.hook.compat.CompatHooksBridge;
+import com.aether.sky.hook.compat.CoreRootPlaceholders;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.ServicePriority;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -127,20 +153,25 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final WorldManagerImpl worldManager;
     private final TeleportServiceImpl teleportService;
     private final DefaultVisualService visualService;
+    private final ServiceRegistry serviceRegistry;
+    private final ActionHintRegistryImpl actionHintRegistry;
     private final CommandRegistrarImpl commandRegistrar;
     private final AddonManagerImpl addonManager;
-    private final IslandManagerImpl islandManager;
+    private final IslandContextResolverImpl contextResolver;
+    private final PlaceholderRegistryImpl placeholderRegistry;
+    private final IslandCommandRegistryImpl islandCommandRegistry;
+    private final IslandCoreState islandState;
+    private final IslandGeometryServiceImpl geometryService;
+    private final IslandMembershipServiceImpl membershipService;
+    private final IslandCoopServiceImpl coopService;
+    private final IslandInviteServiceImpl inviteService;
+    private final IslandPermissionServiceImpl islandPermissionService;
+    private final IslandLifecycleServiceImpl lifecycleService;
     private final WorldEditEngine worldEditEngine;
     private final ProtectionHelper protectionHelper;
     private final PlayerDataServiceImpl playerDataService;
-    private final TeamChatService teamChatService;
-    private final IslandEnvironmentAndFlyListener environmentAndFlyListener;
+    private final VisitorProtectionListener visitorProtectionListener;
     private final DatabaseBackupService backupService;
-    private final SchematicCaptureService schematicCaptureService;
-    private final BlueprintServiceImpl blueprintService;
-    private final IslandVisualManager islandVisualManager;
-    private volatile UiService uiService = UiService.NOOP;
-    private volatile EconomyService economyService = EconomyService.NOOP;
     private final AuditLogServiceImpl auditLogService;
     private final CooldownServiceImpl cooldownService;
     private final DefaultIslandModifierService modifierService;
@@ -153,11 +184,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final ClusterPresenceService clusterPresenceService;
     private final HousekeepingService housekeepingService;
     private final GitHubUpdateChecker updateChecker;
+    private final AetherSkyProtectionProvider ecosystemProtectionProvider;
     private @Nullable ScheduledTask housekeepingTask;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
-    private volatile @Nullable Supplier<EconomyService> economyRediscoverer;
-    private volatile @Nullable Runnable hooksRefresher;
 
     private @Nullable ScheduledTask flushTask;
     private @Nullable ScheduledTask coopSweepTask;
@@ -168,6 +198,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        AetherText.setPlugin(this.plugin);
         this.scheduler = new AetherScheduler(this.plugin);
 
         Path dataDir = plugin.getDataPath();
@@ -242,6 +273,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.worldManager.setIslandDefaults(() -> configHandle.get().islandDefaults());
         this.teleportService = new TeleportServiceImpl(plugin, () -> configHandle.get().playerLifecycle(), storage);
         this.visualService = new DefaultVisualService(plugin, () -> configHandle.get().protection());
+        this.serviceRegistry = ServiceRegistry.create();
+        this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(EconomyService.class, EconomyService.NOOP, "core", ServicePriority.LOWEST);
+        this.actionHintRegistry = new ActionHintRegistryImpl();
         this.commandRegistrar = new CommandRegistrarImpl();
         this.addonManager = new AddonManagerImpl(
                 plugin,
@@ -252,25 +287,58 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 plugin.getComponentLogger(),
                 () -> configHandle.get().effectiveAddons().logConfigDiagnostics()
         );
-        this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
-        this.islandManager = new IslandManagerImpl(
-                plugin,
+        this.contextResolver = new IslandContextResolverImpl(
                 spatialIndex,
+                worldManager,
+                addonManager,
+                () -> {
+                    String def = configHandle.get().islandDefaults().defaultGameMode();
+                    return (def != null && !def.isBlank()) ? def : configHandle.get().playerLifecycle().firstLoginGameMode();
+                }
+        );
+        this.placeholderRegistry = new PlaceholderRegistryImpl(
+                plugin.getPluginMeta().getVersion(),
+                contextResolver
+        );
+        this.islandCommandRegistry = new IslandCommandRegistryImpl(addonManager, plugin, messageBundle);
+        this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
+        this.islandState = new IslandCoreState(
+                plugin,
+                executors,
+                scheduler,
+                spatialIndex,
+                storage,
                 permissionRegistry,
                 templateService,
-                storage,
-                executors,
                 this::worldEdit,
                 id -> addonManager.getGameMode(id).orElse(null),
-                cfg.performance().maxConcurrentCreations(),
                 syncBus,
-                () -> configHandle.get().islandDefaults(),
-                () -> configHandle.get().playerLifecycle(),
-                () -> configHandle.get().coop(),
+                cfg.performance().maxConcurrentCreations(),
                 messageBundle,
                 worldManager,
                 teleportService
         );
+        this.islandState.setIslandDefaults(() -> configHandle.get().islandDefaults());
+        this.islandState.setLifecycleConfig(() -> configHandle.get().playerLifecycle());
+        this.islandState.setCoopConfig(() -> configHandle.get().coop());
+        this.islandState.setMaintenanceConfig(() -> configHandle.get().maintenance());
+        this.islandState.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
+        this.islandState.setPasteDefaultsConfig(() -> configHandle.get().effectiveWorldEngine());
+
+        this.geometryService = new IslandGeometryServiceImpl(islandState);
+        this.membershipService = new IslandMembershipServiceImpl(islandState);
+        this.coopService = new IslandCoopServiceImpl(islandState);
+        this.inviteService = new IslandInviteServiceImpl(islandState, membershipService);
+        this.islandPermissionService = new IslandPermissionServiceImpl(islandState, membershipService);
+        this.lifecycleService = new IslandLifecycleServiceImpl(islandState, geometryService);
+
+        this.serviceRegistry.register(IslandLifecycleService.class, this.lifecycleService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandMembershipService.class, this.membershipService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandCoopService.class, this.coopService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandInviteService.class, this.inviteService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandGeometryService.class, this.geometryService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandPermissionService.class, this.islandPermissionService, "core", ServicePriority.LOWEST);
+
         this.protectionHelper = new ProtectionHelper(
                 spatialIndex,
                 worldManager,
@@ -280,66 +348,61 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 () -> configHandle.get().protection().allowOffIslandInteract(),
                 () -> configHandle.get().protection().requireBypassToggle()
         );
-        this.playerDataService = new PlayerDataServiceImpl(storage, () -> configHandle.get().protection());
+        this.islandState.setOperationDeniedTracer(protectionHelper::emitOperationDeniedTrace);
+        this.playerDataService = new PlayerDataServiceImpl(storage);
+        this.messageBundle.setLocaleResolver(player -> playerDataService.findById(player.getUniqueId())
+                .map(profile -> profile.preferredLocale())
+                .map(tag -> Locale.forLanguageTag(tag.replace('_', '-')))
+                .filter(locale -> !locale.getLanguage().isEmpty())
+                .orElse(null));
         this.teleportService.setWarmupDependencies(messageBundle, worldManager);
         this.teleportService.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
-        this.islandManager.setPlayerDataService(playerDataService);
-        this.islandManager.setMaintenanceConfig(() -> configHandle.get().maintenance());
+        this.islandState.setPlayerDataService(playerDataService);
         this.protectionHelper.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
-        this.teamChatService = new TeamChatService(spatialIndex, messageBundle);
-        this.teamChatService.setCoopConfig(() -> configHandle.get().coop());
-        this.environmentAndFlyListener = new IslandEnvironmentAndFlyListener(
-                plugin, spatialIndex, worldManager, playerDataService, messageBundle, protectionHelper,
-                () -> configHandle.get().limits(), () -> configHandle.get().playerLifecycle());
-        this.environmentAndFlyListener.setProtectionConfig(() -> configHandle.get().protection());
+        this.visitorProtectionListener = new VisitorProtectionListener(
+                spatialIndex, worldManager, messageBundle, protectionHelper,
+                () -> configHandle.get().playerLifecycle());
         this.backupService = new DatabaseBackupService(storage, dataDir);
-        this.schematicCaptureService = new SchematicCaptureService(
-                plugin, dataDir, this::worldEdit, () -> configHandle.get().effectiveBlueprints(),
-                visualService, messageBundle);
-        this.blueprintService = new BlueprintServiceImpl(
-                plugin, dataDir, addonManager, this::worldEdit,
-                () -> configHandle.get().effectiveBlueprints(), messageBundle, visualService);
-        this.islandVisualManager = new IslandVisualManager(
-                plugin, spatialIndex, visualService, () -> configHandle.get().effectiveVisuals());
-        this.visualService.bindPersistedManager(islandVisualManager, () -> configHandle.get().effectiveVisuals());
-        this.islandManager.setBlueprintService(blueprintService);
-        this.islandManager.setBlueprintConfig(() -> configHandle.get().effectiveBlueprints());
-        this.islandManager.setEconomyConfig(() -> configHandle.get().effectiveEconomy());
-        this.islandManager.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
-        this.islandManager.setEconomySupplier(this::economy);
+        this.islandState.setBlueprintServiceSupplier(this::blueprints);
         this.auditLogService = new AuditLogServiceImpl(storage);
         this.cooldownService = new CooldownServiceImpl(storage);
         this.modifierService = new DefaultIslandModifierService();
-        this.quotaResolver = new QuotaResolverImpl(() -> configHandle.get().limits(), modifierService);
+        this.quotaResolver = new QuotaResolverImpl(modifierService);
+        this.serviceRegistry.register(IslandModifierService.class, this.modifierService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(QuotaResolver.class, this.quotaResolver, "core", ServicePriority.LOWEST);
         this.profiler = new CoreProfiler();
         this.diagnosticsService = new DiagnosticsService(this, dataDir);
         this.protectionHelper.setProfiler(profiler);
-        this.environmentAndFlyListener.setQuotaResolver(quotaResolver);
-        this.environmentAndFlyListener.setProfiler(profiler);
-        this.teamChatService.setSyncBus(syncBus);
-        this.islandManager.setAuditLogService(auditLogService);
-        this.islandManager.setProfiler(profiler);
+        this.islandState.setAuditLogService(auditLogService);
+        this.islandState.setProfiler(profiler);
         this.snapshotService = new IslandSnapshotServiceImpl(dataDir, this::worldEdit, () -> configHandle.get().maintenance(), auditLogService);
-        this.islandManager.setQuotaResolver(quotaResolver);
-        this.islandManager.setSnapshotService(snapshotService);
+        this.islandState.setQuotaResolver(quotaResolver);
+        this.islandState.setSnapshotService(snapshotService);
         this.protectionHelper.setProtectionConfig(() -> configHandle.get().protection());
         this.regionPurgeService = new RegionPurgeService(spatialIndex);
         this.chunkPregenService = new ChunkPregenService(plugin);
         this.clusterPresenceService = new ClusterPresenceService(syncBus);
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
         this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
+        this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex);
+        CoreRootPlaceholders corePlaceholders = new CoreRootPlaceholders(this);
+        this.placeholderRegistry.setRootFallback(corePlaceholders);
+        this.placeholderRegistry.setRootRelationalFallback(corePlaceholders);
+        this.placeholderRegistry.registerDocs(CoreRootPlaceholders.documentedPlaceholders());
     }
 
     public void startup() throws Exception {
         AetherSkyAPI.setProvider(this);
-        Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, ServicePriority.Normal);
+        Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, org.bukkit.plugin.ServicePriority.Normal);
+        Bukkit.getServicesManager().register(ProtectionProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
+        Bukkit.getServicesManager().register(RegionQuotaProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
         try {
             Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, "BungeeCord");
         } catch (Throwable ignored) {
         }
 
         // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
-        addonManager.discoverAndLoadAll(configHandle.get().effectiveAddons().extractBundledAddons());
+        addonManager.discoverAndLoadAll();
         protectionRules.applyConfigOverrides(protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
 
         // 2. Hydrate registry IDs, templates, and active islands from DB
@@ -354,27 +417,26 @@ public final class AetherSkyCore implements AetherSkyProvider {
         teleportService.loadServerSpawn(hydrated.systemMeta());
 
         // 3. Enable addons (GameModeAddons first, then feature addons)
+        CoreIslandPlayerCommands.installBaselineSubcommands(islandCommandRegistry, this);
         addonManager.enableAll();
-        blueprintService.syncFromAddons();
+        for (GameModeAddon gm : addonManager.gameModes()) {
+            CoreIslandPlayerCommands.registerGameModeRoot(islandCommandRegistry, this, gm);
+        }
 
         // 4. Populate spatial index & spiral slot allocators for all registered game modes
-        islandManager.loadHydrated(hydrated, addonManager.gameModes());
+        islandState.loadHydrated(hydrated, addonManager.gameModes());
 
         // 5. Register core listeners & Brigadier commands
         var pm = Bukkit.getPluginManager();
         pm.registerEvents(worldManager, plugin);
         pm.registerEvents(teleportService, plugin);
-        pm.registerEvents(teamChatService, plugin);
-        pm.registerEvents(environmentAndFlyListener, plugin);
+        pm.registerEvents(visitorProtectionListener, plugin);
         pm.registerEvents(new BlockProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new InteractionProtectionListener(
-                protectionHelper,
-                () -> configHandle.get().protection().enableObsidianToLava(),
-                () -> configHandle.get().effectiveFeedback()), plugin);
+        pm.registerEvents(new InteractionProtectionListener(protectionHelper), plugin);
         pm.registerEvents(new EntityProtectionListener(protectionHelper), plugin);
         pm.registerEvents(new EnvironmentProtectionListener(protectionHelper), plugin);
         pm.registerEvents(new PlayerActionProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, islandManager, () -> configHandle.get().protection()), plugin);
+        pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, geometryService, () -> configHandle.get().protection()), plugin);
         var safeguard = new WorldSafeguardListener(worldManager, () -> configHandle.get().protection());
         pm.registerEvents(safeguard, plugin);
         VersionedPaperProtectionRegistrar.register(plugin, protectionHelper);
@@ -382,29 +444,28 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 spatialIndex, worldManager, visualService, messageBundle,
                 teleportService, () -> configHandle.get().protection(), protectionHelper);
         movementListener.setExtendedDependencies(
-                playerDataService, islandManager, environmentAndFlyListener,
+                playerDataService, geometryService, contextResolver,
                 () -> configHandle.get().playerLifecycle(),
-                () -> configHandle.get().effectiveFeedback(),
-                this::economy);
+                () -> configHandle.get().effectiveFeedback());
         movementListener.setPlugin(plugin);
-        islandManager.setRadiusChangedHook(movementListener::refreshBordersForIsland);
+        islandState.setRadiusChangedHook(movementListener::refreshBordersForIsland);
         pm.registerEvents(movementListener, plugin);
         var lifecycleListener = new PlayerLifecycleListener(
                 plugin, storage, messageBundle, spatialIndex, worldManager,
                 teleportService, () -> configHandle.get().playerLifecycle(),
                 pid -> {
-                    islandManager.handlePlayerQuitForCoops(pid);
+                    coopService.handlePlayerQuitForCoops(pid);
                     protectionHelper.clearPlayerSession(pid);
+                    quotaResolver.invalidatePlayer(pid);
+                    placeholderRegistry.bridge().invalidatePlayerCache(pid);
                 });
-        lifecycleListener.setExtendedDependencies(playerDataService, islandManager, addonManager);
+        lifecycleListener.setExtendedDependencies(playerDataService, lifecycleService, addonManager, contextResolver);
         pm.registerEvents(lifecycleListener, plugin);
         pm.registerEvents(new DirtyChunkListener(spatialIndex, storage), plugin);
-        pm.registerEvents(blueprintService, plugin);
-        pm.registerEvents(schematicCaptureService, plugin);
-        pm.registerEvents(islandVisualManager, plugin);
 
-        CoreAdminCommands.register(commandRegistrar, this);
+        CoreAdminCommands.register(this);
         commandRegistrar.attachToLifecycle(plugin);
+        islandCommandRegistry.attachToLifecycle(plugin);
 
         // 6. Start periodic write-behind flush, coop sweep, cluster poll, housekeeping & auto-purge timers
         if (syncBus instanceof RedisClusterSyncBus redisSync) {
@@ -429,12 +490,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
         scheduler.runGlobal(() -> {
-            rediscoverEconomy();
-            CoreConfig.EconomySection ecoCfg = configHandle.get().effectiveEconomy();
-            if (!economyService.isAvailable()
-                    && (Bukkit.getPluginManager().isPluginEnabled("Vault") || hasAnyConfiguredEconomyCost(ecoCfg))) {
-                plugin.getComponentLogger().warn("Vault economy provider is not registered yet; economy charges will remain NOOP until a provider registers (or /aethersky reload).");
-            }
             for (GameModeAddon gm : addonManager.gameModes()) {
                 ensureGameModeWorld(gm.primaryWorldSpec());
                 for (WorldSpec extra : gm.extraWorldSpecs()) {
@@ -450,15 +505,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
         switch (msg.action()) {
             case ISLAND_UPDATED, PERMISSION_CHANGED, ISLAND_DELETED -> {
                 if (msg.islandId() != null) {
-                    islandManager.reloadIslandFromStorage(msg.islandId());
+                    islandState.reloadIslandFromStorage(msg.islandId());
                 }
             }
             case TEMPLATE_UPDATED -> templateService.reloadPresets();
-            case TEAM_CHAT -> {
-                if (msg.islandId() != null && msg.payload() != null) {
-                    teamChatService.deliverRemoteTeamMessage(msg.islandId(), msg.payload());
-                }
-            }
             case COOLDOWN_UPDATED -> cooldownService.loadAllSync();
             case PLAYER_PRESENCE -> {
                 if (msg.targetPlayerId() != null && msg.payload() != null) {
@@ -540,11 +590,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
             scheduler.close();
         } catch (Throwable ignored) {
         }
-        blueprintService.stopAllPreviews();
-        visualService.overlays().shutdown();
         addonManager.disableAll();
         storage.close();
         executors.shutdown();
+        Bukkit.getServicesManager().unregister(ProtectionProvider.class, ecosystemProtectionProvider);
+        Bukkit.getServicesManager().unregister(RegionQuotaProvider.class, ecosystemProtectionProvider);
         Bukkit.getServicesManager().unregister(AetherSkyProvider.class, this);
         AetherSkyAPI.setProvider(null);
     }
@@ -584,7 +634,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
         );
         int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
         this.coopSweepTask = scheduler.runAsyncTimer(
-                task -> islandManager.sweepExpiredCoops(),
+                task -> {
+                    coopService.sweepExpiredCoops();
+                    inviteService.purgeExpired();
+                },
                 coopSweepSec,
                 coopSweepSec,
                 TimeUnit.SECONDS
@@ -612,7 +665,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
         if (autoPurgeDays > 0) {
             this.autoPurgeTask = scheduler.runAsyncTimer(
-                    task -> islandManager.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
+                    task -> lifecycleService.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
                     10L,
                     360L,
                     TimeUnit.MINUTES
@@ -656,21 +709,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .thenCompose(r -> templateService.reloadPresets())
                 .thenCompose(r -> {
                     worldEditEngine.invalidateCache();
-                    rediscoverEconomy();
+                    quotaResolver.clearCache();
+                    CompatHooksBridge.reconcile(
+                            plugin,
+                            placeholderRegistry,
+                            messageBundle,
+                            configHandle.get().effectiveHooks()
+                    );
                     reschedulePeriodicTasks();
-                    var visCfg = configHandle.get().effectiveVisuals();
-                    if (visualService.holograms() instanceof com.aether.sky.hook.packetevents.PacketHologramService phs) {
-                        phs.setViewDistance(visCfg.hologramViewDistance());
-                        phs.setDisplayOptions(visCfg.toHologramDisplayOptions());
-                    }
-                    if (visualService.npcs() instanceof com.aether.sky.hook.packetevents.PacketNpcService pns) {
-                        pns.setViewDistance(visCfg.npcViewDistance());
-                        pns.setDefaultEntityType(visCfg.npcDefaultEntityType());
-                    }
-                    Runnable hooks = this.hooksRefresher;
-                    if (hooks != null) {
-                        hooks.run();
-                    }
                     int nextMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
                     if (nextMaxConcurrent != prevMaxConcurrent) {
                         plugin.getComponentLogger().warn(
@@ -678,15 +724,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                                 prevMaxConcurrent, nextMaxConcurrent);
                     }
                     return addonManager.reloadAllAsync();
-                })
-                .thenRun(() -> {
-                    blueprintService.syncFromAddons();
-                    uiService.reload();
                 });
-    }
-
-    public DefaultVisualService mutableVisuals() {
-        return visualService;
     }
 
     public VoidChunkGenerator voidChunkGenerator() {
@@ -722,8 +760,33 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     @Override
-    public IslandManager islands() {
-        return islandManager;
+    public IslandLifecycleService lifecycle() {
+        return lifecycleService;
+    }
+
+    @Override
+    public IslandMembershipService membership() {
+        return membershipService;
+    }
+
+    @Override
+    public IslandCoopService coops() {
+        return coopService;
+    }
+
+    @Override
+    public IslandInviteService invites() {
+        return inviteService;
+    }
+
+    @Override
+    public IslandGeometryService geometry() {
+        return geometryService;
+    }
+
+    @Override
+    public IslandPermissionService islandPermissions() {
+        return islandPermissionService;
     }
 
     @Override
@@ -768,7 +831,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     @Override
     public VisualService visuals() {
-        return visualService;
+        return serviceRegistry.find(VisualService.class).orElse(visualService);
     }
 
     @Override
@@ -788,61 +851,91 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     @Override
     public UiService ui() {
-        return uiService;
+        return serviceRegistry.find(UiService.class).orElse(UiService.NOOP);
     }
 
     @Override
     public BlueprintService blueprints() {
-        return blueprintService;
+        return serviceRegistry.find(BlueprintService.class).orElse(BlueprintService.NOOP);
     }
 
     @Override
     public EconomyService economy() {
-        return economyService;
+        return serviceRegistry.find(EconomyService.class).orElse(EconomyService.NOOP);
     }
-
 
     @Override
     public IslandSnapshotService snapshots() {
-        return snapshotService;
+        return serviceRegistry.find(IslandSnapshotService.class).orElse(snapshotService);
     }
 
     @Override
     public AuditLogService auditLog() {
-        return auditLogService;
+        return serviceRegistry.find(AuditLogService.class).orElse(auditLogService);
     }
 
     @Override
     public CooldownService cooldowns() {
-        return cooldownService;
+        return serviceRegistry.find(CooldownService.class).orElse(cooldownService);
     }
 
     @Override
     public QuotaResolver quotas() {
-        return quotaResolver;
+        return serviceRegistry.find(QuotaResolver.class).orElse(quotaResolver);
     }
 
     @Override
     public IslandScannerService scanner() {
-        return scannerService;
+        return serviceRegistry.find(IslandScannerService.class).orElse(scannerService);
     }
 
     @Override
     public IslandBankService bank() {
-        return bankService;
+        return serviceRegistry.find(IslandBankService.class).orElse(bankService);
     }
 
     @Override
     public IslandModifierService modifiers() {
-        return modifierService;
+        return serviceRegistry.find(IslandModifierService.class).orElse(modifierService);
+    }
+
+    @Override
+    public ServiceRegistry services() {
+        return serviceRegistry;
+    }
+
+    @Override
+    public ActionHintRegistry actionHints() {
+        return actionHintRegistry;
+    }
+
+    @Override
+    public PlaceholderRegistry placeholders() {
+        return placeholderRegistry;
+    }
+
+    public PlaceholderRegistryImpl placeholderRegistryImpl() {
+        return placeholderRegistry;
+    }
+
+    @Override
+    public IslandCommandRegistry commandRegistry() {
+        return islandCommandRegistry;
+    }
+
+    @Override
+    public IslandContextResolver contextResolver() {
+        return contextResolver;
     }
 
     public void installScannerService(@Nullable IslandScannerService scannerService) {
         this.scannerService = scannerService != null ? scannerService : IslandScannerService.NOOP;
+        replaceCoreService(IslandScannerService.class, scannerService);
     }
 
     public void installBankService(@Nullable IslandBankService bankService) {
         this.bankService = bankService != null ? bankService : IslandBankService.NOOP;
+        replaceCoreService(IslandBankService.class, bankService);
     }
 
     public CoreProfiler profiler() {
@@ -873,57 +966,31 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return updateChecker;
     }
 
-    public void installUiService(UiService uiService) {
-        this.uiService = uiService != null ? uiService : UiService.NOOP;
-    }
-
-    public void installEconomyService(EconomyService economyService) {
-        this.economyService = economyService != null ? economyService : EconomyService.NOOP;
-    }
-
-    public void setEconomyRediscoverer(@Nullable Supplier<EconomyService> economyRediscoverer) {
-        this.economyRediscoverer = economyRediscoverer;
-    }
-
-    public void setHooksRefresher(@Nullable Runnable hooksRefresher) {
-        this.hooksRefresher = hooksRefresher;
-    }
-
-    public boolean rediscoverEconomy() {
-        Supplier<EconomyService> rediscoverer = this.economyRediscoverer;
-        if (rediscoverer != null) {
-            try {
-                installEconomyService(rediscoverer.get());
-            } catch (Throwable ex) {
-                plugin.getComponentLogger().warn("Economy rediscovery failed: {}", ex.getMessage());
+    private <T> void replaceCoreService(Class<T> type, @Nullable T instance) {
+        for (ServiceRegistry.Registration<?> reg : serviceRegistry.snapshotAll()) {
+            if (reg.type() == type && "core".equals(reg.ownerId())) {
+                serviceRegistry.unregister(reg);
             }
         }
-        return economyService.isAvailable();
+        if (instance != null) {
+            serviceRegistry.register(type, instance, "core", ServicePriority.LOW);
+        }
     }
 
-    private static boolean hasAnyConfiguredEconomyCost(CoreConfig.EconomySection ecoCfg) {
-        return ecoCfg.enabled() && (ecoCfg.createIslandCost() > 0.0
-                || ecoCfg.resetIslandCost() > 0.0
-                || ecoCfg.changeBiomeCost() > 0.0
-                || ecoCfg.expandRadiusCostPerBlock() > 0.0
-                || ecoCfg.createWarpCost() > 0.0
-                || ecoCfg.createHomeCost() > 0.0);
-    }
-
-    public TeamChatService teamChat() {
-        return teamChatService;
-    }
-
-    public IslandEnvironmentAndFlyListener environmentAndFly() {
-        return environmentAndFlyListener;
+    public VisitorProtectionListener visitorProtection() {
+        return visitorProtectionListener;
     }
 
     public PlayerDataServiceImpl mutablePlayerData() {
         return playerDataService;
     }
 
-    public IslandManagerImpl mutableIslands() {
-        return islandManager;
+    public IslandCoreState islandState() {
+        return islandState;
+    }
+
+    public IslandCommandRegistryImpl commandRegistryImpl() {
+        return islandCommandRegistry;
     }
 
     public HikariStorageEngine mutableStorage() {
@@ -942,18 +1009,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return backupService;
     }
 
-    public SchematicCaptureService schematicCapture() {
-        return schematicCaptureService;
-    }
-
-    public BlueprintServiceImpl mutableBlueprints() {
-        return blueprintService;
-    }
-
-    public IslandVisualManager islandVisuals() {
-        return islandVisualManager;
-    }
-
     @Override
     public boolean isBypassing(Player player) {
         return protectionHelper.hasEffectiveBypass(player);
@@ -970,17 +1025,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     @Override
-    public void syncPlayerFly(Player player) {
-        environmentAndFlyListener.syncPlayerFlyNow(player);
+    public boolean isDebugging(Player player) {
+        return protectionHelper.isDiagnosticActive(player);
     }
 
     @Override
-    public boolean toggleTeamChat(Player player) {
-        return teamChatService.toggleTeamChat(player.getUniqueId());
-    }
-
-    @Override
-    public boolean sendTeamChat(Player player, com.aether.sky.api.island.Island island, String message) {
-        return teamChatService.dispatchTeamMessage(player, island, message);
+    public void traceOperationDenied(Player player, String operation, OperationResult<?> result) {
+        protectionHelper.emitOperationDeniedTrace(player, operation, result);
     }
 }

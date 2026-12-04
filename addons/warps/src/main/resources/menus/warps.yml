@@ -1,0 +1,114 @@
+title: '<lang:as_warps:warps.ui-title>'
+title-update: 0
+options:
+  min-click-delay: 100
+  shared-pane: false
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
+layout:
+- 'L#######R'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'L':
+    icons:
+    - condition: '{can_manage} == true'
+      display:
+        material: NETHER_STAR
+        name: '<lang:as_warps:warps.ui-btn-add>'
+        lore:
+        - '<lang:as_warps:warps.ui-lore-add>'
+      actions:
+        all:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: warps:create'
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      name: ' '
+      hide-tooltip: true
+  'R':
+    display:
+      material: COMPASS
+      name: '<lang:as_warps:warps.ui-btn-public-list>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:open-public'
+  '.':
+    source: 'warps:island'
+    empty-icon: 'X'
+    display:
+      material: ENDER_PEARL
+      name: '<lang:as_warps:warps.ui-item-name>'
+      lore:
+      - '{warp.badge}'
+      - '<lang:as_warps:warps.ui-item-coords>'
+      - '<lang:as_warps:warps.ui-lore-teleport>'
+      - '{warp.manage_lore}'
+    actions:
+      left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:teleport'
+      right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:toggle-public'
+      shift-left:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:delete'
+      shift-right:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:delete'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:as_warps:warps.ui-empty-name>'
+      lore:
+      - '<lang:as_warps:warps.ui-empty-lore>'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-prev-page>'
+      actions-ignore: false
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
+  '>':
+    icons:
+    - condition: '{page.has_next} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+    display:
+      material: ARROW
+      name: '<lang:ui.btn-next-page>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
+  'B':
+    display:
+      material: OAK_DOOR
+      name: '<lang:as_warps:warps.ui-btn-back>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:back-main'

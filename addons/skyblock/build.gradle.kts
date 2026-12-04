@@ -1,40 +1,25 @@
-import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
-
 plugins {
+    `java-library`
     id("com.gradleup.shadow")
 }
 
 dependencies {
     compileOnly(project(":api"))
-    compileOnly(libs.aether.command)
-    compileOnly(libs.aether.item)
-    compileOnly(libs.aether.gui)
+    compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":api"))
     testImplementation(project(":plugin"))
-    testImplementation(libs.aether.command)
-    testImplementation(libs.aether.item)
+    testImplementation(project(":addons:ui"))
     testImplementation(libs.aether.gui)
     testImplementation(libs.aether.config.yaml)
     testImplementation(libs.paper.api)
 }
 
-tasks.named<Jar>("jar") {
-    archiveBaseName.set("AS-skyblock")
-    archiveClassifier.set("plain")
-}
+extra["aetherAddonArchiveName"] = "AS-skyblock"
+extra["aetherAddonIncludeRuntime"] = false
 
-tasks.named<ShadowJar>("shadowJar") {
-    archiveBaseName.set("AS-skyblock")
-    archiveClassifier.set("")
-    configurations = emptyList()
-    relocate("com.aether.command", "com.aether.sky.libs.aether.command")
-    relocate("com.aether.item", "com.aether.sky.libs.aether.item")
-    relocate("com.aether.gui", "com.aether.sky.libs.aether.gui")
-    relocate("net.momirealms.sparrow.ui", "com.aether.sky.libs.sparrow.ui")
-}
-
-tasks.named("assemble") {
-    dependsOn(tasks.named("shadowJar"))
-}
+val addonPackagingScript = rootProject.projectDir.parentFile.resolve("AetherLib/gradle/aether-addon-packaging.gradle")
+    .takeIf { it.exists() }
+    ?: file("${System.getProperty("user.home")}/.m2/repository/com/aether/aether-bom/1.0.0-SNAPSHOT/aether-addon-packaging.gradle")
+apply(from = addonPackagingScript)

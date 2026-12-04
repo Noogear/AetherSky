@@ -10,8 +10,7 @@ import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.core.AetherSkyCore;
-import com.aether.sky.core.island.IslandImpl;
-import com.aether.sky.core.island.IslandManagerImpl;
+import com.aether.sky.core.island.IslandCoreState;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -56,7 +55,7 @@ final class CoreAdminHandlers {
             core.messages().send(sender, locale, "admin.unknown-setting", Placeholder.unparsed("setting", settingKey));
             return 1;
         }
-        CoreAdminCommands.runAsync(core, sender, locale, core.islands().setSetting(islOpt.get(), setting.get(), value),
+        CoreAdminCommands.runAsync(core, sender, locale, core.islandPermissions().setSetting(islOpt.get(), setting.get(), value),
                 "admin.setting-updated", Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("setting", setting.get().key().getKey()), Placeholder.unparsed("value", String.valueOf(value)));
         return 1;
@@ -64,19 +63,19 @@ final class CoreAdminHandlers {
 
     static int adminSetLock(AetherSkyCore core, CommandSender sender, String playerName, boolean lock) {
         CoreAdminCommands.resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.islands().setSetting(isl, BuiltInSettings.VISITOR_ALLOW, !lock),
+                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.islandPermissions().setSetting(isl, BuiltInSettings.VISITOR_ALLOW, !lock),
                         lock ? "admin.island-locked" : "admin.island-opened", Placeholder.unparsed("player", playerName)));
         return 1;
     }
 
     static int listSoftDeleted(AetherSkyCore core, CommandSender sender) {
         Locale locale = CoreAdminCommands.localeOf(sender);
-        var list = core.mutableIslands().softDeletedIslandsSnapshot();
+        var list = core.lifecycle().softDeletedSnapshot();
         if (list.isEmpty()) {
             core.messages().send(sender, locale, "admin.undelete-empty");
             return 1;
         }
-        for (IslandImpl isl : list) {
+        for (Island isl : list) {
             core.messages().send(sender, locale, "admin.undelete-entry",
                     Placeholder.unparsed("id", isl.id().toString()),
                     Placeholder.unparsed("owner", core.players().resolveName(isl.owner())),
@@ -94,7 +93,7 @@ final class CoreAdminHandlers {
             core.messages().send(sender, locale, "admin.undelete-not-found", Placeholder.unparsed("id", rawId));
             return 1;
         }
-        core.islands().undeleteIsland(id).whenComplete((ok, err) -> {
+        core.lifecycle().undeleteIsland(id).whenComplete((ok, err) -> {
             if (err != null || !Boolean.TRUE.equals(ok)) {
                 core.messages().send(sender, locale, "admin.undelete-not-found", Placeholder.unparsed("id", id.toString()));
             } else {
@@ -106,7 +105,7 @@ final class CoreAdminHandlers {
 
     static int adminPurge(AetherSkyCore core, CommandSender sender, int days) {
         Locale locale = CoreAdminCommands.localeOf(sender);
-        core.islands().purgeInactiveIslands(Duration.ofDays(days)).whenComplete((count, err) -> {
+        core.lifecycle().purgeInactiveIslands(Duration.ofDays(days)).whenComplete((count, err) -> {
             if (err != null) {
                 core.messages().send(sender, locale, "admin.action-failed",
                         Placeholder.unparsed("error", String.valueOf(err.getMessage())));
@@ -137,29 +136,11 @@ final class CoreAdminHandlers {
     }
 
     static int applyPurgeProtect(AetherSkyCore core, CommandSender sender, Island isl, String ownerLabel) {
-        boolean next = !Boolean.TRUE.equals(isl.meta().get(IslandManagerImpl.KEY_PURGE_PROTECTED).orElse(false));
-        isl.meta().set(IslandManagerImpl.KEY_PURGE_PROTECTED, next);
+        boolean next = !Boolean.TRUE.equals(isl.meta().get(IslandCoreState.KEY_PURGE_PROTECTED).orElse(false));
+        isl.meta().set(IslandCoreState.KEY_PURGE_PROTECTED, next);
         core.messages().send(sender, CoreAdminCommands.localeOf(sender), "admin.purge-protect-toggled",
                 Placeholder.unparsed("player", ownerLabel),
                 Placeholder.unparsed("state", String.valueOf(next)));
-        return 1;
-    }
-
-    static int adminSetResets(AetherSkyCore core, CommandSender sender, String playerName, int count) {
-        UUID pid = CoreAdminCommands.resolvePlayerUuid(core, sender, playerName);
-        if (pid != null) {
-            CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.players().setResetCount(pid, count),
-                    "admin.setresets-done", Placeholder.unparsed("player", playerName),
-                    Placeholder.unparsed("count", String.valueOf(count)));
-        }
-        return 1;
-    }
-
-    static int toggleSpy(AetherSkyCore core, CommandSender sender) {
-        Player p = requirePlayer(core, sender);
-        if (p != null) {
-            core.messages().send(p, core.teamChat().toggleSpy(p.getUniqueId()) ? "admin.spy-enabled" : "admin.spy-disabled");
-        }
         return 1;
     }
 
@@ -188,7 +169,7 @@ final class CoreAdminHandlers {
 
     static int adminEvacuate(AetherSkyCore core, CommandSender sender, String playerName) {
         CoreAdminCommands.resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                core.islands().evacuateVisitors(isl).thenAccept(count ->
+                core.membership().evacuateVisitors(isl).thenAccept(count ->
                         core.messages().send(sender, CoreAdminCommands.localeOf(sender), "admin.evacuated",
                                 Placeholder.unparsed("player", playerName),
                                 Placeholder.unparsed("count", String.valueOf(count)))));
@@ -197,14 +178,14 @@ final class CoreAdminHandlers {
 
     static int adminResetHomes(AetherSkyCore core, CommandSender sender, String playerName) {
         CoreAdminCommands.resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.islands().resetHomesToDefault(isl),
+                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.geometry().resetHomesToDefault(isl),
                         "admin.homes-reset", Placeholder.unparsed("player", playerName)));
         return 1;
     }
 
     static int adminSetName(AetherSkyCore core, CommandSender sender, String playerName, String name) {
         CoreAdminCommands.resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.islands().setName(isl, name),
+                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.geometry().setName(isl, name),
                         "admin.name-updated", Placeholder.unparsed("player", playerName),
                         Placeholder.unparsed("name", name)));
         return 1;
@@ -212,7 +193,7 @@ final class CoreAdminHandlers {
 
     static int adminSetDesc(AetherSkyCore core, CommandSender sender, String playerName, String desc) {
         CoreAdminCommands.resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.islands().setDescription(isl, desc),
+                CoreAdminCommands.runAsync(core, sender, CoreAdminCommands.localeOf(sender), core.geometry().setDescription(isl, desc),
                         "admin.desc-updated", Placeholder.unparsed("player", playerName)));
         return 1;
     }
@@ -257,7 +238,7 @@ final class CoreAdminHandlers {
     static int addonUnload(AetherSkyCore core, CommandSender sender, String id) {
         Locale loc = CoreAdminCommands.localeOf(sender);
         if (core.addons().unloadAddon(id)) {
-            core.mutableBlueprints().syncFromAddons();
+            core.blueprints().reloadBundles();
             core.messages().send(sender, loc, "admin.addon-unloaded", Placeholder.unparsed("id", id));
         } else {
             core.messages().send(sender, loc, "admin.addon-not-found", Placeholder.unparsed("id", id));

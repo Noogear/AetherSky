@@ -15,47 +15,27 @@ dependencies {
     implementation(libs.hikaricp) {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
-    implementation(libs.aether.command)
-    implementation(libs.aether.item)
-    implementation(libs.aether.gui)
-    implementation(libs.aether.packet)
-    implementation(libs.aether.hologram)
+    implementation(libs.aether.protection) {
+        isTransitive = false
+    }
 
     compileOnly(libs.fastutil)
     compileOnly(libs.paper.api)
     compileOnly(libs.fawe.core)
     compileOnly(libs.fawe.bukkit)
-    compileOnly(libs.packetevents.spigot)
-    compileOnly(libs.placeholderapi)
-    compileOnly(libs.worldguard.bukkit) {
-        isTransitive = false
-    }
-    compileOnly("com.sk89q.worldguard:worldguard-core:7.0.12") {
-        isTransitive = false
-    }
-    compileOnly(libs.bluemap.api)
 
     testImplementation(libs.fastutil)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
 }
 
-val copyBundledAddons by tasks.registering(Copy::class) {
-    dependsOn(":addons:skyblock:shadowJar")
-    from(project(":addons:skyblock").tasks.named("shadowJar"))
-    rename { "AS-skyblock.addon" }
-    into(layout.buildDirectory.dir("generated-bundled-addons/bundled-addons"))
-    doFirst {
-        delete(layout.buildDirectory.dir("generated-bundled-addons/bundled-addons"))
-    }
-}
-
-sourceSets.main {
-    resources.srcDir(layout.buildDirectory.dir("generated-bundled-addons"))
+tasks.named<Test>("test") {
+    inputs.files(rootProject.fileTree("addons") {
+        include("*/src/main/java/**/*.java", "*/src/main/resources/lang/*.yml")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(copyBundledAddons)
     filteringCharset = "UTF-8"
     val props = mapOf("version" to project.version.toString())
     inputs.properties(props)
@@ -64,17 +44,13 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-tasks.named("sourcesJar") {
-    dependsOn(copyBundledAddons)
-}
-
 extra["aetherPluginName"] = "AetherSky"
 extra["aetherRelocatePrefix"] = "com.aether.sky"
 extra["aetherMainClass"] = "com.aether.sky.dist.AetherSkyPlugin"
 extra["aetherLoaderClass"] = "com.aether.sky.dist.AetherSkyLoader"
 extra["aetherLoaderExclude"] = "com/aether/sky/dist/AetherSkyLoader*"
-extra["aetherRelocatePackages"] = listOf("common", "loop", "runtime", "database", "hook", "command", "item", "gui", "hologram", "packet")
-extra["aetherIncludeSparrow"] = true
+extra["aetherRelocatePackages"] = listOf("common", "loop", "runtime", "database", "hook", "protection")
+extra["aetherIncludeSparrow"] = false
 extra["aetherSlimProjects"] = listOf(":api")
 extra["aetherMergeServiceFiles"] = true
 

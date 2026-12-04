@@ -1,7 +1,7 @@
 package com.aether.sky.api.visual;
 
-import com.aether.config.paper.MessageTemplate;
 import com.aether.sky.api.island.IslandPoint;
+import com.aether.text.CompiledMessage;
 
 import java.util.List;
 import java.util.UUID;
@@ -14,9 +14,9 @@ public interface HologramHandle {
 
     IslandPoint point();
 
-    List<MessageTemplate> lines();
+    List<CompiledMessage> lines();
 
-    void updateLines(List<MessageTemplate> lines);
+    void updateLines(List<CompiledMessage> lines);
 
     void remove();
 }

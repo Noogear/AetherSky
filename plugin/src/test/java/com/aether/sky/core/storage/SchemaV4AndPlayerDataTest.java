@@ -1,17 +1,17 @@
 package com.aether.sky.core.storage;
 
 import com.aether.database.DatabaseConfig;
-
+import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.IslandWarp;
+import com.aether.sky.api.player.PlayerMetaKey;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
 import com.aether.sky.api.visual.BorderColor;
-import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
+import org.bukkit.NamespacedKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,33 +25,42 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SchemaV4AndPlayerDataTest {
 
+    private enum SampleMode { AUTO, CHEST }
+    private static final PlayerMetaKey<SampleMode> SAMPLE_MODE_KEY = new PlayerMetaKey<>(
+            new NamespacedKey("test_addon", "sample_mode"),
+            SampleMode.class,
+            Enum::name,
+            SampleMode::valueOf
+    );
+
     @Test
-    void schemaV4PersistsProfilesWarpsSoftDeleteMetaAndCrossServerTp(@TempDir Path tempDir) throws Exception {
+    void cleanSlateV1PersistsSlimProfilesPlayerMetaCoopsSoftDeleteAndCrossServerTp(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
-        DatabaseConfig dbCfg = new DatabaseConfig("SQLITE", "data/" + "test" + ".db", "127.0.0.1", 3306, "test", "root", "", "aethersky_"
-        , false, true, 1, 1200L);
+        DatabaseConfig dbCfg = new DatabaseConfig(
+                "SQLITE", "data/test.db", "127.0.0.1", 3306, "test", "root", "", "aethersky_",
+                false, true, 1, 1200L);
 
         UUID islandId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
+        UUID helperId = UUID.randomUUID();
         Instant deletedAt = Instant.now();
 
         try (var io = Executors.newSingleThreadExecutor();
              HikariStorageEngine engine = new HikariStorageEngine(dbCfg, tempDir, io)) {
             engine.persistRegistryEntries(reg.snapshotEntries()).join();
 
-            PlayerDataServiceImpl pds = new PlayerDataServiceImpl(engine,
-                    () -> CoreConfig.ProtectionSection.DEFAULTS);
-            PlayerProfile prof = new PlayerProfile(
-                    ownerId, "AlexSky", BorderColor.GREEN, true, true, UiPreference.DIALOG, "zh_CN", 2, Instant.now());
+            PlayerDataServiceImpl pds = new PlayerDataServiceImpl(engine);
+            PlayerProfile prof = new PlayerProfile(ownerId, "AlexSky", "zh_CN", Instant.now());
             engine.upsertPlayerProfile(prof).join();
             pds.loadHydrated(List.of(prof));
 
-            pds.updateBorder(ownerId, BorderColor.RED, true).join();
-            pds.incrementResetCount(ownerId).join();
+            pds.meta(ownerId).set(PlayerMetaKeys.BORDER_COLOR, BorderColor.RED);
+            pds.meta(ownerId).set(PlayerMetaKeys.BORDER_ENABLED, true);
+            pds.meta(ownerId).set(SAMPLE_MODE_KEY, SampleMode.CHEST);
+
             assertEquals("AlexSky", pds.resolveName(ownerId));
             assertEquals(ownerId, pds.resolveUuid("alexsky").orElse(null));
-            assertEquals(3, pds.getOrDefault(ownerId).resetCount());
-            assertEquals(BorderColor.RED, pds.getOrDefault(ownerId).effectiveBorderColor());
+            assertEquals(BorderColor.RED, pds.meta(ownerId).getOrDefault(PlayerMetaKeys.BORDER_COLOR, BorderColor.BLUE));
 
             IslandImpl island = new IslandImpl(
                     islandId, "classic", Instant.now(), IslandStatus.SOFT_DELETED,
@@ -59,8 +68,10 @@ class SchemaV4AndPlayerDataTest {
             engine.insertIsland(island, 2L, false).join();
             engine.updateIslandIdentityMeta(islandId, "Sky Haven", "A peaceful island", Instant.now(), deletedAt).join();
 
-            IslandWarp warp = new IslandWarp(islandId, "shop", IslandPoint.of("sky", 10.5, 101.0, -5.5), true, Instant.now());
-            engine.upsertWarp(warp).join();
+            IslandCoop coop = new IslandCoop(
+                    helperId, ownerId, null, Instant.now(), Instant.now().plusSeconds(1800),
+                    true, false, false);
+            engine.upsertCoop(islandId, coop).join();
 
             IslandPoint xTp = new IslandPoint("sky", 5.5, 102.0, 5.5, 90f, 15f);
             engine.saveCrossServerTeleport(ownerId, xTp).join();
@@ -76,16 +87,18 @@ class SchemaV4AndPlayerDataTest {
                 assertEquals("Sky Haven", loaded.identity().name());
                 assertEquals("A peaceful island", loaded.identity().description());
                 assertNotNull(loaded.identity().deletedAt());
-                assertEquals(1, loaded.warpsSnapshot().size());
-                assertEquals("shop", loaded.warp("SHOP").orElseThrow().name());
+                assertEquals(1, loaded.membership().coops().size());
+                assertTrue(loaded.membership().isActiveCoop(helperId));
 
                 assertEquals(1, hydrated.players().size());
                 PlayerProfile loadedProf = hydrated.players().getFirst();
-                assertEquals(BorderColor.RED, loadedProf.borderColor());
-                assertTrue(loadedProf.flyEnabled());
-                assertEquals(UiPreference.DIALOG, loadedProf.uiPreference());
                 assertEquals("zh_CN", loadedProf.preferredLocale());
-                assertEquals(3, loadedProf.resetCount());
+
+                PlayerDataServiceImpl reopenedPds = new PlayerDataServiceImpl(reopened);
+                reopenedPds.loadHydrated(hydrated.players());
+                assertEquals(BorderColor.RED, reopenedPds.meta(ownerId).getOrDefault(PlayerMetaKeys.BORDER_COLOR, BorderColor.BLUE));
+                assertTrue(reopenedPds.meta(ownerId).getOrDefault(PlayerMetaKeys.BORDER_ENABLED, false));
+                assertEquals(SampleMode.CHEST, reopenedPds.meta(ownerId).getOrDefault(SAMPLE_MODE_KEY, SampleMode.AUTO));
 
                 IslandPoint consumed = reopened.consumeCrossServerTeleport(ownerId).join();
                 assertNotNull(consumed);
@@ -93,10 +106,10 @@ class SchemaV4AndPlayerDataTest {
                 assertEquals(5.5, consumed.x(), 0.001);
                 assertNull(reopened.consumeCrossServerTeleport(ownerId).join());
 
-                reopened.deleteWarp(islandId, "shop").join();
+                reopened.deleteCoop(islandId, helperId).join();
                 IslandImpl single = reopened.loadSingleIslandSync(islandId, new PermissionRegistryImpl());
                 assertNotNull(single);
-                assertTrue(single.warpsSnapshot().isEmpty());
+                assertTrue(single.membership().coops().isEmpty());
             }
         }
     }

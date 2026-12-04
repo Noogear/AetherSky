@@ -1,6 +1,6 @@
 package com.aether.sky.core.command;
 
-import com.aether.command.AetherCommandRegistrar;
+import com.aether.command.AetherCommands;
 import com.aether.sky.api.command.CommandRegistrar;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -11,11 +11,11 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * {@link CommandRegistrar} adapter backed by AetherLib's {@link AetherCommandRegistrar}.
+ * {@link CommandRegistrar} adapter backed by {@code aether-command} v2's {@link AetherCommands}.
  */
 public final class CommandRegistrarImpl implements CommandRegistrar {
 
-    private final AetherCommandRegistrar delegate = new AetherCommandRegistrar();
+    private final AetherCommands delegate = AetherCommands.create(null);
 
     public void attachToLifecycle(Plugin plugin) {
         delegate.attachToLifecycle(plugin);
@@ -27,10 +27,10 @@ public final class CommandRegistrarImpl implements CommandRegistrar {
             @Nullable String description,
             Collection<String> aliases
     ) {
-        delegate.register(command, description, aliases);
+        delegate.registerRawNode("core", command, description, aliases);
     }
 
-    public List<AetherCommandRegistrar.RegisteredCommand> registered() {
-        return delegate.registered();
+    public List<AetherCommands.RawCommandRegistration> registered() {
+        return delegate.rawRegistrations();
     }
 }

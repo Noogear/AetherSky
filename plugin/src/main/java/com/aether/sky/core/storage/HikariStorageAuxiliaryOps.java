@@ -5,16 +5,14 @@ import com.aether.database.SqlDialect;
 import com.aether.config.core.AetherDataLayout;
 
 import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.IslandWarp;
 import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
-import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
@@ -229,17 +227,27 @@ final class HikariStorageAuxiliaryOps {
             }
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT island_id, warp_name, world_name, x, y, z, yaw, pitch, is_public, created_at FROM " + engine.prefix + "island_warps");
+                    "SELECT island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
+                            + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline FROM "
+                            + engine.prefix + "island_coops");
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     UUID islandId = UUID.fromString(rs.getString(1));
                     IslandImpl island = islandMap.getOrDefault(islandId, softDeletedMap.get(islandId));
                     if (island != null) {
-                        IslandPoint pt = new IslandPoint(
-                                rs.getString(3), rs.getDouble(4), rs.getDouble(5), rs.getDouble(6),
-                                rs.getFloat(7), rs.getFloat(8));
-                        island.putWarp(new IslandWarp(islandId, rs.getString(2), pt,
-                                rs.getInt(9) != 0, Instant.ofEpochMilli(rs.getLong(10))));
+                        long expMs = rs.getLong(6);
+                        Instant expiresAt = rs.wasNull() ? null : Instant.ofEpochMilli(expMs);
+                        String tplStr = rs.getString(4);
+                        island.membership().putCoop(new IslandCoop(
+                                UUID.fromString(rs.getString(2)),
+                                UUID.fromString(rs.getString(3)),
+                                tplStr != null ? UUID.fromString(tplStr) : null,
+                                Instant.ofEpochMilli(rs.getLong(5)),
+                                expiresAt,
+                                rs.getInt(7) != 0,
+                                rs.getInt(8) != 0,
+                                rs.getInt(9) != 0
+                        ));
                     }
                 }
             }
@@ -254,30 +262,14 @@ final class HikariStorageAuxiliaryOps {
 
             List<PlayerProfile> players = new ArrayList<>();
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT player_uuid, last_name, border_color, border_enabled, fly_enabled, ui_mode, locale, reset_count, last_seen FROM "
-                            + engine.prefix + "players");
+                    "SELECT player_uuid, last_name, locale, last_seen FROM " + engine.prefix + "players");
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    BorderColor bc = BorderColor.BLUE;
-                    try {
-                        bc = BorderColor.valueOf(rs.getString(3));
-                    } catch (IllegalArgumentException ignored) {
-                    }
-                    UiPreference ui = UiPreference.AUTO;
-                    try {
-                        ui = UiPreference.valueOf(rs.getString(6));
-                    } catch (IllegalArgumentException ignored) {
-                    }
                     players.add(new PlayerProfile(
                             UUID.fromString(rs.getString(1)),
                             rs.getString(2),
-                            bc,
-                            rs.getInt(4) != 0,
-                            rs.getInt(5) != 0,
-                            ui,
-                            rs.getString(7),
-                            rs.getInt(8),
-                            Instant.ofEpochMilli(rs.getLong(9))
+                            rs.getString(3),
+                            Instant.ofEpochMilli(rs.getLong(4))
                     ));
                 }
             }
@@ -479,32 +471,19 @@ final class HikariStorageAuxiliaryOps {
     public CompletableFuture<Void> upsertPlayerProfile(PlayerProfile profile) {
         return engine.executeAsync(conn -> {
             try (PreparedStatement upd = conn.prepareStatement(
-                    "UPDATE " + engine.prefix + "players SET last_name = ?, border_color = ?, border_enabled = ?, "
-                            + "fly_enabled = ?, ui_mode = ?, locale = ?, reset_count = ?, last_seen = ? "
-                            + "WHERE player_uuid = ?")) {
+                    "UPDATE " + engine.prefix + "players SET last_name = ?, locale = ?, last_seen = ? WHERE player_uuid = ?")) {
                 upd.setString(1, profile.lastName());
-                upd.setString(2, profile.borderColor().name());
-                upd.setInt(3, profile.borderEnabled() ? 1 : 0);
-                upd.setInt(4, profile.flyEnabled() ? 1 : 0);
-                upd.setString(5, profile.uiPreference().name());
-                upd.setString(6, profile.preferredLocale());
-                upd.setInt(7, profile.resetCount());
-                upd.setLong(8, profile.lastSeen().toEpochMilli());
-                upd.setString(9, profile.playerId().toString());
+                upd.setString(2, profile.preferredLocale());
+                upd.setLong(3, profile.lastSeen().toEpochMilli());
+                upd.setString(4, profile.playerId().toString());
                 if (upd.executeUpdate() == 0) {
                     try (PreparedStatement ins = conn.prepareStatement(
-                            "INSERT INTO " + engine.prefix + "players "
-                                    + "(player_uuid, last_name, border_color, border_enabled, fly_enabled, ui_mode, locale, reset_count, last_seen) "
-                                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                            "INSERT INTO " + engine.prefix + "players (player_uuid, last_name, locale, last_seen) "
+                                    + "VALUES (?, ?, ?, ?)")) {
                         ins.setString(1, profile.playerId().toString());
                         ins.setString(2, profile.lastName());
-                        ins.setString(3, profile.borderColor().name());
-                        ins.setInt(4, profile.borderEnabled() ? 1 : 0);
-                        ins.setInt(5, profile.flyEnabled() ? 1 : 0);
-                        ins.setString(6, profile.uiPreference().name());
-                        ins.setString(7, profile.preferredLocale());
-                        ins.setInt(8, profile.resetCount());
-                        ins.setLong(9, profile.lastSeen().toEpochMilli());
+                        ins.setString(3, profile.preferredLocale());
+                        ins.setLong(4, profile.lastSeen().toEpochMilli());
                         ins.executeUpdate();
                     }
                 }
@@ -540,35 +519,52 @@ final class HikariStorageAuxiliaryOps {
         });
     }
 
-    public CompletableFuture<Void> upsertWarp(IslandWarp warp) {
+    public CompletableFuture<Void> upsertCoop(UUID islandId, IslandCoop coop) {
         return engine.executeAsync(conn -> {
             try (PreparedStatement upd = conn.prepareStatement(
-                    "UPDATE " + engine.prefix + "island_warps SET world_name = ?, x = ?, y = ?, z = ?, yaw = ?, pitch = ?, is_public = ? "
-                            + "WHERE island_id = ? AND warp_name = ?")) {
-                upd.setString(1, warp.location().worldName());
-                upd.setDouble(2, warp.location().x());
-                upd.setDouble(3, warp.location().y());
-                upd.setDouble(4, warp.location().z());
-                upd.setFloat(5, warp.location().yaw());
-                upd.setFloat(6, warp.location().pitch());
-                upd.setInt(7, warp.isPublic() ? 1 : 0);
-                upd.setString(8, warp.islandId().toString());
-                upd.setString(9, warp.name());
+                    "UPDATE " + engine.prefix + "island_coops SET granted_by = ?, template_id = ?, granted_at = ?, "
+                            + "expires_at = ?, revoke_owner_offline = ?, revoke_team_offline = ?, revoke_coop_offline = ? "
+                            + "WHERE island_id = ? AND player_uuid = ?")) {
+                upd.setString(1, coop.grantedBy().toString());
+                if (coop.templateId() != null) {
+                    upd.setString(2, coop.templateId().toString());
+                } else {
+                    upd.setNull(2, Types.VARCHAR);
+                }
+                upd.setLong(3, coop.grantedAt().toEpochMilli());
+                if (coop.expiresAt() != null) {
+                    upd.setLong(4, coop.expiresAt().toEpochMilli());
+                } else {
+                    upd.setNull(4, Types.BIGINT);
+                }
+                upd.setInt(5, coop.revokeOnOwnerOffline() ? 1 : 0);
+                upd.setInt(6, coop.revokeOnAllMembersOffline() ? 1 : 0);
+                upd.setInt(7, coop.revokeOnCoopOffline() ? 1 : 0);
+                upd.setString(8, islandId.toString());
+                upd.setString(9, coop.playerId().toString());
                 if (upd.executeUpdate() == 0) {
                     try (PreparedStatement ins = conn.prepareStatement(
-                            "INSERT INTO " + engine.prefix + "island_warps "
-                                    + "(island_id, warp_name, world_name, x, y, z, yaw, pitch, is_public, created_at) "
-                                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                        ins.setString(1, warp.islandId().toString());
-                        ins.setString(2, warp.name());
-                        ins.setString(3, warp.location().worldName());
-                        ins.setDouble(4, warp.location().x());
-                        ins.setDouble(5, warp.location().y());
-                        ins.setDouble(6, warp.location().z());
-                        ins.setFloat(7, warp.location().yaw());
-                        ins.setFloat(8, warp.location().pitch());
-                        ins.setInt(9, warp.isPublic() ? 1 : 0);
-                        ins.setLong(10, warp.createdAt().toEpochMilli());
+                            "INSERT INTO " + engine.prefix + "island_coops "
+                                    + "(island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
+                                    + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline) "
+                                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                        ins.setString(1, islandId.toString());
+                        ins.setString(2, coop.playerId().toString());
+                        ins.setString(3, coop.grantedBy().toString());
+                        if (coop.templateId() != null) {
+                            ins.setString(4, coop.templateId().toString());
+                        } else {
+                            ins.setNull(4, Types.VARCHAR);
+                        }
+                        ins.setLong(5, coop.grantedAt().toEpochMilli());
+                        if (coop.expiresAt() != null) {
+                            ins.setLong(6, coop.expiresAt().toEpochMilli());
+                        } else {
+                            ins.setNull(6, Types.BIGINT);
+                        }
+                        ins.setInt(7, coop.revokeOnOwnerOffline() ? 1 : 0);
+                        ins.setInt(8, coop.revokeOnAllMembersOffline() ? 1 : 0);
+                        ins.setInt(9, coop.revokeOnCoopOffline() ? 1 : 0);
                         ins.executeUpdate();
                     }
                 }
@@ -576,12 +572,22 @@ final class HikariStorageAuxiliaryOps {
         });
     }
 
-    public CompletableFuture<Void> deleteWarp(UUID islandId, String warpName) {
+    public CompletableFuture<Void> deleteCoop(UUID islandId, UUID playerId) {
         return engine.executeAsync(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM " + engine.prefix + "island_warps WHERE island_id = ? AND warp_name = ?")) {
+                    "DELETE FROM " + engine.prefix + "island_coops WHERE island_id = ? AND player_uuid = ?")) {
                 ps.setString(1, islandId.toString());
-                ps.setString(2, warpName);
+                ps.setString(2, playerId.toString());
+                ps.executeUpdate();
+            }
+        });
+    }
+
+    public CompletableFuture<Void> clearCoops(UUID islandId) {
+        return engine.executeAsync(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM " + engine.prefix + "island_coops WHERE island_id = ?")) {
+                ps.setString(1, islandId.toString());
                 ps.executeUpdate();
             }
         });
@@ -731,14 +737,25 @@ final class HikariStorageAuxiliaryOps {
                 }
             }
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT warp_name, world_name, x, y, z, yaw, pitch, is_public, created_at FROM " + engine.prefix + "island_warps WHERE island_id = ?")) {
+                    "SELECT player_uuid, granted_by, template_id, granted_at, expires_at, "
+                            + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline FROM "
+                            + engine.prefix + "island_coops WHERE island_id = ?")) {
                 ps.setString(1, islandId.toString());
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
-                        IslandPoint pt = new IslandPoint(rs.getString(2), rs.getDouble(3), rs.getDouble(4),
-                                rs.getDouble(5), rs.getFloat(6), rs.getFloat(7));
-                        island.putWarp(new IslandWarp(islandId, rs.getString(1), pt,
-                                rs.getInt(8) != 0, Instant.ofEpochMilli(rs.getLong(9))));
+                        long expMs = rs.getLong(5);
+                        Instant expiresAt = rs.wasNull() ? null : Instant.ofEpochMilli(expMs);
+                        String tplStr = rs.getString(3);
+                        island.membership().putCoop(new IslandCoop(
+                                UUID.fromString(rs.getString(1)),
+                                UUID.fromString(rs.getString(2)),
+                                tplStr != null ? UUID.fromString(tplStr) : null,
+                                Instant.ofEpochMilli(rs.getLong(4)),
+                                expiresAt,
+                                rs.getInt(6) != 0,
+                                rs.getInt(7) != 0,
+                                rs.getInt(8) != 0
+                        ));
                     }
                 }
             }

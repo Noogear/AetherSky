@@ -1,10 +1,9 @@
 package com.aether.sky.core.player;
 
 import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.player.PlayerMetaContainer;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
-import com.aether.sky.api.visual.BorderColor;
-import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.platform.PlayerMetaContainerImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -13,31 +12,28 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
- * In-memory cached and asynchronously persisted player profile and name/UUID cache.
+ * Slim in-memory cached and asynchronously persisted player identity, locale, UUID/name cache,
+ * and {@link PlayerMetaContainer} store backed by {@code players} and {@code player_meta}.
  */
 public final class PlayerDataServiceImpl implements PlayerDataService {
 
     private final HikariStorageEngine storage;
-    private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
     private final Map<UUID, PlayerProfile> profiles = new ConcurrentHashMap<>();
     private final Map<String, UUID> nameToUuid = new ConcurrentHashMap<>();
+    private final Map<UUID, PlayerMetaContainerImpl> playerMetas = new ConcurrentHashMap<>();
 
-    public PlayerDataServiceImpl(
-            HikariStorageEngine storage,
-            Supplier<CoreConfig.ProtectionSection> protectionConfig
-    ) {
+    public PlayerDataServiceImpl(HikariStorageEngine storage) {
         this.storage = storage;
-        this.protectionConfig = protectionConfig;
     }
 
     public void loadHydrated(Collection<PlayerProfile> loaded) {
@@ -49,24 +45,37 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
                 nameToUuid.put(p.lastName().toLowerCase(Locale.ROOT), p.playerId());
             }
         }
+        try {
+            Map<String, Map<String, String>> allMeta = storage.playerMetaStore().loadAll();
+            for (Map.Entry<String, Map<String, String>> entry : allMeta.entrySet()) {
+                try {
+                    UUID pid = UUID.fromString(entry.getKey());
+                    PlayerMetaContainerImpl c = playerMetas.computeIfAbsent(pid,
+                            id -> new PlayerMetaContainerImpl(id, storage.playerMetaStore()));
+                    c.hydrate(entry.getValue());
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public PlayerMetaContainer meta(UUID playerId) {
+        return playerMetas.computeIfAbsent(playerId,
+                id -> new PlayerMetaContainerImpl(id, storage.playerMetaStore()));
     }
 
     public Collection<PlayerProfile> allProfilesSnapshot() {
-        return java.util.List.copyOf(profiles.values());
+        return List.copyOf(profiles.values());
     }
 
     public void recordJoin(Player player) {
         UUID pid = player.getUniqueId();
         String name = player.getName();
-        PlayerProfile updated = profiles.compute(pid, (id, cur) -> {
-            if (cur == null) {
-                return PlayerProfile.defaults(id, name, protectionConfig.get().defaultBorderColor());
-            }
-            return new PlayerProfile(
-                    id, name, cur.borderColor(), cur.borderEnabled(), cur.flyEnabled(),
-                    cur.uiPreference(), cur.preferredLocale(), cur.resetCount(), Instant.now()
-            );
-        });
+        PlayerProfile updated = profiles.compute(pid, (id, cur) -> cur == null
+                ? PlayerProfile.defaults(id, name)
+                : new PlayerProfile(id, name, cur.preferredLocale(), Instant.now()));
         nameToUuid.put(name.toLowerCase(Locale.ROOT), pid);
         storage.upsertPlayerProfile(updated);
     }
@@ -75,9 +84,7 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
         PlayerProfile cur = profiles.get(playerId);
         if (cur != null) {
             PlayerProfile updated = new PlayerProfile(
-                    cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(), cur.flyEnabled(),
-                    cur.uiPreference(), cur.preferredLocale(), cur.resetCount(), Instant.now()
-            );
+                    cur.playerId(), cur.lastName(), cur.preferredLocale(), Instant.now());
             profiles.put(playerId, updated);
             storage.upsertPlayerProfile(updated);
         }
@@ -89,8 +96,7 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
         if (existing != null) {
             return existing;
         }
-        String resolvedName = resolveName(playerId);
-        return PlayerProfile.defaults(playerId, resolvedName, protectionConfig.get().defaultBorderColor());
+        return PlayerProfile.defaults(playerId, resolveName(playerId));
     }
 
     @Override
@@ -144,59 +150,14 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
     }
 
     @Override
-    public CompletableFuture<PlayerProfile> updateBorder(UUID playerId, BorderColor color, boolean enabled) {
-        BorderColor storedColor = color == BorderColor.OFF ? BorderColor.BLUE : color;
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), storedColor, enabled && color != BorderColor.OFF,
-                cur.flyEnabled(), cur.uiPreference(), cur.preferredLocale(), cur.resetCount(), cur.lastSeen()
-        ));
-    }
-
-    @Override
-    public CompletableFuture<PlayerProfile> updateFly(UUID playerId, boolean enabled) {
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(),
-                enabled, cur.uiPreference(), cur.preferredLocale(), cur.resetCount(), cur.lastSeen()
-        ));
-    }
-
-    @Override
-    public CompletableFuture<PlayerProfile> updateUiPreference(UUID playerId, UiPreference preference) {
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(),
-                cur.flyEnabled(), preference, cur.preferredLocale(), cur.resetCount(), cur.lastSeen()
-        ));
-    }
-
-    @Override
     public CompletableFuture<PlayerProfile> updateLocale(UUID playerId, @Nullable String localeTag) {
         return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(),
-                cur.flyEnabled(), cur.uiPreference(), localeTag, cur.resetCount(), cur.lastSeen()
-        ));
-    }
-
-    @Override
-    public CompletableFuture<Integer> incrementResetCount(UUID playerId) {
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(),
-                cur.flyEnabled(), cur.uiPreference(), cur.preferredLocale(), cur.resetCount() + 1, cur.lastSeen()
-        )).thenApply(PlayerProfile::resetCount);
-    }
-
-    @Override
-    public CompletableFuture<Void> setResetCount(UUID playerId, int count) {
-        int clamped = Math.max(0, count);
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
-                cur.playerId(), cur.lastName(), cur.borderColor(), cur.borderEnabled(),
-                cur.flyEnabled(), cur.uiPreference(), cur.preferredLocale(), clamped, cur.lastSeen()
-        )).thenApply(p -> null);
+                cur.playerId(), cur.lastName(), localeTag, cur.lastSeen()));
     }
 
     private CompletableFuture<PlayerProfile> mutateAndPersist(UUID playerId, UnaryOperator<PlayerProfile> updater) {
         PlayerProfile next = profiles.compute(playerId, (id, cur) -> {
-            PlayerProfile base = cur != null ? cur
-                    : PlayerProfile.defaults(id, resolveName(id), protectionConfig.get().defaultBorderColor());
+            PlayerProfile base = cur != null ? cur : PlayerProfile.defaults(id, resolveName(id));
             return updater.apply(base);
         });
         if (!next.lastName().isBlank()) {

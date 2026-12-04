@@ -29,6 +29,22 @@ public abstract class GameModeAddon extends AetherAddon {
         return "is";
     }
 
+    /**
+     * Optional aliases for {@link #primaryCommand()} registered when Core's player command skeleton is enabled.
+     */
+    public List<String> commandAliases() {
+        return List.of();
+    }
+
+    /**
+     * Whether Core should automatically register the standard player command skeleton
+     * ({@code create}, {@code home}, {@code invite}, {@code coop}, {@code help}, etc.) under
+     * {@link #primaryCommand()} using {@link com.aether.sky.api.command.IslandCommandRegistry}.
+     */
+    public boolean registerCorePlayerCommands() {
+        return true;
+    }
+
     public abstract WorldSpec primaryWorldSpec();
 
     public List<WorldSpec> extraWorldSpecs() {

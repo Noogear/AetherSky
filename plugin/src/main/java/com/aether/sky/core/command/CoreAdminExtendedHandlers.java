@@ -6,18 +6,16 @@ import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.island.IslandWarp;
 import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.PermissionTemplate;
 import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TriState;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.core.AetherSkyCore;
-import com.aether.sky.core.visual.IslandVisualManager;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -172,14 +170,17 @@ final class CoreAdminExtendedHandlers {
         UUID pid = resolvePlayerUuid(core, sender, playerName);
         if (pid == null) return 1;
         PlayerProfile profile = core.players().getOrDefault(pid);
+        var meta = core.players().meta(pid);
+        BorderColor defBorder = core.config().protection().defaultBorderColor();
+        boolean borderEnabled = meta.getOrDefault(PlayerMetaKeys.BORDER_ENABLED, defBorder != BorderColor.OFF);
+        BorderColor borderColor = borderEnabled
+                ? meta.getOrDefault(PlayerMetaKeys.BORDER_COLOR, defBorder != BorderColor.OFF ? defBorder : BorderColor.BLUE)
+                : BorderColor.OFF;
         core.messages().send(sender, localeOf(sender), "admin.player-info",
                 Placeholder.unparsed("player", core.players().resolveName(pid)),
                 Placeholder.unparsed("uuid", pid.toString()),
-                Placeholder.unparsed("resets", String.valueOf(profile.resetCount())),
-                Placeholder.unparsed("border", profile.effectiveBorderColor().name()),
-                Placeholder.unparsed("border_enabled", String.valueOf(profile.borderEnabled())),
-                Placeholder.unparsed("fly", String.valueOf(profile.flyEnabled())),
-                Placeholder.unparsed("ui", profile.uiPreference().name()),
+                Placeholder.unparsed("border", borderColor.name()),
+                Placeholder.unparsed("border_enabled", String.valueOf(borderEnabled)),
                 Placeholder.unparsed("locale", profile.preferredLocale() != null ? profile.preferredLocale() : "auto"));
         return 1;
     }
@@ -194,34 +195,12 @@ final class CoreAdminExtendedHandlers {
             core.messages().send(sender, localeOf(sender), "admin.error-invalid-color", Placeholder.unparsed("color", colorStr));
             return 1;
         }
-        runAsync(core, sender, localeOf(sender), core.players().updateBorder(pid, color, color != BorderColor.OFF),
-                "admin.player-updated", Placeholder.unparsed("player", playerName),
+        var meta = core.players().meta(pid);
+        meta.set(PlayerMetaKeys.BORDER_COLOR, color == BorderColor.OFF ? BorderColor.BLUE : color);
+        meta.set(PlayerMetaKeys.BORDER_ENABLED, color != BorderColor.OFF);
+        core.messages().send(sender, localeOf(sender), "admin.player-updated",
+                Placeholder.unparsed("player", playerName),
                 Placeholder.unparsed("field", "border"), Placeholder.unparsed("value", color.name()));
-        return 1;
-    }
-
-    static int playerFly(AetherSkyCore core, CommandSender sender, String playerName, boolean enabled) {
-        UUID pid = resolvePlayerUuid(core, sender, playerName);
-        if (pid == null) return 1;
-        runAsync(core, sender, localeOf(sender), core.players().updateFly(pid, enabled),
-                "admin.player-updated", Placeholder.unparsed("player", playerName),
-                Placeholder.unparsed("field", "fly"), Placeholder.unparsed("value", String.valueOf(enabled)));
-        return 1;
-    }
-
-    static int playerUi(AetherSkyCore core, CommandSender sender, String playerName, String modeStr) {
-        UUID pid = resolvePlayerUuid(core, sender, playerName);
-        if (pid == null) return 1;
-        UiPreference pref;
-        try {
-            pref = UiPreference.valueOf(modeStr.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            core.messages().send(sender, localeOf(sender), "admin.error-invalid-ui-mode", Placeholder.unparsed("mode", modeStr));
-            return 1;
-        }
-        runAsync(core, sender, localeOf(sender), core.players().updateUiPreference(pid, pref),
-                "admin.player-updated", Placeholder.unparsed("player", playerName),
-                Placeholder.unparsed("field", "ui"), Placeholder.unparsed("value", pref.name()));
         return 1;
     }
 

@@ -1,0 +1,3 @@
+economy:
+  void-rescue-insufficient-funds: "<red>虚空救援费用不足（需要 <gold><cost></gold>）。"
+  hint-insufficient: "<red>余额不足（需要 <gold><cost></gold>）"

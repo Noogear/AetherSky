@@ -64,14 +64,8 @@ public final class BuiltInSettings {
     // ==================== PLAYER ENVIRONMENT ====================
     public static final IslandSetting HUNGER_LOSS = setting("hunger-loss", BuiltInFlagGroups.ENVIRONMENT, true);
     public static final IslandSetting FALL_DAMAGE = setting("fall-damage", BuiltInFlagGroups.ENVIRONMENT, true);
-    public static final IslandSetting TIME_LOCK_DAY = setting("time-lock-day", BuiltInFlagGroups.ENVIRONMENT, false);
-    public static final IslandSetting TIME_LOCK_NIGHT = setting("time-lock-night", BuiltInFlagGroups.ENVIRONMENT, false);
-    public static final IslandSetting WEATHER_LOCK_CLEAR = setting("weather-lock-clear", BuiltInFlagGroups.ENVIRONMENT, false);
-    public static final IslandSetting WEATHER_LOCK_RAIN = setting("weather-lock-rain", BuiltInFlagGroups.ENVIRONMENT, false);
     public static final IslandSetting VISITOR_INVINCIBLE = setting("visitor-invincible", BuiltInFlagGroups.VISITORS, false);
     public static final IslandSetting VISITOR_KEEP_INVENTORY = setting("visitor-keep-inventory", BuiltInFlagGroups.VISITORS, false);
-    public static final IslandSetting OFFLINE_REDSTONE = setting("offline-redstone", BuiltInFlagGroups.ENVIRONMENT, true);
-    public static final IslandSetting OFFLINE_GROWTH = setting("offline-growth", BuiltInFlagGroups.ENVIRONMENT, true);
 
     private BuiltInSettings() {
     }
@@ -96,9 +90,7 @@ public final class BuiltInSettings {
                 FIRE_SPREAD, FIRE_BURN, LIGHTNING_FIRE, LAVA_FIRE,
                 LEAF_DECAY, CROP_TRAMPLE, CROP_GROWTH, TREE_GROWTH,
                 WATER_FLOW, LAVA_FLOW, PISTON_USE, ICE_SNOW_FORM, ICE_SNOW_MELT,
-                HUNGER_LOSS, FALL_DAMAGE,
-                TIME_LOCK_DAY, TIME_LOCK_NIGHT, WEATHER_LOCK_CLEAR, WEATHER_LOCK_RAIN,
-                OFFLINE_REDSTONE, OFFLINE_GROWTH
+                HUNGER_LOSS, FALL_DAMAGE
         );
     }
 }

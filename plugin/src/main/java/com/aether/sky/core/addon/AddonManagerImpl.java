@@ -5,6 +5,8 @@ import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.diagnostic.ConfigDiagnostics;
 import com.aether.config.view.ConfigSection;
+import com.aether.extension.AddonManifest;
+import com.aether.extension.DagAddonClassLoader;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonDescription;
 import com.aether.sky.api.addon.AddonManager;
@@ -51,11 +53,14 @@ public final class AddonManagerImpl implements AddonManager {
     ) {
     }
 
+    public static final String HOST_API_VERSION = "1.0";
+
     private record LoadedEntry(
             AddonDescription description,
             AetherAddon instance,
             AddonContextImpl context,
-            @Nullable AddonClassLoader classLoader
+            @Nullable DagAddonClassLoader classLoader,
+            ClassLoader exportClassLoader
     ) {
     }
 
@@ -100,18 +105,11 @@ public final class AddonManagerImpl implements AddonManager {
     }
 
     public void discoverAndLoadAll() {
-        discoverAndLoadAll(true);
-    }
-
-    public void discoverAndLoadAll(boolean extractBundledAddons) {
         try {
             Files.createDirectories(addonsDir);
         } catch (IOException ex) {
             logger.error("Failed to create addons directory: {}", addonsDir, ex);
             return;
-        }
-        if (extractBundledAddons) {
-            extractBundledAddonsIfNeeded();
         }
 
         Map<AddonDescription, Path> discovered = new LinkedHashMap<>();
@@ -136,7 +134,7 @@ public final class AddonManagerImpl implements AddonManager {
             return;
         }
 
-        AddonTopologicalSorter.SortResult sort = AddonTopologicalSorter.sort(discovered.keySet());
+        AddonTopologicalSorter.SortResult sort = AddonTopologicalSorter.sort(discovered.keySet(), addons.keySet());
         sort.rejectedWithReason().forEach((id, reason) ->
                 logger.error("Rejected addon '{}': {}", id, reason));
 
@@ -150,10 +148,20 @@ public final class AddonManagerImpl implements AddonManager {
     }
 
     private void loadSingleJar(AddonDescription desc, Path jar) {
-        AddonClassLoader loader = null;
+        DagAddonClassLoader loader = null;
         AddonContextImpl ctx = null;
         try {
-            loader = new AddonClassLoader(jar, hostPlugin.getClass().getClassLoader());
+            AddonManifest manifest = new AddonManifest(
+                    desc.id(), desc.name(), desc.version(), desc.apiVersion(),
+                    desc.mainClass(), desc.depend(), desc.softDepend(), desc.authors()
+            );
+            if (!manifest.isApiCompatible(HOST_API_VERSION)) {
+                throw new IllegalStateException(
+                        "Addon '" + desc.id() + "' requires API version " + desc.apiVersion()
+                                + " (host provides " + HOST_API_VERSION + ")");
+            }
+            List<ClassLoader> depLoaders = resolveDependencyLoaders(desc);
+            loader = AddonClassLoader.create(desc.id(), jar, hostPlugin.getClass().getClassLoader(), depLoaders);
             Class<?> mainCls = Class.forName(desc.mainClass(), true, loader);
             if (!AetherAddon.class.isAssignableFrom(mainCls)) {
                 throw new IllegalStateException("Main class " + desc.mainClass() + " must extend AetherAddon");
@@ -176,7 +184,7 @@ public final class AddonManagerImpl implements AddonManager {
             instance.attachContext(ctx);
             instance.onLoad(ctx);
             instance.setState(AddonState.LOADED);
-            addons.put(desc.id(), new LoadedEntry(desc, instance, ctx, loader));
+            addons.put(desc.id(), new LoadedEntry(desc, instance, ctx, loader, loader));
             if (instance instanceof GameModeAddon gm) {
                 gameModes.put(gm.gameModeId(), gm);
             }
@@ -193,6 +201,23 @@ public final class AddonManagerImpl implements AddonManager {
                 }
             }
         }
+    }
+
+    private List<ClassLoader> resolveDependencyLoaders(AddonDescription desc) {
+        List<ClassLoader> depLoaders = new ArrayList<>();
+        for (String depId : desc.depend()) {
+            LoadedEntry dep = addons.get(depId);
+            if (dep != null && !depLoaders.contains(dep.exportClassLoader())) {
+                depLoaders.add(dep.exportClassLoader());
+            }
+        }
+        for (String softId : desc.softDepend()) {
+            LoadedEntry dep = addons.get(softId);
+            if (dep != null && !depLoaders.contains(dep.exportClassLoader())) {
+                depLoaders.add(dep.exportClassLoader());
+            }
+        }
+        return depLoaders;
     }
 
     public void enableAll() {
@@ -306,8 +331,14 @@ public final class AddonManagerImpl implements AddonManager {
         addon.attachContext(ctx);
         addon.onLoad(ctx);
         addon.setState(AddonState.LOADED);
-        LoadedEntry entry = new LoadedEntry(description, addon, ctx, null);
+        LoadedEntry entry = new LoadedEntry(description, addon, ctx, null, ownerPlugin.getClass().getClassLoader());
         addons.put(description.id(), entry);
+        // Attach late-registered external plugin classloader to any JAR addon declaring it in softDepend
+        for (LoadedEntry existing : addons.values()) {
+            if (existing.classLoader() != null && existing.description().softDepend().contains(description.id())) {
+                existing.classLoader().addDependencyLoader(entry.exportClassLoader());
+            }
+        }
         if (addon instanceof GameModeAddon gm) {
             gameModes.put(gm.gameModeId(), gm);
         }
@@ -382,36 +413,6 @@ public final class AddonManagerImpl implements AddonManager {
         }
         withdraw(addonId);
         return true;
-    }
-
-    private void extractBundledAddonsIfNeeded() {
-        String bundledResource = "bundled-addons/AS-skyblock.addon";
-        Path target = addonsDir.resolve("AS-skyblock.jar");
-        if (Files.exists(target)) {
-            return;
-        }
-        try (Stream<Path> existing = Files.list(addonsDir)) {
-            boolean alreadyHasClassic = existing
-                    .filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().endsWith(".jar"))
-                    .anyMatch(p -> {
-                        AddonDescription d = readDescription(p);
-                        return d != null && ("as-skyblock".equalsIgnoreCase(d.id())
-                                || "classic-skyblock".equalsIgnoreCase(d.id()));
-                    });
-            if (alreadyHasClassic) {
-                return;
-            }
-        } catch (IOException ignored) {
-        }
-        try (java.io.InputStream in = hostPlugin.getResource(bundledResource)) {
-            if (in != null) {
-                Files.copy(in, target);
-                logger.info("Extracted bundled addon '{}'.", target.getFileName());
-            }
-        } catch (IOException ex) {
-            logger.warn("Could not extract bundled addon '{}': {}", bundledResource, ex.getMessage());
-        }
     }
 
     @Override

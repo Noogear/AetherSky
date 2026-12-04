@@ -16,6 +16,20 @@ public interface PermissionRegistry {
 
     int registerSetting(IslandSetting setting);
 
+    /**
+     * Removes an addon-registered permission from active lookups while retaining persistent bitset ID assignments.
+     */
+    default boolean unregisterPermission(NamespacedKey key) {
+        return false;
+    }
+
+    /**
+     * Removes an addon-registered setting from active lookups while retaining persistent bitset ID assignments.
+     */
+    default boolean unregisterSetting(NamespacedKey key) {
+        return false;
+    }
+
     Optional<FlagGroup> getGroup(NamespacedKey id);
 
     Optional<IslandPermission> getPermission(NamespacedKey key);

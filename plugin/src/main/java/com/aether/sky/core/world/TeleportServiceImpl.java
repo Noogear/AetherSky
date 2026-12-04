@@ -2,9 +2,7 @@ package com.aether.sky.core.world;
 
 import com.aether.config.paper.MessageBundle;
 import com.aether.runtime.scheduler.AetherScheduler;
-import com.aether.sky.api.event.IslandWarpTeleportEvent;
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.IslandWarp;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import com.aether.sky.api.island.IslandPoint;
@@ -118,9 +116,9 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
                 CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
                 false, true, safeSearchRadiusY.getAsInt(), true, 4, false,
-                0, true, false, 0, "ACTION_BAR", java.util.List.of(), java.util.List.of(),
+                0, true, false, "ACTION_BAR", java.util.List.of(), java.util.List.of(),
                 200, 1800, 400, java.util.List.of(), java.util.List.of(), "COBBLESTONE",
-                true, true, 2.5f, "", ""
+                true, true, 2.5f, ""
         ), null);
     }
 
@@ -604,21 +602,6 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         } catch (NumberFormatException ex) {
             return null;
         }
-    }
-
-    @Override
-    public CompletableFuture<Boolean> teleportToWarp(Player player, Island island, IslandWarp warp) {
-        try {
-            if (Bukkit.getServer() != null) {
-                IslandWarpTeleportEvent event = new IslandWarpTeleportEvent(island, player, warp, com.aether.runtime.PaperRuntime.isCurrentThreadAsync());
-                Bukkit.getPluginManager().callEvent(event);
-                if (event.isCancelled()) {
-                    return CompletableFuture.completedFuture(false);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return teleportSafe(player, warp.location());
     }
 
     @Override

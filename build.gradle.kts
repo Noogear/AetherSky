@@ -54,7 +54,7 @@ subprojects {
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
         options.release.set(21)
-        options.compilerArgs.addAll(listOf("-Xlint:unchecked", "-Xlint:deprecation"))
+        options.compilerArgs.addAll(listOf("-parameters", "-Xlint:unchecked", "-Xlint:deprecation"))
     }
 
     tasks.withType<Test>().configureEach {
@@ -63,4 +63,50 @@ subprojects {
         doFirst { sqliteTmp.mkdirs() }
         systemProperty("org.sqlite.tmpdir", sqliteTmp.absolutePath)
     }
+}
+
+fun registerDistributionBundle(taskName: String, classifier: String, addonProjects: List<String>) =
+    tasks.register<Zip>(taskName) {
+        group = "distribution"
+        description = "Packages AetherSky Core + selected official addons into a ready-to-drop plugins/ bundle ($classifier)."
+        archiveBaseName.set("AetherSky")
+        archiveClassifier.set(classifier)
+        destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+
+        val coreShadow = project(":plugin").tasks.named("shadowJar")
+        dependsOn(coreShadow)
+        from(coreShadow)
+
+        addonProjects.forEach { path ->
+            val addonShadow = project(path).tasks.named("shadowJar")
+            dependsOn(addonShadow)
+            from(addonShadow) {
+                into("AetherSky/addons")
+            }
+        }
+    }
+
+val minimalAddons = listOf(":addons:skyblock")
+val standardAddons = minimalAddons + listOf(
+    ":addons:ui",
+    ":addons:blueprints",
+    ":addons:economy",
+    ":addons:warps",
+    ":addons:limits",
+    ":addons:perks"
+)
+val fullAddons = standardAddons + listOf(
+    ":addons:visuals",
+    ":addons:chat",
+    ":addons:maps"
+)
+
+val distMinimalBundle = registerDistributionBundle("distMinimalBundle", "minimal-bundle", minimalAddons)
+val distStandardBundle = registerDistributionBundle("distStandardBundle", "standard-bundle", standardAddons)
+val distFullBundle = registerDistributionBundle("distFullBundle", "full-bundle", fullAddons)
+
+tasks.register("distBundles") {
+    group = "distribution"
+    description = "Builds minimal, standard, and full AetherSky distribution bundles."
+    dependsOn(distMinimalBundle, distStandardBundle, distFullBundle)
 }

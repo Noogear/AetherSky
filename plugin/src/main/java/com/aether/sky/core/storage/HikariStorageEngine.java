@@ -2,21 +2,22 @@ package com.aether.sky.core.storage;
 
 import com.aether.database.AetherDatabase;
 import com.aether.database.DatabaseConfig;
+import com.aether.database.NamespacedMetaStore;
+import com.aether.database.SchemaMigration;
+import com.aether.database.SchemaMigrator;
 import com.aether.database.SqlDialect;
 import com.aether.loop.BackgroundIoExecutor;
 import com.aether.config.core.AetherDataLayout;
 
 import com.aether.sky.api.database.DatabaseService;
+import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.IslandWarp;
 import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.player.PlayerProfile;
-import com.aether.sky.api.player.UiPreference;
-import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
@@ -98,6 +99,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     final SqlDialect dialect;
     final String prefix;
     final AetherDatabase database;
+    final NamespacedMetaStore playerMetaStore;
     final Executor dbExecutor;
     private final @Nullable BackgroundIoExecutor ownedSqliteExecutor;
 
@@ -137,6 +139,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         this.prefix = dbConfig.sanitizedTablePrefix();
         this.database = new AetherDatabase(pluginDataFolder, dbConfig, "AetherSky-DB");
         this.database.initialize();
+        this.playerMetaStore = new NamespacedMetaStore(this.database, "player_meta");
 
         if (dialect == SqlDialect.SQLITE) {
             this.ownedSqliteExecutor = new BackgroundIoExecutor("AetherSky-SQLite-Writer", 1);
@@ -152,6 +155,54 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     @Override
     public boolean isSqlite() {
         return dialect == SqlDialect.SQLITE;
+    }
+
+    @Override
+    public SqlDialectKind dialectKind() {
+        return switch (dialect) {
+            case SQLITE -> SqlDialectKind.SQLITE;
+            case MYSQL -> SqlDialectKind.MYSQL;
+            case MARIADB -> SqlDialectKind.MARIADB;
+            case POSTGRESQL -> SqlDialectKind.POSTGRESQL;
+        };
+    }
+
+    public NamespacedMetaStore playerMetaStore() {
+        return playerMetaStore;
+    }
+
+    @Override
+    public int migrate(String namespace, List<SchemaMigrationStep> migrations) throws SQLException {
+        List<SchemaMigration> adapted = new ArrayList<>(migrations.size());
+        SqlDialectKind kind = dialectKind();
+        for (SchemaMigrationStep step : migrations) {
+            adapted.add(new SchemaMigration() {
+                @Override
+                public int version() {
+                    return step.version();
+                }
+
+                @Override
+                public void apply(Connection conn, SqlDialect sqlDialect, String tablePrefix) throws SQLException {
+                    step.apply(conn, kind, tablePrefix);
+                }
+            });
+        }
+        return SchemaMigrator.migrate(this.database, namespace, adapted);
+    }
+
+    public Map<String, Integer> readSchemaVersionsSync() {
+        Map<String, Integer> versions = new LinkedHashMap<>();
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT namespace, version FROM " + prefix + "schema_versions ORDER BY namespace ASC");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                versions.put(rs.getString(1), rs.getInt(2));
+            }
+        } catch (SQLException ignored) {
+        }
+        return Collections.unmodifiableMap(versions);
     }
 
     @Override
@@ -362,7 +413,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
             conn.setAutoCommit(false);
             try {
                 String idStr = island.id().toString();
-                for (String tbl : List.of("island_roles", "island_members", "island_bans", "island_meta", "island_warps")) {
+                for (String tbl : List.of("island_roles", "island_members", "island_bans", "island_coops", "island_meta")) {
                     try (PreparedStatement ps = conn.prepareStatement("DELETE FROM " + prefix + tbl + " WHERE island_id = ?")) {
                         ps.setString(1, idStr);
                         ps.executeUpdate();
@@ -573,7 +624,10 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     }
 
     public CompletableFuture<Void> flushWriteBehindAsync() {
-        return executeAsync(this::flushWriteBehindSync);
+        return executeAsync(this::flushWriteBehindSync)
+                .thenCompose(v -> playerMetaStore.hasPendingWrites()
+                        ? playerMetaStore.flushAsync(dbExecutor).thenApply(c -> null)
+                        : CompletableFuture.completedFuture(null));
     }
 
     public void flushAllSync() {
@@ -774,12 +828,16 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         return auxiliaryOps.updateIslandIdentityMeta(islandId, name, description, lastActiveAt, deletedAt);
     }
 
-    public CompletableFuture<Void> upsertWarp(IslandWarp warp) {
-        return auxiliaryOps.upsertWarp(warp);
+    public CompletableFuture<Void> upsertCoop(UUID islandId, IslandCoop coop) {
+        return auxiliaryOps.upsertCoop(islandId, coop);
     }
 
-    public CompletableFuture<Void> deleteWarp(UUID islandId, String warpName) {
-        return auxiliaryOps.deleteWarp(islandId, warpName);
+    public CompletableFuture<Void> deleteCoop(UUID islandId, UUID playerId) {
+        return auxiliaryOps.deleteCoop(islandId, playerId);
+    }
+
+    public CompletableFuture<Void> clearCoops(UUID islandId) {
+        return auxiliaryOps.clearCoops(islandId);
     }
 
     public CompletableFuture<Void> saveCrossServerTeleport(UUID playerId, IslandPoint point) {

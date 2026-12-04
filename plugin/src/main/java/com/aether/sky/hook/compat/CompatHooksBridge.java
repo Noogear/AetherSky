@@ -1,208 +1,138 @@
 package com.aether.sky.hook.compat;
 
-import com.aether.common.format.NumberFormatConfig;
-import com.aether.hook.DeferredPluginHook;
-import com.aether.hook.economy.VaultEconomyBridge;
-import com.aether.sky.api.economy.EconomyService;
+import com.aether.config.paper.MessageBundle;
+import com.aether.text.placeholder.ExternalPlaceholderBackend;
+import com.aether.hook.placeholder.ModularPlaceholderBridge;
+import com.aether.protection.CustomBlockProtectionBridge;
+import com.aether.protection.ProtectionAction;
+import com.aether.sky.api.AetherSkyAPI;
+import com.aether.sky.api.island.Island;
+import com.aether.sky.api.permission.BuiltInPermissions;
+import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.core.config.CoreConfig;
-import org.bukkit.Bukkit;
+import com.aether.sky.core.platform.PlaceholderRegistryImpl;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
+import java.util.Optional;
 
 /**
- * Isolated entry bridge for optional compatibility hooks backed by {@code aether-hook}.
+ * Isolated entry bridge for optional compatibility hooks backed by {@code aether-hook}
+ * and {@code aether-protection}. Supports clean runtime reconfiguration on reload.
  */
 public final class CompatHooksBridge {
 
-    private static final VaultEconomyBridge VAULT_BRIDGE = new VaultEconomyBridge();
-    private static volatile @Nullable AutoCloseable vaultBinding;
+    private static volatile @Nullable AutoCloseable placeholderHandle;
+    private static volatile @Nullable AutoCloseable customBlockHandle;
+    private static volatile @Nullable Plugin attachedPlugin;
+    private static volatile @Nullable MessageBundle attachedMessages;
 
     private CompatHooksBridge() {
     }
 
-    public static void registerAll(
+    public static synchronized void reconcile(
             Plugin plugin,
-            String pluginVersion,
-            CoreConfig.HooksSection hooksConfig,
-            Consumer<Predicate<UUID>> afkSink
+            PlaceholderRegistryImpl placeholders,
+            MessageBundle messages,
+            @Nullable CoreConfig.HooksSection hooksConfig
     ) {
-        registerAll(plugin, pluginVersion, () -> hooksConfig != null ? hooksConfig : CoreConfig.HooksSection.DEFAULTS, afkSink);
-    }
+        CoreConfig.HooksSection hooks = hooksConfig != null ? hooksConfig : CoreConfig.HooksSection.DEFAULTS;
+        attachedPlugin = plugin;
+        attachedMessages = messages;
 
-    public static void registerAll(
-            Plugin plugin,
-            String pluginVersion,
-            Supplier<CoreConfig.HooksSection> hooksConfigSupplier,
-            Consumer<Predicate<UUID>> afkSink
-    ) {
-        registerAll(plugin, pluginVersion, hooksConfigSupplier, afkSink, null);
-    }
+        if (hooks.parseExternalPlaceholders()) {
+            ExternalPlaceholderBackend backend = ModularPlaceholderBridge.attachExternalEngine(plugin);
+            messages.setExternalPlaceholderBackend(backend);
+        } else {
+            messages.setExternalPlaceholderBackend(null);
+            ModularPlaceholderBridge.detachExternalEngine(plugin);
+        }
 
-    public static void registerAll(
-            Plugin plugin,
-            String pluginVersion,
-            Supplier<CoreConfig.HooksSection> hooksConfigSupplier,
-            Consumer<Predicate<UUID>> afkSink,
-            @Nullable Supplier<CoreConfig.UiSection> uiConfigSupplier
-    ) {
-        Supplier<CoreConfig.HooksSection> safeSupplier = hooksConfigSupplier != null
-                ? hooksConfigSupplier
-                : () -> CoreConfig.HooksSection.DEFAULTS;
-        CoreConfig.HooksSection hooks = safeSupplier.get();
+        placeholders.bridge().setOutboundCacheTtlMs(hooks.placeholderCacheTtlMs());
+
         if (hooks.placeholderApiEnabled()) {
-            DeferredPluginHook.whenEnabled(plugin, "PlaceholderAPI", () -> {
+            if (placeholderHandle == null) {
                 try {
-                    registerPlaceholderAPI(pluginVersion, uiConfigSupplier);
-                    plugin.getComponentLogger().info("Registered PlaceholderAPI expansion (%aethersky_*%).");
+                    placeholderHandle = placeholders.bridge().attachToPlugin(plugin);
                 } catch (Throwable ex) {
-                    plugin.getComponentLogger().warn("PlaceholderAPI hook failed: {}", String.valueOf(ex.getMessage()));
+                    plugin.getComponentLogger().warn("PlaceholderAPI bridge attach failed: {}", String.valueOf(ex.getMessage()));
                 }
-            });
+            }
+        } else {
+            closePlaceholderHandle();
         }
-        if (hooks.worldGuardEnabled()) {
-            String wgFlag = hooks.effectiveWorldGuardFlagName();
-            DeferredPluginHook.whenEnabled(plugin, "WorldGuard", () -> {
+
+        if (hooks.customItemProtectionEnabled()) {
+            if (customBlockHandle == null) {
                 try {
-                    WorldGuardHook.install(plugin, wgFlag);
-                    plugin.getComponentLogger().info("Hooked WorldGuard custom flag ({}).", wgFlag);
+                    customBlockHandle = CustomBlockProtectionBridge.install(plugin, (player, loc, action, kind) -> {
+                        if (!AetherSkyAPI.isAvailable()) {
+                            return true;
+                        }
+                        if (!AetherSkyAPI.worlds().isIslandWorld(loc.getWorld().getName())
+                                || AetherSkyAPI.get().isBypassing(player)) {
+                            return true;
+                        }
+                        IslandPermission perm = mapPermission(action, kind);
+                        Optional<Island> island = AetherSkyAPI.spatial().getIslandAt(loc);
+                        return island.isPresent() && island.get().permissions().hasPermission(player.getUniqueId(), perm);
+                    });
                 } catch (Throwable ex) {
-                    plugin.getComponentLogger().warn("WorldGuard hook skipped: {}", String.valueOf(ex.getMessage()));
+                    plugin.getComponentLogger().warn("Custom block protection bridge failed: {}", ex.getMessage());
                 }
-            });
-        }
-        if (hooks.blueMapEnabled()) {
-            String bmLabel = hooks.effectiveBlueMapMarkerSetLabel();
-            DeferredPluginHook.whenEnabled(plugin, "BlueMap", () -> {
-                try {
-                    BlueMapHook.install(plugin, bmLabel, safeSupplier);
-                    plugin.getComponentLogger().info("Hooked BlueMap island boundary markers ({}).", bmLabel);
-                } catch (Throwable ex) {
-                    plugin.getComponentLogger().warn("BlueMap hook skipped: {}", String.valueOf(ex.getMessage()));
-                }
-            });
-        }
-        try {
-            if (hooks.dynmapEnabled()) {
-                ReflectiveCompatBridge.installDynmapIfPresent(plugin, hooks.effectiveDynmapMarkerSetLabel(), safeSupplier);
             }
-            if (hooks.customItemProtectionEnabled()) {
-                ReflectiveCompatBridge.installCustomItemProtectionBridges(plugin);
-            }
-            if (afkSink != null) {
-                afkSink.accept(hooks.afkCheckEnabled() ? ReflectiveCompatBridge.createAfkChecker() : id -> false);
-            }
-        } catch (Throwable ex) {
-            plugin.getComponentLogger().warn("Reflective compat bridge partial failure: {}", ex.getMessage());
+        } else {
+            closeCustomBlockHandle();
         }
     }
 
-    public static void refreshHotReload(
-            Supplier<CoreConfig.HooksSection> hooksConfigSupplier,
-            @Nullable Consumer<Predicate<UUID>> afkSink
+    private static IslandPermission mapPermission(
+            ProtectionAction action,
+            CustomBlockProtectionBridge.TargetKind kind
     ) {
-        if (hooksConfigSupplier == null) {
-            return;
+        return switch (action) {
+            case BREAK -> BuiltInPermissions.BLOCK_BREAK;
+            case PLACE -> BuiltInPermissions.BLOCK_PLACE;
+            case OPEN_CONTAINER -> BuiltInPermissions.CONTAINER_OPEN;
+            case INTERACT -> kind == CustomBlockProtectionBridge.TargetKind.FURNITURE
+                    ? BuiltInPermissions.INTERACT_ENTITY
+                    : BuiltInPermissions.INTERACT_BLOCK;
+        };
+    }
+
+    public static synchronized void unregisterAll() {
+        closePlaceholderHandle();
+        closeCustomBlockHandle();
+        MessageBundle msgs = attachedMessages;
+        attachedMessages = null;
+        if (msgs != null) {
+            msgs.setExternalPlaceholderBackend(null);
         }
-        CoreConfig.HooksSection hooks = hooksConfigSupplier.get();
-        if (afkSink != null) {
-            afkSink.accept(hooks.afkCheckEnabled() ? ReflectiveCompatBridge.createAfkChecker() : id -> false);
-        }
-        try {
-            if (hooks.blueMapEnabled() && Bukkit.getServer() != null && Bukkit.getPluginManager().isPluginEnabled("BlueMap")) {
-                BlueMapHook.refreshConfig(hooksConfigSupplier);
-            }
-        } catch (Throwable ignored) {
+        Plugin plugin = attachedPlugin;
+        attachedPlugin = null;
+        if (plugin != null) {
+            ModularPlaceholderBridge.detachExternalEngine(plugin);
         }
     }
 
-    public static void unregisterAll() {
-        AutoCloseable binding = vaultBinding;
-        vaultBinding = null;
-        if (binding != null) {
+    private static void closePlaceholderHandle() {
+        AutoCloseable handle = placeholderHandle;
+        placeholderHandle = null;
+        closeQuietly(handle);
+    }
+
+    private static void closeCustomBlockHandle() {
+        AutoCloseable handle = customBlockHandle;
+        customBlockHandle = null;
+        closeQuietly(handle);
+    }
+
+    private static void closeQuietly(@Nullable AutoCloseable handle) {
+        if (handle != null) {
             try {
-                binding.close();
-            } catch (Exception ignored) {
+                handle.close();
+            } catch (Throwable ignored) {
             }
         }
-        VAULT_BRIDGE.reset();
-        try {
-            if (Bukkit.getPluginManager().isPluginEnabled("BlueMap")) {
-                BlueMapHook.uninstall();
-            }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    public static void registerPlaceholderAPI(String pluginVersion) {
-        registerPlaceholderAPI(pluginVersion, null);
-    }
-
-    public static void registerPlaceholderAPI(
-            String pluginVersion,
-            @Nullable Supplier<CoreConfig.UiSection> uiConfigSupplier
-    ) {
-        new AetherSkyPlaceholderExpansion(pluginVersion, uiConfigSupplier).register();
-    }
-
-    public static void registerEconomyListener(
-            Plugin plugin,
-            Consumer<EconomyService> economySink,
-            Supplier<String> currencySymbolSupplier
-    ) {
-        registerEconomyListener(plugin, economySink, currencySymbolSupplier, () -> NumberFormatConfig.DEFAULT, () -> true);
-    }
-
-    public static void registerEconomyListener(
-            Plugin plugin,
-            Consumer<EconomyService> economySink,
-            Supplier<String> currencySymbolSupplier,
-            Supplier<NumberFormatConfig> numberFormatSupplier,
-            java.util.function.BooleanSupplier vaultEnabledSupplier
-    ) {
-        if (economySink == null) {
-            return;
-        }
-        AutoCloseable prev = vaultBinding;
-        if (prev != null) {
-            try {
-                prev.close();
-            } catch (Exception ignored) {
-            }
-        }
-        if (vaultEnabledSupplier != null && !vaultEnabledSupplier.getAsBoolean()) {
-            economySink.accept(EconomyService.NOOP);
-            return;
-        }
-        vaultBinding = VAULT_BRIDGE.bindDynamic(plugin, plugin.getSLF4JLogger());
-        economySink.accept(new VaultEconomyService(
-                VAULT_BRIDGE,
-                currencySymbolSupplier,
-                numberFormatSupplier != null ? numberFormatSupplier : () -> NumberFormatConfig.DEFAULT
-        ));
-    }
-
-    public static EconomyService discoverEconomy(Supplier<String> currencySymbolSupplier) {
-        return discoverEconomy(currencySymbolSupplier, () -> NumberFormatConfig.DEFAULT, () -> true);
-    }
-
-    public static EconomyService discoverEconomy(
-            Supplier<String> currencySymbolSupplier,
-            Supplier<NumberFormatConfig> numberFormatSupplier,
-            java.util.function.BooleanSupplier vaultEnabledSupplier
-    ) {
-        if (vaultEnabledSupplier != null && !vaultEnabledSupplier.getAsBoolean()) {
-            return EconomyService.NOOP;
-        }
-        VAULT_BRIDGE.init(null);
-        return new VaultEconomyService(
-                VAULT_BRIDGE,
-                currencySymbolSupplier,
-                numberFormatSupplier != null ? numberFormatSupplier : () -> NumberFormatConfig.DEFAULT
-        );
     }
 }

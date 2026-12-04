@@ -26,21 +26,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BlueprintMenusTest {
 
-    private static final Pattern LANG_PATTERN = Pattern.compile("[<{]lang:([a-zA-Z0-9._-]+)[>}]");
+    private static final Pattern LANG_PATTERN = Pattern.compile("[<{]lang:(?:as_skyblock:)?([a-zA-Z0-9._-]+)[>}]");
 
     private static final List<String> ACTIONS = List.of(
-            "edit-bundle", "preview-bundle", "new-bundle", "reload-bundles", "back-list",
-            "edit-name", "edit-icon-item", "edit-icon-text", "edit-icon",
-            "cycle-overworld", "input-overworld", "edit-overworld",
-            "cycle-nether", "clear-nether", "edit-nether",
-            "cycle-end", "clear-end", "edit-end",
-            "edit-cost", "toggle-permission", "input-permission", "edit-permission",
-            "edit-slot", "edit-max-uses",
-            "edit-initial-radius", "edit-max-radius", "edit-radius",
-            "input-biome", "clear-biome", "edit-biome",
-            "input-paste-y", "clear-paste-y", "edit-paste-y",
-            "toggle-preview", "toggle-bedrock-anchor", "toggle-ignore-air",
-            "toggle-copy-entities", "toggle-copy-biomes", "cycle-rotation", "delete-bundle"
+            "skyblock:edit-bundle", "skyblock:preview-bundle", "skyblock:new-bundle",
+            "skyblock:reload-bundles", "skyblock:back-list",
+            "skyblock:edit-name", "skyblock:edit-icon-item", "skyblock:edit-icon-text",
+            "skyblock:cycle-overworld", "skyblock:input-overworld",
+            "skyblock:cycle-nether", "skyblock:clear-nether",
+            "skyblock:cycle-end", "skyblock:clear-end",
+            "skyblock:edit-cost", "skyblock:toggle-permission", "skyblock:input-permission",
+            "skyblock:edit-slot", "skyblock:edit-max-uses",
+            "skyblock:edit-initial-radius", "skyblock:edit-max-radius",
+            "skyblock:input-biome", "skyblock:clear-biome",
+            "skyblock:input-paste-y", "skyblock:clear-paste-y",
+            "skyblock:toggle-preview", "skyblock:toggle-bedrock-anchor", "skyblock:toggle-ignore-air",
+            "skyblock:toggle-copy-entities", "skyblock:toggle-copy-biomes",
+            "skyblock:cycle-rotation", "skyblock:delete-bundle"
     );
 
     @Test

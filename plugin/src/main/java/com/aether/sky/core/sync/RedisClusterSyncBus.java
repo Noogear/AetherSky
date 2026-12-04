@@ -1,6 +1,7 @@
 package com.aether.sky.core.sync;
 
 import com.aether.sky.api.sync.ClusterSyncBus;
+import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedInputStream;
@@ -47,6 +48,8 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
     private final String nodeId;
     private final Executor ioExecutor;
     private final CopyOnWriteArrayList<Consumer<SyncMessage>> listeners = new CopyOnWriteArrayList<>();
+    private final java.util.concurrent.ConcurrentHashMap<NamespacedKey, CopyOnWriteArrayList<Consumer<CustomSyncMessage>>> customListeners =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final CountDownLatch closeLatch = new CountDownLatch(1);
     private volatile @Nullable Thread subscriberThread;
@@ -123,6 +126,34 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
     public AutoCloseable subscribe(Consumer<SyncMessage> listener) {
         listeners.add(listener);
         return () -> listeners.remove(listener);
+    }
+
+    @Override
+    public CompletableFuture<Void> publishCustom(
+            NamespacedKey channelKey,
+            @Nullable UUID islandId,
+            @Nullable UUID targetPlayerId,
+            @Nullable String payload
+    ) {
+        String encoded = encodeCustomMessage(new CustomSyncMessage(channelKey, islandId, targetPlayerId, nodeId, payload));
+        return CompletableFuture.runAsync(() -> {
+            try {
+                executeCommand("PUBLISH", channel, encoded);
+            } catch (IOException ex) {
+                throw new RuntimeException("Redis PUBLISH failed: " + ex.getMessage(), ex);
+            }
+        }, ioExecutor);
+    }
+
+    @Override
+    public AutoCloseable subscribeCustom(NamespacedKey channelKey, Consumer<CustomSyncMessage> listener) {
+        customListeners.computeIfAbsent(channelKey, k -> new CopyOnWriteArrayList<>()).add(listener);
+        return () -> {
+            CopyOnWriteArrayList<Consumer<CustomSyncMessage>> list = customListeners.get(channelKey);
+            if (list != null) {
+                list.remove(listener);
+            }
+        };
     }
 
     @Override
@@ -213,6 +244,21 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
                     Object frame = readResp(in);
                     if (frame instanceof List<?> arr && arr.size() == 3 && "message".equals(arr.get(0))) {
                         String raw = String.valueOf(arr.get(2));
+                        if (raw.startsWith(SqlClusterSyncBus.CUSTOM_PREFIX)) {
+                            CustomSyncMessage customMsg = decodeCustomMessage(raw);
+                            if (customMsg != null && !nodeId.equals(customMsg.sourceNode())) {
+                                CopyOnWriteArrayList<Consumer<CustomSyncMessage>> subs = customListeners.get(customMsg.channel());
+                                if (subs != null) {
+                                    for (Consumer<CustomSyncMessage> sub : subs) {
+                                        try {
+                                            sub.accept(customMsg);
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                }
+                            }
+                            continue;
+                        }
                         SyncMessage msg = decodeMessage(raw);
                         if (msg != null && !nodeId.equals(msg.sourceNode())) {
                             for (Consumer<SyncMessage> listener : listeners) {
@@ -281,6 +327,41 @@ public final class RedisClusterSyncBus implements ClusterSyncBus, AutoCloseable 
             String payload = parts[5].isEmpty() ? null
                     : new String(Base64.getDecoder().decode(parts[5]), StandardCharsets.UTF_8);
             return new SyncMessage(action, islandId, templateId, targetId, source, payload);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static String encodeCustomMessage(CustomSyncMessage msg) {
+        String payloadB64 = msg.payload() != null
+                ? Base64.getEncoder().encodeToString(msg.payload().getBytes(StandardCharsets.UTF_8))
+                : "";
+        return SqlClusterSyncBus.CUSTOM_PREFIX + msg.channel().asString() + "|"
+                + (msg.islandId() != null ? msg.islandId() : "") + "|"
+                + (msg.targetPlayerId() != null ? msg.targetPlayerId() : "") + "|"
+                + msg.sourceNode().replace("|", "_") + "|"
+                + payloadB64;
+    }
+
+    static @Nullable CustomSyncMessage decodeCustomMessage(String raw) {
+        if (raw == null || !raw.startsWith(SqlClusterSyncBus.CUSTOM_PREFIX)) {
+            return null;
+        }
+        String[] parts = raw.split("\\|", -1);
+        if (parts.length < 5) {
+            return null;
+        }
+        try {
+            NamespacedKey ch = NamespacedKey.fromString(parts[0].substring(SqlClusterSyncBus.CUSTOM_PREFIX.length()));
+            if (ch == null) {
+                return null;
+            }
+            UUID islandId = parts[1].isEmpty() ? null : UUID.fromString(parts[1]);
+            UUID targetId = parts[2].isEmpty() ? null : UUID.fromString(parts[2]);
+            String source = parts[3];
+            String payload = parts[4].isEmpty() ? null
+                    : new String(Base64.getDecoder().decode(parts[4]), StandardCharsets.UTF_8);
+            return new CustomSyncMessage(ch, islandId, targetId, source, payload);
         } catch (Throwable ignored) {
             return null;
         }

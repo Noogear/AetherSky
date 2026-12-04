@@ -3,6 +3,7 @@ package com.aether.sky.core.addon;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.extension.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AddonDescription;
@@ -12,18 +13,16 @@ import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
-import org.bukkit.Bukkit;
-import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
 
 import java.nio.file.Path;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 
 /**
- * Resource-tracked per-addon context enabling complete rollback/cleanup on failure or disable.
+ * Resource-tracked per-addon context backed by {@link ResourceScope} from {@code aether-extension},
+ * enabling full rollback/cleanup of listeners, tasks, services, action hints, placeholders,
+ * commands, cluster sync subscriptions, and custom hooks on unload or failure.
  */
 public final class AddonContextImpl implements AddonContext {
 
@@ -36,9 +35,7 @@ public final class AddonContextImpl implements AddonContext {
     private final CommandRegistrar commands;
     private final ComponentLogger logger;
     private final BooleanSupplier logConfigDiagnostics;
-
-    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
-    private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<>();
+    private final ResourceScope scope;
 
     public AddonContextImpl(
             Plugin hostPlugin,
@@ -73,6 +70,7 @@ public final class AddonContextImpl implements AddonContext {
         this.commands = commands;
         this.logger = logger;
         this.logConfigDiagnostics = logConfigDiagnostics;
+        this.scope = new ResourceScope(err -> logger.warn("Cleanup error for addon '{}': {}", description.id(), err.getMessage()));
     }
 
     @Override
@@ -111,9 +109,13 @@ public final class AddonContextImpl implements AddonContext {
     }
 
     @Override
+    public ResourceScope scope() {
+        return scope;
+    }
+
+    @Override
     public void registerListener(Listener listener) {
-        listeners.add(listener);
-        Bukkit.getPluginManager().registerEvents(listener, hostPlugin);
+        scope.registerListener(hostPlugin, listener);
     }
 
     @Override
@@ -123,18 +125,21 @@ public final class AddonContextImpl implements AddonContext {
 
     @Override
     public int registerPermission(IslandPermission permission) {
-        return api.permissions().registerPermission(permission);
+        int id = api.permissions().registerPermission(permission);
+        scope.track(() -> api.permissions().unregisterPermission(permission.key()));
+        return id;
     }
 
     @Override
     public int registerSetting(IslandSetting setting) {
-        return api.permissions().registerSetting(setting);
+        int id = api.permissions().registerSetting(setting);
+        scope.track(() -> api.permissions().unregisterSetting(setting.key()));
+        return id;
     }
 
     @Override
     public ScheduledTask trackTask(ScheduledTask task) {
-        tasks.add(task);
-        return task;
+        return scope.trackTask(task);
     }
 
     @Override
@@ -145,19 +150,23 @@ public final class AddonContextImpl implements AddonContext {
     }
 
     public void cleanup() {
-        for (ScheduledTask task : tasks) {
-            try {
-                task.cancel();
-            } catch (Throwable ignored) {
-            }
+        scope.close();
+        String id = description.id();
+        try {
+            api.services().unregisterAll(id);
+        } catch (Throwable ignored) {
         }
-        tasks.clear();
-        for (Listener listener : listeners) {
-            try {
-                HandlerList.unregisterAll(listener);
-            } catch (Throwable ignored) {
-            }
+        try {
+            api.actionHints().unregisterAll(id);
+        } catch (Throwable ignored) {
         }
-        listeners.clear();
+        try {
+            api.placeholders().unregisterAll(id);
+        } catch (Throwable ignored) {
+        }
+        try {
+            api.commandRegistry().unregisterOwner(id);
+        } catch (Throwable ignored) {
+        }
     }
 }

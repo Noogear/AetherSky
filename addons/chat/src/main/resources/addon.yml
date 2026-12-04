@@ -1,0 +1,7 @@
+id: as_chat
+name: AS-Chat
+version: "${version}"
+apiVersion: "1.0"
+main: com.aether.sky.addon.chat.ChatAddon
+authors:
+  - AetherSky

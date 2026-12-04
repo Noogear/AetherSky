@@ -1,7 +1,11 @@
-id: as-skyblock
+id: as_skyblock
 name: AS-Skyblock
-version: 1.0.0
-api-version: "1.0"
+version: "${version}"
+apiVersion: "1.0"
 main: com.aether.sky.addon.classic.ClassicSkyblockAddon
+softDepend:
+  - as_ui
+  - as_blueprints
+  - as_visuals
 authors:
   - AetherSky

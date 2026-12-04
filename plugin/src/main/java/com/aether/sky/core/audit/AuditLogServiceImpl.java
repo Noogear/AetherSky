@@ -4,6 +4,7 @@ import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.core.storage.HikariStorageEngine;
+import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.sql.PreparedStatement;
@@ -49,6 +50,28 @@ public final class AuditLogServiceImpl implements AuditLogService {
             @Nullable UUID targetId,
             String detail
     ) {
+        return insertAction(islandId, action.name(), actorId, targetId, detail);
+    }
+
+    @Override
+    public CompletableFuture<Void> recordCustom(
+            UUID islandId,
+            NamespacedKey actionKey,
+            @Nullable UUID actorId,
+            @Nullable UUID targetId,
+            String detail
+    ) {
+        String serialized = actionKey != null ? actionKey.asString() : AuditAction.CUSTOM.toNamespacedKey().asString();
+        return insertAction(islandId, serialized, actorId, targetId, detail);
+    }
+
+    private CompletableFuture<Void> insertAction(
+            UUID islandId,
+            String actionStr,
+            @Nullable UUID actorId,
+            @Nullable UUID targetId,
+            String detail
+    ) {
         String p = storage.tablePrefix();
         long now = System.currentTimeMillis();
         String safeDetail = detail != null ? detail : "";
@@ -61,7 +84,7 @@ public final class AuditLogServiceImpl implements AuditLogService {
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
                     ps.setLong(1, nextId);
                     ps.setString(2, islandId.toString());
-                    ps.setString(3, action.name());
+                    ps.setString(3, actionStr);
                     if (actorId == null) {
                         ps.setNull(4, Types.VARCHAR);
                     } else {
@@ -107,11 +130,20 @@ public final class AuditLogServiceImpl implements AuditLogService {
                 ps.setInt(2, clamped);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) {
-                        AuditAction act;
-                        try {
-                            act = AuditAction.valueOf(rs.getString(3));
-                        } catch (IllegalArgumentException ignored) {
-                            continue;
+                        String rawAction = rs.getString(3);
+                        AuditAction act = AuditAction.tryParse(rawAction);
+                        NamespacedKey actionKey;
+                        if (act != null && !rawAction.contains(":")) {
+                            actionKey = act.toNamespacedKey();
+                        } else {
+                            NamespacedKey parsed = rawAction != null ? NamespacedKey.fromString(rawAction) : null;
+                            if (parsed == null) {
+                                continue;
+                            }
+                            actionKey = parsed;
+                            if (act == null) {
+                                act = AuditAction.CUSTOM;
+                            }
                         }
                         String actorStr = rs.getString(4);
                         String targetStr = rs.getString(5);
@@ -119,6 +151,7 @@ public final class AuditLogServiceImpl implements AuditLogService {
                                 rs.getLong(1),
                                 UUID.fromString(rs.getString(2)),
                                 act,
+                                actionKey,
                                 actorStr != null ? UUID.fromString(actorStr) : null,
                                 targetStr != null ? UUID.fromString(targetStr) : null,
                                 rs.getString(6),

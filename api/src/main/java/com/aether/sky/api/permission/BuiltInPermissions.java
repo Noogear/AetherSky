@@ -105,7 +105,6 @@ public final class BuiltInPermissions {
     public static final IslandPermission CHORUS_FRUIT = child("chorus-fruit", BuiltInFlagGroups.MOVEMENT_ITEMS, TELEPORT_HOME, false, true);
     public static final IslandPermission ELYTRA_GLIDE = child("elytra-glide", BuiltInFlagGroups.MOVEMENT_ITEMS, TELEPORT_HOME, true, true);
     public static final IslandPermission PORTAL_USE = child("portal-use", BuiltInFlagGroups.MOVEMENT_ITEMS, TELEPORT_HOME, false, true);
-    public static final IslandPermission ISLAND_FLY = perm("island-fly", BuiltInFlagGroups.MOVEMENT_ITEMS, false, true);
 
     // ==================== MANAGEMENT ====================
     public static final IslandPermission INVITE_MEMBER = perm("invite-member", BuiltInFlagGroups.MANAGEMENT, false, false);
@@ -149,7 +148,7 @@ public final class BuiltInPermissions {
                 VEHICLE_USE, VEHICLE_PLACE, VEHICLE_DESTROY, RIDE_ENTITY,
                 DAMAGE_PASSIVE, DAMAGE_HOSTILE, DAMAGE_PLAYER, POTION_THROW, PROJECTILE_THROW, EXP_BOTTLE,
                 ITEM_DROP, ITEM_PICKUP, EXPERIENCE_PICKUP, TELEPORT_HOME, ENDER_PEARL, CHORUS_FRUIT,
-                ELYTRA_GLIDE, PORTAL_USE, ISLAND_FLY,
+                ELYTRA_GLIDE, PORTAL_USE,
                 INVITE_MEMBER, KICK_MEMBER, BAN_PLAYER, MANAGE_ROLES, MANAGE_TEMPLATES,
                 MANAGE_SETTINGS, MANAGE_BORDER, ADMIN_OVERRIDE
         );

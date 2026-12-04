@@ -2,6 +2,7 @@ package com.aether.sky.core.sync;
 
 import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.core.storage.HikariStorageEngine;
+import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.sql.PreparedStatement;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -23,10 +25,13 @@ import java.util.function.Consumer;
  */
 public final class SqlClusterSyncBus implements ClusterSyncBus {
 
+    static final String CUSTOM_PREFIX = "custom:";
+
     private final HikariStorageEngine storage;
     private final String nodeId;
     private final long retentionMillis;
     private final CopyOnWriteArrayList<Consumer<SyncMessage>> listeners = new CopyOnWriteArrayList<>();
+    private final ConcurrentHashMap<NamespacedKey, CopyOnWriteArrayList<Consumer<CustomSyncMessage>>> customListeners = new ConcurrentHashMap<>();
     private final AtomicLong lastSeenSeqId = new AtomicLong(0L);
     private volatile boolean initializedCursor = false;
 
@@ -128,7 +133,7 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
                 }
                 try (PreparedStatement ins = conn.prepareStatement(
                         "INSERT INTO " + p + "cluster_sync_log "
-                                + "(seq_id, action, island_id, template_id, target_player_id, source_node, created_at, payload) "
+                                + "(seq_id, channel, island_id, template_id, target_player_id, source_node, created_at, payload) "
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")) {
                     ins.setLong(1, nextSeq);
                     ins.setString(2, message.action().name());
@@ -159,6 +164,63 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
         return () -> listeners.remove(listener);
     }
 
+    @Override
+    public CompletableFuture<Void> publishCustom(
+            NamespacedKey channel,
+            @Nullable UUID islandId,
+            @Nullable UUID targetPlayerId,
+            @Nullable String payload
+    ) {
+        String p = storage.tablePrefix();
+        long now = System.currentTimeMillis();
+        String actionCol = CUSTOM_PREFIX + channel.asString();
+        return storage.executeAsync(conn -> {
+            for (int attempt = 0; attempt < 4; attempt++) {
+                long nextSeq = 1L;
+                try (PreparedStatement maxPs = conn.prepareStatement("SELECT COALESCE(MAX(seq_id), 0) + 1 FROM " + p + "cluster_sync_log");
+                     ResultSet rs = maxPs.executeQuery()) {
+                    if (rs.next()) {
+                        nextSeq = Math.max(1L, rs.getLong(1));
+                    }
+                }
+                try (PreparedStatement ins = conn.prepareStatement(
+                        "INSERT INTO " + p + "cluster_sync_log "
+                                + "(seq_id, channel, island_id, template_id, target_player_id, source_node, created_at, payload) "
+                                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)")) {
+                    ins.setLong(1, nextSeq);
+                    ins.setString(2, actionCol);
+                    setUuid(ins, 3, islandId);
+                    ins.setNull(4, Types.VARCHAR);
+                    setUuid(ins, 5, targetPlayerId);
+                    ins.setString(6, nodeId);
+                    ins.setLong(7, now);
+                    if (payload == null) {
+                        ins.setNull(8, Types.VARCHAR);
+                    } else {
+                        ins.setString(8, payload);
+                    }
+                    ins.executeUpdate();
+                    return;
+                } catch (SQLException collision) {
+                    if (attempt == 3) {
+                        throw collision;
+                    }
+                }
+            }
+        });
+    }
+
+    @Override
+    public AutoCloseable subscribeCustom(NamespacedKey channel, Consumer<CustomSyncMessage> listener) {
+        customListeners.computeIfAbsent(channel, k -> new CopyOnWriteArrayList<>()).add(listener);
+        return () -> {
+            CopyOnWriteArrayList<Consumer<CustomSyncMessage>> list = customListeners.get(channel);
+            if (list != null) {
+                list.remove(listener);
+            }
+        };
+    }
+
     /**
      * Polls new rows beyond {@link #lastSeenSeqId}, delivers peer messages to listeners, and prunes expired rows.
      */
@@ -172,9 +234,10 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
 
         return storage.queryAsync(conn -> {
             List<SyncMessage> delivered = new ArrayList<>();
+            List<CustomSyncMessage> deliveredCustom = new ArrayList<>();
             long newMax = cursor;
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT seq_id, action, island_id, template_id, target_player_id, source_node, payload FROM "
+                    "SELECT seq_id, channel, island_id, template_id, target_player_id, source_node, payload FROM "
                             + p + "cluster_sync_log WHERE seq_id > ? ORDER BY seq_id ASC")) {
                 ps.setLong(1, cursor);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -187,9 +250,23 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
                         if (nodeId.equals(source)) {
                             continue;
                         }
+                        String rawAction = rs.getString(2);
+                        if (rawAction != null && rawAction.startsWith(CUSTOM_PREFIX)) {
+                            NamespacedKey ch = NamespacedKey.fromString(rawAction.substring(CUSTOM_PREFIX.length()));
+                            if (ch != null) {
+                                deliveredCustom.add(new CustomSyncMessage(
+                                        ch,
+                                        readUuid(rs.getString(3)),
+                                        readUuid(rs.getString(5)),
+                                        source,
+                                        rs.getString(7)
+                                ));
+                            }
+                            continue;
+                        }
                         SyncAction action;
                         try {
-                            action = SyncAction.valueOf(rs.getString(2));
+                            action = SyncAction.valueOf(rawAction);
                         } catch (IllegalArgumentException ignored) {
                             continue;
                         }
@@ -221,7 +298,18 @@ public final class SqlClusterSyncBus implements ClusterSyncBus {
                     }
                 }
             }
-            return delivered.size();
+            for (CustomSyncMessage customMsg : deliveredCustom) {
+                CopyOnWriteArrayList<Consumer<CustomSyncMessage>> subs = customListeners.get(customMsg.channel());
+                if (subs != null) {
+                    for (Consumer<CustomSyncMessage> sub : subs) {
+                        try {
+                            sub.accept(customMsg);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            }
+            return delivered.size() + deliveredCustom.size();
         });
     }
 

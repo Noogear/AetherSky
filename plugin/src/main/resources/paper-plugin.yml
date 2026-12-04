@@ -25,23 +25,27 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
-    WorldGuard:
-      load: BEFORE
-      required: false
-      join-classpath: true
     BlueMap:
       load: BEFORE
       required: false
       join-classpath: true
-    dynmap:
+    CraftEngine:
       load: BEFORE
       required: false
       join-classpath: true
-    Essentials:
+    ItemsAdder:
       load: BEFORE
       required: false
       join-classpath: true
-    CMI:
+    Nexo:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    Oraxen:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    RoseStacker:
       load: BEFORE
       required: false
       join-classpath: true

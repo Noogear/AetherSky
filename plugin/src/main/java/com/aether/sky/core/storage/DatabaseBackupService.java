@@ -37,9 +37,10 @@ public final class DatabaseBackupService {
             List<Map<String, Object>> roles,
             List<Map<String, Object>> members,
             List<Map<String, Object>> bans,
-            List<Map<String, Object>> warps,
+            List<Map<String, Object>> coops,
             List<Map<String, Object>> meta,
             List<Map<String, Object>> players,
+            List<Map<String, Object>> playerMeta,
             List<Map<String, Object>> systemMeta
     ) {
     }
@@ -117,17 +118,20 @@ public final class DatabaseBackupService {
                     "SELECT island_id, player_uuid, role_id, override_bits, joined_at FROM " + p + "island_members");
             List<Map<String, Object>> bans = queryRows(conn,
                     "SELECT island_id, player_uuid, banned_at FROM " + p + "island_bans");
-            List<Map<String, Object>> warps = queryRows(conn,
-                    "SELECT island_id, warp_name, world_name, x, y, z, yaw, pitch, is_public, created_at FROM " + p + "island_warps");
+            List<Map<String, Object>> coops = queryRows(conn,
+                    "SELECT island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
+                            + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline FROM " + p + "island_coops");
             List<Map<String, Object>> meta = queryRows(conn,
                     "SELECT island_id, meta_key, payload FROM " + p + "island_meta");
             List<Map<String, Object>> players = queryRows(conn,
-                    "SELECT player_uuid, last_name, border_color, border_enabled, fly_enabled, ui_mode, locale, reset_count, last_seen FROM "
-                            + p + "players");
+                    "SELECT player_uuid, last_name, locale, last_seen FROM " + p + "players");
+            List<Map<String, Object>> playerMeta = queryRows(conn,
+                    "SELECT owner_id, meta_key, payload FROM " + p + "player_meta");
             List<Map<String, Object>> sys = queryRows(conn,
                     "SELECT meta_key, payload FROM " + p + "system_meta");
 
-            Snapshot snap = new Snapshot(4, System.currentTimeMillis(), islands, roles, members, bans, warps, meta, players, sys);
+            Snapshot snap = new Snapshot(SkySchemaMigrations.CURRENT_VERSION, System.currentTimeMillis(),
+                    islands, roles, members, bans, coops, meta, players, playerMeta, sys);
             try {
                 Files.createDirectories(target.getParent());
                 Files.writeString(target, GSON.toJson(snap), StandardCharsets.UTF_8);
@@ -244,22 +248,22 @@ public final class DatabaseBackupService {
                         }
                     }
                 }
-                if (snap.warps() != null) {
-                    for (Map<String, Object> w : snap.warps()) {
+                if (snap.coops() != null) {
+                    for (Map<String, Object> c : snap.coops()) {
                         try (PreparedStatement ps = conn.prepareStatement(
-                                "INSERT INTO " + p + "island_warps "
-                                        + "(island_id, warp_name, world_name, x, y, z, yaw, pitch, is_public, created_at) "
-                                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-                            ps.setString(1, asStr(w.get("island_id")));
-                            ps.setString(2, asStr(w.get("warp_name")));
-                            ps.setString(3, asStr(w.get("world_name")));
-                            ps.setDouble(4, asDouble(w.get("x"), 0.0));
-                            ps.setDouble(5, asDouble(w.get("y"), 100.0));
-                            ps.setDouble(6, asDouble(w.get("z"), 0.0));
-                            ps.setFloat(7, (float) asDouble(w.get("yaw"), 0.0));
-                            ps.setFloat(8, (float) asDouble(w.get("pitch"), 0.0));
-                            ps.setInt(9, asInt(w.get("is_public"), 1));
-                            ps.setLong(10, asLong(w.get("created_at"), System.currentTimeMillis()));
+                                "INSERT INTO " + p + "island_coops "
+                                        + "(island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
+                                        + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline) "
+                                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                            ps.setString(1, asStr(c.get("island_id")));
+                            ps.setString(2, asStr(c.get("player_uuid")));
+                            ps.setString(3, asStr(c.get("granted_by")));
+                            ps.setString(4, asStr(c.get("template_id")));
+                            ps.setLong(5, asLong(c.get("granted_at"), System.currentTimeMillis()));
+                            setNullableLong(ps, 6, c.get("expires_at"));
+                            ps.setInt(7, asInt(c.get("revoke_owner_offline"), 1));
+                            ps.setInt(8, asInt(c.get("revoke_team_offline"), 0));
+                            ps.setInt(9, asInt(c.get("revoke_coop_offline"), 0));
                             ps.executeUpdate();
                         }
                     }
@@ -286,18 +290,35 @@ public final class DatabaseBackupService {
                             del.executeUpdate();
                         }
                         try (PreparedStatement ins = conn.prepareStatement(
-                                "INSERT INTO " + p + "players "
-                                        + "(player_uuid, last_name, border_color, border_enabled, fly_enabled, ui_mode, locale, reset_count, last_seen) "
-                                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                                "INSERT INTO " + p + "players (player_uuid, last_name, locale, last_seen) "
+                                        + "VALUES (?, ?, ?, ?)")) {
                             ins.setString(1, pid);
                             ins.setString(2, asStr(pl.get("last_name")));
-                            ins.setString(3, asStr(pl.get("border_color")));
-                            ins.setInt(4, asInt(pl.get("border_enabled"), 1));
-                            ins.setInt(5, asInt(pl.get("fly_enabled"), 0));
-                            ins.setString(6, asStr(pl.get("ui_mode")));
-                            setNullableStr(ins, 7, asStr(pl.get("locale")));
-                            ins.setInt(8, asInt(pl.get("reset_count"), 0));
-                            ins.setLong(9, asLong(pl.get("last_seen"), System.currentTimeMillis()));
+                            setNullableStr(ins, 3, asStr(pl.get("locale")));
+                            ins.setLong(4, asLong(pl.get("last_seen"), System.currentTimeMillis()));
+                            ins.executeUpdate();
+                        }
+                    }
+                }
+                if (snap.playerMeta() != null) {
+                    for (Map<String, Object> pm : snap.playerMeta()) {
+                        String owner = asStr(pm.get("owner_id"));
+                        String key = asStr(pm.get("meta_key"));
+                        String val = asStr(pm.get("payload"));
+                        if (owner == null || key == null || val == null) {
+                            continue;
+                        }
+                        try (PreparedStatement del = conn.prepareStatement(
+                                "DELETE FROM " + p + "player_meta WHERE owner_id = ? AND meta_key = ?")) {
+                            del.setString(1, owner);
+                            del.setString(2, key);
+                            del.executeUpdate();
+                        }
+                        try (PreparedStatement ins = conn.prepareStatement(
+                                "INSERT INTO " + p + "player_meta (owner_id, meta_key, payload) VALUES (?, ?, ?)")) {
+                            ins.setString(1, owner);
+                            ins.setString(2, key);
+                            ins.setString(3, val);
                             ins.executeUpdate();
                         }
                     }
@@ -332,7 +353,7 @@ public final class DatabaseBackupService {
     }
 
     private static void deleteByIslandId(java.sql.Connection conn, String p, String id) throws java.sql.SQLException {
-        for (String tbl : List.of("island_roles", "island_members", "island_bans", "island_warps", "island_meta")) {
+        for (String tbl : List.of("island_roles", "island_members", "island_bans", "island_coops", "island_meta")) {
             try (PreparedStatement del = conn.prepareStatement("DELETE FROM " + p + tbl + " WHERE island_id = ?")) {
                 del.setString(1, id);
                 del.executeUpdate();

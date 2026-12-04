@@ -2,8 +2,13 @@ package com.aether.sky.core.listener;
 
 import com.aether.common.cooldown.CooldownManager;
 import com.aether.config.paper.MessageBundle;
+import com.aether.extension.OperationResult;
+import com.aether.protection.ProtectionProbeEvent;
 import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.event.IslandProtectionDenyEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.api.island.SpatialIndex;
@@ -27,6 +32,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -156,6 +162,35 @@ public final class ProtectionHelper {
         return true;
     }
 
+    public boolean isDiagnosticActive(Player player) {
+        return player != null && diagnosticPlayers.contains(player.getUniqueId());
+    }
+
+    public boolean isDiagnosticActive(UUID playerId) {
+        return playerId != null && diagnosticPlayers.contains(playerId);
+    }
+
+    /**
+     * Emits a live {@code /asky why} decision trace whenever a domain operation is cancelled or fails
+     * with structured {@code deniedBySource} and {@code ErrorCode} attribution.
+     */
+    public void emitOperationDeniedTrace(Player player, String operation, OperationResult<?> result) {
+        if (player == null || result == null || result.success() || !diagnosticPlayers.contains(player.getUniqueId())) {
+            return;
+        }
+        String source = result.deniedBySource() != null ? result.deniedBySource() : "core";
+        String code = result.errorCode() != null ? result.errorCode().asString() : "aethersky:unknown";
+        String detail = result.params().isEmpty() ? "" : " Params=" + result.params();
+        String reason = result.customReason() != null
+                ? " Reason=" + PlainTextComponentSerializer.plainText().serialize(result.customReason())
+                : "";
+        player.sendMessage(Component.text("[WHY-OP] ", NamedTextColor.DARK_GRAY)
+                .append(Component.text("Op=" + operation + " ", NamedTextColor.GRAY))
+                .append(Component.text("Source=" + source + " ", NamedTextColor.AQUA))
+                .append(Component.text("Code=" + code, NamedTextColor.YELLOW))
+                .append(Component.text(detail + reason, NamedTextColor.WHITE)));
+    }
+
     public void clearPlayerSession(UUID playerId) {
         feedbackCooldowns.clearSubject(playerId);
         bypassToggledOff.remove(playerId);
@@ -210,6 +245,10 @@ public final class ProtectionHelper {
         if (hasEffectiveBypass(player)) {
             return true;
         }
+        return isPermissionAllowedInSpawnRegion(permission);
+    }
+
+    private boolean isPermissionAllowedInSpawnRegion(IslandPermission permission) {
         String key = permission.key().getKey();
         String fullKey = permission.key().asString();
         for (String allowed : protectionConfig.get().effectiveSpawnRegion().effectiveAllowedPermissions()) {
@@ -229,16 +268,58 @@ public final class ProtectionHelper {
         this.profiler = profiler;
     }
 
-    private boolean fireDenyEvent(@Nullable Island island, Player player, Location loc, IslandPermission permission) {
+    private record DenyEventOutcome(boolean stillDenied, @Nullable String source) {
+    }
+
+    private DenyEventOutcome fireDenyEvent(@Nullable Island island, Player player, Location loc, IslandPermission permission) {
         try {
             if (Bukkit.getServer() != null) {
                 IslandProtectionDenyEvent denyEvent = new IslandProtectionDenyEvent(island, player, loc, permission, PaperRuntime.isCurrentThreadAsync());
                 Bukkit.getPluginManager().callEvent(denyEvent);
-                return !denyEvent.isCancelled();
+                return new DenyEventOutcome(!denyEvent.isCancelled(), denyEvent.decisionSource());
             }
         } catch (Throwable ignored) {
         }
-        return true;
+        return new DenyEventOutcome(true, null);
+    }
+
+    /**
+     * Silent permission check without emitting diagnostics, deny events, or user feedback.
+     * Used by {@code aether-protection} SPI providers and synthetic {@link ProtectionProbeEvent}s.
+     */
+    public boolean isAllowedSilent(Player player, Location loc, IslandPermission permission) {
+        if (loc == null || loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
+            return true;
+        }
+        if (isInSpawnRegion(loc)) {
+            return isAllowedInSpawnRegion(player, permission);
+        }
+        Optional<Island> islOpt = spatial.getIslandAt(loc);
+        if (islOpt.isEmpty()) {
+            return isOffIslandAllowed(player, permission);
+        }
+        Island island = islOpt.get();
+        return island.permissions().hasPermission(player.getUniqueId(), permission) || hasEffectiveBypass(player);
+    }
+
+    /**
+     * Silent offline UUID permission check (no online bypass, no diagnostics, no feedback).
+     */
+    public boolean isAllowedOfflineSilent(UUID playerId, Location loc, IslandPermission permission) {
+        if (loc == null || loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
+            return true;
+        }
+        if (playerId == null) {
+            return false;
+        }
+        if (isInSpawnRegion(loc)) {
+            return isPermissionAllowedInSpawnRegion(permission);
+        }
+        Optional<Island> islOpt = spatial.getIslandAt(loc);
+        if (islOpt.isEmpty()) {
+            return allowOffIslandInteract.getAsBoolean() && isInteractionPermission(permission);
+        }
+        return islOpt.get().permissions().hasPermission(playerId, permission);
     }
 
     public boolean isAllowed(Player player, Location loc, IslandPermission permission) {
@@ -268,20 +349,37 @@ public final class ProtectionHelper {
     }
 
     public void checkPlayerAction(Cancellable event, Player player, Location loc, IslandPermission permission) {
+        if (event instanceof Event ev && ProtectionProbeEvent.isProbe(ev)) {
+            if (loc.getWorld() != null && worlds.isIslandWorld(loc.getWorld().getName())
+                    && !isAllowedSilent(player, loc, permission)) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         if (loc.getWorld() == null || !worlds.isIslandWorld(loc.getWorld().getName())) {
             return;
         }
         long startNs = profiler != null ? System.nanoTime() : 0L;
         if (isInSpawnRegion(loc)) {
             boolean allowed = isAllowedInSpawnRegion(player, permission);
-            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
-                    hasEffectiveBypass(player) ? "BYPASS" : "SPAWN_REGION");
             boolean denied = false;
-            if (!allowed && fireDenyEvent(null, player, loc, permission)) {
-                event.setCancelled(true);
-                notifyDenied(player, permission);
-                denied = true;
+            String source = hasEffectiveBypass(player) ? "core:bypass" : "core:spawn_region";
+            if (!allowed) {
+                DenyEventOutcome outcome = fireDenyEvent(null, player, loc, permission);
+                if (outcome.stillDenied()) {
+                    if (outcome.source() != null) {
+                        source = outcome.source();
+                    }
+                    event.setCancelled(true);
+                    notifyDenied(player, permission);
+                    denied = true;
+                } else {
+                    allowed = true;
+                    source = outcome.source() != null ? "override:" + outcome.source() : "override:external";
+                }
             }
+            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
+                    hasEffectiveBypass(player) ? "BYPASS" : "SPAWN_REGION", source);
             if (profiler != null) {
                 profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
             }
@@ -290,14 +388,24 @@ public final class ProtectionHelper {
         Optional<Island> islOpt = spatial.getIslandAt(loc);
         if (islOpt.isEmpty()) {
             boolean allowed = isOffIslandAllowed(player, permission);
-            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
-                    hasEffectiveBypass(player) ? "BYPASS" : "OFF_ISLAND");
             boolean denied = false;
-            if (!allowed && fireDenyEvent(null, player, loc, permission)) {
-                event.setCancelled(true);
-                notifyDenied(player, permission);
-                denied = true;
+            String source = hasEffectiveBypass(player) ? "core:bypass" : "core:off_island";
+            if (!allowed) {
+                DenyEventOutcome outcome = fireDenyEvent(null, player, loc, permission);
+                if (outcome.stillDenied()) {
+                    if (outcome.source() != null) {
+                        source = outcome.source();
+                    }
+                    event.setCancelled(true);
+                    notifyDenied(player, permission);
+                    denied = true;
+                } else {
+                    allowed = true;
+                    source = outcome.source() != null ? "override:" + outcome.source() : "override:external";
+                }
             }
+            emitDiagnosticIfActive(player, Optional.empty(), permission, allowed,
+                    hasEffectiveBypass(player) ? "BYPASS" : "OFF_ISLAND", source);
             if (profiler != null) {
                 profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
             }
@@ -329,23 +437,38 @@ public final class ProtectionHelper {
     }
 
     private void checkOnIsland(Cancellable event, Player player, Island island, IslandPermission permission, Location loc, long startNs) {
+        if (event instanceof Event ev && ProtectionProbeEvent.isProbe(ev)) {
+            if (!island.permissions().hasPermission(player.getUniqueId(), permission) && !hasEffectiveBypass(player)) {
+                event.setCancelled(true);
+            }
+            return;
+        }
         boolean permAllowed = island.permissions().hasPermission(player.getUniqueId(), permission);
         boolean bypass = hasEffectiveBypass(player);
         boolean allowed = permAllowed || bypass;
-        emitDiagnosticIfActive(player, Optional.of(island), permission, allowed,
-                bypass && !permAllowed ? "BYPASS" : relationOf(island, player.getUniqueId()));
+        String relation = bypass && !permAllowed ? "BYPASS" : relationOf(island, player.getUniqueId());
+        String source = "core:" + relation.toLowerCase(Locale.ROOT);
         if (allowed) {
+            emitDiagnosticIfActive(player, Optional.of(island), permission, true, relation, source);
             if (profiler != null) {
                 profiler.recordProtectionCheck(false, System.nanoTime() - startNs);
             }
             return;
         }
         boolean denied = false;
-        if (fireDenyEvent(island, player, loc, permission)) {
+        DenyEventOutcome outcome = fireDenyEvent(island, player, loc, permission);
+        if (outcome.stillDenied()) {
+            if (outcome.source() != null) {
+                source = outcome.source();
+            }
             event.setCancelled(true);
             notifyDenied(player, permission);
             denied = true;
+        } else {
+            allowed = true;
+            source = outcome.source() != null ? "override:" + outcome.source() : "override:external";
         }
+        emitDiagnosticIfActive(player, Optional.of(island), permission, allowed, relation, source);
         if (profiler != null) {
             profiler.recordProtectionCheck(denied, System.nanoTime() - startNs);
         }
@@ -357,6 +480,17 @@ public final class ProtectionHelper {
             IslandPermission permission,
             boolean allowed,
             String relation
+    ) {
+        emitDiagnosticIfActive(player, islandOpt, permission, allowed, relation, "core:" + relation.toLowerCase(Locale.ROOT));
+    }
+
+    private void emitDiagnosticIfActive(
+            Player player,
+            Optional<Island> islandOpt,
+            IslandPermission permission,
+            boolean allowed,
+            String relation,
+            String source
     ) {
         if (!diagnosticPlayers.contains(player.getUniqueId())) {
             return;
@@ -374,7 +508,7 @@ public final class ProtectionHelper {
         String relationLabel = localizedLabel(locale, relKey, relation);
         String resultLabel = localizedLabel(locale,
                 allowed ? "admin.why-result-allow" : "admin.why-result-deny",
-                allowed ? "ALLOW" : "DENY");
+                allowed ? "ALLOW" : "DENY") + " [source=" + source + "]";
         messages.send(player, "admin.why-result",
                 Placeholder.unparsed("island", islandLabel),
                 Placeholder.unparsed("relation", relationLabel),

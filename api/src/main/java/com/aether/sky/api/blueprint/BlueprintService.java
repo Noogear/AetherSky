@@ -112,6 +112,18 @@ public interface BlueprintService {
 
     List<SchematicParser> parsers();
 
+    default Optional<SchematicParser> findParser(@Nullable Path schematicFile) {
+        if (schematicFile == null) {
+            return Optional.empty();
+        }
+        for (SchematicParser parser : parsers()) {
+            if (parser.supports(schematicFile)) {
+                return Optional.of(parser);
+            }
+        }
+        return Optional.empty();
+    }
+
     CompletableFuture<Boolean> startPreview(Player player, GameModeAddon gameMode, BlueprintBundle bundle);
 
     default CompletableFuture<PreviewResult> startPreviewDetailed(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {

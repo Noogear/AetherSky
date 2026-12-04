@@ -118,16 +118,17 @@ class SchemaV5AndCoreInfraTest {
             assertTrue(nodeB.tryAcquireLock("slot:classic", Duration.ofSeconds(30)).join());
             nodeB.releaseLock("slot:classic").join();
 
-            // Cross-node TEAM_CHAT payload delivery
-            List<ClusterSyncBus.SyncMessage> received = new ArrayList<>();
-            nodeB.subscribe(received::add);
+            // Cross-node custom addon channel payload delivery
+            org.bukkit.NamespacedKey ch = new org.bukkit.NamespacedKey("as_chat", "team");
+            List<ClusterSyncBus.CustomSyncMessage> received = new ArrayList<>();
+            nodeB.subscribeCustom(ch, received::add);
             UUID islandId = UUID.randomUUID();
             UUID senderId = UUID.randomUUID();
-            nodeA.publishTeamChat(islandId, senderId, "Steve|Hello cluster!").join();
+            nodeA.publishCustom(ch, islandId, senderId, "Steve|Hello cluster!").join();
 
             assertEquals(1, nodeB.pollOnce().join());
             assertEquals(1, received.size());
-            assertEquals(ClusterSyncBus.SyncAction.TEAM_CHAT, received.get(0).action());
+            assertEquals(ch, received.get(0).channel());
             assertEquals("Steve|Hello cluster!", received.get(0).payload());
         } finally {
             storage.close();
@@ -137,11 +138,6 @@ class SchemaV5AndCoreInfraTest {
 
     @Test
     void quotaResolverCombinesConfigPermissionsAndModifierBonuses() {
-        CoreConfig.LimitsSection limits = new CoreConfig.LimitsSection(
-                100,
-                Map.of("OBSERVER", 64, "HOPPER", 16),
-                Map.of("VILLAGER", 12)
-        );
         DefaultIslandModifierService modifiers = new DefaultIslandModifierService();
         modifiers.registerProvider("upgrade-addon", new IslandModifierService.ModifierProvider() {
             @Override
@@ -157,7 +153,7 @@ class SchemaV5AndCoreInfraTest {
             }
         });
 
-        QuotaResolverImpl resolver = new QuotaResolverImpl(() -> limits, modifiers);
+        QuotaResolverImpl resolver = new QuotaResolverImpl(modifiers);
         Island island = mock(Island.class);
         Player vip = mock(Player.class);
         PermissionAttachmentInfo pMembers = mock(PermissionAttachmentInfo.class);
@@ -170,12 +166,11 @@ class SchemaV5AndCoreInfraTest {
 
         // Base 8 -> perm 12 -> +4 modifier = 16
         assertEquals(16, resolver.resolveQuota(vip, island, "members", 8));
-        // Base 64 -> perm 96 -> +16 modifier = 112
+        // Perm 96 + 16 modifier = 112
         assertEquals(112, resolver.resolveBlockLimit(island, vip, Material.OBSERVER));
-        // Legacy fallback: hopper = 16
-        assertEquals(16, resolver.resolveBlockLimit(island, vip, Material.HOPPER));
-        // Typed entity limit: villager = 12
-        assertEquals(12, resolver.resolveEntityLimit(island, vip, EntityType.VILLAGER));
+        // Uncapped without Limits addon
+        assertEquals(0, resolver.resolveBlockLimit(island, vip, Material.HOPPER));
+        assertEquals(0, resolver.resolveEntityLimit(island, vip, EntityType.VILLAGER));
         // Multiplier resolution
         assertEquals(1.5, modifiers.resolveMultiplier(island, "crop-growth", 1.0), 0.0001);
 

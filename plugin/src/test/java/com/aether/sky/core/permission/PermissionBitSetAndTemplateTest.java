@@ -20,9 +20,11 @@ import com.aether.sky.api.permission.TemplateScope;
 import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.permission.TriState;
 import com.aether.sky.api.world.WorldEditEngine;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.core.config.CoreConfig;
+import com.aether.sky.core.island.IslandCoopServiceImpl;
+import com.aether.sky.core.island.IslandCoreState;
 import com.aether.sky.core.island.IslandImpl;
-import com.aether.sky.core.island.IslandManagerImpl;
 import com.aether.sky.core.island.SpatialIslandIndex;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
@@ -199,18 +201,14 @@ class PermissionBitSetAndTemplateTest {
                     return Runnable::run;
                 }
             };
-            IslandManagerImpl manager = new IslandManagerImpl(
-                    mock(Plugin.class),
-                    spatial,
-                    registry,
-                    tplSvc,
-                    storage,
-                    exec,
-                    () -> mock(WorldEditEngine.class),
-                    id -> null,
-                    2,
-                    new NoOpClusterSyncBus("test")
+            Plugin mockPlugin = mock(Plugin.class);
+            IslandCoreState coreState = new IslandCoreState(
+                    mockPlugin, exec, new AetherScheduler(mockPlugin),
+                    spatial, storage, registry, tplSvc,
+                    () -> mock(WorldEditEngine.class), id -> null,
+                    new NoOpClusterSyncBus("test"), 2, null, null, null
             );
+            IslandCoopServiceImpl manager = new IslandCoopServiceImpl(coreState);
 
             UUID owner = UUID.randomUUID();
             UUID helper = UUID.randomUUID();
@@ -220,6 +218,7 @@ class PermissionBitSetAndTemplateTest {
                     UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
                     0L, "skyblock", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
             );
+            storage.insertIsland(island, 1L, false).join();
             island.setGuestLinkedTemplateId(tplSvc.findTemplate("roles/guest", null).orElseThrow().id());
             tplSvc.rebuildReverseLinks(island);
             island.recompilePermissions(tplSvc::getInternal);
@@ -312,20 +311,16 @@ class PermissionBitSetAndTemplateTest {
                     return Runnable::run;
                 }
             };
-            IslandManagerImpl manager = new IslandManagerImpl(
-                    mock(Plugin.class),
-                    spatial,
-                    registry,
-                    tplSvc,
-                    storage,
-                    exec,
-                    () -> mock(WorldEditEngine.class),
-                    id -> null,
-                    2,
-                    new NoOpClusterSyncBus("test")
+            Plugin mockPlugin = mock(Plugin.class);
+            IslandCoreState coreState = new IslandCoreState(
+                    mockPlugin, exec, new AetherScheduler(mockPlugin),
+                    spatial, storage, registry, tplSvc,
+                    () -> mock(WorldEditEngine.class), id -> null,
+                    new NoOpClusterSyncBus("test"), 2, null, null, null
             );
+            IslandCoopServiceImpl manager = new IslandCoopServiceImpl(coreState);
             java.util.Set<UUID> online = new java.util.HashSet<>();
-            manager.setOnlineCheckerForTesting(online::contains);
+            coreState.setOnlineCheckerForTesting(online::contains);
 
             UUID owner = UUID.randomUUID();
             UUID permMember = UUID.randomUUID();
@@ -338,6 +333,7 @@ class PermissionBitSetAndTemplateTest {
                     UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
                     0L, "skyblock", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
             );
+            storage.insertIsland(island, 1L, false).join();
             island.setMetaChangeHook(storage::queueMetaChange);
             UUID memberRoleId = UUID.randomUUID();
             island.membership().putRole(new IslandRole(memberRoleId, "member", 10, tplSvc.findTemplate("roles/member", null).orElseThrow().id()));

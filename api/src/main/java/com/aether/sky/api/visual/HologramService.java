@@ -1,7 +1,7 @@
 package com.aether.sky.api.visual;
 
-import com.aether.config.paper.MessageTemplate;
 import com.aether.sky.api.island.IslandPoint;
+import com.aether.text.CompiledMessage;
 
 import java.util.Collection;
 import java.util.List;
@@ -12,7 +12,7 @@ public interface HologramService {
 
     boolean isAvailable();
 
-    HologramHandle create(UUID islandId, IslandPoint point, List<MessageTemplate> lines);
+    HologramHandle create(UUID islandId, IslandPoint point, List<CompiledMessage> lines);
 
     Optional<HologramHandle> get(UUID hologramId);
 

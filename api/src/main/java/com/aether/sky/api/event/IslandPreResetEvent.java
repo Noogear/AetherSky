@@ -1,53 +1,95 @@
 package com.aether.sky.api.event;
 
+import com.aether.extension.ErrorCode;
 import com.aether.sky.api.island.Island;
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Cancellable;
 import org.bukkit.event.HandlerList;
 import org.jetbrains.annotations.Nullable;
 
-public final class IslandPreResetEvent extends IslandEvent implements Cancellable {
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class IslandPreResetEvent extends IslandEvent implements CancellableOperationEvent {
 
     private static final HandlerList HANDLERS = new HandlerList();
 
+    private final UUID operationId;
     private final @Nullable Player actor;
+    private final boolean adminBypass;
     private @Nullable String schematicName;
-    private boolean cancelled;
+    private @Nullable Path schematicPath;
+    private @Nullable String bundleId;
+    private @Nullable Integer pasteYOverride;
+    private final Map<String, Object> attributes = new ConcurrentHashMap<>();
 
-    public IslandPreResetEvent(Island island, @Nullable Player actor, @Nullable String schematicName, boolean async) {
+    private boolean cancelled;
+    private @Nullable String deniedBySource;
+    private @Nullable ErrorCode errorCode;
+    private Map<String, String> errorParams = Map.of();
+    private @Nullable Component cancelReason;
+
+    public IslandPreResetEvent(
+            UUID operationId,
+            Island island,
+            @Nullable Player actor,
+            @Nullable String schematicName,
+            @Nullable Path schematicPath,
+            boolean adminBypass,
+            Map<String, Object> initialAttributes,
+            boolean async
+    ) {
         super(island, async);
+        this.operationId = Objects.requireNonNull(operationId, "operationId");
         this.actor = actor;
         this.schematicName = schematicName;
+        this.schematicPath = schematicPath;
+        this.adminBypass = adminBypass;
+        if (initialAttributes != null && !initialAttributes.isEmpty()) {
+            this.attributes.putAll(initialAttributes);
+        }
     }
 
-    public @Nullable Player actor() {
-        return actor;
-    }
+    @Override public UUID operationId() { return operationId; }
+    public @Nullable Player actor() { return actor; }
+    public boolean adminBypass() { return adminBypass; }
 
-    public @Nullable String schematicName() {
-        return schematicName;
-    }
+    public @Nullable String schematicName() { return schematicName; }
+    public void setSchematicName(@Nullable String schematicName) { this.schematicName = schematicName; }
 
-    public void setSchematicName(@Nullable String schematicName) {
-        this.schematicName = schematicName;
-    }
+    public @Nullable Path schematicPath() { return schematicPath; }
+    public void setSchematicPath(@Nullable Path schematicPath) { this.schematicPath = schematicPath; }
+
+    public @Nullable String bundleId() { return bundleId; }
+    public void setBundleId(@Nullable String bundleId) { this.bundleId = bundleId; }
+
+    public @Nullable Integer pasteYOverride() { return pasteYOverride; }
+    public void setPasteYOverride(@Nullable Integer pasteYOverride) { this.pasteYOverride = pasteYOverride; }
+
+    @Override public boolean isCancelled() { return cancelled; }
+    @Override public void setCancelled(boolean cancel) { this.cancelled = cancel; }
 
     @Override
-    public boolean isCancelled() {
-        return cancelled;
+    public void cancel(@Nullable String sourceAddonId, ErrorCode errorCode, Map<String, String> params, @Nullable Component reason) {
+        this.cancelled = true;
+        this.deniedBySource = sourceAddonId;
+        this.errorCode = errorCode;
+        this.errorParams = params == null || params.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(params));
+        this.cancelReason = reason;
     }
 
-    @Override
-    public void setCancelled(boolean cancel) {
-        this.cancelled = cancel;
-    }
+    @Override public @Nullable String deniedBySource() { return deniedBySource; }
+    @Override public @Nullable ErrorCode errorCode() { return errorCode; }
+    @Override public Map<String, String> errorParams() { return errorParams; }
+    @Override public @Nullable Component cancelReason() { return cancelReason; }
+    @Override public Map<String, Object> attributes() { return Collections.unmodifiableMap(attributes); }
+    @Override public void putAttribute(String key, Object value) { attributes.put(key, value); }
 
-    @Override
-    public HandlerList getHandlers() {
-        return HANDLERS;
-    }
-
-    public static HandlerList getHandlerList() {
-        return HANDLERS;
-    }
+    @Override public HandlerList getHandlers() { return HANDLERS; }
+    public static HandlerList getHandlerList() { return HANDLERS; }
 }

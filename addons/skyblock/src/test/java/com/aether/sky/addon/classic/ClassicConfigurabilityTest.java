@@ -8,9 +8,27 @@ import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperCodecs;
 import com.aether.config.yaml.YamlFormat;
+import com.aether.sky.addon.ui.api.UiMountService;
+import com.aether.sky.api.AetherSkyProvider;
+import com.aether.sky.api.addon.AddonContext;
+import com.aether.sky.api.addon.AddonDescription;
+import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.SpatialIndex;
+import com.aether.sky.api.permission.BuiltInPermissions;
+import com.aether.sky.api.permission.IslandPermissionView;
+import com.aether.extension.ServiceRegistry;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,9 +38,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class ClassicConfigurabilityTest {
 
@@ -39,6 +61,7 @@ class ClassicConfigurabilityTest {
         ClassicConfig cfg = handle.get();
 
         assertEquals(Material.BEDROCK, cfg.effectiveStarterAnchorBlock());
+        assertTrue(cfg.enableObsidianToLava());
 
         String yaml = Files.readString(configFile);
         String updated = yaml.replace("world-name: skyblock_world", "world-name: skyblock_custom");
@@ -100,5 +123,98 @@ class ClassicConfigurabilityTest {
                             Placeholder.unparsed("minutes", "15")));
             assertTrue(unitHours.contains("2") && unitHours.contains("15"));
         }
+    }
+
+    @Test
+    void obsidianToLavaConvertsBlockForPermittedPlayerAndRespectsConfigAndGameMode(@TempDir Path tempDir) {
+        ConfigManager manager = ConfigManager.builder()
+                .format(YamlFormat.create())
+                .codecs(PaperCodecs::registerDefaults)
+                .build();
+        ClassicConfig cfg = manager.load(ClassicConfig.class, tempDir.resolve("classic.yml")).get();
+
+        UUID ownerId = UUID.randomUUID();
+        UUID guestId = UUID.randomUUID();
+
+        World world = mock(World.class);
+        Location loc = new Location(world, 10, 100, 10);
+        Block obsidian = mock(Block.class);
+        when(obsidian.getType()).thenReturn(Material.OBSIDIAN);
+        when(obsidian.getLocation()).thenReturn(loc);
+
+        Island island = mock(Island.class);
+        IslandPermissionView perms = mock(IslandPermissionView.class);
+        when(island.gameModeId()).thenReturn("classic");
+        when(island.owner()).thenReturn(ownerId);
+        when(island.permissions()).thenReturn(perms);
+        when(perms.hasPermission(guestId, BuiltInPermissions.BUCKET_LAVA)).thenReturn(false);
+        when(perms.hasPermission(guestId, BuiltInPermissions.BLOCK_BREAK)).thenReturn(false);
+
+        SpatialIndex spatial = mock(SpatialIndex.class);
+        when(spatial.getIslandAt(loc)).thenReturn(Optional.of(island));
+
+        AetherSkyProvider api = mock(AetherSkyProvider.class);
+        when(api.spatial()).thenReturn(spatial);
+        when(api.isBypassing(any())).thenReturn(false);
+
+        ItemStack mockLavaBucket = mock(ItemStack.class);
+        when(mockLavaBucket.getType()).thenReturn(Material.LAVA_BUCKET);
+        ClassicMechanicsListener listener = new ClassicMechanicsListener(api, "classic", () -> cfg, () -> mockLavaBucket);
+
+        // Unauthorized guest should not convert obsidian
+        Player guest = mock(Player.class);
+        when(guest.getUniqueId()).thenReturn(guestId);
+        ItemStack bucket = mock(ItemStack.class);
+        when(bucket.getType()).thenReturn(Material.BUCKET);
+        when(bucket.getAmount()).thenReturn(1);
+        PlayerInteractEvent guestEv = new PlayerInteractEvent(guest, Action.RIGHT_CLICK_BLOCK, bucket, obsidian, org.bukkit.block.BlockFace.UP, EquipmentSlot.HAND);
+        listener.onObsidianScoop(guestEv);
+        verify(obsidian, never()).setType(Material.AIR);
+
+        // Island owner converts obsidian -> air + lava bucket
+        Player owner = mock(Player.class);
+        PlayerInventory inv = mock(PlayerInventory.class);
+        when(owner.getUniqueId()).thenReturn(ownerId);
+        when(owner.getInventory()).thenReturn(inv);
+        PlayerInteractEvent ownerEv = new PlayerInteractEvent(owner, Action.RIGHT_CLICK_BLOCK, bucket, obsidian, org.bukkit.block.BlockFace.UP, EquipmentSlot.HAND);
+        listener.onObsidianScoop(ownerEv);
+        verify(obsidian).setType(Material.AIR);
+        verify(inv).setItemInMainHand(same(mockLavaBucket));
+        verify(owner).playSound(eq(loc), eq(ClassicMechanicsListener.LAVA_FILL_SOUND), eq(1.0f), eq(1.0f));
+    }
+
+    @Test
+    void blueprintUiIntegrationMountsMenusAndRegistersActionsOnSharedUiHost(@TempDir Path tempDir) {
+        UiMountService mount = mock(UiMountService.class);
+        when(mount.mountMenus(anyString(), any(), any(), any(), anyCollection(), any())).thenReturn(() -> {});
+        when(mount.registerDataSource(anyString(), any())).thenReturn(() -> {});
+        when(mount.registerAction(anyString(), any())).thenReturn(() -> {});
+        when(mount.openMenu(eq("blueprint-manager"), any(), anyMap(), anyMap())).thenReturn(true);
+
+        ServiceRegistry services = ServiceRegistry.create();
+        services.register(UiMountService.class, mount, "as_ui", com.aether.extension.ServicePriority.NORMAL);
+
+        AetherSkyProvider api = mock(AetherSkyProvider.class);
+        when(api.services()).thenReturn(services);
+
+        AddonContext ctx = mock(AddonContext.class);
+        when(ctx.api()).thenReturn(api);
+        when(ctx.description()).thenReturn(new AddonDescription("as_skyblock", "AS-Skyblock", "1.0.0", "1.0",
+                ClassicSkyblockAddon.class.getName(), List.of(), List.of(), List.of("AetherSky")));
+        when(ctx.dataFolder()).thenReturn(tempDir);
+
+        ClassicSkyblockAddon addon = mock(ClassicSkyblockAddon.class);
+        SkyblockBlueprintUiIntegration integration = SkyblockBlueprintUiIntegration.tryRegister(ctx, addon);
+        assertNotNull(integration);
+
+        verify(mount).mountMenus(eq("as_skyblock"), eq(tempDir.resolve("menus")), any(), any(),
+                eq(List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")), any());
+        verify(mount).registerDataSource(eq("skyblock:bundles"), any());
+        verify(mount, times(32)).registerAction(startsWith("skyblock:"), any());
+
+        Player admin = mock(Player.class);
+        when(admin.hasPermission("aethersky.admin")).thenReturn(true);
+        assertTrue(integration.openList(admin));
+        verify(mount).openMenu(eq("blueprint-manager"), eq(admin), anyMap(), anyMap());
     }
 }

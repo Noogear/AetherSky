@@ -1,8 +1,10 @@
 package com.aether.sky.api.sync;
 
+import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -21,7 +23,6 @@ public interface ClusterSyncBus {
         TEMPLATE_UPDATED,
         PLAYER_EVACUATED,
         COOLDOWN_UPDATED,
-        TEAM_CHAT,
         INVITE_SENT,
         PLAYER_PRESENCE
     }
@@ -36,6 +37,19 @@ public interface ClusterSyncBus {
     ) {
     }
 
+    record CustomSyncMessage(
+            NamespacedKey channel,
+            @Nullable UUID islandId,
+            @Nullable UUID targetPlayerId,
+            String sourceNode,
+            @Nullable String payload
+    ) {
+        public CustomSyncMessage {
+            Objects.requireNonNull(channel, "channel");
+            sourceNode = sourceNode != null ? sourceNode : "unknown";
+        }
+    }
+
     String nodeId();
 
     boolean isDistributed();
@@ -43,6 +57,28 @@ public interface ClusterSyncBus {
     CompletableFuture<Void> publish(SyncMessage message);
 
     AutoCloseable subscribe(Consumer<SyncMessage> listener);
+
+    /**
+     * Publishes an open addon-defined cluster message under {@code channel} (e.g. {@code as_chat:team}
+     * or {@code as_level:updated}).
+     */
+    default CompletableFuture<Void> publishCustom(
+            NamespacedKey channel,
+            @Nullable UUID islandId,
+            @Nullable UUID targetPlayerId,
+            @Nullable String payload
+    ) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    /**
+     * Subscribes to custom cluster messages matching {@code channel}, returning an {@link AutoCloseable}
+     * handle for clean addon teardown.
+     */
+    default AutoCloseable subscribeCustom(NamespacedKey channel, Consumer<CustomSyncMessage> listener) {
+        return () -> {
+        };
+    }
 
     /**
      * Attempts to acquire a short-lived distributed lease lock across cluster nodes.
@@ -77,10 +113,6 @@ public interface ClusterSyncBus {
 
     default CompletableFuture<Void> publishPlayerEvacuate(UUID islandId, UUID playerId) {
         return publish(new SyncMessage(SyncAction.PLAYER_EVACUATED, islandId, null, playerId, nodeId(), null));
-    }
-
-    default CompletableFuture<Void> publishTeamChat(UUID islandId, UUID senderId, String formattedPayload) {
-        return publish(new SyncMessage(SyncAction.TEAM_CHAT, islandId, null, senderId, nodeId(), formattedPayload));
     }
 
     default CompletableFuture<Void> publishInvite(UUID islandId, UUID targetPlayerId, String inviterName) {

@@ -1,0 +1,7 @@
+id: as_limits
+name: AS-Limits
+version: "${version}"
+apiVersion: "1.0"
+main: com.aether.sky.addon.limits.LimitsAddon
+authors:
+  - AetherSky

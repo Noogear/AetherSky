@@ -6,11 +6,13 @@ import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.core.grid.GridMath;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.bukkit.Location;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -79,6 +81,9 @@ public final class SpatialIslandIndex implements SpatialIndex {
     private final Map<String, WorldGrid> worlds = new ConcurrentHashMap<>();
     private final Map<UUID, IslandImpl> byId = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> byMember = new ConcurrentHashMap<>();
+    private final Set<UUID> activeIslandIds = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<UUID>> playersByIsland = new ConcurrentHashMap<>();
 
     @Override
     public void registerWorldAlias(String primaryWorld, String aliasWorld) {
@@ -91,14 +96,33 @@ public final class SpatialIslandIndex implements SpatialIndex {
 
     public void index(IslandImpl island) {
         byId.put(island.id(), island);
+        syncActiveStatus(island);
         worlds.computeIfAbsent(island.geometry().primaryWorld(), w -> new WorldGrid(island.geometry().spacing()))
                 .put(island);
         indexMember(island.owner(), island.id());
         island.membership().members().forEach(m -> indexMember(m.playerId(), island.id()));
     }
 
+    public void syncActiveStatus(IslandImpl island) {
+        if (island == null) {
+            return;
+        }
+        if (island.identity().status() == IslandStatus.ACTIVE) {
+            activeIslandIds.add(island.id());
+        } else {
+            activeIslandIds.remove(island.id());
+        }
+    }
+
     public void unindex(IslandImpl island) {
         byId.remove(island.id());
+        activeIslandIds.remove(island.id());
+        Set<UUID> occupants = playersByIsland.remove(island.id());
+        if (occupants != null) {
+            for (UUID pid : occupants) {
+                playerCurrentIsland.remove(pid, island.id());
+            }
+        }
         WorldGrid grid = worlds.get(island.geometry().primaryWorld());
         if (grid != null) {
             grid.remove(island);
@@ -208,5 +232,74 @@ public final class SpatialIslandIndex implements SpatialIndex {
                 .filter(i -> i.identity().status() == IslandStatus.ACTIVE)
                 .<Island>map(i -> i)
                 .toList();
+    }
+
+    @Override
+    public int activeIslandCount() {
+        return activeIslandIds.size();
+    }
+
+    @Override
+    public Optional<Island> getCurrentIslandOf(UUID playerId) {
+        if (playerId == null) {
+            return Optional.empty();
+        }
+        UUID islandId = playerCurrentIsland.get(playerId);
+        if (islandId == null) {
+            return Optional.empty();
+        }
+        IslandImpl island = byId.get(islandId);
+        return (island != null && island.identity().status() == IslandStatus.ACTIVE)
+                ? Optional.of(island)
+                : Optional.empty();
+    }
+
+    @Override
+    public Set<UUID> getPlayersOnIsland(UUID islandId) {
+        if (islandId == null) {
+            return Set.of();
+        }
+        Set<UUID> set = playersByIsland.get(islandId);
+        return set != null ? Collections.unmodifiableSet(set) : Set.of();
+    }
+
+    @Override
+    public int countVisitorsOnIsland(Island island) {
+        if (island == null) {
+            return 0;
+        }
+        Set<UUID> occupants = playersByIsland.get(island.id());
+        if (occupants == null || occupants.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (UUID pid : occupants) {
+            if (!island.membership().isTrusted(pid)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public void updatePlayerPresence(UUID playerId, @Nullable UUID islandId) {
+        if (playerId == null) {
+            return;
+        }
+        UUID prev = islandId != null
+                ? playerCurrentIsland.put(playerId, islandId)
+                : playerCurrentIsland.remove(playerId);
+        if (Objects.equals(prev, islandId)) {
+            return;
+        }
+        if (prev != null) {
+            playersByIsland.computeIfPresent(prev, (id, set) -> {
+                set.remove(playerId);
+                return set.isEmpty() ? null : set;
+            });
+        }
+        if (islandId != null) {
+            playersByIsland.computeIfAbsent(islandId, id -> ConcurrentHashMap.newKeySet()).add(playerId);
+        }
     }
 }

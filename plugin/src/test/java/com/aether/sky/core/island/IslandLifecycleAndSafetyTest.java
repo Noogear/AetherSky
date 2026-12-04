@@ -1,30 +1,52 @@
 package com.aether.sky.core.island;
 
+import com.aether.extension.OperationResult;
+import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
+import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandCreateRequest;
+import com.aether.sky.api.island.IslandResetRequest;
+import com.aether.sky.api.island.SkyErrorCodes;
+import com.aether.sky.api.player.PlayerDataService;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
+import com.aether.sky.api.event.IslandOperationFailedEvent;
+import com.aether.sky.api.event.IslandPreCreateEvent;
+import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
+import com.aether.sky.api.event.IslandPreResetEvent;
+import com.aether.sky.api.island.IslandLifecycleService;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
 import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +54,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,9 +85,75 @@ class IslandLifecycleAndSafetyTest {
         return templates;
     }
 
-    private static CoreConfig.EconomySection paidEconomyConfig(double expandPerBlock, double resetCost) {
-        return new CoreConfig.EconomySection(true, CoreConfig.ChargeTarget.ACTOR, 0.0, resetCost, 0.0, expandPerBlock, 0.0, 0.0,
-                "aethersky.economy.bypass", "$");
+    private static Listener mockChargeRollbackHook(EconomyService eco, double expandPerBlock, double resetCost) {
+        return new Listener() {
+            private static final String RECEIPT_KEY = "test:receipt";
+            record Receipt(UUID payer, double amount) {}
+
+            @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+            public void onPreRadius(IslandPreRadiusChangeEvent event) {
+                int delta = event.newRadius() - event.oldRadius();
+                if (delta > 0 && expandPerBlock > 0.0) {
+                    double fee = delta * expandPerBlock;
+                    if (!eco.has(event.island().owner(), fee) || !eco.withdraw(event.island().owner(), fee)) {
+                        event.cancel("test-eco", SkyErrorCodes.INSUFFICIENT_FUNDS);
+                        return;
+                    }
+                    event.putAttribute(RECEIPT_KEY, new Receipt(event.island().owner(), fee));
+                }
+            }
+
+            @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+            public void onPreReset(IslandPreResetEvent event) {
+                if (resetCost > 0.0) {
+                    UUID payer = event.actor() != null ? event.actor().getUniqueId() : event.island().owner();
+                    if (!eco.has(payer, resetCost) || !eco.withdraw(payer, resetCost)) {
+                        event.cancel("test-eco", SkyErrorCodes.INSUFFICIENT_FUNDS);
+                        return;
+                    }
+                    event.putAttribute(RECEIPT_KEY, new Receipt(payer, resetCost));
+                }
+            }
+
+            @EventHandler(priority = EventPriority.MONITOR)
+            public void onFailed(IslandOperationFailedEvent event) {
+                event.attribute(RECEIPT_KEY, Receipt.class).ifPresent(r -> eco.deposit(r.payer(), r.amount()));
+            }
+        };
+    }
+
+    /**
+     * Real Bukkit {@code @EventHandler} dispatcher ordered by {@link EventPriority} for headless unit tests.
+     */
+    private static PluginManager createEventDispatcher(Listener... listeners) {
+        record HandlerEntry(Listener listener, Method method, EventPriority priority, boolean ignoreCancelled, Class<?> eventType) {}
+        List<HandlerEntry> handlers = new ArrayList<>();
+        for (Listener listener : listeners) {
+            for (Method m : listener.getClass().getMethods()) {
+                EventHandler ann = m.getAnnotation(EventHandler.class);
+                if (ann != null && m.getParameterCount() == 1 && Event.class.isAssignableFrom(m.getParameterTypes()[0])) {
+                    m.setAccessible(true);
+                    handlers.add(new HandlerEntry(listener, m, ann.priority(), ann.ignoreCancelled(), m.getParameterTypes()[0]));
+                }
+            }
+        }
+        handlers.sort(Comparator.comparingInt(h -> h.priority().getSlot()));
+
+        PluginManager pm = mock(PluginManager.class);
+        doAnswer(inv -> {
+            Event ev = inv.getArgument(0);
+            for (HandlerEntry h : handlers) {
+                if (!h.eventType().isInstance(ev)) {
+                    continue;
+                }
+                if (h.ignoreCancelled() && ev instanceof Cancellable c && c.isCancelled()) {
+                    continue;
+                }
+                h.method().invoke(h.listener(), ev);
+            }
+            return null;
+        }).when(pm).callEvent(any(Event.class));
+        return pm;
     }
 
     @Test
@@ -103,10 +190,12 @@ class IslandLifecycleAndSafetyTest {
         when(world.getMaxHeight()).thenReturn(320);
 
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 1
-        );
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), new AetherScheduler(plugin),
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 1, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
@@ -114,17 +203,19 @@ class IslandLifecycleAndSafetyTest {
             // Fail 3 times (> maxConcurrentCreations = 1) to verify semaphore permits are never leaked.
             for (int i = 0; i < 3; i++) {
                 UUID owner = UUID.randomUUID();
-                CompletableFuture<Island> failed = mgr.createIsland(owner, gm, null);
-                assertThrows(CompletionException.class, failed::join);
+                OperationResult<Island> failed = lifecycle.createIsland(IslandCreateRequest.of(owner, gm, null)).join();
+                assertTrue(failed.isFailure());
                 assertTrue(spatial.getIslandByMember(owner, "classic").isEmpty());
             }
 
             // Now allow insert to succeed; if permit leaked, this would hang indefinitely.
             shouldFailInsert.set(false);
             UUID successOwner = UUID.randomUUID();
-            Island created = mgr.createIsland(successOwner, gm, null).get(3, TimeUnit.SECONDS);
-            assertNotNull(created);
-            assertEquals(successOwner, created.owner());
+            OperationResult<Island> created = lifecycle.createIsland(IslandCreateRequest.of(successOwner, gm, null))
+                    .get(3, TimeUnit.SECONDS);
+            assertTrue(created.success());
+            assertNotNull(created.value());
+            assertEquals(successOwner, created.value().owner());
         }
     }
 
@@ -152,16 +243,34 @@ class IslandLifecycleAndSafetyTest {
 
         World world = mock(World.class);
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 2
-        );
+        AetherScheduler scheduler = new AetherScheduler(plugin);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), scheduler,
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+        Listener preCreateGate = new Listener() {
+            @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+            public void onPreCreate(IslandPreCreateEvent event) {
+                if (!event.adminBypass() && "vip.schem".equals(event.schematicName())) {
+                    event.cancel("test-gate", SkyErrorCodes.BLUEPRINT_NOT_FOUND);
+                }
+            }
+        };
 
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher(preCreateGate);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
-            CompletableFuture<Island> f = mgr.createIsland(UUID.randomUUID(), gm, "vip.schem");
-            CompletionException ex = assertThrows(CompletionException.class, f::join);
-            assertTrue(ex.getCause().getMessage().contains("BLUEPRINT_NOT_FOUND:"));
+
+            OperationResult<Island> res = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), gm, "vip.schem")).join();
+            assertTrue(res.isFailure());
+            assertEquals(SkyErrorCodes.BLUEPRINT_NOT_FOUND, res.errorCode());
+            assertEquals("test-gate", res.deniedBySource());
         }
     }
 
@@ -196,56 +305,39 @@ class IslandLifecycleAndSafetyTest {
 
         AtomicReference<Double> balance = new AtomicReference<>(1000.0);
         EconomyService eco = new EconomyService() {
-            @Override
-            public boolean isAvailable() {
-                return true;
-            }
-
-            @Override
-            public double balance(UUID playerId) {
-                return balance.get();
-            }
-
-            @Override
-            public boolean has(UUID playerId, double amount) {
-                return balance.get() >= amount;
-            }
-
-            @Override
-            public boolean withdraw(UUID playerId, double amount) {
-                balance.updateAndGet(b -> b - amount);
-                return true;
-            }
-
-            @Override
-            public boolean deposit(UUID playerId, double amount) {
-                balance.updateAndGet(b -> b + amount);
-                return true;
-            }
-
-            @Override
-            public String format(double amount) {
-                return "$" + amount;
-            }
+            @Override public boolean isAvailable() { return true; }
+            @Override public double balance(UUID playerId) { return balance.get(); }
+            @Override public boolean has(UUID playerId, double amount) { return balance.get() >= amount; }
+            @Override public boolean withdraw(UUID playerId, double amount) { balance.updateAndGet(b -> b - amount); return true; }
+            @Override public boolean deposit(UUID playerId, double amount) { balance.updateAndGet(b -> b + amount); return true; }
+            @Override public String format(double amount) { return "$" + amount; }
         };
 
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 2
-        );
-        mgr.setEconomyConfig(() -> paidEconomyConfig(10.0, 0.0));
-        mgr.setEconomySupplier(() -> eco);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), new AetherScheduler(plugin),
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+        Listener ecoBridge = mockChargeRollbackHook(eco, 10.0, 0.0);
 
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher(ecoBridge);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
-            Island island = mgr.createIsland(UUID.randomUUID(), gm, null).join();
+
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), gm, null)).join().value();
+            assertNotNull(island);
             assertEquals(64, island.geometry().protectionRadius());
 
-            CompletableFuture<Void> expand = mgr.setProtectionRadius(island, 74);
+            CompletableFuture<Void> expand = geometry.setProtectionRadius(island, 74);
             assertThrows(CompletionException.class, expand::join);
             assertEquals(64, island.geometry().protectionRadius(), "Radius must roll back on DB failure");
-            assertEquals(1000.0, balance.get(), 0.001, "Economy must refund on DB failure");
+            assertEquals(1000.0, balance.get(), 0.001, "Economy must refund via IslandOperationFailedEvent on DB failure");
         }
     }
 
@@ -294,14 +386,12 @@ class IslandLifecycleAndSafetyTest {
         when(worldManager.worldForGameMode("classic", World.Environment.NETHER)).thenReturn(Optional.of("skyblock_world_nether"));
 
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 2, new NoOpClusterSyncBus("test"),
-                () -> CoreConfig.IslandDefaultsSection.DEFAULTS,
-                () -> CoreConfig.PlayerLifecycleSection.DEFAULTS,
-                () -> new CoreConfig.CoopSection("roles/coop", 60, 1440, true, false, false, 10, true, false, 30),
-                null, worldManager, null
-        );
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), new AetherScheduler(plugin),
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, worldManager, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
 
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(overworld);
@@ -311,8 +401,9 @@ class IslandLifecycleAndSafetyTest {
             when(engine.paste(eq(netherSchem), eq(nether), anyInt(), anyInt(), anyInt(), any()))
                     .thenReturn(CompletableFuture.failedFuture(new RuntimeException("Sync nether paste error")));
 
-            Island island = mgr.createIsland(UUID.randomUUID(), gm, null).join();
-            CompletableFuture<Void> netherPaste = mgr.ensureDimensionPasted(island, World.Environment.NETHER);
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), gm, null)).join().value();
+            assertNotNull(island);
+            CompletableFuture<Void> netherPaste = geometry.ensureDimensionPasted(island, World.Environment.NETHER);
             CompletionException ex = assertThrows(CompletionException.class, netherPaste::join);
             assertFalse(ex.getCause() instanceof IllegalStateException && String.valueOf(ex.getCause().getMessage()).contains("Recursive"));
         }
@@ -378,28 +469,59 @@ class IslandLifecycleAndSafetyTest {
         };
 
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 2
-        );
-        mgr.setEconomyConfig(() -> paidEconomyConfig(0.0, 100.0));
-        mgr.setEconomySupplier(() -> eco);
+        AetherScheduler scheduler = new AetherScheduler(plugin);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), scheduler,
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+        AddonManager addonMgr = mock(AddonManager.class);
+        when(addonMgr.getGameMode("classic")).thenReturn(Optional.of(gm));
+        Listener resetBridgeHook = new Listener() {
+            @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+            public void onPreReset(IslandPreResetEvent event) {
+                if ("missing_bundle".equals(event.schematicName())) {
+                    event.cancel("test-bp-bridge", SkyErrorCodes.BLUEPRINT_NOT_FOUND);
+                } else if ("broken".equals(event.schematicName())) {
+                    event.setSchematicPath(brokenSchem);
+                    event.putAttribute(IslandLifecycleService.ATTR_FALLBACK_SCHEMATIC, defaultSchem);
+                }
+            }
+        };
+        Listener ecoBridge = mockChargeRollbackHook(eco, 0.0, 100.0);
 
         Player actor = mock(Player.class);
         UUID ownerId = UUID.randomUUID();
         when(actor.getUniqueId()).thenReturn(ownerId);
+        when(actor.getScheduler()).thenReturn(mock(io.papermc.paper.threadedregions.scheduler.EntityScheduler.class));
 
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher(resetBridgeHook, ecoBridge);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
-            Island island = mgr.createIsland(ownerId, gm, null).join();
+            bukkit.when(() -> Bukkit.getOnlinePlayers()).thenReturn(List.of());
+
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(ownerId, gm, null)).join().value();
+            assertNotNull(island);
 
             // 1. Unknown bundle fails BEFORE clearRegion or charge
-            assertThrows(CompletionException.class, mgr.resetIsland(island, actor, "missing_bundle")::join);
+            OperationResult<Void> missingRes = lifecycle.resetIsland(
+                    IslandResetRequest.of(island, actor, "missing_bundle")).join();
+            assertTrue(missingRes.isFailure());
+            assertEquals(SkyErrorCodes.BLUEPRINT_NOT_FOUND, missingRes.errorCode());
+            assertEquals("test-bp-bridge", missingRes.deniedBySource());
             assertEquals(500.0, balance.get(), 0.001);
             verify(engine, never()).clearRegion(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
 
-            // 2. Paste failure after clear refunds economy and pastes fallback (defaultSchem)
-            assertThrows(CompletionException.class, mgr.resetIsland(island, actor, "broken")::join);
+            // 2. Paste failure after clear refunds economy via IslandOperationFailedEvent and pastes fallback
+            OperationResult<Void> brokenRes = lifecycle.resetIsland(
+                    IslandResetRequest.of(island, actor, "broken")).join();
+            assertTrue(brokenRes.isFailure());
+            assertEquals(SkyErrorCodes.PASTE_FAILED, brokenRes.errorCode());
             assertEquals(500.0, balance.get(), 0.001, "Reset fee must be refunded on paste failure");
             verify(engine, times(1)).clearRegion(any(), anyInt(), anyInt(), anyInt(), anyInt(), any());
             // Once during createIsland, once as fallback recovery during failed reset
@@ -427,7 +549,7 @@ class IslandLifecycleAndSafetyTest {
         GameModeAddon gm = mock(GameModeAddon.class);
         when(gm.gameModeId()).thenReturn("classic");
         when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
-        when(gm.supportsBlueprints()).thenReturn(false);
+        when(gm.supportsBlueprints()).thenReturn(true);
         when(gm.blueprintBundles()).thenReturn(Map.of("vip", vip));
         when(gm.blueprintBundle("vip")).thenReturn(Optional.of(vip));
         when(gm.islandSpacing()).thenReturn(512);
@@ -436,8 +558,6 @@ class IslandLifecycleAndSafetyTest {
         when(gm.maxProtectionRadius()).thenReturn(200);
         when(gm.defaultIslandY()).thenReturn(100);
 
-        // Enable blueprints so bundle resolution & permission check run, with null schematic to avoid paste
-        when(gm.supportsBlueprints()).thenReturn(true);
         Path schemDir = tempDir.resolve("schematics");
         Files.createDirectories(schemDir);
         Path vipSchem = Files.writeString(schemDir.resolve("vip.schem"), "ok");
@@ -452,27 +572,43 @@ class IslandLifecycleAndSafetyTest {
                 .thenReturn(CompletableFuture.completedFuture(new PasteResult(1, 0, 1L)));
 
         Plugin plugin = mock(Plugin.class);
-        IslandManagerImpl mgr = new IslandManagerImpl(
-                plugin, spatial, reg, templates, storage, directExecutors(),
-                () -> engine, id -> gm, 2
-        );
+        AetherScheduler scheduler = new AetherScheduler(plugin);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), scheduler,
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+        Listener offlineBypassGate = new Listener() {
+            @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+            public void onPreCreate(IslandPreCreateEvent event) {
+                if (!event.adminBypass() && "vip".equals(event.schematicName()) && Bukkit.getPlayer(event.ownerId()) == null) {
+                    event.cancel("test-bp-bridge", SkyErrorCodes.BLUEPRINT_NO_PERMISSION);
+                }
+            }
+        };
 
         UUID offlineOwner = UUID.randomUUID();
-        org.bukkit.Server server = mock(org.bukkit.Server.class);
-        org.bukkit.plugin.PluginManager pm = mock(org.bukkit.plugin.PluginManager.class);
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher(offlineBypassGate);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getServer).thenReturn(server);
             bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
             bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
             bukkit.when(() -> Bukkit.getPlayer(offlineOwner)).thenReturn(null);
 
-            CompletionException denied = assertThrows(CompletionException.class,
-                    mgr.createIsland(offlineOwner, gm, "vip")::join);
-            assertTrue(denied.getCause().getMessage().contains("BLUEPRINT_NO_PERMISSION:"));
+            OperationResult<Island> denied = lifecycle.createIsland(
+                    IslandCreateRequest.of(offlineOwner, gm, "vip")).join();
+            assertTrue(denied.isFailure());
+            assertEquals(SkyErrorCodes.BLUEPRINT_NO_PERMISSION, denied.errorCode());
+            assertEquals("test-bp-bridge", denied.deniedBySource());
 
-            Island adminCreated = mgr.createIsland(offlineOwner, gm, "vip", true).join();
-            assertNotNull(adminCreated);
-            assertEquals(offlineOwner, adminCreated.owner());
+            OperationResult<Island> adminCreated = lifecycle.createIsland(
+                    IslandCreateRequest.admin(offlineOwner, gm, "vip")).join();
+            assertTrue(adminCreated.success());
+            assertNotNull(adminCreated.value());
+            assertEquals(offlineOwner, adminCreated.value().owner());
         }
     }
 }

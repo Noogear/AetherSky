@@ -11,16 +11,16 @@ import java.sql.Statement;
 import java.util.List;
 
 /**
- * AetherSky versioned DDL migrations (v1-v5) executed via {@link SchemaMigrator} in {@code aether-database}.
+ * Clean-Slate v1 AetherSky Core DDL schema executed under namespace {@code "core"} via
+ * {@link SchemaMigrator#migrate(AetherDatabase, String, List)} in {@code aether-database}.
  */
 final class SkySchemaMigrations {
 
+    static final String CORE_NAMESPACE = "core";
+    static final int CURRENT_VERSION = 1;
+
     static final List<SchemaMigration> ALL = List.of(
-            step(1, SkySchemaMigrations::applyV1),
-            step(2, SkySchemaMigrations::applyV2),
-            step(3, SkySchemaMigrations::applyV3),
-            step(4, SkySchemaMigrations::applyV4),
-            step(5, SkySchemaMigrations::applyV5)
+            step(CURRENT_VERSION, SkySchemaMigrations::applyV1)
     );
 
     @FunctionalInterface
@@ -41,7 +41,7 @@ final class SkySchemaMigrations {
     }
 
     static int migrate(AetherDatabase database) throws SQLException {
-        return SchemaMigrator.migrate(database, ALL);
+        return SchemaMigrator.migrate(database, CORE_NAMESPACE, ALL);
     }
 
     private static void applyV1(Connection conn, SqlDialect dialect, String p) throws SQLException {
@@ -49,8 +49,11 @@ final class SkySchemaMigrations {
         String blob = dialect.blobType();
         String text = dialect.textType();
         String bigint = dialect.bigIntType();
+        String dbl = dialect.doubleType();
+        String flt = dialect.floatType();
 
         try (Statement st = conn.createStatement()) {
+            // 1. Permission / setting bitset registry
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "permission_registry ("
                     + "id INT NOT NULL, "
                     + "kind VARCHAR(16) NOT NULL, "
@@ -58,6 +61,18 @@ final class SkySchemaMigrations {
                     + "PRIMARY KEY (kind, key_str)"
                     + ")");
 
+            // 2. Permission templates
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "permission_templates ("
+                    + "id " + uuid + " PRIMARY KEY, "
+                    + "template_key VARCHAR(128) NOT NULL, "
+                    + "display_name VARCHAR(128) NOT NULL, "
+                    + "scope VARCHAR(16) NOT NULL, "
+                    + "source VARCHAR(32) NOT NULL, "
+                    + "owner_uuid " + uuid + " NULL, "
+                    + "entries_bits " + blob + " NOT NULL"
+                    + ")");
+
+            // 3. Spiral grid allocation state & recycled slots
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "grid_state ("
                     + "game_mode VARCHAR(64) PRIMARY KEY, "
                     + "next_spiral_index " + bigint + " NOT NULL"
@@ -69,16 +84,7 @@ final class SkySchemaMigrations {
                     + "PRIMARY KEY (game_mode, spiral_index)"
                     + ")");
 
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "permission_templates ("
-                    + "id " + uuid + " PRIMARY KEY, "
-                    + "template_key VARCHAR(128) NOT NULL, "
-                    + "display_name VARCHAR(128) NOT NULL, "
-                    + "scope VARCHAR(16) NOT NULL, "
-                    + "source VARCHAR(32) NOT NULL, "
-                    + "owner_uuid " + uuid + " NULL, "
-                    + "entries_bits " + blob + " NOT NULL"
-                    + ")");
-
+            // 4. Core islands table (complete Clean-Slate definition, no legacy ALTER chains)
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "islands ("
                     + "id " + uuid + " PRIMARY KEY, "
                     + "game_mode VARCHAR(64) NOT NULL, "
@@ -100,12 +106,16 @@ final class SkySchemaMigrations {
                     + "guest_bits " + blob + " NOT NULL, "
                     + "setting_template_id " + uuid + " NULL, "
                     + "setting_bits " + blob + " NOT NULL, "
-                    + "dirty_chunks_blob " + blob + " NOT NULL"
+                    + "dirty_chunks_blob " + blob + " NOT NULL, "
+                    + "name VARCHAR(64) NULL, "
+                    + "description VARCHAR(256) NULL, "
+                    + "last_active_at " + bigint + " NULL, "
+                    + "deleted_at " + bigint + " NULL"
                     + ")");
-
             st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "islands_grid ON " + p + "islands (primary_world, grid_x, grid_z)");
             st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "islands_owner ON " + p + "islands (owner_uuid)");
 
+            // 5. Island roles, members, bans, normalized coops, and namespaced island meta
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_roles ("
                     + "id " + uuid + " PRIMARY KEY, "
                     + "island_id " + uuid + " NOT NULL, "
@@ -133,36 +143,61 @@ final class SkySchemaMigrations {
                     + "PRIMARY KEY (island_id, player_uuid)"
                     + ")");
 
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_coops ("
+                    + "island_id " + uuid + " NOT NULL, "
+                    + "player_uuid " + uuid + " NOT NULL, "
+                    + "granted_by " + uuid + " NOT NULL, "
+                    + "template_id " + uuid + " NULL, "
+                    + "granted_at " + bigint + " NOT NULL, "
+                    + "expires_at " + bigint + " NULL, "
+                    + "revoke_owner_offline INT NOT NULL, "
+                    + "revoke_team_offline INT NOT NULL, "
+                    + "revoke_coop_offline INT NOT NULL, "
+                    + "PRIMARY KEY (island_id, player_uuid)"
+                    + ")");
+            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "coops_player ON " + p + "island_coops (player_uuid)");
+            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "coops_expires ON " + p + "island_coops (expires_at)");
+
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_meta ("
                     + "island_id " + uuid + " NOT NULL, "
                     + "meta_key VARCHAR(128) NOT NULL, "
                     + "payload " + text + " NOT NULL, "
                     + "PRIMARY KEY (island_id, meta_key)"
                     + ")");
-        }
-    }
 
-    private static void applyV2(Connection conn, SqlDialect dialect, String p) throws SQLException {
-        String uuid = dialect.uuidType();
-        String bigint = dialect.bigIntType();
-        try (Statement st = conn.createStatement()) {
+            // 6. Slim players identity/locale table + open player_meta KV store
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "players ("
+                    + "player_uuid " + uuid + " PRIMARY KEY, "
+                    + "last_name VARCHAR(32) NOT NULL, "
+                    + "locale VARCHAR(16) NULL, "
+                    + "last_seen " + bigint + " NOT NULL"
+                    + ")");
+            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "players_name ON " + p + "players (last_name)");
+
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "player_meta ("
+                    + "owner_id VARCHAR(64) NOT NULL, "
+                    + "meta_key VARCHAR(128) NOT NULL, "
+                    + "payload " + text + " NOT NULL, "
+                    + "PRIMARY KEY (owner_id, meta_key)"
+                    + ")");
+
+            // 7. Open audit log (NamespacedKey action) & safety/lifecycle queues
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_audit_log ("
+                    + "id " + bigint + " PRIMARY KEY, "
+                    + "island_id " + uuid + " NOT NULL, "
+                    + "action VARCHAR(128) NOT NULL, "
+                    + "actor_uuid " + uuid + " NULL, "
+                    + "target_uuid " + uuid + " NULL, "
+                    + "detail " + text + " NOT NULL, "
+                    + "created_at " + bigint + " NOT NULL"
+                    + ")");
+            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "audit_island_time ON " + p + "island_audit_log (island_id, created_at)");
+
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "pending_player_actions ("
                     + "player_uuid " + uuid + " PRIMARY KEY, "
                     + "action VARCHAR(32) NOT NULL, "
                     + "island_id " + uuid + " NULL, "
                     + "created_at " + bigint + " NOT NULL"
-                    + ")");
-        }
-    }
-
-    private static void applyV3(Connection conn, SqlDialect dialect, String p) throws SQLException {
-        String uuid = dialect.uuidType();
-        String text = dialect.textType();
-        String bigint = dialect.bigIntType();
-        try (Statement st = conn.createStatement()) {
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "system_meta ("
-                    + "meta_key VARCHAR(128) PRIMARY KEY, "
-                    + "payload " + text + " NOT NULL"
                     + ")");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "pending_player_clears ("
@@ -173,58 +208,6 @@ final class SkySchemaMigrations {
                     + "clear_effects INT NOT NULL, "
                     + "clear_health INT NOT NULL, "
                     + "clear_hunger INT NOT NULL, "
-                    + "created_at " + bigint + " NOT NULL"
-                    + ")");
-        }
-    }
-
-    private static void applyV4(Connection conn, SqlDialect dialect, String p) throws SQLException {
-        String uuid = dialect.uuidType();
-        String bigint = dialect.bigIntType();
-        String dbl = dialect.doubleType();
-        String flt = dialect.floatType();
-        String islandsTbl = p + "islands";
-
-        addColumnIfMissing(conn, islandsTbl, "name", "VARCHAR(64) NULL");
-        addColumnIfMissing(conn, islandsTbl, "description", "VARCHAR(256) NULL");
-        addColumnIfMissing(conn, islandsTbl, "last_active_at", bigint + " NULL");
-        addColumnIfMissing(conn, islandsTbl, "deleted_at", bigint + " NULL");
-
-        try (Statement st = conn.createStatement()) {
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "players ("
-                    + "player_uuid " + uuid + " PRIMARY KEY, "
-                    + "last_name VARCHAR(32) NOT NULL, "
-                    + "border_color VARCHAR(16) NOT NULL, "
-                    + "border_enabled INT NOT NULL, "
-                    + "fly_enabled INT NOT NULL, "
-                    + "ui_mode VARCHAR(16) NOT NULL, "
-                    + "locale VARCHAR(16) NULL, "
-                    + "reset_count INT NOT NULL, "
-                    + "last_seen " + bigint + " NOT NULL"
-                    + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "players_name ON " + p + "players (last_name)");
-
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_warps ("
-                    + "island_id " + uuid + " NOT NULL, "
-                    + "warp_name VARCHAR(64) NOT NULL, "
-                    + "world_name VARCHAR(128) NOT NULL, "
-                    + "x " + dbl + " NOT NULL, "
-                    + "y " + dbl + " NOT NULL, "
-                    + "z " + dbl + " NOT NULL, "
-                    + "yaw " + flt + " NOT NULL, "
-                    + "pitch " + flt + " NOT NULL, "
-                    + "is_public INT NOT NULL, "
-                    + "created_at " + bigint + " NOT NULL, "
-                    + "PRIMARY KEY (island_id, warp_name)"
-                    + ")");
-
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "cluster_sync_log ("
-                    + "seq_id " + bigint + " PRIMARY KEY, "
-                    + "action VARCHAR(32) NOT NULL, "
-                    + "island_id " + uuid + " NULL, "
-                    + "template_id " + uuid + " NULL, "
-                    + "target_player_id " + uuid + " NULL, "
-                    + "source_node VARCHAR(64) NOT NULL, "
                     + "created_at " + bigint + " NOT NULL"
                     + ")");
 
@@ -238,28 +221,12 @@ final class SkySchemaMigrations {
                     + "pitch " + flt + " NOT NULL, "
                     + "created_at " + bigint + " NOT NULL"
                     + ")");
-        }
-    }
 
-    
-    private static void applyV5(Connection conn, SqlDialect dialect, String p) throws SQLException {
-        String uuid = dialect.uuidType();
-        String text = dialect.textType();
-        String bigint = dialect.bigIntType();
-
-        addColumnIfMissing(conn, p + "cluster_sync_log", "payload", text + " NULL");
-
-        try (Statement st = conn.createStatement()) {
-            st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_audit_log ("
-                    + "id " + bigint + " PRIMARY KEY, "
-                    + "island_id " + uuid + " NOT NULL, "
-                    + "action VARCHAR(32) NOT NULL, "
-                    + "actor_uuid " + uuid + " NULL, "
-                    + "target_uuid " + uuid + " NULL, "
-                    + "detail " + text + " NOT NULL, "
-                    + "created_at " + bigint + " NOT NULL"
+            // 8. System metadata, persistent cooldowns & open cluster sync / locks
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "system_meta ("
+                    + "meta_key VARCHAR(128) PRIMARY KEY, "
+                    + "payload " + text + " NOT NULL"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "audit_island_time ON " + p + "island_audit_log (island_id, created_at)");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "player_cooldowns ("
                     + "player_uuid " + uuid + " NOT NULL, "
@@ -268,19 +235,22 @@ final class SkySchemaMigrations {
                     + "PRIMARY KEY (player_uuid, cooldown_key)"
                     + ")");
 
+            st.execute("CREATE TABLE IF NOT EXISTS " + p + "cluster_sync_log ("
+                    + "seq_id " + bigint + " PRIMARY KEY, "
+                    + "channel VARCHAR(160) NOT NULL, "
+                    + "island_id " + uuid + " NULL, "
+                    + "template_id " + uuid + " NULL, "
+                    + "target_player_id " + uuid + " NULL, "
+                    + "source_node VARCHAR(64) NOT NULL, "
+                    + "created_at " + bigint + " NOT NULL, "
+                    + "payload " + text + " NULL"
+                    + ")");
+
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "cluster_locks ("
                     + "lock_key VARCHAR(128) PRIMARY KEY, "
                     + "owner_node VARCHAR(64) NOT NULL, "
                     + "expires_at " + bigint + " NOT NULL"
                     + ")");
-        }
-    }
-
-    private static void addColumnIfMissing(Connection conn, String tableName, String colName, String colDef) throws SQLException {
-        if (!SchemaMigrator.columnExists(conn, tableName, colName)) {
-            try (Statement st = conn.createStatement()) {
-                st.execute("ALTER TABLE " + tableName + " ADD COLUMN " + colName + " " + colDef);
-            }
         }
     }
 }

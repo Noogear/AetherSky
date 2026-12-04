@@ -1,6 +1,5 @@
 package com.aether.sky.core.config;
 
-import com.aether.common.format.NumberFormatConfig;
 import com.aether.database.DatabaseConfig;
 
 import com.aether.config.annotation.Comment;
@@ -10,11 +9,9 @@ import com.aether.config.annotation.Range;
 import com.aether.config.annotation.RequiresRestart;
 import com.aether.config.annotation.Version;
 import com.aether.config.paper.PaperCodecs;
-import com.aether.config.paper.ParticleSpec;
-import com.aether.config.paper.SoundSpec;
-import com.aether.hologram.HologramDisplayOptions;
+import com.aether.text.ParticleSpec;
+import com.aether.text.SoundSpec;
 import com.aether.sky.api.visual.BorderColor;
-import org.bukkit.Material;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -57,40 +54,21 @@ public record CoreConfig(
         @Comment({"Performance tuning for async I/O, creation queue, and write-behind batching."})
         PerformanceSection performance,
 
-        @Comment({"Basic per-island entity and high-frequency block caps (0 disables)."})
-        LimitsSection limits,
-
         @Comment({"SQL incremental cluster synchronization across Velocity/Bungee backend nodes."})
         ClusterSection cluster,
 
         @Comment({"Soft-delete retention and inactive island auto-purge settings."})
         MaintenanceSection maintenance,
 
-        @Comment({"Vault economy charges for island actions (0 disables charge)."})
-        EconomySection economy,
-
-        @Comment({"Blueprint & schematic paste/capture defaults, island bounds clipping, and preview settings."})
-        BlueprintSection blueprints,
-
-        @Comment({"Packet-based hologram and island NPC limits, view distances, and default guide NPC."})
-        VisualSection visuals,
-
-        @Comment({"Addon loading, bundled addon auto-extraction, and configuration diagnostic logging."})
+        @Comment({"Addon loading and configuration diagnostic logging."})
         AddonSection addons,
 
         @Comment({"Configurable audio and particle feedback for island lifecycle, teleportation, protection, and visual edits."})
-        FeedbackSection feedback,
-
-        @Comment({"UI dialog/chest presentation defaults and formatted number/currency rules."})
-        UiSection ui
+        FeedbackSection feedback
 ) {
 
     public FeedbackSection effectiveFeedback() {
         return feedback != null ? feedback : FeedbackSection.DEFAULTS;
-    }
-
-    public UiSection effectiveUi() {
-        return ui != null ? ui : UiSection.DEFAULTS;
     }
 
     public CommandSection effectiveCommands() {
@@ -101,16 +79,8 @@ public record CoreConfig(
         return hooks != null ? hooks : HooksSection.DEFAULTS;
     }
 
-    public EconomySection effectiveEconomy() {
-        return economy != null ? economy : EconomySection.DEFAULTS;
-    }
-
-    public BlueprintSection effectiveBlueprints() {
-        return blueprints != null ? blueprints : BlueprintSection.DEFAULTS;
-    }
-
-    public VisualSection effectiveVisuals() {
-        return visuals != null ? visuals : VisualSection.DEFAULTS;
+    public WorldEngineSection effectiveWorldEngine() {
+        return worldEngine != null ? worldEngine : WorldEngineSection.DEFAULTS;
     }
 
     public AddonSection effectiveAddons() {
@@ -122,11 +92,6 @@ public record CoreConfig(
         AUTO,
         FAWE_ONLY,
         NATIVE_FOLIA
-    }
-
-    public enum ChargeTarget {
-        ACTOR,
-        OWNER
     }
 
     @RequiresRestart("Core admin command label and aliases")
@@ -164,68 +129,17 @@ public record CoreConfig(
     }
 
     public record HooksSection(
-            @RequiresRestart("PlaceholderAPI expansion registration")
-            @Comment({"Register PlaceholderAPI expansion (%aethersky_*%) when PlaceholderAPI is installed."})
+            @Comment({"Register PlaceholderAPI expansion (%aethersky_*% and %rel_aethersky_*%) when PlaceholderAPI is installed."})
             @Default("true") boolean placeholderApiEnabled,
-            @RequiresRestart("WorldGuard custom flag registration")
-            @Comment({"Hook WorldGuard custom flag integration when WorldGuard is installed."})
-            @Default("true") boolean worldGuardEnabled,
-            @RequiresRestart("WorldGuard custom flag identifier")
-            @Comment({"Custom WorldGuard state flag name registered by AetherSky."})
-            @Default("aethersky-allow") String worldGuardFlagName,
-            @Comment({"Render island boundaries on BlueMap when BlueMap is installed."})
-            @Default("true") boolean blueMapEnabled,
-            @Comment({"Marker set display label used on BlueMap."})
-            @Default("AetherSky Islands") String blueMapMarkerSetLabel,
-            @Comment({"Render island boundaries on Dynmap when Dynmap is installed."})
-            @Default("true") boolean dynmapEnabled,
-            @Comment({"Marker set display label used on Dynmap."})
-            @Default("AetherSky Islands") String dynmapMarkerSetLabel,
-            @Comment({"Check Essentials/CMI AFK status for island activity and fly rules."})
-            @Default("true") boolean afkCheckEnabled,
-            @Comment({"Hook ItemsAdder/Oraxen/Nexo/CraftEngine custom block & furniture protection events."})
-            @Default("true") boolean customItemProtectionEnabled,
-            @Comment({"Hook Vault Economy provider when Vault is installed."})
-            @Default("true") boolean vaultEconomyEnabled,
-            @Comment({"Marker label format for named islands on BlueMap/Dynmap (placeholders: {island}, {owner})."})
-            @Default("{island} ({owner})") String mapMarkerLabelTemplate,
-            @Comment({"Marker label format for unnamed islands on BlueMap/Dynmap (placeholder: {owner})."})
-            @Default("{owner}'s Island") String mapMarkerUntitledTemplate
+            @Comment({"Resolve external PlaceholderAPI placeholders (%...% / <papi:...>) inside messages, menus, and holograms."})
+            @Default("true") boolean parseExternalPlaceholders,
+            @Comment({"Short-TTL outbound cache in milliseconds for %aethersky_*% placeholders queried frequently by scoreboards/TAB (0 disables)."})
+            @Range(min = 0, max = 30000, clamp = true)
+            @Default("500") long placeholderCacheTtlMs,
+            @Comment({"Hook CraftEngine/ItemsAdder/Oraxen/Nexo custom block & furniture protection events."})
+            @Default("true") boolean customItemProtectionEnabled
     ) {
-        public static final HooksSection DEFAULTS = new HooksSection(
-                true, true, "aethersky-allow",
-                true, "AetherSky Islands",
-                true, "AetherSky Islands",
-                true, true,
-                true, "{island} ({owner})", "{owner}'s Island"
-        );
-
-        public String effectiveMapMarkerLabel(@Nullable String islandName, String ownerName) {
-            String safeOwner = ownerName != null && !ownerName.isBlank() ? ownerName : "Unknown";
-            if (islandName != null && !islandName.isBlank()) {
-                String tpl = (mapMarkerLabelTemplate != null && !mapMarkerLabelTemplate.isBlank())
-                        ? mapMarkerLabelTemplate : "{island} ({owner})";
-                return tpl.replace("{island}", islandName.trim()).replace("{owner}", safeOwner);
-            }
-            String untitled = (mapMarkerUntitledTemplate != null && !mapMarkerUntitledTemplate.isBlank())
-                    ? mapMarkerUntitledTemplate : "{owner}'s Island";
-            return untitled.replace("{owner}", safeOwner);
-        }
-
-        public String effectiveWorldGuardFlagName() {
-            return worldGuardFlagName != null && !worldGuardFlagName.isBlank()
-                    ? worldGuardFlagName.trim() : "aethersky-allow";
-        }
-
-        public String effectiveBlueMapMarkerSetLabel() {
-            return blueMapMarkerSetLabel != null && !blueMapMarkerSetLabel.isBlank()
-                    ? blueMapMarkerSetLabel.trim() : "AetherSky Islands";
-        }
-
-        public String effectiveDynmapMarkerSetLabel() {
-            return dynmapMarkerSetLabel != null && !dynmapMarkerSetLabel.isBlank()
-                    ? dynmapMarkerSetLabel.trim() : "AetherSky Islands";
-        }
+        public static final HooksSection DEFAULTS = new HooksSection(true, true, 500L, true);
     }
 
 
@@ -240,8 +154,22 @@ public record CoreConfig(
             @Default("16") int clipboardCacheSize,
             @Comment({"Per-tick millisecond budget for huge single-chunk native schematic slices (0 disables slicing)."})
             @Range(min = 0, max = 50)
-            @Default("8") int nativePasteTimeBudgetMs
+            @Default("8") int nativePasteTimeBudgetMs,
+            @Comment({"Ignore air blocks by default when pasting schematics."})
+            @Default("true") boolean defaultIgnoreAir,
+            @Comment({"Copy entities inside schematics by default."})
+            @Default("true") boolean defaultCopyEntities,
+            @Comment({"Copy biomes inside schematics by default."})
+            @Default("true") boolean defaultCopyBiomes,
+            @Comment({"Default Y-axis rotation in degrees (0, 90, 180, 270)."})
+            @Default("0") int defaultRotationDegrees,
+            @Comment({"Clip pasted blocks/entities strictly to the target island's protection radius and world Y bounds."})
+            @Default("true") boolean clipToIslandBounds
     ) {
+        public static final WorldEngineSection DEFAULTS = new WorldEngineSection(
+                EngineMode.AUTO, false, 4, 16, 8,
+                true, true, true, 0, true
+        );
     }
 
     public enum VoidRescueMode {
@@ -267,8 +195,6 @@ public record CoreConfig(
             @Default("1500") int portalCooldownMs,
             @Comment({"Default client border color shown upon entering an island (BLUE, GREEN, RED, OFF)."})
             @Default("BLUE") BorderColor defaultBorderColor,
-            @Comment({"Allow players with BUCKET_USE permission to right-click obsidian with an empty bucket to scoop lava."})
-            @Default("false") boolean enableObsidianToLava,
             @Comment({"Suppress vanilla structure generation and /locate searches in island worlds to prevent void-world lag."})
             @Default("true") boolean disableVanillaStructuresInIslandWorlds,
             @Comment({"Prevent vanilla Ender Dragon spawning in island End worlds."})
@@ -288,26 +214,17 @@ public record CoreConfig(
             @Comment({"Health damage applied upon void rescue (0.0 disables damage)."})
             @Range(min = 0, max = 20)
             @Default("0.0") double voidRescueDamage,
-            @Comment({"Economy fee charged upon void rescue (0.0 disables fee)."})
-            @Range(min = 0, max = 1000000)
-            @Default("0.0") double voidRescueCost,
             @Comment({"Client world-border warning distance in blocks (0 disables red tint edge warning)."})
             @Range(min = 0, max = 64)
             @Default("0") int borderWarningDistance,
             @Comment({"Client world-border warning time in seconds (0 disables)."})
             @Range(min = 0, max = 300)
-            @Default("0") int borderWarningTime,
-            @Comment({"Client time ticks applied when an island's time-lock-day setting is enabled (0-24000, default 6000)."})
-            @Range(min = 0, max = 24000)
-            @Default("6000") long timeLockDayTicks,
-            @Comment({"Client time ticks applied when an island's time-lock-night setting is enabled (0-24000, default 18000)."})
-            @Range(min = 0, max = 24000)
-            @Default("18000") long timeLockNightTicks
+            @Default("0") int borderWarningTime
     ) {
         public static final ProtectionSection DEFAULTS = new ProtectionSection(
-                true, -64, false, false, false, 1500, BorderColor.BLUE, false,
+                true, -64, false, false, false, 1500, BorderColor.BLUE,
                 true, true, false, false, SpawnRegion.DISABLED, Map.of(),
-                VoidRescueMode.CURRENT_OR_OWN, false, 0.0, 0.0, 0, 0, 6000L, 18000L
+                VoidRescueMode.CURRENT_OR_OWN, false, 0.0, 0, 0
         );
 
         public VoidRescueMode effectiveVoidRescueMode() {
@@ -350,9 +267,8 @@ public record CoreConfig(
             @Default("false") boolean overrideSpacingSafetyCheck,
             @Comment({"Only paste Nether/End dimension schematics when a player first enters that dimension's portal."})
             @Default("true") boolean lazyPasteExtraDimensions,
-            @Comment({"Maximum named warps allowed per island."})
-            @Range(min = 0, max = 50)
-            @Default("5") int maxWarps,
+            @Comment({"Default GameModeAddon ID used when resolving island context across multiple game modes outside an island world."})
+            @Default("") String defaultGameMode,
             @Comment({"Difficulty applied to auto-created Skyblock worlds (PEACEFUL, EASY, NORMAL, HARD; leave blank to keep server default)."})
             @Default("") String defaultWorldDifficulty,
             @Comment({"GameRules automatically applied to auto-created Skyblock worlds (e.g. doFireTick: 'false', doInsomnia: 'false')."})
@@ -363,7 +279,7 @@ public record CoreConfig(
                 "member", "roles/member",
                 "co-owner", "roles/co-owner",
                 "roles/guest", "settings/default", Map.of(),
-                false, true, 5, "", Map.of()
+                false, true, "", "", Map.of()
         );
 
         public Map<String, String> effectiveWorldGameRules() {
@@ -390,15 +306,10 @@ public record CoreConfig(
             @Range(min = 1, max = 300)
             @Default("10") int sweepIntervalSeconds,
             @Comment({"Notify online helpers and island owners when a temporary coop expires or is revoked on disconnect."})
-            @Default("true") boolean notifyOnExpire,
-            @Comment({"Include active temporary coop helpers when delivering island team chat messages."})
-            @Default("false") boolean includeCoopInTeamChat,
-            @Comment({"Default duration (minutes) added when clicking extend-coop in the GUI or chat."})
-            @Range(min = 1, max = 1440)
-            @Default("30") int quickExtendMinutes
+            @Default("true") boolean notifyOnExpire
     ) {
         public static final CoopSection DEFAULTS = new CoopSection(
-                "roles/coop", 60, 1440, true, false, false, 10, true, false, 30
+                "roles/coop", 60, 1440, true, false, false, 10, true
         );
     }
 
@@ -447,9 +358,6 @@ public record CoreConfig(
             @Default("true") boolean preventTeleportWhenFalling,
             @Comment({"Automatically create a default island on a player's first join if they have none."})
             @Default("false") boolean createIslandOnFirstLogin,
-            @Comment({"Maximum island resets allowed per player (0 = unlimited)."})
-            @Range(min = 0, max = 1000)
-            @Default("0") int maxResets,
             @Comment({"Island enter/exit notice slot: NONE, CHAT, ACTION_BAR, TITLE."})
             @Default("ACTION_BAR") String enterExitDisplayMode,
             @Comment({"Commands blocked for untrusted visitors on an island (without leading slash, e.g. sethome)."})
@@ -478,16 +386,14 @@ public record CoreConfig(
             @Comment({"Minimum fallDistance before falling restrictions/blocking trigger in island worlds."})
             @Range(min = 0.1, max = 64.0)
             @Default("2.5") float fallingThreshold,
-            @Comment({"Target GameModeAddon ID used when createIslandOnFirstLogin triggers (blank = first loaded addon)."})
-            @Default("") String firstLoginGameMode,
-            @Comment({"Default blueprint ID used when createIslandOnFirstLogin triggers (blank = addon default)."})
-            @Default("") String firstLoginDefaultBlueprint
+            @Comment({"Target GameModeAddon ID used when createIslandOnFirstLogin triggers (blank = default game mode)."})
+            @Default("") String firstLoginGameMode
     ) {
         public static final PlayerLifecycleSection DEFAULTS = new PlayerLifecycleSection(
                 ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE,
-                false, true, 8, true, 4, false, 0, true, false, 0, "ACTION_BAR", List.of(), List.of(),
+                false, true, 8, true, 4, false, 0, true, false, "ACTION_BAR", List.of(), List.of(),
                 200, 1800, 400, List.of(), List.of(), "COBBLESTONE",
-                true, true, 2.5f, "", ""
+                true, true, 2.5f, ""
         );
     }
 
@@ -506,23 +412,6 @@ public record CoreConfig(
             @Range(min = 500, max = 30000)
             @Default("2500") int denyNoticeCooldownMs
     ) {
-    }
-
-    public record LimitsSection(
-            @Range(min = 0, max = 10000)
-            @Default("0") int maxEntitiesPerIsland,
-            @Comment({"Per-material block caps per island (e.g. HOPPER: 32, SPAWNER: 16, OBSERVER: 64). 0 or absent disables cap."})
-            Map<String, Integer> blockLimits,
-            @Comment({"Per-entity-type caps per island (e.g. VILLAGER: 20, ARMOR_STAND: 16). 0 or absent disables cap."})
-            Map<String, Integer> entityLimits
-    ) {
-        public Map<String, Integer> effectiveBlockLimits() {
-            return blockLimits != null ? blockLimits : Map.of();
-        }
-
-        public Map<String, Integer> effectiveEntityLimits() {
-            return entityLimits != null ? entityLimits : Map.of();
-        }
     }
 
     public enum ClusterTransport {
@@ -633,198 +522,6 @@ public record CoreConfig(
         );
     }
 
-    public record EconomySection(
-            @Comment({"Enable Vault economy charges when Vault and an economy provider are present."})
-            @Default("true") boolean enabled,
-            @Comment({"Who pays for paid island operations (setHome, setWarp, setBiome, expandRadius, reset): ACTOR or OWNER."})
-            @Default("ACTOR") ChargeTarget chargeTarget,
-            @Comment({"Base cost to create a new island (added on top of blueprint bundle cost)."})
-            @Default("0.0") double createIslandCost,
-            @Comment({"Base cost to reset an island."})
-            @Default("0.0") double resetIslandCost,
-            @Comment({"Cost to change an island biome."})
-            @Default("0.0") double changeBiomeCost,
-            @Comment({"Cost per block when expanding island protection radius."})
-            @Default("0.0") double expandRadiusCostPerBlock,
-            @Comment({"Cost to create a new island warp."})
-            @Default("0.0") double createWarpCost,
-            @Comment({"Cost to create a new named home (beyond default)."})
-            @Default("0.0") double createHomeCost,
-            @Comment({"Permission node exempting players from economy charges."})
-            @Default("aethersky.economy.bypass") String bypassPermission,
-            @Comment({"Fallback currency symbol when Vault formatting is unavailable."})
-            @Default("$") String currencySymbol
-    ) {
-        public static final EconomySection DEFAULTS = new EconomySection(
-                true, ChargeTarget.ACTOR, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "aethersky.economy.bypass", "$"
-        );
-
-        public ChargeTarget effectiveChargeTarget() {
-            return chargeTarget != null ? chargeTarget : ChargeTarget.ACTOR;
-        }
-    }
-
-    public record BlueprintSection(
-            @Comment({"Ignore air blocks by default when pasting schematics."})
-            @Default("true") boolean defaultIgnoreAir,
-            @Comment({"Copy entities inside schematics by default."})
-            @Default("true") boolean defaultCopyEntities,
-            @Comment({"Copy biomes inside schematics by default."})
-            @Default("true") boolean defaultCopyBiomes,
-            @Comment({"Default Y-axis rotation in degrees (0, 90, 180, 270)."})
-            @Default("0") int defaultRotationDegrees,
-            @Comment({"Clip pasted blocks/entities strictly to the target island's protection radius and world Y bounds."})
-            @Default("true") boolean clipToIslandBounds,
-            @Comment({"Maximum blocks allowed per /asky schem save cuboid capture."})
-            @Range(min = 1000, max = 20000000)
-            @Default("2000000") int maxCaptureBlocks,
-            @Comment({"Allow players to preview blueprint bundles with client-side ghost blocks."})
-            @Default("true") boolean previewEnabled,
-            @Comment({"Duration in seconds before an active blueprint preview ends automatically."})
-            @Range(min = 5, max = 600)
-            @Default("60") int previewDurationSeconds,
-            @Comment({"Maximum non-air blocks rendered during a client-side blueprint preview."})
-            @Range(min = 100, max = 200000)
-            @Default("50000") int previewMaxBlocks,
-            @Comment({"Show particle cuboid outlines during /asky schem selection."})
-            @Default("true") boolean selectionParticleEnabled,
-            @Comment({"Tick interval between selection particle outline refreshes."})
-            @Range(min = 5, max = 100)
-            @Default("20") int selectionParticleIntervalTicks,
-            @Comment({"Save /asky schem save files into the selected GameModeAddon schematics directory when specified."})
-            @Default("true") boolean saveToGameModeDirectory,
-            @Comment({"Render blueprint previews as an in-place 3D scaled BlockDisplay hologram model (requires PacketEvents; falls back to chunk-safe ghost blocks)."})
-            @Default("true") boolean previewUseHologramModel,
-            @Comment({"Target width/height in blocks for the scaled 3D hologram preview model."})
-            @Range(min = 1, max = 16)
-            @Default("4") int previewModelTargetSize,
-            @Comment({"Slowly rotate the 3D hologram preview model around the Y axis."})
-            @Default("true") boolean previewModelRotate,
-            @Range(min = 50, max = 5000)
-            @Comment({"Maximum surface blocks rendered inside a 3D hologram preview model."})
-            @Default("1200") int previewMaxModelBlocks,
-            @Comment({"Block material used for the 6-face Dominion-style selection wall (PacketEvents BlockDisplay)."})
-            @Default("LIGHT_BLUE_STAINED_GLASS") String selectionWallMaterial,
-            @Comment({"Item material used for /asky schem wand."})
-            @Default("GOLDEN_HOE") String selectionWandMaterial,
-            @Comment({"Whether the /is create and /is reset blueprint GUI displays Vault cost in item lore."})
-            @Default("true") boolean showBlueprintCostInLore,
-            @Comment({"Whether the /is create and /is reset blueprint GUI shows a right-click preview hint in item lore."})
-            @Default("true") boolean showBlueprintPreviewHint,
-            @Comment({"Dust particle color (hex #RRGGBB) used for schematic cuboid outline edges."})
-            @Default("#00B4FF") String selectionEdgeParticleColor,
-            @Comment({"Dust particle color (hex #RRGGBB) used for schematic origin marker particles."})
-            @Default("#55FF55") String selectionOriginParticleColor,
-            @Comment({"Particle density per block along selection cuboid edges."})
-            @Range(min = 0.5, max = 10.0)
-            @Default("3.0") double selectionEdgeParticleDensity,
-            @Comment({"Block material used for the radius expansion preview wall overlay."})
-            @Default("LIME_STAINED_GLASS") String radiusPreviewMaterial,
-            @Comment({"Duration in ticks (20 = 1s) that the radius expansion preview remains visible."})
-            @Range(min = 20, max = 600)
-            @Default("100") int radiusPreviewDurationTicks,
-            @Comment({"Relative Y floor offset below player Y for the radius preview overlay."})
-            @Range(min = -32, max = 0)
-            @Default("-4") int radiusPreviewMinOffsetY,
-            @Comment({"Relative Y ceiling offset above player Y for the radius preview overlay."})
-            @Range(min = 1, max = 64)
-            @Default("16") int radiusPreviewMaxOffsetY
-    ) {
-        public static final BlueprintSection DEFAULTS = new BlueprintSection(
-                true, true, true, 0, true, 2_000_000, true, 60, 50_000, true, 20, true,
-                true, 4, true, 1200, "LIGHT_BLUE_STAINED_GLASS", "GOLDEN_HOE", true, true,
-                "#00B4FF", "#55FF55", 3.0, "LIME_STAINED_GLASS", 100, -4, 16
-        );
-
-        public Material effectiveRadiusPreviewMaterial() {
-            if (radiusPreviewMaterial != null && !radiusPreviewMaterial.isBlank()) {
-                Material matched = Material.matchMaterial(radiusPreviewMaterial.trim().toUpperCase(Locale.ROOT));
-                if (matched != null && (org.bukkit.Bukkit.getServer() == null || matched.isBlock())) {
-                    return matched;
-                }
-            }
-            return Material.LIME_STAINED_GLASS;
-        }
-    }
-
-    public record VisualSection(
-            @Comment({"Enable packet-based island holograms (requires PacketEvents)."})
-            @Default("true") boolean hologramsEnabled,
-            @Comment({"Maximum custom holograms allowed per island."})
-            @Range(min = 0, max = 100)
-            @Default("5") int maxHologramsPerIsland,
-            @Comment({"View distance in blocks for packet-based holograms."})
-            @Range(min = 8, max = 128)
-            @Default("48.0") double hologramViewDistance,
-            @Comment({"Line separator string used when creating multi-line holograms via commands."})
-            @Default("|") String hologramLineDelimiter,
-            @Comment({"Enable packet-based island NPCs (requires PacketEvents)."})
-            @Default("true") boolean npcsEnabled,
-            @Comment({"Maximum custom NPCs allowed per island."})
-            @Range(min = 0, max = 50)
-            @Default("3") int maxNpcsPerIsland,
-            @Comment({"View distance in blocks for packet-based NPCs."})
-            @Range(min = 8, max = 128)
-            @Default("48.0") double npcViewDistance,
-            @Comment({"Default player command dispatched when clicking an NPC without an explicit command."})
-            @Default("is panel") String npcDefaultClickCommand,
-            @Comment({"Spawn a default guide NPC on newly created islands when PacketEvents is active."})
-            @Default("false") boolean defaultIslandNpcEnabled,
-            @Default("<gold><bold>Island Guide</bold></gold>") String defaultIslandNpcName,
-            @Default("") String defaultIslandNpcSkin,
-            @Default("2.5") double defaultIslandNpcOffsetX,
-            @Default("1.0") double defaultIslandNpcOffsetY,
-            @Default("0.5") double defaultIslandNpcOffsetZ,
-            @Default("is panel") String defaultIslandNpcCommand,
-            @Comment({"Fallback PacketEvents EntityType spawned when an NPC has no player skin (e.g. VILLAGER, WANDERING_TRADER, ALLAY)."})
-            @Default("VILLAGER") String npcDefaultEntityType,
-            @Comment({"Default skin strategy for player /is npc spawn without explicit skin: OWNER or NONE."})
-            @Default("OWNER") String npcDefaultSkinMode,
-            @Comment({"Hologram billboard mode: FIXED, VERTICAL, HORIZONTAL, or CENTER."})
-            @Default("CENTER") String hologramBillboard,
-            @Comment({"Hologram background ARGB hex color (#40000000), 'transparent', or 'default'."})
-            @Default("#40000000") String hologramBackgroundColor,
-            @Range(min = -128, max = 127)
-            @Default("-1") byte hologramTextOpacity,
-            @Range(min = 40, max = 512)
-            @Default("220") int hologramLineWidth,
-            @Default("true") boolean hologramShadow,
-            @Default("false") boolean hologramSeeThrough,
-            @Range(min = 0.1, max = 5.0)
-            @Default("1.0") float hologramScale,
-            @Range(min = 0, max = 20)
-            @Default("2") int hologramInterpolationDuration
-    ) {
-        public static final VisualSection DEFAULTS = new VisualSection(
-                true, 5, 48.0, "|", true, 3, 48.0, "is panel",
-                false, "<gold><bold>Island Guide</bold></gold>", "", 2.5, 1.0, 0.5, "is panel",
-                "VILLAGER", "OWNER", "CENTER", "#40000000", (byte) -1, 220, true, false, 1.0f, 2
-        );
-
-        public String effectiveHologramLineDelimiter() {
-            return hologramLineDelimiter != null && !hologramLineDelimiter.isEmpty() ? hologramLineDelimiter : "|";
-        }
-
-        public HologramDisplayOptions toHologramDisplayOptions() {
-            byte billboard = switch (hologramBillboard != null ? hologramBillboard.trim().toUpperCase(Locale.ROOT) : "CENTER") {
-                case "FIXED" -> (byte) 0;
-                case "VERTICAL" -> (byte) 1;
-                case "HORIZONTAL" -> (byte) 2;
-                default -> (byte) 3;
-            };
-            int bgArgb = PaperCodecs.decodeArgbColor(hologramBackgroundColor, HologramDisplayOptions.DEFAULT_BACKGROUND);
-            boolean useDefaultBg = hologramBackgroundColor != null && hologramBackgroundColor.trim().equalsIgnoreCase("default");
-            float s = Float.isFinite(hologramScale) ? Math.max(0.1f, hologramScale) : 1.0f;
-            int width = Math.max(40, Math.min(512, hologramLineWidth));
-            int interp = Math.max(0, Math.min(20, hologramInterpolationDuration));
-            return new HologramDisplayOptions(
-                    billboard, s, s, s, width, bgArgb, hologramTextOpacity,
-                    hologramShadow, hologramSeeThrough, useDefaultBg, (byte) 0,
-                    1.0f, HologramDisplayOptions.FULL_BRIGHT, interp, interp
-            );
-        }
-    }
-
     public record FeedbackSection(
             @Default("minecraft:ui.toast.challenge_complete;0.9;1.0") SoundSpec islandCreateSound,
             @Default("HAPPY_VILLAGER;12;0.5;0.05") ParticleSpec islandCreateParticle,
@@ -840,9 +537,7 @@ public record CoreConfig(
             @Default("minecraft:entity.player.levelup;0.7;1.3") SoundSpec radiusChangeSound,
             @Default("END_ROD;10;0.5;0.02") ParticleSpec radiusChangeParticle,
             @Default("minecraft:block.enchantment_table.use;0.8;1.1") SoundSpec biomeChangeSound,
-            @Default("ENCHANT;16;0.5;0.2") ParticleSpec biomeChangeParticle,
-            @Default("minecraft:item.bucket.fill_lava;0.9;1.0") SoundSpec obsidianToLavaSound,
-            @Default("FLAME;8;0.3;0.02") ParticleSpec obsidianToLavaParticle
+            @Default("ENCHANT;16;0.5;0.2") ParticleSpec biomeChangeParticle
     ) {
         public static final FeedbackSection DEFAULTS = new FeedbackSection(
                 SoundSpec.parse("minecraft:ui.toast.challenge_complete;0.9;1.0"),
@@ -859,9 +554,7 @@ public record CoreConfig(
                 SoundSpec.parse("minecraft:entity.player.levelup;0.7;1.3"),
                 ParticleSpec.parse("END_ROD;10;0.5;0.02"),
                 SoundSpec.parse("minecraft:block.enchantment_table.use;0.8;1.1"),
-                ParticleSpec.parse("ENCHANT;16;0.5;0.2"),
-                SoundSpec.parse("minecraft:item.bucket.fill_lava;0.9;1.0"),
-                ParticleSpec.parse("FLAME;8;0.3;0.02")
+                ParticleSpec.parse("ENCHANT;16;0.5;0.2")
         );
 
         public FeedbackSection {
@@ -880,34 +573,13 @@ public record CoreConfig(
             if (radiusChangeParticle == null) radiusChangeParticle = ParticleSpec.NONE;
             if (biomeChangeSound == null) biomeChangeSound = SoundSpec.NONE;
             if (biomeChangeParticle == null) biomeChangeParticle = ParticleSpec.NONE;
-            if (obsidianToLavaSound == null) obsidianToLavaSound = SoundSpec.NONE;
-            if (obsidianToLavaParticle == null) obsidianToLavaParticle = ParticleSpec.NONE;
-        }
-    }
-
-    public record UiSection(
-            @Comment({"Default text-input / confirmation dialog preference when player uiPreference is AUTO."})
-            @Default("true") boolean preferDialog,
-            @Comment({"Compact/localized numeric and currency formatting configuration used by menus and PlaceholderAPI."})
-            NumberFormatConfig numberFormat
-    ) {
-        public static final UiSection DEFAULTS = new UiSection(true, NumberFormatConfig.DEFAULT);
-
-        public UiSection {
-            if (numberFormat == null) numberFormat = NumberFormatConfig.DEFAULT;
-        }
-
-        public NumberFormatConfig effectiveNumberFormat() {
-            return numberFormat != null ? numberFormat : NumberFormatConfig.DEFAULT;
         }
     }
 
     public record AddonSection(
-            @Comment({"Automatically extract bundled official addons (e.g. AS-skyblock.jar) into plugins/AetherSky/addons/ on first startup."})
-            @Default("true") boolean extractBundledAddons,
             @Comment({"Log configuration schema diagnostics produced when loading addon configs."})
             @Default("true") boolean logConfigDiagnostics
     ) {
-        public static final AddonSection DEFAULTS = new AddonSection(true, true);
+        public static final AddonSection DEFAULTS = new AddonSection(true);
     }
 }

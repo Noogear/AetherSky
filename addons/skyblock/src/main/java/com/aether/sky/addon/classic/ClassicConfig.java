@@ -137,7 +137,10 @@ public record ClassicConfig(
         @Default("true") boolean resetAllowBlueprintChoice,
 
         @Comment({"Center anchor block generated in the default starter schematic when none exists on disk (e.g. BEDROCK)."})
-        @Default("BEDROCK") String starterAnchorBlock
+        @Default("BEDROCK") String starterAnchorBlock,
+
+        @Comment({"Allow players with lava-bucket or break permission on Classic Skyblock islands to right-click obsidian with an empty bucket to recover lava."})
+        @Default("true") boolean enableObsidianToLava
 ) {
     public Material effectiveStarterAnchorBlock() {
         if (starterAnchorBlock == null || starterAnchorBlock.isBlank()) {

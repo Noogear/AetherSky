@@ -4,8 +4,6 @@ sparrowUi = "beta.38"
 aetherLib = "1.0.0-SNAPSHOT"
 fawe = "2.13.2"
 packetevents = "2.14.0"
-placeholderapi = "2.11.6"
-worldguard = "7.0.12"
 bluemap = "2.7.4"
 hikaricp = "6.2.1"
 fastutil = "8.5.15"
@@ -22,7 +20,12 @@ sparrow-ui = { module = "net.momirealms:sparrow-ui", version.ref = "sparrowUi" }
 aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherLib" }
 aether-config-yaml = { module = "com.aether:aether-config-yaml", version.ref = "aetherLib" }
 aether-config-paper = { module = "com.aether:aether-config-paper", version.ref = "aetherLib" }
+aether-text = { module = "com.aether:aether-text", version.ref = "aetherLib" }
+aether-prompt = { module = "com.aether:aether-prompt", version.ref = "aetherLib" }
+aether-action = { module = "com.aether:aether-action", version.ref = "aetherLib" }
+aether-protection = { module = "com.aether:aether-protection", version.ref = "aetherLib" }
 aether-common = { module = "com.aether:aether-common", version.ref = "aetherLib" }
+aether-extension = { module = "com.aether:aether-extension", version.ref = "aetherLib" }
 aether-loop = { module = "com.aether:aether-loop", version.ref = "aetherLib" }
 aether-runtime = { module = "com.aether:aether-runtime", version.ref = "aetherLib" }
 aether-hook = { module = "com.aether:aether-hook", version.ref = "aetherLib" }
@@ -35,8 +38,6 @@ aether-hologram = { module = "com.aether:aether-hologram", version.ref = "aether
 fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
 fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
-placeholderapi = { module = "me.clip:placeholderapi", version.ref = "placeholderapi" }
-worldguard-bukkit = { module = "com.sk89q.worldguard:worldguard-bukkit", version.ref = "worldguard" }
 bluemap-api = { module = "de.bluecolored:bluemap-api", version.ref = "bluemap" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
 fastutil = { module = "it.unimi.dsi:fastutil", version.ref = "fastutil" }
