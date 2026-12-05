@@ -1,0 +1,6 @@
+display-name: "Shop-Clerk"
+scope: ROLE
+flags:
+  "as_bank:bank-spend-shop": ALLOW
+  "as_bank:bank-withdraw": DENY
+  "as_bank:bank-deposit": ALLOW

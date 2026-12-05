@@ -27,3 +27,4 @@ flags:
   manage-settings: ALLOW
   manage-border: ALLOW
   admin-override: DENY
+  "as_bank:bank-use": ALLOW

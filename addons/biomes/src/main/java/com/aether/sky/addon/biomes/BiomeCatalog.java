@@ -131,7 +131,7 @@ public final class BiomeCatalog {
     }
 
     public double computeCost(BiomesConfig config, @Nullable CatalogEntry entry, BiomeScope scope) {
-        if (config == null || !config.economyEnabled()) {
+        if (config == null) {
             return 0.0;
         }
         double base;

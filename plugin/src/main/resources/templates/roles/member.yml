@@ -27,3 +27,8 @@ flags:
   manage-settings: DENY
   manage-border: DENY
   admin-override: DENY
+  "as_bank:bank-deposit": ALLOW
+  "as_bank:bank-view-log": ALLOW
+  "as_bank:bank-spend-island": ALLOW
+  "as_bank:bank-withdraw": DENY
+  "as_bank:bank-spend-shop": DENY

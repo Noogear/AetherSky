@@ -229,6 +229,8 @@ final class WarpsCommands {
                 case PUBLIC_DISABLED -> messages.send(p, "warps.public-disabled");
                 case MAX_WARPS_REACHED -> messages.send(p, "warps.max-warps",
                         Placeholder.unparsed("max", outcome.detail() != null ? outcome.detail() : "?"));
+                case ECONOMY_UNAVAILABLE -> messages.send(p, "error.economy-unavailable");
+                case BANK_NO_PERMISSION -> messages.send(p, "error.bank-no-permission");
                 case INSUFFICIENT_FUNDS -> messages.send(p, "warps.insufficient-funds",
                         Placeholder.unparsed("cost", outcome.detail() != null ? outcome.detail() : "?"));
                 case CANCELLED, ERROR -> messages.send(p, "warps.failed",

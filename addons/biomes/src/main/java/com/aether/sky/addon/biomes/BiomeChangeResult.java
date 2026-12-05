@@ -26,6 +26,8 @@ public record BiomeChangeResult(
         COOLDOWN,
         IN_PROGRESS,
         INSUFFICIENT_FUNDS,
+        ECONOMY_UNAVAILABLE,
+        BANK_NO_PERMISSION,
         WORLD_UNAVAILABLE,
         CANCELLED,
         ERROR

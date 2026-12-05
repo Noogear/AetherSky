@@ -1,45 +1,79 @@
 package com.aether.sky.api.spi;
 
+import com.aether.sky.api.island.Island;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * Standard SPI for shared island bank and transaction ledger addons.
- */
 public interface IslandBankService {
+    IslandBankService NOOP = new IslandBankService() {};
 
-    record BankResult(boolean success, double newBalance, String reason) {
+
+    enum TxSource {
+        MANUAL_DEPOSIT,
+        MANUAL_WITHDRAW,
+        ISLAND_CORE_ACTION,
+        ISLAND_ADDON_ACTION,
+        VAULT_PROXY_INCOME,
+        VAULT_PROXY_EXPENSE,
+        VAULT_BANK_API,
+        ECOSYSTEM_DIRECT,
+        INTEREST,
+        UPKEEP_TAX,
+        REFUND,
+        ADMIN_ADJUST,
+        ISLAND_DELETE_LIQUIDATE
     }
 
-    IslandBankService NOOP = new IslandBankService() {
-        @Override
-        public boolean isAvailable() {
-            return false;
-        }
+    record BankTxResult(
+            boolean success,
+            long deltaScaled,
+            long newBalanceScaled,
+            long overflowScaled,
+            @Nullable String errorCode
+    ) {}
 
-        @Override
-        public CompletableFuture<Double> balance(UUID islandId) {
-            return CompletableFuture.completedFuture(0.0);
-        }
+    record LedgerEntry(
+            long id,
+            UUID islandId,
+            @Nullable UUID actorId,
+            long deltaScaled,
+            long balanceAfterScaled,
+            TxSource source,
+            String pluginTag,
+            String note,
+            long timestampMs
+    ) {}
 
-        @Override
-        public CompletableFuture<BankResult> deposit(UUID islandId, @Nullable UUID actorId, double amount, String reason) {
-            return CompletableFuture.completedFuture(new BankResult(false, 0.0, "BANK_UNAVAILABLE"));
-        }
+    record TopBankEntry(int rank, UUID islandId, UUID ownerId, String islandName, long balanceScaled) {}
 
-        @Override
-        public CompletableFuture<BankResult> withdraw(UUID islandId, @Nullable UUID actorId, double amount, String reason) {
-            return CompletableFuture.completedFuture(new BankResult(false, 0.0, "BANK_UNAVAILABLE"));
-        }
-    };
+    default boolean isAvailable() { return false; }
+    default long cachedBalanceScaled(UUID islandId) { return 0; }
+    default long capacityScaled(Island island) { return 0; }
 
-    boolean isAvailable();
-
-    CompletableFuture<Double> balance(UUID islandId);
-
-    CompletableFuture<BankResult> deposit(UUID islandId, @Nullable UUID actorId, double amount, String reason);
-
-    CompletableFuture<BankResult> withdraw(UUID islandId, @Nullable UUID actorId, double amount, String reason);
+    /** Authoritative read for a transaction. Distributed implementations may perform storage I/O. */
+    default long transactionBalanceScaled(UUID islandId) { return cachedBalanceScaled(islandId); }
+    default BankTxResult depositAtomic(UUID islandId, @Nullable UUID actorId, long amountScaled,
+                               TxSource source, String pluginTag, String note, long capScaled) {
+        return new BankTxResult(false, 0, 0, amountScaled, "economy-unavailable");
+    }
+    default BankTxResult withdrawAtomic(UUID islandId, @Nullable UUID actorId, long amountScaled,
+                                TxSource source, String pluginTag, String note) {
+        return new BankTxResult(false, 0, 0, 0, "economy-unavailable");
+    }
+    default CompletableFuture<BankTxResult> depositAsync(UUID islandId, @Nullable UUID actorId, long amountScaled,
+                                                 TxSource source, String pluginTag, String note) {
+        return CompletableFuture.completedFuture(depositAtomic(islandId, actorId, amountScaled, source, pluginTag, note, Long.MAX_VALUE));
+    }
+    default CompletableFuture<BankTxResult> withdrawAsync(UUID islandId, @Nullable UUID actorId, long amountScaled,
+                                                         TxSource source, String pluginTag, String note) {
+        return CompletableFuture.completedFuture(withdrawAtomic(islandId, actorId, amountScaled, source, pluginTag, note));
+    }
+    default CompletableFuture<List<LedgerEntry>> queryLedger(UUID islandId, int page, int pageSize) {
+        return CompletableFuture.completedFuture(List.of());
+    }
+    default List<TopBankEntry> topBalancesSnapshot() { return List.of(); }
+    default int rankOf(UUID islandId) { return 0; }
 }

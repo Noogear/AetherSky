@@ -40,6 +40,12 @@ public final class SkyErrorCodes {
     public static final ErrorCode PASTE_FAILED = ErrorCode.of(NS, "paste_failed");
     public static final ErrorCode INTERNAL_ERROR = ErrorCode.of(NS, "internal_error");
 
+    public static final ErrorCode ECONOMY_UNAVAILABLE = ErrorCode.of(NS, "economy_unavailable");
+
+    public static final ErrorCode BANK_CAP_REACHED = ErrorCode.of(NS, "bank_cap_reached");
+
+    public static final ErrorCode BANK_NO_PERMISSION = ErrorCode.of(NS, "bank_no_permission");
+
     private SkyErrorCodes() {
     }
 }

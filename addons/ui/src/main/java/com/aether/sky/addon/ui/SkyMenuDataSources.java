@@ -208,9 +208,6 @@ final class SkyMenuDataSources implements MenuModule {
                     break;
                 }
             }
-            if (formattedCost.isEmpty() && bundle.cost() > 0.0) {
-                formattedCost = ui.formatMoney(bundle.cost());
-            }
             if (!formattedCost.isEmpty()) {
                 metaLore.add("<lang:ui.lore-blueprint-cost>");
             }

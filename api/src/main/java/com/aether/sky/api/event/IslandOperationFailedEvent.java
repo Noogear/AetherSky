@@ -24,7 +24,8 @@ public final class IslandOperationFailedEvent extends AetherSkyEvent {
         RESET,
         DELETE,
         SET_RADIUS,
-        SET_HOME
+        SET_HOME,
+        VOID_RESCUE
     }
 
     private static final HandlerList HANDLERS = new HandlerList();

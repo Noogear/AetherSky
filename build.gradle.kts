@@ -90,7 +90,7 @@ val minimalAddons = listOf(":addons:skyblock")
 val standardAddons = minimalAddons + listOf(
     ":addons:ui",
     ":addons:blueprints",
-    ":addons:economy",
+    ":addons:bank",
     ":addons:warps",
     ":addons:limits",
     ":addons:perks",

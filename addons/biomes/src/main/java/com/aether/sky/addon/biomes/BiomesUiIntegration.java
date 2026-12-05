@@ -104,10 +104,14 @@ final class BiomesUiIntegration {
             for (BiomeCatalog.CatalogEntry entry : list) {
                 boolean hasPerm = entry.hasPermission(viewer);
                 boolean isCurrent = scope == BiomeScope.ISLAND && entry.key().equals(recordedKey);
-                double cost = service.previewCost(viewer, entry, scope);
-                Component costLine = cost > 0.0
-                        ? messages.render(loc, "biomes.ui-item-cost", Placeholder.unparsed("cost", service.formatMoney(cost)))
-                        : messages.render(loc, "biomes.ui-item-free");
+                var preview = service.previewCost(viewer, isl, entry, scope);
+                Component costLine = switch (preview.status()) {
+                    case FREE -> messages.render(loc, "biomes.ui-item-free");
+                    case ECONOMY_UNAVAILABLE -> ctx.api().messages().render(loc, "error.economy-unavailable");
+                    case BANK_NO_PERMISSION -> ctx.api().messages().render(loc, "error.bank-no-permission");
+                    default -> messages.render(loc, "biomes.ui-item-cost",
+                            Placeholder.unparsed("cost", preview.formattedRequired()));
+                };
 
                 List<String> extraLore = new ArrayList<>();
                 for (String descLine : entry.description()) {

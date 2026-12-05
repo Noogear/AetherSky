@@ -1,0 +1,41 @@
+group:
+  bank: Island Bank
+bank:
+  title: Island Bank
+  balance: "<gold>Island bank balance: <balance>"
+  denied: "<red>You cannot use this island bank."
+  invalid-amount: "<red>Enter a positive amount with at most two decimal places, or all."
+  failed: "<red>Bank transaction failed: <detail>"
+  storage-error: "<red>The bank ledger is temporarily unavailable."
+  empty: "<gray>There are no entries."
+  mode: "<green>Bank routing mode: <mode>"
+  invalid-mode: "<red>Choose AUTO, LOCKED, or PERSONAL."
+  primary: "<green>Default island bank: <island>"
+  island-ambiguous: "<red>Specify the exact island name or UUID."
+  deposit: Deposit
+  withdraw: Withdraw
+  ledger: Bank Ledger
+  prompt: Enter an amount or all.
+  back: Back
+  previous: Previous
+  next: Next
+  cmd-open: "Open the island bank"
+  cmd-deposit: "Deposit money into the island bank"
+  cmd-withdraw: "Withdraw money from the island bank"
+  cmd-log: "Read the island bank ledger"
+  cmd-top: "Show the richest island banks"
+  cmd-mode: "Change your bank routing preference"
+  cmd-primary: "Set your default island bank"
+  cmd-info: "Show the target island balance"
+  cmd-give: "Credit an island bank"
+  cmd-take: "Debit an island bank"
+  cmd-set: "Set the target island balance"
+  cmd-proxy-status: "Show Vault proxy status and routed calls"
+  cmd-debug-caller: "Toggle Vault caller tracing"
+  choose-primary: "<gray>Several islands matched a shop transaction. Use /is bank primary to choose your default bank."
+  cmd-pending-list: "List overdue bank settlements"
+  cmd-pending-clear: "Clear a reconciled bank reservation"
+  pending-empty: "No overdue settlements."
+  pending-invalid-id: "Enter a valid transaction UUID."
+  pending-cleared: "Reservation cleared. The balance and ledger were preserved."
+  pending-missing: "No overdue settlement with that ID."

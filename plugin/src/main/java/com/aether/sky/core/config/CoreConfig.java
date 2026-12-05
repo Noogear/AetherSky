@@ -12,6 +12,7 @@ import com.aether.config.paper.PaperCodecs;
 import com.aether.text.ParticleSpec;
 import com.aether.text.SoundSpec;
 import com.aether.sky.api.visual.BorderColor;
+import com.aether.sky.api.economy.EconomyService.ChargeTarget;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -32,6 +33,8 @@ public record CoreConfig(
 
         @Comment({"Optional third-party plugin hook toggles and customization."})
         HooksSection hooks,
+
+        EconomySection economy,
 
         @Comment({"Database backend and connection pool settings."})
         DatabaseConfig database,
@@ -73,6 +76,10 @@ public record CoreConfig(
 
     public CommandSection effectiveCommands() {
         return commands != null ? commands : CommandSection.DEFAULTS;
+    }
+
+    public EconomySection effectiveEconomy() {
+        return economy != null ? economy : EconomySection.DEFAULTS;
     }
 
     public HooksSection effectiveHooks() {
@@ -137,11 +144,36 @@ public record CoreConfig(
             @Range(min = 0, max = 30000, clamp = true)
             @Default("500") long placeholderCacheTtlMs,
             @Comment({"Hook CraftEngine/ItemsAdder/Oraxen/Nexo custom block & furniture protection events."})
-            @Default("true") boolean customItemProtectionEnabled
+            @Default("true") boolean customItemProtectionEnabled,
+            @Default("true") boolean vaultEconomyEnabled,
+            @Default("false") boolean economyFailClosed
     ) {
-        public static final HooksSection DEFAULTS = new HooksSection(true, true, 500L, true);
+        public static final HooksSection DEFAULTS = new HooksSection(true, true, 500L, true, true, false);
     }
 
+
+    public record EconomySection(
+            @Default("true") boolean enabled,
+            @Default("BANK_FIRST_THEN_ACTOR") ChargeTarget defaultChargeTarget,
+            @Default("aethersky.economy.bypass") String bypassPermission,
+            @Default("$") String currencySymbol,
+            @Default("#,##0.##") String numberFormat,
+            @Default("false") boolean useVaultFormat,
+            Costs costs
+    ) {
+        public static final EconomySection DEFAULTS = new EconomySection(
+                true, ChargeTarget.BANK_FIRST_THEN_ACTOR, "aethersky.economy.bypass", "$", "#,##0.##", false, Costs.ZERO);
+
+        public record Costs(
+                @Default("0.0") double createIsland,
+                @Default("0.0") double resetIsland,
+                @Default("0.0") double expandRadiusPerBlock,
+                @Default("0.0") double createHome,
+                @Default("0.0") double voidRescue
+        ) {
+            public static final Costs ZERO = new Costs(0, 0, 0, 0, 0);
+        }
+    }
 
     public record WorldEngineSection(
             @Comment({"AUTO uses FAWE on Paper and NativeFoliaWorldEngine on Folia."})

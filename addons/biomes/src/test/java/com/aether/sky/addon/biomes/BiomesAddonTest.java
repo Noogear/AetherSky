@@ -129,7 +129,7 @@ class BiomesAddonTest {
                 "<light_purple>Sakura Grove", List.of("<gray>Custom datapack biome"),
                 "CHERRY_LEAVES", 1200.0, "aethersky.biomes.custom.sakura", List.of("NORMAL")
         ));
-        BiomesConfig cfg = configWith(BiomesConfig.EngineMode.AUTO, true, 500.0, customMap);
+        BiomesConfig cfg = configWith(BiomesConfig.EngineMode.AUTO, 500.0, customMap);
 
         BiomeCatalog catalog = BiomeCatalog.fromConfig(cfg);
         assertTrue(catalog.allEntries().size() >= 26);
@@ -161,8 +161,7 @@ class BiomesAddonTest {
 
     @Test
     void systemBlueprintAndAdminCausesNeverChargeEconomyOrSetCooldown() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, true, 1000.0, BiomesConfig.defaultCatalog()));
-        when(h.economy.has(any(), anyDouble())).thenReturn(false);
+        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
 
         // SYSTEM_BLUEPRINT bypasses economy even when owner has 0 balance
         BiomeChangeResult sysRes = h.service.applySystemDefaultBiome(
@@ -170,7 +169,7 @@ class BiomesAddonTest {
         ).join();
         assertTrue(sysRes.isSuccess());
         assertEquals("fawe", sysRes.backendId());
-        verify(h.economy, never()).withdraw(any(), anyDouble());
+        verify(h.economy, never()).charge(any());
         verify(h.cooldowns, never()).setCooldown(any(), any(), any());
         verify(h.auditLog, never()).recordCustom(any(), any(), any(), any(), any());
         assertEquals("minecraft:cherry_grove", h.metaStore.get(BiomesFlags.BIOME_NORMAL.key().asString()));
@@ -181,13 +180,13 @@ class BiomesAddonTest {
                 NamespacedKey.minecraft("deep_dark"), BiomeScope.ISLAND, null, 0
         ).join();
         assertTrue(adminRes.isSuccess());
-        verify(h.economy, never()).withdraw(any(), anyDouble());
+        verify(h.economy, never()).charge(any());
         verify(h.auditLog, times(1)).recordCustom(eq(h.island.id()), eq(BiomesFlags.AUDIT_BIOME_CHANGE), isNull(), isNull(), contains("deep_dark"));
     }
 
     @Test
     void postCreateSkipsRedundantOverwriteWhenCopyBiomesMatchesWorldDefault() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, true, 1000.0, BiomesConfig.defaultCatalog()));
+        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
 
         // 1. Fresh create with defaultBiome = "plains" == primaryWorldSpec.defaultBiome() and copyBiomes = true
         BlueprintBundle plainsBundle = bundleWithBiome("classic", "plains", SchematicPasteOptions.DEFAULT);
@@ -204,7 +203,7 @@ class BiomesAddonTest {
         h.service.onIslandPostCreate(createDesert);
         assertEquals(1, h.faweCalls.get());
         assertEquals("minecraft:desert", h.metaStore.get(BiomesFlags.BIOME_NORMAL.key().asString()));
-        verify(h.economy, never()).withdraw(any(), anyDouble());
+        verify(h.economy, never()).charge(any());
 
         // 3. Reset clears old biome metadata and applies new blueprint default silently
         h.metaStore.put(BiomesFlags.BIOME_NETHER.key().asString(), "minecraft:crimson_forest");
@@ -213,14 +212,12 @@ class BiomesAddonTest {
         h.service.onIslandPostReset(resetEvent);
         assertNull(h.metaStore.get(BiomesFlags.BIOME_NETHER.key().asString()));
         assertEquals(2, h.faweCalls.get());
-        verify(h.economy, never()).withdraw(any(), anyDouble());
+        verify(h.economy, never()).charge(any());
     }
 
     @Test
     void playerChangeChargesScopeCostAndRefundsOnEngineFailure() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, true, 1000.0, BiomesConfig.defaultCatalog()));
-        when(h.economy.has(h.ownerId, 250.0)).thenReturn(true);
-        when(h.economy.withdraw(h.ownerId, 250.0)).thenReturn(true);
+        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
 
         // CHUNK scope costs 0.25 * 1000 = 250.0
         BiomeChangeResult ok = h.service.changeBiomeAsPlayer(
@@ -228,21 +225,19 @@ class BiomesAddonTest {
         ).join();
         assertTrue(ok.isSuccess());
         assertEquals(BiomeScope.CHUNK, ok.scope());
-        verify(h.economy).withdraw(h.ownerId, 250.0);
+        verify(h.economy).charge(argThat(request -> request.amountScaled() == 25_000 && h.ownerId.equals(request.actorId())));
         // CHUNK scope should NOT overwrite whole-island biome meta
         assertNull(h.metaStore.get(BiomesFlags.BIOME_NORMAL.key().asString()));
         verify(h.cooldowns).setCooldown(eq(h.ownerId), eq("as_biomes:change"), any());
 
         // Engine failure must refund charged amount!
         h.failNextMutation = true;
-        when(h.economy.has(h.ownerId, 500.0)).thenReturn(true);
-        when(h.economy.withdraw(h.ownerId, 500.0)).thenReturn(true);
         BiomeChangeResult failed = h.service.changeBiomeAsPlayer(
                 h.ownerPlayer, h.island, NamespacedKey.minecraft("plains"), BiomeScope.RANGE, 8
         ).join();
         assertEquals(BiomeChangeResult.Status.ERROR, failed.status());
-        verify(h.economy).withdraw(h.ownerId, 500.0);
-        verify(h.economy).deposit(h.ownerId, 500.0);
+        verify(h.economy).charge(argThat(request -> request.amountScaled() == 50_000 && h.ownerId.equals(request.actorId())));
+        verify(h.economy).refund(argThat(receipt -> receipt.personalChargedScaled() == 50_000 && h.ownerId.equals(receipt.personalPayerId())), anyString());
     }
 
     @Test
@@ -293,20 +288,19 @@ class BiomesAddonTest {
 
         // Explicit NATIVE_FOLIA mode on Paper
         when(h.api.isFolia()).thenReturn(false);
-        h.configRef.set(configWith(BiomesConfig.EngineMode.NATIVE_FOLIA, true, 0.0, BiomesConfig.defaultCatalog()));
+        h.configRef.set(configWith(BiomesConfig.EngineMode.NATIVE_FOLIA, 0.0, BiomesConfig.defaultCatalog()));
         assertEquals("native-folia", h.service.activeBackendId());
     }
 
     private static BiomesConfig configWith(
             BiomesConfig.EngineMode mode,
-            boolean economyEnabled,
             double defaultCost,
             Map<String, BiomesConfig.BiomeEntryConfig> catalog
     ) {
         return new BiomesConfig(
                 mode, false, false, 4, false, true,
                 BiomeScope.ISLAND, 16, 64, true, 30,
-                economyEnabled, BiomesConfig.ChargeTarget.ACTOR, defaultCost,
+                defaultCost,
                 1.0, 0.25, 0.5, true, null, null, catalog
         );
     }
@@ -486,7 +480,16 @@ class BiomesAddonTest {
             when(api.isBypassing(any())).thenReturn(false);
 
             when(economy.isAvailable()).thenReturn(true);
-            when(economy.format(anyDouble())).thenAnswer(inv -> "$" + inv.getArgument(0));
+            when(economy.formatScaled(anyLong())).thenAnswer(inv -> "$" + inv.getArgument(0));
+            when(economy.charge(any())).thenAnswer(inv -> {
+                EconomyService.ChargeRequest request = inv.getArgument(0);
+                if (request.amountScaled() == 0 || request.adminBypass()) {
+                    return new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, "");
+                }
+                return new EconomyService.ChargeResult(EconomyService.ChargeStatus.CHARGED,
+                        new EconomyService.ChargeReceipt(request.reasonCode(), request.island().id(), request.actorId(), 0,
+                                request.actorId(), request.amountScaled()), "$" + request.amountScaled());
+            });
             when(cooldowns.remainingSeconds(any(), any())).thenReturn(0L);
             when(worlds.worldsForGameMode(anyString())).thenReturn(Set.of("skyblock_world"));
 

@@ -85,41 +85,30 @@ class IslandLifecycleAndSafetyTest {
         return templates;
     }
 
-    private static Listener mockChargeRollbackHook(EconomyService eco, double expandPerBlock, double resetCost) {
-        return new Listener() {
-            private static final String RECEIPT_KEY = "test:receipt";
-            record Receipt(UUID payer, double amount) {}
-
-            @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
-            public void onPreRadius(IslandPreRadiusChangeEvent event) {
-                int delta = event.newRadius() - event.oldRadius();
-                if (delta > 0 && expandPerBlock > 0.0) {
-                    double fee = delta * expandPerBlock;
-                    if (!eco.has(event.island().owner(), fee) || !eco.withdraw(event.island().owner(), fee)) {
-                        event.cancel("test-eco", SkyErrorCodes.INSUFFICIENT_FUNDS);
-                        return;
-                    }
-                    event.putAttribute(RECEIPT_KEY, new Receipt(event.island().owner(), fee));
-                }
+    private static Listener coreCharges(AtomicReference<Double> balance, double expandPerBlock, double resetCost) {
+        EconomyService eco = mock(EconomyService.class);
+        when(eco.charge(any())).thenAnswer(invocation -> {
+            EconomyService.ChargeRequest request = invocation.getArgument(0);
+            double amount = request.amountScaled() / 100.0;
+            if (amount == 0 || request.adminBypass()) return EconomyService.NOOP.charge(request);
+            if (amount > balance.get()) {
+                return new EconomyService.ChargeResult(EconomyService.ChargeStatus.INSUFFICIENT_FUNDS, null, "$" + amount);
             }
-
-            @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
-            public void onPreReset(IslandPreResetEvent event) {
-                if (resetCost > 0.0) {
-                    UUID payer = event.actor() != null ? event.actor().getUniqueId() : event.island().owner();
-                    if (!eco.has(payer, resetCost) || !eco.withdraw(payer, resetCost)) {
-                        event.cancel("test-eco", SkyErrorCodes.INSUFFICIENT_FUNDS);
-                        return;
-                    }
-                    event.putAttribute(RECEIPT_KEY, new Receipt(payer, resetCost));
-                }
-            }
-
-            @EventHandler(priority = EventPriority.MONITOR)
-            public void onFailed(IslandOperationFailedEvent event) {
-                event.attribute(RECEIPT_KEY, Receipt.class).ifPresent(r -> eco.deposit(r.payer(), r.amount()));
-            }
-        };
+            balance.updateAndGet(value -> value - amount);
+            return new EconomyService.ChargeResult(EconomyService.ChargeStatus.CHARGED,
+                    new EconomyService.ChargeReceipt(request.reasonCode(), request.island().id(), request.actorId(),
+                            0, request.island().owner(), request.amountScaled()), "$" + amount);
+        });
+        doAnswer(invocation -> {
+            EconomyService.ChargeReceipt receipt = invocation.getArgument(0);
+            balance.updateAndGet(value -> value + receipt.personalChargedScaled() / 100.0);
+            return null;
+        }).when(eco).refund(any(), anyString());
+        return new com.aether.sky.core.economy.CoreEconomyChargeListener(
+                () -> new com.aether.sky.core.config.CoreConfig.EconomySection(true, EconomyService.ChargeTarget.ACTOR,
+                        "aethersky.economy.bypass", "$", "#,##0.##", false,
+                        new com.aether.sky.core.config.CoreConfig.EconomySection.Costs(0, resetCost, expandPerBlock, 0, 0)),
+                () -> eco, mock(com.aether.config.paper.MessageBundle.class));
     }
 
     /**
@@ -304,14 +293,6 @@ class IslandLifecycleAndSafetyTest {
         when(world.getMaxHeight()).thenReturn(320);
 
         AtomicReference<Double> balance = new AtomicReference<>(1000.0);
-        EconomyService eco = new EconomyService() {
-            @Override public boolean isAvailable() { return true; }
-            @Override public double balance(UUID playerId) { return balance.get(); }
-            @Override public boolean has(UUID playerId, double amount) { return balance.get() >= amount; }
-            @Override public boolean withdraw(UUID playerId, double amount) { balance.updateAndGet(b -> b - amount); return true; }
-            @Override public boolean deposit(UUID playerId, double amount) { balance.updateAndGet(b -> b + amount); return true; }
-            @Override public String format(double amount) { return "$" + amount; }
-        };
 
         Plugin plugin = mock(Plugin.class);
         IslandCoreState state = new IslandCoreState(
@@ -320,10 +301,28 @@ class IslandLifecycleAndSafetyTest {
                 new NoOpClusterSyncBus("test"), 2, null, null, null);
         IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
         IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
-        Listener ecoBridge = mockChargeRollbackHook(eco, 10.0, 0.0);
+        Listener ecoBridge = coreCharges(balance, 10.0, 0.0);
+        Listener beforeCharge = new Listener() {
+            @EventHandler(priority = EventPriority.HIGH)
+            public void veto(IslandPreRadiusChangeEvent event) {
+                if (event.newRadius() == 72) {
+                    assertEquals(1000.0, balance.get());
+                    event.setCancelled(true);
+                }
+            }
+        };
+        Listener afterCharge = new Listener() {
+            @EventHandler(priority = EventPriority.HIGHEST)
+            public void veto(IslandPreRadiusChangeEvent event) {
+                if (event.newRadius() == 73) {
+                    assertEquals(910.0, balance.get());
+                    event.setCancelled(true);
+                }
+            }
+        };
 
         Server server = mock(Server.class);
-        PluginManager pm = createEventDispatcher(ecoBridge);
+        PluginManager pm = createEventDispatcher(beforeCharge, ecoBridge, afterCharge);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getServer).thenReturn(server);
             bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
@@ -333,6 +332,11 @@ class IslandLifecycleAndSafetyTest {
             Island island = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), gm, null)).join().value();
             assertNotNull(island);
             assertEquals(64, island.geometry().protectionRadius());
+
+            assertThrows(CompletionException.class, () -> geometry.setProtectionRadius(island, 72).join());
+            assertEquals(1000.0, balance.get(), 0.001, "HIGH veto must prevent the charge");
+            assertThrows(CompletionException.class, () -> geometry.setProtectionRadius(island, 73).join());
+            assertEquals(1000.0, balance.get(), 0.001, "Late HIGHEST veto must refund the charge");
 
             CompletableFuture<Void> expand = geometry.setProtectionRadius(island, 74);
             assertThrows(CompletionException.class, expand::join);
@@ -460,14 +464,6 @@ class IslandLifecycleAndSafetyTest {
         when(world.getMaxHeight()).thenReturn(320);
 
         AtomicReference<Double> balance = new AtomicReference<>(500.0);
-        EconomyService eco = new EconomyService() {
-            @Override public boolean isAvailable() { return true; }
-            @Override public double balance(UUID playerId) { return balance.get(); }
-            @Override public boolean has(UUID playerId, double amount) { return balance.get() >= amount; }
-            @Override public boolean withdraw(UUID playerId, double amount) { balance.updateAndGet(b -> b - amount); return true; }
-            @Override public boolean deposit(UUID playerId, double amount) { balance.updateAndGet(b -> b + amount); return true; }
-            @Override public String format(double amount) { return "$" + amount; }
-        };
 
         Plugin plugin = mock(Plugin.class);
         AetherScheduler scheduler = new AetherScheduler(plugin);
@@ -490,7 +486,7 @@ class IslandLifecycleAndSafetyTest {
                 }
             }
         };
-        Listener ecoBridge = mockChargeRollbackHook(eco, 0.0, 100.0);
+        Listener ecoBridge = coreCharges(balance, 0.0, 100.0);
 
         Player actor = mock(Player.class);
         UUID ownerId = UUID.randomUUID();

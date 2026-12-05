@@ -60,12 +60,6 @@ public record BiomesConfig(
         @Range(min = 0, max = 86400)
         @Default("30") int cooldownSeconds,
 
-        @Comment({"Enable Vault economy charges for player-initiated biome changes."})
-        @Default("true") boolean economyEnabled,
-
-        @Comment({"Who pays for player-initiated biome changes: ACTOR or OWNER."})
-        @Default("ACTOR") ChargeTarget chargeTarget,
-
         @Comment({"Default base cost when a catalog entry does not specify its own cost (0 = free)."})
         @Range(min = 0, max = 1_000_000_000)
         @Default("0.0") double defaultCost,
@@ -99,11 +93,6 @@ public record BiomesConfig(
         AUTO,
         FAWE,
         NATIVE_FOLIA
-    }
-
-    public enum ChargeTarget {
-        ACTOR,
-        OWNER
     }
 
     public record BiomeEntryConfig(
@@ -145,8 +134,6 @@ public record BiomesConfig(
             64,
             true,
             30,
-            true,
-            ChargeTarget.ACTOR,
             0.0,
             1.0,
             0.25,
@@ -160,7 +147,6 @@ public record BiomesConfig(
     public BiomesConfig {
         engineMode = engineMode != null ? engineMode : EngineMode.AUTO;
         defaultScope = defaultScope != null ? defaultScope : BiomeScope.ISLAND;
-        chargeTarget = chargeTarget != null ? chargeTarget : ChargeTarget.ACTOR;
         changeSound = changeSound != null ? changeSound : SoundSpec.NONE;
         changeParticle = changeParticle != null ? changeParticle : ParticleSpec.NONE;
         if (biomes == null || biomes.isEmpty()) {
@@ -174,10 +160,6 @@ public record BiomesConfig(
 
     public BiomeScope effectiveDefaultScope() {
         return defaultScope != null ? defaultScope : BiomeScope.ISLAND;
-    }
-
-    public ChargeTarget effectiveChargeTarget() {
-        return chargeTarget != null ? chargeTarget : ChargeTarget.ACTOR;
     }
 
     public int clampRangeRadius(int requested) {

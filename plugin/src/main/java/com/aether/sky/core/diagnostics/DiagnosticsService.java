@@ -114,6 +114,10 @@ public final class DiagnosticsService {
             sb.append('\n');
         }
 
+        sb.append(" - Economy provider: ").append(core.economy().providerName())
+                .append(", Vault proxy: ").append(core.economy().isProxyActive())
+                .append(", fail-closed: ").append(core.economy().isFailClosed()).append('\n');
+
         var phNamespaces = core.placeholders().namespaces();
         sb.append("\n[Extension Registries]\n");
         sb.append(" - Placeholder namespaces (").append(phNamespaces.size()).append("): ").append(phNamespaces).append('\n');
@@ -134,7 +138,9 @@ public final class DiagnosticsService {
             }
         }
         if (!core.economy().isAvailable()) {
-            warnings.add("No EconomyService active (paid island actions run free).");
+            warnings.add(core.economy().isFailClosed()
+                    ? "Economy unavailable. Paid island actions are blocked."
+                    : "Economy unavailable. Paid island actions run free.");
         }
         if (!core.ui().isAvailable()) {
             warnings.add("No UiService active (players use pure command workflow).");

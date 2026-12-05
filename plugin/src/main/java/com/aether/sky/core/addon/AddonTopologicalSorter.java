@@ -28,12 +28,17 @@ public final class AddonTopologicalSorter {
     }
 
     public static SortResult sort(Collection<AddonDescription> inputs, Set<String> externalAvailableIds) {
+        return sort(inputs, externalAvailableIds, null);
+    }
+
+    public static SortResult sort(Collection<AddonDescription> inputs, Set<String> externalAvailableIds,
+                                  java.util.Comparator<AddonDescription> readyOrder) {
         DependencyGraphSorter.SortResult<AddonDescription> res = DependencyGraphSorter.sort(
                 inputs,
                 AddonDescription::id,
                 AddonDescription::depend,
                 AddonDescription::softDepend,
-                externalAvailableIds
+                externalAvailableIds, readyOrder
         );
         return new SortResult(res.ordered(), res.rejectedWithReason());
     }

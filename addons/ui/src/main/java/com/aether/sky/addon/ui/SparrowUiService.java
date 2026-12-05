@@ -233,7 +233,7 @@ final class SparrowUiService implements UiService {
 
     String formatMoney(double amount) {
         if (provider.economy().isAvailable()) {
-            return provider.economy().format(amount);
+            return provider.economy().formatScaled(com.aether.sky.api.economy.MoneyMath.toScaled(amount));
         }
         return new DecimalFormat(uiConfig().effectiveNumberFormat()).format(amount);
     }

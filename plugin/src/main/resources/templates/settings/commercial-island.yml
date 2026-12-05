@@ -1,0 +1,6 @@
+display-name: "Commercial Island"
+scope: SETTING
+flags:
+  visitor-allow: ALLOW
+  "as_bank:setting-proxy-income": ALLOW
+  "as_bank:setting-proxy-expense": DENY

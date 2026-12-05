@@ -27,6 +27,23 @@ public final class CompatHooksBridge {
     private static volatile @Nullable Plugin attachedPlugin;
     private static volatile @Nullable MessageBundle attachedMessages;
 
+    private static final com.aether.hook.economy.VaultEconomyBridge VAULT = new com.aether.hook.economy.VaultEconomyBridge();
+    private static @Nullable AutoCloseable vaultHandle;
+
+    public static com.aether.hook.economy.VaultEconomyBridge vault() {
+        return VAULT;
+    }
+
+    public static synchronized void reconcileVault(Plugin plugin, CoreConfig.HooksSection hooks) {
+        if (hooks.vaultEconomyEnabled() && vaultHandle == null) {
+            vaultHandle = VAULT.bindDynamic(plugin, provider -> provider.getClass().getName()
+                    .equals(com.aether.hook.economy.VaultEconomyBridge.DIRECT_PROXY_CLASS), plugin.getSLF4JLogger());
+        } else if (!hooks.vaultEconomyEnabled() && vaultHandle != null) {
+            closeQuietly(vaultHandle);
+            vaultHandle = null;
+        }
+    }
+
     private CompatHooksBridge() {
     }
 
@@ -37,6 +54,7 @@ public final class CompatHooksBridge {
             @Nullable CoreConfig.HooksSection hooksConfig
     ) {
         CoreConfig.HooksSection hooks = hooksConfig != null ? hooksConfig : CoreConfig.HooksSection.DEFAULTS;
+        reconcileVault(plugin, hooks);
         attachedPlugin = plugin;
         attachedMessages = messages;
 
@@ -101,6 +119,8 @@ public final class CompatHooksBridge {
     }
 
     public static synchronized void unregisterAll() {
+        closeQuietly(vaultHandle);
+        vaultHandle = null;
         closePlaceholderHandle();
         closeCustomBlockHandle();
         MessageBundle msgs = attachedMessages;

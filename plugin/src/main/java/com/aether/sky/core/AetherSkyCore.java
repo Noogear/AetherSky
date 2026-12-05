@@ -36,6 +36,8 @@ import com.aether.sky.core.platform.IslandContextResolverImpl;
 import com.aether.sky.core.platform.PlaceholderRegistryImpl;
 import com.aether.sky.core.world.IslandSnapshotServiceImpl;
 import com.aether.sky.api.economy.EconomyService;
+import com.aether.sky.core.economy.CoreEconomyChargeListener;
+import com.aether.sky.core.economy.CoreVaultEconomyService;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.player.CooldownService;
 import com.aether.sky.api.spi.IslandBankService;
@@ -272,7 +274,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.visualService = new DefaultVisualService(plugin, () -> configHandle.get().protection());
         this.serviceRegistry = ServiceRegistry.create();
         this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(EconomyService.class, EconomyService.NOOP, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(EconomyService.class,
+                new CoreVaultEconomyService(this, CompatHooksBridge.vault(), configHandle::get, scheduler),
+                "core", ServicePriority.LOW);
         this.actionHintRegistry = new ActionHintRegistryImpl();
         this.addonManager = new AddonManagerImpl(
                 plugin,
@@ -398,6 +402,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
         } catch (Throwable ignored) {
         }
 
+        CompatHooksBridge.reconcileVault(plugin, configHandle.get().effectiveHooks());
+
         // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
         addonManager.discoverAndLoadAll();
         protectionRules.applyConfigOverrides(protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
@@ -422,9 +428,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 4. Populate spatial index & spiral slot allocators for all registered game modes
         islandState.loadHydrated(hydrated, addonManager.gameModes());
+        templateService.resyncPresetsIfNeeded();
 
         // 5. Register core listeners & Brigadier commands
         var pm = Bukkit.getPluginManager();
+        var coreCharges = new CoreEconomyChargeListener(
+                () -> configHandle.get().effectiveEconomy(), this::economy, messageBundle);
+        coreCharges.registerHints(actionHintRegistry);
+        pm.registerEvents(coreCharges, plugin);
         pm.registerEvents(worldManager, plugin);
         pm.registerEvents(teleportService, plugin);
         pm.registerEvents(visitorProtectionListener, plugin);
@@ -493,6 +504,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 }
             }
             addonManager.markReadyAll();
+            plugin.getLogger().info("Economy provider=" + economy().providerName()
+                    + ", vaultProxy=" + economy().isProxyActive() + ", failClosed=" + economy().isFailClosed());
             Bukkit.getPluginManager().callEvent(new AetherSkyReadyEvent());
         });
     }

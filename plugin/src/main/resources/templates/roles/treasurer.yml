@@ -1,0 +1,5 @@
+display-name: "Treasurer"
+scope: ROLE
+flags:
+  "as_bank:bank-use": ALLOW
+  "as_bank:bank-view-log": ALLOW

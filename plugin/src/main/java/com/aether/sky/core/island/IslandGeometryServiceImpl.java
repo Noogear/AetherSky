@@ -5,6 +5,7 @@ import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.event.IslandHomeChangeEvent;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
+import com.aether.sky.core.economy.CoreEconomyChargeListener;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
 import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
 import com.aether.sky.api.event.IslandRadiusChangeEvent;
@@ -75,6 +76,10 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                 opId, impl, name, point, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
+            if (pre.attributes().containsKey(CoreEconomyChargeListener.ATTR_RECEIPT)) {
+                state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_HOME,
+                        impl, actorId, pre.errorCode() != null ? pre.errorCode() : SkyErrorCodes.CANCELLED, null, pre.attributes());
+            }
             OperationResult<Void> cancelled = pre.toCancelledResult();
             state.traceOperationDenied(actorId != null ? actorId : impl.owner(), "sethome", cancelled);
             return CompletableFuture.failedFuture(new IslandOperationException(cancelled));
@@ -164,11 +169,16 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                 opId, impl, oldRadius, newRadius, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
+            if (pre.attributes().containsKey(CoreEconomyChargeListener.ATTR_RECEIPT)) {
+                state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
+                        impl, actorId, pre.errorCode() != null ? pre.errorCode() : SkyErrorCodes.CANCELLED, null, pre.attributes());
+            }
             OperationResult<Void> cancelled = pre.toCancelledResult();
             state.traceOperationDenied(actorId != null ? actorId : impl.owner(), "set-radius", cancelled);
             return CompletableFuture.failedFuture(new IslandOperationException(cancelled));
         }
-        int resolvedRadius = pre.newRadius();
+        int resolvedRadius = pre.attribute(CoreEconomyChargeListener.ATTR_PRICED_RADIUS, Integer.class)
+                .orElse(pre.newRadius());
         if (!bounds.contains(resolvedRadius)) {
             state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
                     impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.RADIUS_OUT_OF_RANGE,
@@ -186,15 +196,6 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                     null, pre.attributes());
             return CompletableFuture.completedFuture(null);
         }
-        resolvedRadius = changeEvent.newRadius();
-        if (!bounds.contains(resolvedRadius)) {
-            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
-                    impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.RADIUS_OUT_OF_RANGE,
-                    null, pre.attributes());
-            return CompletableFuture.failedFuture(new IllegalArgumentException(
-                    "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
-        }
-
         impl.geometry().setProtectionRadius(resolvedRadius);
         if (state.radiusChangedHook != null) {
             state.radiusChangedHook.accept(impl);

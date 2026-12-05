@@ -358,6 +358,9 @@ papi:
   role-member: "成员"
 
 error:
+  bank-no-permission: "<red>你无权使用此岛金库付款。"
+  economy-unavailable: "<red>经济服务暂不可用。"
+  insufficient-funds: "<red>余额不足，需要 <cost>。"
   player-only: "<red>该命令仅限游戏内玩家执行。"
   player-not-found: "<red>找不到玩家 <player>。"
   no-permission: "<red>你没有空岛权限 <permission>。"
@@ -620,3 +623,6 @@ command:
     admin: "管理"
     limits: "额度"
     ui: "界面"
+
+economy:
+  bank-charge: "<gray>使用岛屿金库付款。</gray>"

@@ -3,6 +3,7 @@ package com.aether.sky.addon.biomes;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.economy.EconomyService;
+import com.aether.sky.api.economy.MoneyMath;
 import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
 import com.aether.sky.api.event.IslandPostResetEvent;
@@ -162,25 +163,19 @@ public final class BiomeService implements Listener {
         return api.cooldowns().remainingSeconds(player.getUniqueId(), COOLDOWN_KEY);
     }
 
-    public double previewCost(Player player, @Nullable BiomeCatalog.CatalogEntry entry, BiomeScope scope) {
-        BiomesConfig cfg = config();
-        if (!cfg.economyEnabled()) {
-            return 0.0;
-        }
-        if (player != null && (player.hasPermission(BiomesFlags.PERM_BYPASS_COST)
-                || player.hasPermission("aethersky.economy.bypass")
-                || player.hasPermission(BiomesFlags.ADMIN_BYPASS))) {
-            return 0.0;
-        }
-        return catalog.computeCost(cfg, entry, scope);
+    private EconomyService.ChargeRequest chargeRequest(Island island, @Nullable UUID actor, boolean bypass, double cost) {
+        return new EconomyService.ChargeRequest("as_biomes:change", island, actor, null,
+                MoneyMath.toScaled(Math.max(0, cost)), null, bypass, true, BiomesFlags.PERM_BYPASS_COST);
+    }
+
+    public EconomyService.ChargeResult previewCost(Player player, Island island,
+                                                    @Nullable BiomeCatalog.CatalogEntry entry, BiomeScope scope) {
+        return api.economy().preview(chargeRequest(island, player.getUniqueId(), player.hasPermission(BiomesFlags.ADMIN_BYPASS),
+                catalog.computeCost(config(), entry, scope)));
     }
 
     public String formatMoney(double amount) {
-        EconomyService eco = api.economy();
-        if (eco != null && eco.isAvailable()) {
-            return eco.format(amount);
-        }
-        return String.format(Locale.ROOT, "$%.2f", amount);
+        return api.economy().formatScaled(MoneyMath.toScaled(amount));
     }
 
     /**
@@ -322,7 +317,7 @@ public final class BiomeService implements Listener {
         }
 
         double calculatedCost = cause.chargesEconomy()
-                ? previewCost(actorPlayer, entry, scope)
+                ? catalog.computeCost(cfg, entry, scope)
                 : 0.0;
 
         boolean isAsync = Bukkit.getServer() != null && !Bukkit.isPrimaryThread();
@@ -342,20 +337,22 @@ public final class BiomeService implements Listener {
         NamespacedKey effectiveKey = preEvent.biomeKey();
         double finalCost = cause.chargesEconomy() ? preEvent.cost() : 0.0;
 
-        UUID payerId = resolvePayer(island, actorId, cfg);
         EconomyService eco = api.economy();
-        boolean charged = false;
-        if (finalCost > 0.0 && eco != null && eco.isAvailable()) {
-            if (!eco.has(payerId, finalCost) || !eco.withdraw(payerId, finalCost)) {
-                inFlightKeys.remove(lockKey);
-                return CompletableFuture.completedFuture(BiomeChangeResult.fail(
-                        BiomeChangeResult.Status.INSUFFICIENT_FUNDS, effectiveKey, scope, eco.format(finalCost)));
-            }
-            charged = true;
+        var charge = cause.chargesEconomy()
+                ? eco.charge(chargeRequest(island, actorId,
+                        actorPlayer != null && actorPlayer.hasPermission(BiomesFlags.ADMIN_BYPASS), finalCost))
+                : new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, "");
+        if (!charge.isOk()) {
+            inFlightKeys.remove(lockKey);
+            var status = switch (charge.status()) {
+                case ECONOMY_UNAVAILABLE -> BiomeChangeResult.Status.ECONOMY_UNAVAILABLE;
+                case BANK_NO_PERMISSION -> BiomeChangeResult.Status.BANK_NO_PERMISSION;
+                case INSUFFICIENT_FUNDS -> BiomeChangeResult.Status.INSUFFICIENT_FUNDS;
+                default -> BiomeChangeResult.Status.ERROR;
+            };
+            return CompletableFuture.completedFuture(BiomeChangeResult.fail(status, effectiveKey, scope, charge.formattedRequired()));
         }
 
-        final boolean wasCharged = charged;
-        final double chargedAmount = finalCost;
         BiomeMutationEngine engine = activeEngine();
 
         CompletableFuture<BiomeMutationEngine.MutationStats> mutationFuture;
@@ -368,9 +365,7 @@ public final class BiomeService implements Listener {
         return mutationFuture.handle((stats, err) -> {
             inFlightKeys.remove(lockKey);
             if (err != null) {
-                if (wasCharged && eco != null && eco.isAvailable()) {
-                    eco.deposit(payerId, chargedAmount);
-                }
+                if (charge.receipt() != null) eco.refund(charge.receipt(), "biome-change-failed");
                 return BiomeChangeResult.fail(BiomeChangeResult.Status.ERROR, effectiveKey, scope,
                         err.getMessage() != null ? err.getMessage() : err.getClass().getSimpleName());
             }
@@ -510,12 +505,6 @@ public final class BiomeService implements Listener {
         };
     }
 
-    private static UUID resolvePayer(Island island, @Nullable UUID actorId, BiomesConfig cfg) {
-        if (cfg.effectiveChargeTarget() == BiomesConfig.ChargeTarget.OWNER || actorId == null) {
-            return island.owner();
-        }
-        return actorId;
-    }
 
     private void playFeedback(Player player, BiomesConfig cfg) {
         Plugin plugin = api.plugin();

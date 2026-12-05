@@ -1,0 +1,36 @@
+title: '<lang:as_bank:bank.ledger>'
+layout:
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  '.':
+    source: 'bank:ledger'
+    display:
+      material: PAPER
+      name: '{amount}'
+      lore: ['{source}', '{plugin}', '{note}', '{time}']
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_bank:bank.previous>'
+    actions:
+      all: ['page: prev']
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_bank:bank.next>'
+    actions:
+      all: ['page: next']
+  'B':
+    display:
+      material: BOOK
+      name: '<lang:as_bank:bank.back>'
+    actions:
+      all: ['call: bank:back']

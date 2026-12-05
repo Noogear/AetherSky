@@ -266,6 +266,8 @@ final class WarpsUiIntegration {
                                         case PUBLIC_DISABLED -> messages.send(viewer, "warps.public-disabled");
                                         case MAX_WARPS_REACHED -> messages.send(viewer, "warps.max-warps",
                                                 Placeholder.unparsed("max", outcome.detail() != null ? outcome.detail() : "?"));
+                                        case ECONOMY_UNAVAILABLE -> messages.send(viewer, "error.economy-unavailable");
+                                        case BANK_NO_PERMISSION -> messages.send(viewer, "error.bank-no-permission");
                                         case INSUFFICIENT_FUNDS -> messages.send(viewer, "warps.insufficient-funds",
                                                 Placeholder.unparsed("cost", outcome.detail() != null ? outcome.detail() : "?"));
                                         case CANCELLED, ERROR -> messages.send(viewer, "warps.failed",

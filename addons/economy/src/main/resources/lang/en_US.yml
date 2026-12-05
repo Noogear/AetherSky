@@ -1,3 +1,0 @@
-economy:
-  void-rescue-insufficient-funds: "<red>Insufficient funds for void rescue (<gold><cost></gold>)."
-  hint-insufficient: "<red>Insufficient funds (required: <gold><cost></gold>)"

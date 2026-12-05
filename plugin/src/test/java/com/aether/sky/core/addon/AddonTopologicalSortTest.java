@@ -41,4 +41,14 @@ class AddonTopologicalSortTest {
         assertTrue(result.rejectedWithReason().containsKey("cyc-a"));
         assertTrue(result.rejectedWithReason().containsKey("cyc-b"));
     }
+    @Test
+    void prefersReadyGameModesWhileStillWaitingForTheirDependencies() {
+        var freeMode = desc("mode-free", List.of(), List.of());
+        var dependentMode = desc("mode-bank", List.of(), List.of("bank"));
+        var bank = desc("bank", List.of("ui"), List.of());
+        var ui = desc("ui", List.of(), List.of());
+        var order = AddonTopologicalSorter.sort(List.of(bank, dependentMode, ui, freeMode), java.util.Set.of(),
+                java.util.Comparator.comparing(d -> !d.id().startsWith("mode-"))).ordered();
+        assertEquals(List.of(freeMode, ui, bank, dependentMode), order);
+    }
 }

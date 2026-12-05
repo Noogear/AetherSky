@@ -180,12 +180,28 @@ class PermissionBitSetAndTemplateTest {
             var hydrated = storage.hydrateAll(registry);
             tplSvc.loadHydrated(hydrated.templates(), List.of());
 
-            assertEquals(9, tplSvc.listPresets().size());
+            assertEquals(12, tplSvc.listPresets().size());
+            assertTrue(tplSvc.findTemplate("roles/treasurer", null).isPresent());
+            assertTrue(tplSvc.findTemplate("roles/shop-clerk", null).isPresent());
+            assertTrue(tplSvc.findTemplate("settings/commercial-island", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/co-owner", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/member", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/coop", null).isPresent());
             assertTrue(tplSvc.findTemplate("roles/guest", null).isPresent());
             assertTrue(tplSvc.findTemplate("settings/default", null).isPresent());
+            var bankGroup = com.aether.sky.api.permission.FlagGroup.of(
+                    new org.bukkit.NamespacedKey("as_bank", "bank"), "as_bank:group.bank", 65);
+            var bankUse = com.aether.sky.api.permission.IslandPermission.of(
+                    new org.bukkit.NamespacedKey("as_bank", "bank-use"), bankGroup, false, false);
+            registry.registerGroup(bankGroup);
+            registry.registerPermission(bankUse);
+            tplSvc.resyncPresetsIfNeeded();
+            assertEquals(TriState.ALLOW, tplSvc.findTemplate("roles/co-owner", null).orElseThrow().entries().get(bankUse.key()));
+            var savedBank = tplSvc.saveServerPreset("roles/test-bank", "Test Bank", TemplateScope.ROLE,
+                    Map.of(bankUse.key(), TriState.DENY)).join();
+            assertEquals(TriState.DENY, savedBank.entries().get(bankUse.key()));
+            assertTrue(java.nio.file.Files.readString(tempDir.resolve("templates/roles/test-bank.yml"))
+                    .contains("as_bank:bank-use: DENY"));
             // Short-name lookup also resolves built-in presets
             assertEquals("roles/guest", tplSvc.findTemplate("guest", null).orElseThrow().key());
             assertEquals("settings/default", tplSvc.findTemplate("default", null).orElseThrow().key());

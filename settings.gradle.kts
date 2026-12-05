@@ -6,7 +6,7 @@ include(
     ":addons:skyblock",
     ":addons:ui",
     ":addons:blueprints",
-    ":addons:economy",
+    ":addons:bank",
     ":addons:visuals",
     ":addons:chat",
     ":addons:maps",

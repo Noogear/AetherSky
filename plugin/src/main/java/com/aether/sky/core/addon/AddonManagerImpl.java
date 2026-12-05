@@ -215,14 +215,19 @@ public final class AddonManagerImpl implements AddonManager {
     }
 
     public void enableAll() {
-        List<LoadedEntry> ordered = new ArrayList<>(addons.values());
-        // Enable GameModeAddons first, then feature addons
-        ordered.stream()
-                .filter(e -> e.instance() instanceof GameModeAddon)
-                .forEach(this::enableSingle);
-        ordered.stream()
-                .filter(e -> !(e.instance() instanceof GameModeAddon))
-                .forEach(this::enableSingle);
+        var descriptions = addons.values().stream().map(LoadedEntry::description).toList();
+        var sorted = AddonTopologicalSorter.sort(descriptions, java.util.Set.of(), java.util.Comparator.comparing(
+                description -> !(addons.get(description.id()).instance() instanceof GameModeAddon)));
+        for (AddonDescription description : sorted.ordered()) {
+            LoadedEntry entry = addons.get(description.id());
+            if (entry == null) continue;
+            if (description.depend().stream().anyMatch(id -> !addons.containsKey(id))) {
+                logger.error("Failed to enable addon '{}': a dependency failed to enable.", description.id());
+                withdraw(description.id());
+            } else {
+                enableSingle(entry);
+            }
+        }
     }
 
     private void enableSingle(LoadedEntry entry) {

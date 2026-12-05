@@ -35,6 +35,11 @@ public interface SpatialIndex {
         return Optional.empty();
     }
 
+    /** Cheap indication that a player may have an eligible island. */
+    default boolean hasIslandContext(UUID playerId) {
+        return getCurrentIslandOf(playerId).isPresent() || !getIslandsByMember(playerId).isEmpty();
+    }
+
     default Set<UUID> getPlayersOnIsland(UUID islandId) {
         return Set.of();
     }

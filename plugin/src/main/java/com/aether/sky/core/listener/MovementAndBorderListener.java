@@ -4,6 +4,8 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
 import com.aether.sky.api.event.IslandPreVoidRescueEvent;
+import com.aether.sky.api.event.IslandOperationFailedEvent;
+import com.aether.sky.api.island.SkyErrorCodes;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandContextResolver;
 import com.aether.sky.api.island.IslandGeometryService;
@@ -234,6 +236,7 @@ public final class MovementAndBorderListener implements Listener {
         }
         if (preRescue.isCancelled()) {
             voidRescueInFlight.remove(pid);
+            rescueFailed(preRescue, null, SkyErrorCodes.CANCELLED);
             notifyVoidRescueDenied(player, preRescue);
             return;
         }
@@ -248,7 +251,7 @@ public final class MovementAndBorderListener implements Listener {
         CoreConfig.FeedbackSection fb = feedbackConfig.get();
         fb.voidRescueSound().playAt(player, to);
         fb.voidRescueParticle().spawn(player.getLocation());
-        messages.send(player, "island.void-rescued");
+
 
         Optional<Island> target = switch (prot.effectiveVoidRescueMode()) {
             case CURRENT_ISLAND -> hereOpt;
@@ -256,19 +259,30 @@ public final class MovementAndBorderListener implements Listener {
             case SPAWN -> Optional.empty();
             case CURRENT_OR_OWN -> hereOpt.or(() -> ownOpt);
         };
-        if (teleports != null && target.isPresent()) {
-            teleports.teleportToIsland(player, target.get(), "default")
-                    .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
-            return;
+        try {
+            java.util.concurrent.CompletableFuture<Boolean> transfer;
+            if (teleports != null) {
+                transfer = target.isPresent() ? teleports.teleportToIsland(player, target.get(), "default")
+                        : teleports.teleportToSpawn(player);
+            } else {
+                World fallback = !Bukkit.getWorlds().isEmpty() ? Bukkit.getWorlds().getFirst() : to.getWorld();
+                transfer = player.teleportAsync(fallback.getSpawnLocation());
+            }
+            transfer.whenComplete((ok, error) -> {
+                voidRescueInFlight.remove(pid);
+                if (error != null || !Boolean.TRUE.equals(ok)) rescueFailed(preRescue, error, SkyErrorCodes.INTERNAL_ERROR);
+                else messages.send(player, "island.void-rescued");
+            });
+        } catch (RuntimeException error) {
+            voidRescueInFlight.remove(pid);
+            rescueFailed(preRescue, error, SkyErrorCodes.INTERNAL_ERROR);
         }
-        if (teleports != null) {
-            teleports.teleportToSpawn(player)
-                    .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
-            return;
-        }
-        World fallbackWorld = !Bukkit.getWorlds().isEmpty() ? Bukkit.getWorlds().getFirst() : to.getWorld();
-        player.teleportAsync(fallbackWorld.getSpawnLocation())
-                .whenComplete((ok, err) -> voidRescueInFlight.remove(pid));
+    }
+
+    private void rescueFailed(IslandPreVoidRescueEvent pre, Throwable cause, com.aether.extension.ErrorCode code) {
+        PaperRuntime.callEvent(new IslandOperationFailedEvent(pre.operationId(),
+                IslandOperationFailedEvent.OperationType.VOID_RESCUE, pre.island(), pre.player().getUniqueId(),
+                code, cause, pre.attributes(), PaperRuntime.isCurrentThreadAsync()));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

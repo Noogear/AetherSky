@@ -27,7 +27,7 @@ dependencies {
     testImplementation(libs.fastutil)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
-    listOf("biomes", "blueprints", "chat", "limits", "perks", "ui", "visuals", "warps").forEach {
+    listOf("bank", "biomes", "blueprints", "chat", "limits", "perks", "ui", "visuals", "warps").forEach {
         testImplementation(project(":addons:$it"))
     }
 }

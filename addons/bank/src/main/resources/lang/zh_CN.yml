@@ -1,0 +1,41 @@
+group:
+  bank: 岛屿金库
+bank:
+  title: 岛屿金库
+  balance: "<gold>金库余额：<balance>"
+  denied: "<red>无权使用此岛金库。"
+  invalid-amount: "<red>输入最多两位小数的正金额，或输入 all。"
+  failed: "<red>金库交易失败：<detail>"
+  storage-error: "<red>金库流水暂时不可用。"
+  empty: "<gray>暂无记录。"
+  mode: "<green>金库结算模式：<mode>"
+  invalid-mode: "<red>请选择 AUTO、LOCKED 或 PERSONAL。"
+  primary: "<green>默认结算岛：<island>"
+  island-ambiguous: "<red>请指定准确的岛屿名称或 UUID。"
+  deposit: 存入
+  withdraw: 取出
+  ledger: 金库流水
+  prompt: 输入金额或 all。
+  back: 返回
+  previous: 上一页
+  next: 下一页
+  cmd-open: "打开岛屿金库"
+  cmd-deposit: "向岛屿金库存款"
+  cmd-withdraw: "从岛屿金库提款"
+  cmd-log: "查看金库流水"
+  cmd-top: "查看金库排行"
+  cmd-mode: "切换个人结算模式"
+  cmd-primary: "绑定默认结算岛"
+  cmd-info: "查看目标岛金库余额"
+  cmd-give: "向目标金库加款"
+  cmd-take: "从目标金库扣款"
+  cmd-set: "设置目标金库余额"
+  cmd-proxy-status: "查看 Vault 代理状态和路由次数"
+  cmd-debug-caller: "开关 Vault 调用方日志"
+  choose-primary: "<gray>一笔商店交易匹配到多座岛，可用 /is bank primary 设置默认金库。"
+  cmd-pending-list: "列出超时待结算交易"
+  cmd-pending-clear: "释放已对账的金库预留额度"
+  pending-empty: "没有超时待结算交易。"
+  pending-invalid-id: "请输入有效的交易 UUID。"
+  pending-cleared: "已释放预留额度，金库余额与流水保持原状。"
+  pending-missing: "未找到此 ID 对应的超时交易。"

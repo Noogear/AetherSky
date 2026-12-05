@@ -43,6 +43,8 @@ public final class WarpService implements Listener {
         OUT_OF_BOUNDS,
         MAX_WARPS_REACHED,
         INSUFFICIENT_FUNDS,
+        ECONOMY_UNAVAILABLE,
+        BANK_NO_PERMISSION,
         CANCELLED,
         ERROR
     }
@@ -219,8 +221,7 @@ public final class WarpService implements Listener {
                     new SetWarpOutcome(SetWarpStatus.MAX_WARPS_REACHED, null, String.valueOf(maxAllowed)));
         }
 
-        boolean bypassFee = bypassAll || actor.hasPermission(cfg.effectiveBypassPermission());
-        double baseFee = (isNew && !bypassFee) ? Math.max(0.0, cfg.createWarpCost()) : 0.0;
+        double baseFee = isNew ? Math.max(0.0, cfg.createWarpCost()) : 0.0;
         boolean async = Bukkit.getServer() != null && !Bukkit.isPrimaryThread();
         WarpPreSetEvent pre = new WarpPreSetEvent(
                 island, actor, trimmed, location, isPublic, isNew, bypassAll, baseFee, async);
@@ -232,16 +233,16 @@ public final class WarpService implements Listener {
                     new SetWarpOutcome(SetWarpStatus.CANCELLED, null, pre.cancelReason()));
         }
 
-        double fee = bypassFee ? 0.0 : Math.max(0.0, pre.cost());
         EconomyService eco = api.economy();
-        UUID payerId = resolvePayer(island, actor.getUniqueId(), cfg);
-        if (fee > 0.0 && eco != null && eco.isAvailable()) {
-            if (!eco.has(payerId, fee) || !eco.withdraw(payerId, fee)) {
-                return CompletableFuture.completedFuture(
-                        new SetWarpOutcome(SetWarpStatus.INSUFFICIENT_FUNDS, null, eco.format(fee)));
-            }
-        } else {
-            fee = 0.0;
+        var charge = eco.charge(chargeRequest(island, actor, bypassAll, isNew ? pre.cost() : 0));
+        if (!charge.isOk()) {
+            var status = switch (charge.status()) {
+                case ECONOMY_UNAVAILABLE -> SetWarpStatus.ECONOMY_UNAVAILABLE;
+                case BANK_NO_PERMISSION -> SetWarpStatus.BANK_NO_PERMISSION;
+                case INSUFFICIENT_FUNDS -> SetWarpStatus.INSUFFICIENT_FUNDS;
+                default -> SetWarpStatus.ERROR;
+            };
+            return CompletableFuture.completedFuture(new SetWarpOutcome(status, null, charge.formattedRequired()));
         }
 
         WarpRecord record = new WarpRecord(
@@ -256,12 +257,9 @@ public final class WarpService implements Listener {
                 isPublic,
                 Instant.now()
         );
-        double chargedFee = fee;
         return upsertSyncAsync(record).handle((ignored, err) -> {
             if (err != null) {
-                if (chargedFee > 0.0 && eco != null && eco.isAvailable()) {
-                    eco.deposit(payerId, chargedFee);
-                }
+                eco.refund(charge.receipt(), "warp-write-failed");
                 return new SetWarpOutcome(SetWarpStatus.ERROR, null, err.getMessage());
             }
             byIsland.computeIfAbsent(island.id(), id -> new ConcurrentHashMap<>()).put(key, record);
@@ -374,11 +372,9 @@ public final class WarpService implements Listener {
         });
     }
 
-    static UUID resolvePayer(Island island, @Nullable UUID actorId, WarpsConfig cfg) {
-        if (cfg.effectiveChargeTarget() == WarpsConfig.ChargeTarget.OWNER || actorId == null) {
-            return island.owner();
-        }
-        return actorId;
+    static EconomyService.ChargeRequest chargeRequest(@Nullable Island island, Player actor, boolean bypass, double cost) {
+        return new EconomyService.ChargeRequest("as_warps:set", island, actor.getUniqueId(), null,
+                com.aether.sky.api.economy.MoneyMath.toScaled(Math.max(0, cost)), null, bypass, true, null);
     }
 
     private static String norm(String name) {

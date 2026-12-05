@@ -64,24 +64,19 @@ public final class WarpsAddon extends AetherAddon {
                 return null;
             }
             Player viewer = ac.player();
-            if (viewer != null && (viewer.hasPermission(WarpService.ADMIN_BYPASS)
-                    || viewer.hasPermission(cfg.effectiveBypassPermission()))) {
-                return null;
-            }
-            EconomyService eco = ctx.api().economy();
-            if (eco == null || !eco.isAvailable()) {
-                return null;
-            }
-            UUID payer = ac.island() != null
-                    ? WarpService.resolvePayer(ac.island(), viewer != null ? viewer.getUniqueId() : null, cfg)
-                    : (viewer != null ? viewer.getUniqueId() : null);
-            String formatted = eco.format(cost);
-            boolean insufficient = payer != null && !eco.has(payer, cost);
-            Component status = (insufficient && viewer != null)
-                    ? messages.render(viewer.locale(), "warps.insufficient-funds", Placeholder.unparsed("cost", formatted))
-                    : null;
-            return new ActionHintRegistry.ActionHint(
-                    ctx.description().id(), cost, formatted, null, status, insufficient);
+            var preview = ctx.api().economy().preview(WarpService.chargeRequest(
+                    ac.island(), viewer, viewer.hasPermission(WarpService.ADMIN_BYPASS), cost));
+            if (preview.status() == EconomyService.ChargeStatus.FREE) return null;
+            String formatted = preview.formattedRequired();
+            String key = switch (preview.status()) {
+                case ECONOMY_UNAVAILABLE -> "error.economy-unavailable";
+                case BANK_NO_PERMISSION -> "error.bank-no-permission";
+                case INSUFFICIENT_FUNDS -> "error.insufficient-funds";
+                default -> "error.internal-error";
+            };
+            Component status = preview.isOk() ? null : ctx.api().messages().render(
+                    viewer.locale(), key, Placeholder.unparsed("cost", formatted));
+            return new ActionHintRegistry.ActionHint(ctx.description().id(), cost, formatted, null, status, !preview.isOk());
         });
 
         ctx.registerPlaceholder("warps", (player, island, subKey) -> {

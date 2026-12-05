@@ -240,6 +240,13 @@ public final class SpatialIslandIndex implements SpatialIndex {
     }
 
     @Override
+    public boolean hasIslandContext(UUID playerId) {
+        if (playerId == null) return false;
+        Set<UUID> memberships = byMember.get(playerId);
+        return playerCurrentIsland.containsKey(playerId) || memberships != null && !memberships.isEmpty();
+    }
+
+    @Override
     public Optional<Island> getCurrentIslandOf(UUID playerId) {
         if (playerId == null) {
             return Optional.empty();

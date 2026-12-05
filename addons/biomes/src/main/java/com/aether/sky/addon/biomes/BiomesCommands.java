@@ -342,6 +342,8 @@ final class BiomesCommands {
             case INVALID_RADIUS -> messages.send(sender, loc, "biomes.invalid-radius", Placeholder.unparsed("range", detail));
             case COOLDOWN -> messages.send(sender, loc, "biomes.on-cooldown", Placeholder.unparsed("seconds", detail));
             case IN_PROGRESS -> messages.send(sender, loc, "biomes.in-progress");
+            case ECONOMY_UNAVAILABLE -> messages.send(sender, loc, "error.economy-unavailable");
+            case BANK_NO_PERMISSION -> messages.send(sender, loc, "error.bank-no-permission");
             case INSUFFICIENT_FUNDS -> messages.send(sender, loc, "biomes.insufficient-funds", Placeholder.unparsed("cost", detail));
             case WORLD_UNAVAILABLE -> messages.send(sender, loc, "biomes.world-unavailable", Placeholder.unparsed("dimension", detail));
             case CANCELLED -> messages.send(sender, loc, "biomes.cancelled", Placeholder.unparsed("reason", detail));

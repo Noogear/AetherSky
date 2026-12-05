@@ -31,6 +31,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -179,21 +181,27 @@ class WarpsAddonTest {
             java.util.Map<UUID, Double> balances = new java.util.concurrent.ConcurrentHashMap<>();
             balances.put(ownerId, 100.0);
             balances.put(memberId, 500.0);
-            EconomyService eco = new EconomyService() {
-                @Override public boolean isAvailable() { return true; }
-                @Override public double balance(UUID id) { return balances.getOrDefault(id, 0.0); }
-                @Override public boolean has(UUID id, double amt) { return balance(id) >= amt; }
-                @Override public boolean withdraw(UUID id, double amt) {
-                    if (!has(id, amt)) return false;
-                    balances.put(id, balance(id) - amt);
-                    return true;
+            EconomyService eco = mock(EconomyService.class);
+            when(eco.charge(any())).thenAnswer(invocation -> {
+                EconomyService.ChargeRequest request = invocation.getArgument(0);
+                assertNull(request.targetOverride());
+                double fee = request.amountScaled() / 100.0;
+                if (fee == 0 || request.adminBypass()) {
+                    return new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, "");
                 }
-                @Override public boolean deposit(UUID id, double amt) {
-                    balances.put(id, balance(id) + amt);
-                    return true;
+                UUID owner = request.island().owner();
+                if (balances.get(owner) < fee) {
+                    return new EconomyService.ChargeResult(EconomyService.ChargeStatus.INSUFFICIENT_FUNDS, null, "$" + fee);
                 }
-                @Override public String format(double amt) { return "$" + amt; }
-            };
+                balances.compute(owner, (id, value) -> value - fee);
+                return new EconomyService.ChargeResult(EconomyService.ChargeStatus.CHARGED,
+                        new EconomyService.ChargeReceipt(request.reasonCode(), request.island().id(), request.actorId(), 0, owner, request.amountScaled()), "$" + fee);
+            });
+            doAnswer(invocation -> {
+                EconomyService.ChargeReceipt receipt = invocation.getArgument(0);
+                if (receipt != null) balances.merge(receipt.personalPayerId(), receipt.personalChargedScaled() / 100.0, Double::sum);
+                return null;
+            }).when(eco).refund(any(), anyString());
 
             Island island = mock(Island.class);
             IslandGeometry geom = mock(IslandGeometry.class);
@@ -217,7 +225,7 @@ class WarpsAddonTest {
             when(quotas.resolveQuota(eq(member), eq(island), eq("warps"), anyInt())).thenReturn(5);
             when(api.quotas()).thenReturn(quotas);
 
-            WarpsConfig cfg = new WarpsConfig(5, true, 75.0, WarpsConfig.ChargeTarget.OWNER, "aethersky.economy.bypass");
+            WarpsConfig cfg = new WarpsConfig(5, true, 75.0);
             WarpService svc = new WarpService(api, () -> cfg);
             svc.initializeAndHydrate();
 

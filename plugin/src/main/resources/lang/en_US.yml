@@ -358,6 +358,9 @@ papi:
   role-member: "Member"
 
 error:
+  bank-no-permission: "<red>You cannot spend from this island bank."
+  economy-unavailable: "<red>The economy service is unavailable."
+  insufficient-funds: "<red>Insufficient funds. Required: <cost>."
   player-only: "<red>This command can only be executed by a player."
   player-not-found: "<red>Player <player> was not found."
   no-permission: "<red>You do not have the island permission <permission>."
@@ -620,3 +623,6 @@ command:
     admin: "Administration"
     limits: "Limits"
     ui: "Interface"
+
+economy:
+  bank-charge: "<gray>Uses the island bank.</gray>"

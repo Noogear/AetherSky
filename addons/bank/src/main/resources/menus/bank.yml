@@ -1,0 +1,39 @@
+title: '<lang:as_bank:bank.title>'
+layout:
+- '####I####'
+- '# D W L #'
+- '####B####'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  'I':
+    display:
+      material: GOLD_BLOCK
+      name: '{balance}'
+      lore: ['{capacity}']
+  'D':
+    display:
+      material: GOLD_INGOT
+      name: '<lang:as_bank:bank.deposit>'
+    actions:
+      all: ['call: bank:deposit']
+  'W':
+    display:
+      material: GOLD_NUGGET
+      name: '<lang:as_bank:bank.withdraw>'
+    actions:
+      all: ['call: bank:withdraw']
+  'L':
+    display:
+      material: BOOK
+      name: '<lang:as_bank:bank.ledger>'
+    actions:
+      all: ['call: bank:open-ledger']
+  'B':
+    display:
+      material: ARROW
+      name: '<lang:as_bank:bank.back>'
+    actions:
+      all: ['call: bank:main']

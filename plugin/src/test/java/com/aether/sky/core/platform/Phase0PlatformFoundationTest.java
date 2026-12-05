@@ -91,9 +91,7 @@ class Phase0PlatformFoundationTest {
                             public void onEnable(AddonContext ctx) {
                                 ctx.registerService(IslandBankService.class, new IslandBankService() {
                                     @Override public boolean isAvailable() { return true; }
-                                    @Override public CompletableFuture<Double> balance(UUID id) { return CompletableFuture.completedFuture(AddonAApi.baseBonus()); }
-                                    @Override public CompletableFuture<BankResult> deposit(UUID id, UUID a, double amt, String r) { return CompletableFuture.completedFuture(new BankResult(true, amt, "OK")); }
-                                    @Override public CompletableFuture<BankResult> withdraw(UUID id, UUID a, double amt, String r) { return CompletableFuture.completedFuture(new BankResult(true, 0, "OK")); }
+                                    @Override public long cachedBalanceScaled(UUID id) { return Math.round(AddonAApi.baseBonus() * 100); }
                                 }, ServicePriority.LOW);
                                 ctx.registerPlaceholder("bank", (p, isl, key) -> "base-" + key);
                             }
@@ -133,9 +131,7 @@ class Phase0PlatformFoundationTest {
                                 double boosted = AddonAApi.baseBonus() + 250.0;
                                 ctx.registerService(IslandBankService.class, new IslandBankService() {
                                     @Override public boolean isAvailable() { return true; }
-                                    @Override public CompletableFuture<Double> balance(UUID id) { return CompletableFuture.completedFuture(boosted); }
-                                    @Override public CompletableFuture<BankResult> deposit(UUID id, UUID a, double amt, String r) { return CompletableFuture.completedFuture(new BankResult(true, amt, "OK")); }
-                                    @Override public CompletableFuture<BankResult> withdraw(UUID id, UUID a, double amt, String r) { return CompletableFuture.completedFuture(new BankResult(true, 0, "OK")); }
+                                    @Override public long cachedBalanceScaled(UUID id) { return Math.round(boosted * 100); }
                                 }, ServicePriority.HIGH);
                                 ctx.registerActionHint(ActionHintRegistry.RESET_ISLAND,
                                         ac -> new ActionHintRegistry.ActionHint("addon-b", 50.0, "$50", null, null, false));
@@ -181,7 +177,7 @@ class Phase0PlatformFoundationTest {
         // Addon B loaded Addon A's class across DAG classloaders and overrode BankService at HIGH priority
         assertEquals(2, manager.addons().size());
         IslandBankService activeBank = services.find(IslandBankService.class).orElseThrow();
-        assertEquals(350.0, activeBank.balance(UUID.randomUUID()).join());
+        assertEquals(35_000, activeBank.cachedBalanceScaled(UUID.randomUUID()));
         assertEquals("350", placeholders.resolve(null, "boost"));
         assertEquals("base-bal", placeholders.resolve(null, "bank_bal"));
         Player p = mock(Player.class);
@@ -189,7 +185,7 @@ class Phase0PlatformFoundationTest {
 
         // Unloading Addon B cleanly removes its service, placeholder, and action hint, falling back to Addon A!
         assertTrue(manager.unloadAddon("addon-b"));
-        assertEquals(100.0, services.find(IslandBankService.class).orElseThrow().balance(UUID.randomUUID()).join());
+        assertEquals(10_000, services.find(IslandBankService.class).orElseThrow().cachedBalanceScaled(UUID.randomUUID()));
         assertNull(placeholders.resolve(null, "boost"));
         assertEquals("base-bal", placeholders.resolve(null, "bank_bal"));
         assertTrue(hints.collect(ActionHintRegistry.ActionContext.of(ActionHintRegistry.RESET_ISLAND, p, null, null)).isEmpty());

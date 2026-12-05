@@ -24,46 +24,11 @@ public record WarpsConfig(
 
         @Comment({"Vault economy cost to create a new island warp (0.0 disables fee; updating an existing warp is free)."})
         @Range(min = 0, max = 1_000_000_000)
-        @Default("0.0") double createWarpCost,
-
-        @Comment({"Who pays for creating a new island warp: ACTOR or OWNER."})
-        @Default("ACTOR") ChargeTarget chargeTarget,
-
-        @Comment({"Permission node exempting players from warp creation fees."})
-        @Default("aethersky.economy.bypass") String bypassPermission
+        @Default("0.0") double createWarpCost
 ) {
-    public enum ChargeTarget {
-        ACTOR,
-        OWNER
-    }
-
-    public static final WarpsConfig DEFAULTS = new WarpsConfig(
-            3,
-            true,
-            0.0,
-            ChargeTarget.ACTOR,
-            "aethersky.economy.bypass"
-    );
-
-    public WarpsConfig {
-        createWarpCost = Math.max(0.0, createWarpCost);
-        chargeTarget = chargeTarget != null ? chargeTarget : ChargeTarget.ACTOR;
-        bypassPermission = bypassPermission != null && !bypassPermission.isBlank()
-                ? bypassPermission.trim()
-                : "aethersky.economy.bypass";
-    }
+    public static final WarpsConfig DEFAULTS = new WarpsConfig(3, true, 0.0);
 
     public WarpsConfig(int maxWarpsPerIsland, boolean allowPublicWarps) {
-        this(maxWarpsPerIsland, allowPublicWarps, 0.0, ChargeTarget.ACTOR, "aethersky.economy.bypass");
-    }
-
-    public ChargeTarget effectiveChargeTarget() {
-        return chargeTarget != null ? chargeTarget : ChargeTarget.ACTOR;
-    }
-
-    public String effectiveBypassPermission() {
-        return bypassPermission != null && !bypassPermission.isBlank()
-                ? bypassPermission.trim()
-                : "aethersky.economy.bypass";
+        this(maxWarpsPerIsland, allowPublicWarps, 0.0);
     }
 }

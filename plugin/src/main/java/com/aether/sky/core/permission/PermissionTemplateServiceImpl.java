@@ -113,10 +113,13 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
                         "templates/roles/builder.yml",
                         "templates/roles/member.yml",
                         "templates/roles/coop.yml",
+                        "templates/roles/treasurer.yml",
+                        "templates/roles/shop-clerk.yml",
                         "templates/roles/visitor-public.yml",
                         "templates/roles/guest.yml",
                         "templates/settings/default.yml",
-                        "templates/settings/peaceful.yml"
+                        "templates/settings/peaceful.yml",
+                        "templates/settings/commercial-island.yml"
                 );
             }
             this.presetDirectory = builder.load();
@@ -125,6 +128,8 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
             this.presetDirectory = null;
         }
     }
+
+    private volatile long presetRegistryRevision = -1;
 
     public void loadHydrated(
             Collection<HikariStorageEngine.LoadedTemplate> dbTemplates,
@@ -155,7 +160,14 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
         }
     }
 
-    private void syncPresetsFromDirectory(Map<String, TemplatePresetFile> files) {
+    public void resyncPresetsIfNeeded() {
+        if (presetDirectory != null && presetRegistryRevision != registry.revision()) {
+            syncPresetsFromDirectory(presetDirectory.all());
+        }
+    }
+
+    private synchronized void syncPresetsFromDirectory(Map<String, TemplatePresetFile> files) {
+        long revision = registry.revision();
         for (Map.Entry<String, TemplatePresetFile> entry : files.entrySet()) {
             String key = entry.getKey().toLowerCase(Locale.ROOT);
             TemplatePresetFile cfg = entry.getValue();
@@ -175,6 +187,7 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
                 recompileLinkedIslands(id);
             }
         }
+        presetRegistryRevision = revision;
     }
 
     private Map<NamespacedKey, TriState> parseFlagMap(@Nullable Map<String, TriState> raw, TemplateScope scope) {
@@ -486,7 +499,9 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
                 } else {
                     sb.append('\n');
                     for (Map.Entry<NamespacedKey, TriState> e : entries.entrySet()) {
-                        sb.append("  ").append(e.getKey().getKey()).append(": ").append(e.getValue().name()).append('\n');
+                        NamespacedKey flag = e.getKey();
+                        String name = "aethersky".equals(flag.getNamespace()) ? flag.getKey() : flag.toString();
+                        sb.append("  ").append(name).append(": ").append(e.getValue().name()).append('\n');
                     }
                 }
                 java.nio.file.Files.writeString(target, sb.toString(), StandardCharsets.UTF_8);

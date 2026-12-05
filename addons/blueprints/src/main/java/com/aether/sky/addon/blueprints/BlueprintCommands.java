@@ -509,7 +509,7 @@ final class BlueprintCommands {
                 messages.send(sender, loc, "admin.blueprint-list-entry",
                         Placeholder.unparsed("id", b.id()),
                         Placeholder.unparsed("name", b.displayName()),
-                        Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().format(b.cost()) : String.valueOf(b.cost())),
+                        Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().formatScaled(com.aether.sky.api.economy.MoneyMath.toScaled(b.cost())) : String.valueOf(b.cost())),
                         Placeholder.unparsed("overworld", ov != null ? ov : "-"));
             }
         }
@@ -530,7 +530,7 @@ final class BlueprintCommands {
         messages.send(sender, loc, "admin.blueprint-info",
                 Placeholder.unparsed("id", b.id()),
                 Placeholder.unparsed("name", b.displayName()),
-                Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().format(b.cost()) : String.valueOf(b.cost())),
+                Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().formatScaled(com.aether.sky.api.economy.MoneyMath.toScaled(b.cost())) : String.valueOf(b.cost())),
                 Placeholder.unparsed("max_uses", String.valueOf(b.maxUses())),
                 Placeholder.unparsed("overworld", ov != null ? ov : "-"),
                 Placeholder.unparsed("nether", ne != null ? ne : "-"),

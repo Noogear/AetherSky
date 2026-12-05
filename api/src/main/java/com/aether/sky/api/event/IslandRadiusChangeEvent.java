@@ -8,7 +8,7 @@ public final class IslandRadiusChangeEvent extends IslandEvent implements Cancel
 
     private static final HandlerList HANDLERS = new HandlerList();
     private final int oldRadius;
-    private int newRadius;
+    private final int newRadius;
     private boolean cancelled;
 
     public IslandRadiusChangeEvent(Island island, int oldRadius, int newRadius, boolean async) {
@@ -25,9 +25,6 @@ public final class IslandRadiusChangeEvent extends IslandEvent implements Cancel
         return newRadius;
     }
 
-    public void setNewRadius(int newRadius) {
-        this.newRadius = newRadius;
-    }
 
     @Override
     public boolean isCancelled() {

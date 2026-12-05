@@ -25,6 +25,10 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    VaultUnlocked:
+      load: BEFORE
+      required: false
+      join-classpath: true
     BlueMap:
       load: BEFORE
       required: false
@@ -50,6 +54,9 @@ dependencies:
       required: false
       join-classpath: true
 permissions:
+  aethersky.economy.bypass:
+    description: Exempt from island action charges
+    default: op
   aethersky.admin:
     description: 拥有 AetherSky 全部管理命令权限
     default: op

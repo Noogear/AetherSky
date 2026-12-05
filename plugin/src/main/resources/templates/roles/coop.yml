@@ -35,3 +35,4 @@ flags:
   manage-settings: DENY
   manage-border: DENY
   admin-override: DENY
+  "as_bank:bank-access": DENY
