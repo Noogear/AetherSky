@@ -1,5 +1,6 @@
 package com.aether.sky.addon.bank.proxy;
 
+import com.aether.economy.AetherEconomySPI.FundingPolicy;
 import com.aether.sky.addon.bank.BankFlags;
 import com.aether.sky.addon.bank.IslandBankServiceImpl;
 import com.aether.sky.api.AetherSkyProvider;
@@ -50,7 +51,9 @@ public final class SmartEconomyRouter {
                                String caller, Economy raw, OfflinePlayer player, String name, String world) {
         boolean preventOverdraft = rule.preventOverdraft();
         long maximumBank = amount;
-        if (rule.payment() == CallerPolicyResolver.PaymentMode.PERSONAL_FIRST_THEN_BANK) {
+        if (rule.fundingPolicy() == FundingPolicy.WALLET_ONLY) {
+            maximumBank = 0;
+        } else if (rule.fundingPolicy() == FundingPolicy.WALLET_FIRST) {
             long available = Math.min(amount, scaledBalance(raw, player, name, world));
             if (walletHas(raw, player, name, world, MoneyMath.fromScaled(available), preventOverdraft)) {
                 maximumBank -= available;

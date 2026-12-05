@@ -43,15 +43,6 @@ final class WarpsUiIntegration {
         }
         UiMountService ui = uiOpt.get();
 
-        ctx.onCleanup(ui.mountMenus(
-                ctx.description().id(),
-                ctx.dataFolder().resolve("menus"),
-                ctx.configManager(),
-                ctx.resources(),
-                List.of("menus/warps.yml", "menus/public-warps.yml"),
-                messages
-        ));
-
         ctx.api().services().find(MenuExtensionRegistry.class).ifPresent(ext ->
                 ctx.onCleanup(ext.registerButton("main", PanelButton.of(
                         "as_warps:main",
@@ -278,6 +269,14 @@ final class WarpsUiIntegration {
                     }
             );
         }));
+        ctx.onCleanup(ui.mountMenus(
+                ctx.description().id(),
+                ctx.dataFolder().resolve("menus"),
+                ctx.configManager(),
+                ctx.resources(),
+                List.of("menus/warps.yml", "menus/public-warps.yml"),
+                messages
+        ));
     }
 
     static boolean openWarpsMenu(AetherSkyProvider api, Player p, Island isl, GameModeAddon gm) {
@@ -307,7 +306,7 @@ final class WarpsUiIntegration {
 
     private static boolean canUse(Player player, MessageBundle messages) {
         if (player.hasPermission(SkyPermissions.PLAYER_WARP_USE)) return true;
-        messages.sendArgs(player, "error.no-permission", "permission", SkyPermissions.PLAYER_WARP_USE);
+        messages.sendArgs(player, "error.server-no-permission", "permission", SkyPermissions.PLAYER_WARP_USE);
         return false;
     }
 

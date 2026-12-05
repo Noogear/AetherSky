@@ -65,7 +65,7 @@ final class WarpsCommands {
             MessageBundle messages,
             WarpService warps
     ) {
-        @Sub(value = "warps", category = "teleport", desc = "as_warps:warps.cmd-list-desc")
+        @Sub(value = "warp list", category = "teleport", desc = "as_warps:warps.cmd-list-desc")
         @Perm(value = SkyPermissions.PLAYER_WARP_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int warpsCommand(Player actor, GameModeAddon gm) {
             return openOrListWarps(api, messages, warps, gm, actor);
@@ -86,19 +86,19 @@ final class WarpsCommands {
                     : teleportOtherWarp(api, messages, warps, gm, actor, player, name);
         }
 
-        @Sub(value = "setwarp <name>", usage = "setwarp <name> [public]", category = "teleport", desc = "as_warps:warps.cmd-setwarp-desc")
+        @Sub(value = "warp set <name>", usage = "warp set <name> [public]", category = "teleport", desc = "as_warps:warps.cmd-setwarp-desc")
         @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int setwarpCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, false);
         }
 
-        @Sub(value = "setwarp <name> public", hidden = true)
+        @Sub(value = "warp set <name> public", hidden = true)
         @Perm(value = SkyPermissions.PERK_WARP_PUBLIC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int setwarpPublicCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, true);
         }
 
-        @Sub(value = "delwarp <name>", category = "teleport", desc = "as_warps:warps.cmd-delwarp-desc")
+        @Sub(value = "warp del <name>", category = "teleport", desc = "as_warps:warps.cmd-delwarp-desc")
         @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int delwarpCommand(Player actor, GameModeAddon gm, String name) {
             return delWarp(api, messages, warps, gm, actor, name);

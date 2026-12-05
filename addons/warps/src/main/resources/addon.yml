@@ -2,8 +2,26 @@ id: as_warps
 name: AS-Warps
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.warps.WarpsAddon
 soft-depend:
   - as_ui
 authors:
   - AetherSky
+permissions:
+  aethersky.player.warp.use:
+    default: false
+    description: Browse and teleport to island warps
+    bundles:
+      - aethersky.bundle.player
+  aethersky.player.warp.manage:
+    default: false
+    description: Create, edit, and delete island warps
+    bundles:
+      - aethersky.bundle.player
+  aethersky.perk.warp.public:
+    default: false
+    description: Publish warps to the public directory
+    bundles:
+      - aethersky.bundle.perks

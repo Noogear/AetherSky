@@ -94,20 +94,6 @@ permissions:
     default: false
   aethersky.player.role:
     default: false
-  aethersky.player.ui:
-    default: false
-  aethersky.player.chat:
-    default: false
-  aethersky.player.preview:
-    default: false
-  aethersky.player.warp.use:
-    default: false
-  aethersky.player.warp.manage:
-    default: false
-  aethersky.player.bank.use:
-    default: false
-  aethersky.player.bank.routing:
-    default: false
   aethersky.perk.rename:
     default: false
   aethersky.perk.border:
@@ -116,25 +102,7 @@ permissions:
     default: false
   aethersky.perk.template:
     default: false
-  aethersky.perk.fly:
-    default: false
-  aethersky.perk.warp.public:
-    default: false
-  aethersky.perk.hologram:
-    default: false
-  aethersky.perk.npc:
-    default: false
-  aethersky.perk.biome:
-    default: false
-  aethersky.perk.biome.scope.chunk:
-    default: false
-  aethersky.perk.biome.scope.range:
-    default: false
-  aethersky.perk.biome.scope.island:
-    default: false
   aethersky.bypass.protection:
-    default: op
-  aethersky.bypass.fly:
     default: op
   aethersky.bypass.warmup:
     default: op
@@ -144,25 +112,13 @@ permissions:
     default: op
   aethersky.bypass.limits:
     default: op
-  aethersky.bypass.blueprints:
-    default: op
   aethersky.admin.info:
     default: op
   aethersky.admin.tp:
     default: op
   aethersky.admin.audit:
     default: op
-  aethersky.admin.spy:
-    default: op
   aethersky.admin.moderate:
-    default: op
-  aethersky.admin.bank.view:
-    default: op
-  aethersky.admin.schem:
-    default: op
-  aethersky.admin.blueprint:
-    default: op
-  aethersky.admin.biome:
     default: op
   aethersky.admin.bypass.toggle:
     default: op
@@ -174,10 +130,6 @@ permissions:
     default: op
   aethersky.admin.player:
     default: op
-  aethersky.admin.visuals:
-    default: op
-  aethersky.admin.bank.edit:
-    default: op
   aethersky.admin.spawn:
     default: op
   aethersky.admin.system.reload:
@@ -186,6 +138,7 @@ permissions:
     default: op
   aethersky.admin.system.maintenance:
     default: op
+  # Shared anchor bundles & staff roles (addons dynamically attach their own permissions via addon.yml)
   aethersky.bundle.player:
     default: true
     children:
@@ -209,13 +162,6 @@ permissions:
       aethersky.player.ban: true
       aethersky.player.settings: true
       aethersky.player.role: true
-      aethersky.player.ui: true
-      aethersky.player.chat: true
-      aethersky.player.preview: true
-      aethersky.player.warp.use: true
-      aethersky.player.warp.manage: true
-      aethersky.player.bank.use: true
-      aethersky.player.bank.routing: true
   aethersky.bundle.perks:
     default: true
     children:
@@ -223,43 +169,26 @@ permissions:
       aethersky.perk.border: true
       aethersky.perk.radius: true
       aethersky.perk.template: true
-      aethersky.perk.fly: true
-      aethersky.perk.warp.public: true
-      aethersky.perk.hologram: true
-      aethersky.perk.npc: true
-      aethersky.perk.biome: true
-      aethersky.perk.biome.scope.chunk: true
-      aethersky.perk.biome.scope.range: true
-      aethersky.perk.biome.scope.island: true
   aethersky.bundle.bypass:
     default: op
     children:
       aethersky.bypass.protection: true
-      aethersky.bypass.fly: true
       aethersky.bypass.warmup: true
       aethersky.bypass.cooldown: true
       aethersky.bypass.cost: true
       aethersky.bypass.limits: true
-      aethersky.bypass.blueprints: true
   aethersky.role.mod:
     default: op
     children:
       aethersky.admin.info: true
       aethersky.admin.tp: true
       aethersky.admin.audit: true
-      aethersky.admin.spy: true
       aethersky.admin.moderate: true
-      aethersky.admin.bank.view: true
   aethersky.role.builder:
     default: op
     children:
-      aethersky.admin.schem: true
-      aethersky.admin.blueprint: true
-      aethersky.admin.biome: true
       aethersky.admin.bypass.toggle: true
       aethersky.bypass.protection: true
-      aethersky.bypass.fly: true
-      aethersky.bypass.blueprints: true
   aethersky.role.admin:
     default: op
     children:
@@ -267,8 +196,6 @@ permissions:
       aethersky.admin.island.edit: true
       aethersky.admin.snapshot: true
       aethersky.admin.player: true
-      aethersky.admin.visuals: true
-      aethersky.admin.bank.edit: true
       aethersky.admin.spawn: true
       aethersky.role.mod: true
       aethersky.role.builder: true

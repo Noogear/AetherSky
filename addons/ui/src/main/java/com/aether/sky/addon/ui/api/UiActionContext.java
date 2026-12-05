@@ -3,6 +3,8 @@ package com.aether.sky.addon.ui.api;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 /**
  * Un-relocated click action execution context passed to addon action handlers registered via {@link UiMountService}.
@@ -17,6 +19,17 @@ public interface UiActionContext extends UiSessionContext {
     }
 
     void close();
+
+    default void backOrClose() {
+        close();
+    }
+
+    default <T> CompletableFuture<T> runSlotGuarded(Supplier<CompletableFuture<T>> asyncTask) {
+        return asyncTask.get();
+    }
+
+    default void playSuccessRipple() {
+    }
 
     void openMenu(String menuId);
 

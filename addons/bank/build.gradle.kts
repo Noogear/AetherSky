@@ -10,6 +10,9 @@ dependencies {
     compileOnly(vaultApi.output)
     testImplementation(vaultApi.output)
     compileOnly(project(":api"))
+    compileOnly(libs.aether.common)
+    compileOnly(libs.aether.config.yaml)
+    testImplementation(libs.aether.common)
     compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
 

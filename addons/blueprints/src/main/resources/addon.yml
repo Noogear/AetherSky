@@ -2,9 +2,33 @@ id: as_blueprints
 name: AS-Blueprints
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.blueprints.BlueprintsAddon
 soft-depend:
   - as_ui
   - as_visuals
 authors:
   - AetherSky
+permissions:
+  aethersky.player.preview:
+    default: false
+    description: Preview island schematic blueprints
+    bundles:
+      - aethersky.bundle.player
+  aethersky.bypass.blueprints:
+    default: op
+    description: Bypass blueprint unlock and usage limits
+    bundles:
+      - aethersky.bundle.bypass
+      - aethersky.role.builder
+  aethersky.admin.schem:
+    default: op
+    description: Capture, manage, and paste schematics
+    bundles:
+      - aethersky.role.builder
+  aethersky.admin.blueprint:
+    default: op
+    description: Manage island blueprint bundles and bindings
+    bundles:
+      - aethersky.role.builder

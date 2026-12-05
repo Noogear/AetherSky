@@ -2,6 +2,19 @@ id: as_chat
 name: AS-Chat
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.chat.ChatAddon
 authors:
   - AetherSky
+permissions:
+  aethersky.player.chat:
+    default: false
+    description: Use island team chat
+    bundles:
+      - aethersky.bundle.player
+  aethersky.admin.spy:
+    default: op
+    description: Monitor island team chat messages
+    bundles:
+      - aethersky.role.mod

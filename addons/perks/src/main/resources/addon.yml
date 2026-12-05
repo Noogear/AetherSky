@@ -2,8 +2,22 @@ id: as_perks
 name: AS-Perks
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.perks.PerksAddon
 soft-depend:
   - as_ui
 authors:
   - AetherSky
+permissions:
+  aethersky.perk.fly:
+    default: false
+    description: Toggle island flight
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.bypass.fly:
+    default: op
+    description: Bypass island flight restrictions and boundaries
+    bundles:
+      - aethersky.bundle.bypass
+      - aethersky.role.builder

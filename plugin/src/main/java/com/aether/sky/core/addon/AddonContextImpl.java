@@ -13,9 +13,12 @@ import com.aether.sky.api.permission.IslandSetting;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
 import org.bukkit.event.Listener;
+import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.Plugin;
 
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -118,6 +121,25 @@ public final class AddonContextImpl implements AddonContext {
         int id = api.permissions().registerPermission(permission);
         scope.track(() -> api.permissions().unregisterPermission(permission.key()));
         return id;
+    }
+
+    @Override
+    public void registerBukkitPermission(
+            String node,
+            PermissionDefault def,
+            String description,
+            Map<String, Boolean> children,
+            Collection<String> bundles
+    ) {
+        if (hostPlugin == null || hostPlugin.getServer() == null) {
+            return;
+        }
+        var manager = hostPlugin.getServer().getPluginManager();
+        if (manager == null) {
+            return;
+        }
+        scope.track(com.aether.command.AetherCommands.registerPermissionHandle(
+                manager, node, def, description, children, bundles));
     }
 
     @Override

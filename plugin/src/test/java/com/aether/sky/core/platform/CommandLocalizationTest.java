@@ -144,25 +144,44 @@ class CommandLocalizationTest {
                 when(source.getSender()).thenReturn(player);
 
                 var resolver = mock(com.aether.sky.api.island.IslandContextResolver.class);
+                var ui = mock(com.aether.sky.api.ui.UiService.class);
+                var teleports = mock(com.aether.sky.api.island.TeleportService.class);
                 when(core.contextResolver()).thenReturn(resolver);
+                when(core.ui()).thenReturn(ui);
+                when(core.teleports()).thenReturn(teleports);
+                var players = mock(com.aether.sky.api.player.PlayerDataService.class);
+                when(core.players()).thenReturn(players);
+                when(players.meta(player.getUniqueId())).thenReturn(mock(com.aether.sky.api.player.PlayerMetaContainer.class));
+                when(ui.isAvailable()).thenReturn(true);
+
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_CREATE)).thenReturn(false);
                 assertEquals(0, dispatcher.execute("is", source));
-                collect(player);
+                String deniedCreate = SafeMiniMessage.plainText(collect(player).getFirst());
+                assertTrue(deniedCreate.contains(com.aether.sky.api.permission.SkyPermissions.PLAYER_CREATE), deniedCreate);
+                assertTrue(deniedCreate.contains(zh ? "没有权限使用此功能" : "do not have permission to use this feature"), deniedCreate);
+
                 var owned = mock(com.aether.sky.api.island.Island.class);
                 when(resolver.resolveForPlayer(player, "classic")).thenReturn(Optional.of(owned));
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL)).thenReturn(false);
+                assertEquals(1, dispatcher.execute("is", source));
+                verify(teleports).teleportToIsland(player, owned, "default");
+
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_HOME)).thenReturn(false);
                 assertEquals(0, dispatcher.execute("is", source));
-                collect(player);
+                String deniedPanel = SafeMiniMessage.plainText(collect(player).getFirst());
+                assertTrue(deniedPanel.contains(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL), deniedPanel);
+
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_CREATE)).thenReturn(true);
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL)).thenReturn(true);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_HOME)).thenReturn(true);
 
-                dispatcher.execute("is help 1 island", source);
+                dispatcher.execute("is prefs help 1 island", source);
                 List<Component> island = collect(player);
                 assertTrue(SafeMiniMessage.plainText(island.getFirst()).contains(zh ? "命令帮助" : "Help"));
                 assertTrue(island.stream().flatMap(CommandLocalizationTest::clicks)
-                        .anyMatch(ClickEvent.runCommand("/is help 2 island")::equals));
+                        .anyMatch(ClickEvent.runCommand("/is prefs help 2 island")::equals));
                 assertTrue(island.stream().flatMap(CommandLocalizationTest::clicks)
-                        .anyMatch(ClickEvent.suggestCommand("/is border ")::equals));
+                        .anyMatch(ClickEvent.suggestCommand("/is island border ")::equals));
 
                 dispatcher.execute("asky help 1 teleport", source);
                 List<Component> admin = collect(player);
@@ -173,21 +192,21 @@ class CommandLocalizationTest {
                         .noneMatch(line -> line.contains("AetherSky »") || line.contains("cmd.") || line.contains("<desc>")));
 
                 when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(false);
-                assertEquals(0, dispatcher.execute("is reset missing", source));
+                assertEquals(0, dispatcher.execute("is island reset missing", source));
                 assertTrue(collect(player).stream().flatMap(CommandLocalizationTest::clicks).findAny().isEmpty());
                 when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(true);
 
-                dispatcher.execute("is reset missing", source);
+                dispatcher.execute("is island reset missing", source);
                 Component reset = collect(player).getFirst();
                 String resetText = SafeMiniMessage.plainText(reset);
                 assertTrue(resetText.contains(zh ? "重置当前空岛地形" : "resets the terrain"));
                 assertEquals(1, resetText.split("AetherSky", -1).length - 1);
-                assertTrue(clicks(reset).anyMatch(ClickEvent.runCommand("/is reset missing")::equals));
+                assertTrue(clicks(reset).anyMatch(ClickEvent.runCommand("/is island reset missing")::equals));
 
-                dispatcher.execute("is delete", source);
+                dispatcher.execute("is island delete", source);
                 Component delete = collect(player).getFirst();
                 assertTrue(SafeMiniMessage.plainText(delete).contains(zh ? "永久删除" : "permanently deletes"));
-                assertTrue(clicks(delete).anyMatch(ClickEvent.runCommand("/is delete")::equals));
+                assertTrue(clicks(delete).anyMatch(ClickEvent.runCommand("/is island delete")::equals));
 
                 when(player.hasPermission(anyString())).thenReturn(false);
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)).thenReturn(true);

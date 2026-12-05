@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -110,6 +111,21 @@ public final class PlaceholderRegistryImpl implements PlaceholderRegistry {
     @Override
     public void registerDocs(Collection<String> docs) {
         bridge.registerPlaceholderDocs(docs);
+    }
+
+    @Override
+    public void invalidatePlayer(@Nullable UUID playerId, @Nullable String namespace) {
+        bridge.invalidatePlayer(playerId, namespace);
+    }
+
+    @Override
+    public void invalidateGlobal(@Nullable String namespace) {
+        bridge.invalidateGlobal(namespace);
+    }
+
+    @Override
+    public void invalidateRelational(@Nullable UUID playerId) {
+        bridge.invalidateRelational(playerId);
     }
 
     @Override

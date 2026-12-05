@@ -1,11 +1,26 @@
-bank:
+config-version: 4
+# COOP_SHARED, COMMERCIAL_TAX, ECOSYSTEM_ONLY
+profile: COMMERCIAL_TAX
+governance:
+  min-tax-rate: 0.0
+  max-tax-rate: 1.0
+  allow-player-personal-bypass: false
+  default-role-budgets:
+    member:
+      daily-spend-limit: 5000.0
+      daily-withdraw-limit: 0.0
+    treasurer:
+      daily-spend-limit: -1.0
+      daily-withdraw-limit: 50000.0
+treasury:
   stale-pending-minutes: 10
   enabled: true
-  default-capacity: 10000000.0        # 默认金库上限（可被 aethersky.limit.bank_cap.<n> 覆盖，0=无限）
+  default-capacity: 10000000.0        # 默认金库上限（可被 aethersky.limit.bank_cap.<n> 或升级阶梯覆盖，0=无限）
   min-transaction: 0.01
   on-island-delete: REFUND_OWNER      # REFUND_OWNER | DESTROY
   ledger-retention-days: 30           # 流水自动清理保留天数
   ledger-max-entries-per-island: 500
+  daily-budget-reset-timezone: "Asia/Shanghai"
 
   # 高频自动入账流水微聚合（详见第 6 节性能优化）
   ledger-coalescing:
@@ -13,10 +28,8 @@ bank:
     window-seconds: 5                 # 5 秒内同一岛+同一插件+同一操作者的小额自动入账合并为 1 条流水
     max-coalesce-amount: 10000.0      # 超过此额度的单笔大额交易不合并，立即独立记账
 
-vault-proxy:
-  # Disable to send all Vault calls, including AetherChests/AetherMinions coordinate sales, to the wallet.
-  # For ecosystem-only routing, leave this enabled, disable expense, and whitelist only AetherChests/AetherMinions for income.
-  enabled: true
+external-shop-bridge:
+  # An explicit enabled value overrides the selected profile.
   follow-core-vault-toggle: true
   # PASS_THROUGH | ROUND_UP_MIN_CENT (income only) | REJECT
   sub-cent-policy: PASS_THROUGH
@@ -67,8 +80,6 @@ vault-proxy:
       - EconomyShopGUI-Premium
       - ExcellentShop
       - DisplayShops
-      - AetherChests
-      - AetherMinions
     # 只过滤通过 Vault API 调用的插件。EssentialsX 的 /eco、/pay、/balance 直接访问后端个人账户。
     blacklist-plugins:
       - Essentials
@@ -100,12 +111,6 @@ vault-proxy:
     # An anchored sale uses the island at the machine. Unanchored OWN_ISLAND_ALWAYS sales use the owner's eligible island.
     # Set the scope to CURRENT_ISLAND_ONLY on mixed-world servers to send unanchored machine sales to the wallet.
     plugin-overrides:
-      AetherChests:
-        bank-share: 1.0
-        scope: OWN_ISLAND_ALWAYS
-      AetherMinions:
-        bank-share: 1.0
-        scope: OWN_ISLAND_ALWAYS
       ShopGUIPlus:
         bank-share: 0.25              # 示例：玩家在 GUI 商店卖货时 25% 进岛屿金库，75% 进个人钱包
       QuickShop-Hikari:
@@ -146,21 +151,20 @@ vault-proxy:
     # 是否尊重玩家 /is bank mode 的个人偏好（PERSONAL 时强制走个人钱包）
     respect-player-mode: true
 
-    # 扣款模式：
-    # - BANK_ONLY：仅允许使用金库余额
-    # - BANK_FIRST_THEN_PERSONAL（推荐）：优先扣金库，不够自动用个人钱包补足差额
-    # - PERSONAL_FIRST_THEN_BANK：优先扣个人，不够再用金库贴补
-    payment-mode: BANK_FIRST_THEN_PERSONAL
+    # 资金路由策略（统一枚举）：
+    # - WALLET_ONLY：仅使用个人钱包
+    # - TREASURY_ONLY：仅允许使用金库余额
+    # - TREASURY_FIRST（推荐）：优先扣金库，不够自动用个人钱包补足差额
+    # - WALLET_FIRST：优先扣个人，不够再用金库贴补
+    funding-policy: TREASURY_FIRST
 
-    # getBalance / has 统一严格绑定支出规则：
-    # 只有当前调用方命中支出黑白名单 + 满足范围/权限/个人开关时，才按 payment-mode 返回金库/合并余额；
-    # 否则直接透传原始个人钱包余额，彻底杜绝虚高显示或误判。
+    # Balance reads always report the personal wallet. Purchase checks apply the funding rules below.
     plugin-overrides:
       # AetherMinions:
       #   scope: CURRENT_ISLAND_ONLY
       #   require-spend-permission: true
       QuickShop-Hikari:
-        payment-mode: BANK_ONLY       # 示例：岛上收购箱（离线/在线）仅使用岛屿金库资金
+        funding-policy: TREASURY_ONLY # 示例：岛上收购箱（离线/在线）仅使用岛屿金库资金
         scope: CURRENT_OR_OFFLINE_OWN
 interest:
   enabled: false
@@ -173,5 +177,41 @@ interest:
 upkeep:
   enabled: false
   per-radius-block: 0.0
-  per-level: 0.0
+  per-valuation-point: 0.0
   insufficient-funds: WARN
+
+# Machine deposits use the explicit Aether economy service.
+machines:
+  on-bank-full: OVERFLOW_TO_PERSONAL
+  free-worlds: []
+  tenant-rent:
+    enabled: true
+    min-rate: 0.05
+    max-rate: 0.50
+    default-rate: 0.15
+
+upgrades:
+  capacity-tiers:
+    - { tier: 1, capacity: 100000.0, cost: 0.0 }
+    - { tier: 2, capacity: 1000000.0, cost: 50000.0 }
+    - { tier: 3, capacity: 10000000.0, cost: 500000.0 }
+    - { tier: 4, capacity: 100000000.0, cost: 5000000.0 }
+  radius:
+    max-level: 5
+    bonus-per-level: 10
+    base-cost: 25000.0
+    cost-multiplier: 2.0
+  minion-slots:
+    max-level: 5
+    bonus-per-level: 2
+    base-cost: 50000.0
+    cost-multiplier: 2.0
+  sell-chest-slots:
+    max-level: 5
+    bonus-per-level: 2
+    base-cost: 40000.0
+    cost-multiplier: 2.0
+  buff-upkeep:
+    island-fly-cost-per-cycle: 2500.0
+    machine-boost-cost-per-cycle: 5000.0
+    machine-boost-factor: 0.10

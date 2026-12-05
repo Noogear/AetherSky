@@ -6,6 +6,9 @@ import com.aether.config.core.AetherDataLayout;
 import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.ConfigManager;
+import com.aether.economy.AetherPricingService;
+import com.aether.item.CustomItemRegistry;
+import com.aether.sky.core.config.PricingConfig;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
@@ -140,6 +143,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final Plugin plugin;
     private final AetherScheduler scheduler;
     private final ConfigManager configManager;
+    private final ConfigHandle<PricingConfig> pricingHandle;
+    private final AetherPricingService pricingService;
     private final ConfigHandle<CoreConfig> configHandle;
     private final ConfigHandle<ProtectionRulesConfig> protectionRulesHandle;
     private final MessageBundle messageBundle;
@@ -184,6 +189,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final HousekeepingService housekeepingService;
     private final GitHubUpdateChecker updateChecker;
     private final AetherSkyProtectionProvider ecosystemProtectionProvider;
+    private @Nullable com.aether.hook.permission.UnifiedPermissionService unifiedPermissions;
     private @Nullable ScheduledTask housekeepingTask;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
@@ -209,9 +215,32 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .syncMode(SyncMode.PATCH_MISSING)
                 .build();
 
-        this.configHandle = configManager.load(CoreConfig.class, dataDir.resolve("config.yml"));
+        this.configHandle = configManager.fork()
+                .unknownKeys(com.aether.config.bind.UnknownKeyPolicy.ERROR)
+                .strictMode(true)
+                .build().load(CoreConfig.class, dataDir.resolve("config.yml"));
         PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
         CoreConfig cfg = configHandle.get();
+        this.pricingHandle = configManager.fork().strictMode(true)
+                .unknownKeys(com.aether.config.bind.UnknownKeyPolicy.ERROR).build()
+                .load(PricingConfig.class, dataDir.resolve("pricing.yml"), coreResources, "pricing.yml");
+        this.pricingService = (stack, seller) -> {
+            if (stack == null || stack.getType().isAir()) {
+                return 0L;
+            }
+            PricingConfig pricing = pricingHandle.get();
+            if (!pricing.customPricesScaled().isEmpty()) {
+                String customId = CustomItemRegistry.identify(stack);
+                if (customId != null) {
+                    Long customPrice = pricing.customPricesScaled().get(customId.toLowerCase(Locale.ROOT));
+                    if (customPrice != null) {
+                        return customPrice;
+                    }
+                }
+            }
+            return pricing.pricesScaled().getOrDefault(stack.getType(), 0L);
+        };
+        AetherText.publishGlobalPalette(this.plugin, cfg.effectiveTheme().toPalette());
 
         AetherDataLayout layout = AetherDataLayout.of(dataDir);
         Path rulesPath = layout.settingFile("protection_rules");
@@ -385,7 +414,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.clusterPresenceService = new ClusterPresenceService(syncBus);
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
         this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
-        this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex);
+        this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex, this::quotas);
         CoreRootPlaceholders corePlaceholders = new CoreRootPlaceholders(this);
         this.placeholderRegistry.setRootFallback(corePlaceholders);
         this.placeholderRegistry.setRootRelationalFallback(corePlaceholders);
@@ -394,6 +423,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public void startup() throws Exception {
         AetherSkyAPI.setProvider(this);
+        Bukkit.getServicesManager().register(AetherPricingService.class, pricingService, plugin, org.bukkit.plugin.ServicePriority.Low);
         Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(ProtectionProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(RegionQuotaProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
@@ -473,6 +503,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         CoreAdminCommands.register(this);
         islandCommandRegistry.attachToLifecycle(plugin);
+        this.unifiedPermissions = new com.aether.hook.permission.UnifiedPermissionService(plugin);
+        this.unifiedPermissions.onPermissionRecalculate(pid -> {
+            quotaResolver.invalidatePlayer(pid);
+            placeholderRegistry.invalidatePlayer(pid, null);
+        });
 
         // 6. Start periodic write-behind flush, coop sweep, cluster poll, housekeeping & auto-purge timers
         if (syncBus instanceof RedisClusterSyncBus redisSync) {
@@ -561,6 +596,13 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     public void shutdown() {
+        if (unifiedPermissions != null) {
+            try {
+                unifiedPermissions.close();
+            } catch (Exception ignored) {
+            }
+            unifiedPermissions = null;
+        }
         if (housekeepingTask != null) {
             housekeepingTask.cancel();
             housekeepingTask = null;
@@ -604,6 +646,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         executors.shutdown();
         Bukkit.getServicesManager().unregister(ProtectionProvider.class, ecosystemProtectionProvider);
         Bukkit.getServicesManager().unregister(RegionQuotaProvider.class, ecosystemProtectionProvider);
+        Bukkit.getServicesManager().unregister(AetherPricingService.class, pricingService);
         Bukkit.getServicesManager().unregister(AetherSkyProvider.class, this);
         AetherSkyAPI.setProvider(null);
     }
@@ -704,8 +747,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
     public CompletableFuture<Void> reloadAll() {
         int prevMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
         return configHandle.reloadAsync(executors.io())
+                .thenCompose(result -> pricingHandle.reloadAsync(executors.io()))
                 .thenCompose(r -> {
                     PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
+                    AetherText.publishGlobalPalette(plugin, configHandle.get().effectiveTheme().toPalette());
                     messageBundle.setDefaultLocale(configHandle.get().locale());
                     return protectionRulesHandle.reloadAsync(executors.io());
                 })

@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     compileOnly(project(":api"))
+    compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
     compileOnly(libs.bluemap.api)
 

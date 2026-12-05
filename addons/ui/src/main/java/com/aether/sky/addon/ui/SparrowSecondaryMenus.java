@@ -1,8 +1,7 @@
 package com.aether.sky.addon.ui;
 
 import com.aether.gui.menu.MenuSession;
-import com.aether.sky.addon.ui.api.UiMetaKeys;
-import com.aether.sky.addon.ui.api.UiPreference;
+import com.aether.gui.dialog.InteractionPromptService.ConfirmPromptSpec;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.RadiusBounds;
@@ -249,22 +248,7 @@ final class SparrowSecondaryMenus {
     }
 
     void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
-        UiPreference pref = ui.uiPreference(player);
-        if (ui.menuHost.dialogAdapter() != null && ui.preferDialogFor(pref)) {
-            ui.menuHost.dialogAdapter().showConfirm(
-                    ui.plugin, player, title, body,
-                    ui.msg(player, "ui.confirm-yes"),
-                    ui.msg(player, "ui.confirm-no"),
-                    onConfirm
-            );
-            return;
-        }
-        MenuSession session = MenuSession.builder()
-                .contextTag("confirm")
-                .attr(SkyMenuKeys.ON_CONFIRM, onConfirm)
-                .componentVar("title", title)
-                .componentVar("body", body)
-                .build();
-        ui.menuHost.open("confirm", player, session);
+        ui.menuHost.prompts().openConfirm(null, player, new ConfirmPromptSpec(title, body,
+                ui.msg(player, "ui.confirm-yes"), ui.msg(player, "ui.confirm-no"), onConfirm, null));
     }
 }

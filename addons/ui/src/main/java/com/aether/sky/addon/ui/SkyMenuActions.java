@@ -9,7 +9,6 @@ import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.island.CoopGrantOptions;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
-import com.aether.sky.api.island.IslandCreateRequest;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
@@ -115,29 +114,7 @@ final class SkyMenuActions implements MenuModule {
             if (gameMode == null) {
                 return ActionResult.FAIL;
             }
-            Player p = ctx.player();
-            p.closeInventory();
-            String bp = (bundleId == null || bundleId.isBlank()) ? null : bundleId.trim();
-            boolean teleportOnCreate = gameMode.teleportOnCreate();
-            IslandCreateRequest req = IslandCreateRequest.of(p.getUniqueId(), gameMode, bp);
-            ui.provider.lifecycle().createIsland(req).whenComplete((res, err) -> ui.runOnPlayer(p, () -> {
-                if (err != null) {
-                    ui.sendAsyncError(p, err);
-                    return;
-                }
-                if (res == null || res.isFailure()) {
-                    if (res != null) {
-                        ui.sendOperationFailure(p, res);
-                    }
-                    return;
-                }
-                if (teleportOnCreate) {
-                    ui.messages.send(p, "ui.island-created-success");
-                    ui.provider.teleports().teleportToIsland(p, res.value(), "default");
-                } else {
-                    ui.messages.send(p, "player-cmd.created");
-                }
-            }));
+            ui.performCreate(ctx.player(), gameMode, bundleId);
             return ActionResult.OK;
         });
 
@@ -183,11 +160,6 @@ final class SkyMenuActions implements MenuModule {
             return ActionResult.OK;
         });
 
-        registry.registerAction("confirm-yes", ctx -> {
-            Runnable onConfirm = ctx.require(SkyMenuKeys.ON_CONFIRM);
-            ctx.player().closeInventory();
-            onConfirm.run();
-        }, SkyMenuKeys.ON_CONFIRM);
     }
 
     @SuppressWarnings("unchecked")

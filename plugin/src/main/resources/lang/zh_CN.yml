@@ -364,6 +364,7 @@ error:
   player-only: "<red>该命令仅限游戏内玩家执行。"
   player-not-found: "<red>找不到玩家 <player>。"
   no-permission: "<red>你没有空岛权限 <permission>。"
+  server-no-permission: "<red>你没有权限使用此功能 <dark_gray>(<permission>)"
   operation-failed: "<red>操作失败：<error>"
   team-full: "<red>你的空岛成员数已达到上限（最多 <yellow><max></yellow> 人）。"
   max-homes-reached: "<red>当前空岛回家点数量已达上限（最多 <yellow><max></yellow> 个）。"
@@ -371,6 +372,7 @@ error:
   reset-blueprint-choice-disabled: "<red>当前玩法已禁用重置空岛时切换蓝图。"
 
 player-cmd:
+  entry-updated: "<green>空岛命令默认入口已设为 <mode>。"
   created: "<green>空岛已创建完成！"
   reset-done: "<green>你的空岛已重置完成！"
   home-deleted: "<green>已删除家园点 <home>。"
@@ -492,6 +494,7 @@ player-cmd:
       snapshot: "快照"
 
 cmd:
+  entry: "设置空岛命令默认入口"
   panel: "打开空岛控制面板"
   menu: "打开空岛菜单"
   create: "创建空岛或选择蓝图"
@@ -598,8 +601,8 @@ command:
   help-header: "<gradient:#38bdf8:#60a5fa><bold>═══ /<root> 命令帮助</bold></gradient> <gray>(<page>/<total_pages> · 共 <total> 条)</gray>"
   help-entry: " <btn_suggest:'/<root> <literal> ':'<gray>点击自动填充命令</gray>'><aqua>/<root> <usage></aqua></btn_suggest> <dark_gray>[<category>]</dark_gray> <gray><desc></gray>"
   help-empty: "<gray>当前没有可用的子命令。</gray>"
-  help-prev: "<btn_run:'/<root> help <prev_page><cat_suffix>':'<aqua>上一页</aqua>'><yellow>[◀ 上一页]</yellow></btn_run>"
-  help-next: "<btn_run:'/<root> help <next_page><cat_suffix>':'<aqua>下一页</aqua>'><yellow>[下一页 ▶]</yellow></btn_run>"
+  help-prev: "<btn_run:'/<root> <help_path> <prev_page><cat_suffix>':'<aqua>上一页</aqua>'><yellow>[◀ 上一页]</yellow></btn_run>"
+  help-next: "<btn_run:'/<root> <help_path> <next_page><cat_suffix>':'<aqua>下一页</aqua>'><yellow>[下一页 ▶]</yellow></btn_run>"
   confirm-dialog-title: "<red>确认空岛操作</red>"
   confirm-dialog-yes: "<green>确认执行</green>"
   confirm-dialog-no: "<gray>取消</gray>"

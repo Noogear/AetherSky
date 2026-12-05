@@ -364,6 +364,7 @@ error:
   player-only: "<red>This command can only be executed by a player."
   player-not-found: "<red>Player <player> was not found."
   no-permission: "<red>You do not have the island permission <permission>."
+  server-no-permission: "<red>You do not have permission to use this feature <dark_gray>(<permission>)"
   operation-failed: "<red>Operation failed: <error>"
   team-full: "<red>Your island team is full (max <yellow><max></yellow>)."
   max-homes-reached: "<red>Your island has reached the home limit (max <yellow><max></yellow>)."
@@ -371,6 +372,7 @@ error:
   reset-blueprint-choice-disabled: "<red>Choosing a different blueprint on island reset is disabled in this game mode."
 
 player-cmd:
+  entry-updated: "<green>Island command entry set to <mode>."
   created: "<green>Your island has been created!"
   reset-done: "<green>Your island has been reset!"
   home-deleted: "<green>Deleted home <home>."
@@ -492,6 +494,7 @@ player-cmd:
       snapshot: "Snapshot"
 
 cmd:
+  entry: "Set the default island command entry"
   panel: "Open the island control panel"
   menu: "Open the island menu"
   create: "Create an island or choose a blueprint"
@@ -598,8 +601,8 @@ command:
   help-header: "<gradient:#38bdf8:#60a5fa><bold>═══ /<root> Help</bold></gradient> <gray>(<page>/<total_pages> · <total> commands)</gray>"
   help-entry: " <btn_suggest:'/<root> <literal> ':'<gray>Click to fill command</gray>'><aqua>/<root> <usage></aqua></btn_suggest> <dark_gray>[<category>]</dark_gray> <gray><desc></gray>"
   help-empty: "<gray>No available subcommands.</gray>"
-  help-prev: "<btn_run:'/<root> help <prev_page><cat_suffix>':'<aqua>Previous page</aqua>'><yellow>[◀ Previous page]</yellow></btn_run>"
-  help-next: "<btn_run:'/<root> help <next_page><cat_suffix>':'<aqua>Next page</aqua>'><yellow>[Next page ▶]</yellow></btn_run>"
+  help-prev: "<btn_run:'/<root> <help_path> <prev_page><cat_suffix>':'<aqua>Previous page</aqua>'><yellow>[◀ Previous page]</yellow></btn_run>"
+  help-next: "<btn_run:'/<root> <help_path> <next_page><cat_suffix>':'<aqua>Next page</aqua>'><yellow>[Next page ▶]</yellow></btn_run>"
   confirm-dialog-title: "<red>Confirm Island Operation</red>"
   confirm-dialog-yes: "<green>Confirm</green>"
   confirm-dialog-no: "<gray>Cancel</gray>"

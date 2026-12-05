@@ -46,7 +46,6 @@ final class SkyMenuKeys {
     static final ContextKey<String> BANNED_NAME = ContextKey.of("bannedName", String.class);
     static final ContextKey<UUID> VISITOR_ID = ContextKey.of("visitorId", UUID.class);
     static final ContextKey<String> VISITOR_NAME = ContextKey.of("visitorName", String.class);
-    static final ContextKey<Runnable> ON_CONFIRM = ContextKey.of("onConfirm", Runnable.class);
     static final ContextKey<RadiusBounds> RADIUS_BOUNDS = ContextKey.of("bounds", RadiusBounds.class);
     static final ContextKey<Boolean> CAN_EDIT = ContextKey.of("canEdit", Boolean.class);
     static final ContextKey<Boolean> CAN_ROLES = ContextKey.of("canRoles", Boolean.class);

@@ -1,6 +1,7 @@
 title: '<lang:as_bank:bank.ledger>'
 layout:
 - '#########'
+- '#AIESM###'
 - '#.......#'
 - '#.......#'
 - '#.......#'
@@ -15,7 +16,7 @@ icons:
     display:
       material: PAPER
       name: '{amount}'
-      lore: ['{source}', '{plugin}', '{note}', '{time}']
+      lore: ['{source} · {actor}', '{plugin}', '{note}', '{time} · {exact_time}']
   '<':
     display:
       material: ARROW
@@ -34,3 +35,33 @@ icons:
       name: '<lang:as_bank:bank.back>'
     actions:
       all: ['call: bank:back']
+  'A':
+    display:
+      material: BOOK
+      name: '<lang:as_bank:bank.filter-all>'
+    actions:
+      all: ['call: bank:open-ledger ALL']
+  'I':
+    display:
+      material: LIME_DYE
+      name: '<lang:as_bank:bank.filter-income>'
+    actions:
+      all: ['call: bank:open-ledger INCOME']
+  'E':
+    display:
+      material: RED_DYE
+      name: '<lang:as_bank:bank.filter-expense>'
+    actions:
+      all: ['call: bank:open-ledger EXPENSE']
+  'S':
+    display:
+      material: HOPPER
+      name: '<lang:as_bank:bank.filter-machine>'
+    actions:
+      all: ['call: bank:open-ledger MACHINE']
+  'M':
+    display:
+      material: PAPER
+      name: '<lang:as_bank:bank.filter-mine>'
+    actions:
+      all: ['call: bank:open-ledger MINE']

@@ -60,15 +60,6 @@ final class SkyblockBlueprintUiIntegration {
     }
 
     private void mountAll() {
-        ctx.onCleanup(ui.mountMenus(
-                ctx.description().id(),
-                ctx.dataFolder().resolve("menus"),
-                ctx.configManager(),
-                ctx.resources(),
-                List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml"),
-                addon.messages()
-        ));
-
         ctx.onCleanup(ui.registerDataSource("skyblock:bundles", (viewer, session) -> {
             List<Map.Entry<String, ClassicBlueprintsConfig.BundleEntry>> sorted =
                     new ArrayList<>(addon.blueprintsConfig().bundles().entrySet());
@@ -105,6 +96,14 @@ final class SkyblockBlueprintUiIntegration {
 
         registerListActions();
         registerEditorActions();
+        ctx.onCleanup(ui.mountMenus(
+                ctx.description().id(),
+                ctx.dataFolder().resolve("menus"),
+                ctx.configManager(),
+                ctx.resources(),
+                List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml"),
+                addon.messages()
+        ));
     }
 
     boolean openList(Player player) {

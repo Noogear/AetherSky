@@ -109,8 +109,8 @@ class CoreVaultEconomyServiceTest {
             verify(scheduler, times(1)).runGlobal(any());
 
             var defaults = CoreConfig.EconomySection.DEFAULTS;
-            when(config.effectiveEconomy()).thenReturn(new CoreConfig.EconomySection(true, defaults.defaultChargeTarget(),
-                    defaults.bypassPermission(), defaults.currencySymbol(), defaults.numberFormat(), true, defaults.costs()));
+            when(config.effectiveEconomy()).thenReturn(new CoreConfig.EconomySection(true, defaults.defaultFundingPolicy(),
+                    defaults.currencySymbol(), defaults.numberFormat(), true, defaults.costs()));
             when(vault.format(12.3)).thenReturn("12.3 coins");
             assertEquals("12.3 coins", eco.formatScaled(1_230));
             when(vault.isAvailable()).thenReturn(false);

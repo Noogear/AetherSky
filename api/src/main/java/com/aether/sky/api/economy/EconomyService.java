@@ -1,5 +1,6 @@
 package com.aether.sky.api.economy;
 
+import com.aether.economy.AetherEconomySPI.FundingPolicy;
 import com.aether.extension.ErrorCode;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.SkyErrorCodes;
@@ -22,23 +23,13 @@ public interface EconomyService {
         @Override public String formatScaled(long amount) { return MoneyMath.decimal(amount).toPlainString(); }
     };
 
-
-    enum ChargeTarget {
-        ACTOR,
-        OWNER,
-        BANK_ONLY,
-        BANK_FIRST_THEN_ACTOR,
-        BANK_FIRST_THEN_OWNER,
-        PERSONAL_FIRST_THEN_BANK
-    }
-
     record ChargeRequest(
             String reasonCode,
             @Nullable Island island,
             @Nullable UUID actorId,
             @Nullable UUID fallbackOwnerId,
             long amountScaled,
-            @Nullable ChargeTarget targetOverride,
+            @Nullable FundingPolicy fundingPolicyOverride,
             boolean adminBypass,
             boolean checkActorBypassPerm,
             @Nullable String extraBypassPermission

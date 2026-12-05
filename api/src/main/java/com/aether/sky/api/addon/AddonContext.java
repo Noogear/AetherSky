@@ -22,7 +22,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.permissions.PermissionDefault;
 
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -50,8 +52,24 @@ public interface AddonContext {
     int registerPermission(IslandPermission permission);
 
     default void registerBukkitPermission(String node, PermissionDefault def, String description, String... bundles) {
-        com.aether.command.AetherCommands.registerPermission(api().plugin().getServer().getPluginManager(),
-                node, def, description, List.of(bundles));
+        registerBukkitPermission(node, def, description, Map.of(), List.of(bundles));
+    }
+
+    default void registerBukkitPermission(
+            String node,
+            PermissionDefault def,
+            String description,
+            Map<String, Boolean> children,
+            Collection<String> bundles
+    ) {
+        if (api() == null || api().plugin() == null || api().plugin().getServer() == null) {
+            return;
+        }
+        var manager = api().plugin().getServer().getPluginManager();
+        if (manager == null) {
+            return;
+        }
+        com.aether.command.AetherCommands.registerPermissionHandle(manager, node, def, description, children, bundles);
     }
 
     int registerSetting(IslandSetting setting);

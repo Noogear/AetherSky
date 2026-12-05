@@ -42,7 +42,7 @@ public record BiomesConfig(
         @Comment({"Immediately push seamless biome-only chunk updates to online players viewing modified chunks."})
         @Default("true") boolean seamlessClientRefresh,
 
-        @Comment({"Default scope when running /is biome <biome> or opening the GUI for the first time: ISLAND, CHUNK, or RANGE."})
+        @Comment({"Default scope when running /is island biome <biome> or opening the GUI for the first time: ISLAND, CHUNK, or RANGE."})
         @Default("ISLAND") BiomeScope defaultScope,
 
         @Comment({"Default radius (in blocks) selected for RANGE mode."})

@@ -105,8 +105,8 @@ class IslandLifecycleAndSafetyTest {
             return null;
         }).when(eco).refund(any(), anyString());
         return new com.aether.sky.core.economy.CoreEconomyChargeListener(
-                () -> new com.aether.sky.core.config.CoreConfig.EconomySection(true, EconomyService.ChargeTarget.ACTOR,
-                        com.aether.sky.api.permission.SkyPermissions.BYPASS_COST, "$", "#,##0.##", false,
+                () -> new com.aether.sky.core.config.CoreConfig.EconomySection(true, com.aether.economy.AetherEconomySPI.FundingPolicy.WALLET_ONLY,
+                        "$", "#,##0.##", false,
                         new com.aether.sky.core.config.CoreConfig.EconomySection.Costs(0, resetCost, expandPerBlock, 0, 0)),
                 () -> eco, mock(com.aether.config.paper.MessageBundle.class));
     }

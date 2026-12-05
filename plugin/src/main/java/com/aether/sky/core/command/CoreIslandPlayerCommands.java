@@ -2,6 +2,8 @@ package com.aether.sky.core.command;
 
 import org.bukkit.permissions.PermissionDefault;
 import com.aether.sky.api.permission.SkyPermissions;
+import com.aether.sky.api.player.PlayerMetaKeys;
+import com.aether.sky.api.player.PlayerMetaKeys.IslandEntry;
 import com.aether.command.CommandContext;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Confirm;
@@ -76,98 +78,86 @@ public final class CoreIslandPlayerCommands {
         }
     }
 
-    @Sub(value = "panel", category = "island", desc = "cmd.panel")
-    @Perm(value = SkyPermissions.PLAYER_PANEL, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int panelCommand(Player actor, GameModeAddon gm) {
-        return openPanel(api, gm, actor);
-    }
-
-    @Sub(value = "menu", category = "island", desc = "cmd.menu")
-    @Perm(value = SkyPermissions.PLAYER_PANEL, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int menuCommand(Player actor, GameModeAddon gm) {
-        return openPanel(api, gm, actor);
-    }
-
-    @Sub(value = "create", usage = "create [gui|<blueprint>]", category = "island", desc = "cmd.create")
+    @Sub(value = "island create", usage = "island create [gui|<blueprint>]", category = "island", desc = "cmd.create")
     @Perm(value = SkyPermissions.PLAYER_CREATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int createCommand(Player actor, GameModeAddon gm) {
         return createIsland(api, gm, actor, null);
     }
 
-    @Sub(value = "create gui", hidden = true)
+    @Sub(value = "island create gui", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_CREATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int createGuiCommand(Player actor, GameModeAddon gm) {
         return openCreateMenu(api, gm, actor);
     }
 
-    @Sub(value = "create <blueprint>", hidden = true)
+    @Sub(value = "island create <blueprint>", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_CREATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int createWithBlueprint(Player actor, GameModeAddon gm, String blueprint) {
         return createIsland(api, gm, actor, blueprint);
     }
 
-    @Sub(value = "home [name]", category = "island", desc = "cmd.home")
+    @Sub(value = "go [name]", category = "island", desc = "cmd.home")
     @Perm(value = SkyPermissions.PLAYER_HOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int homeCommand(Player actor, GameModeAddon gm, @Arg(def = "default") String name) {
         return goHome(api, gm, actor, name);
     }
 
-    @Sub(value = "sethome [name]", category = "island", desc = "cmd.sethome")
+    @Sub(value = "home set [name]", category = "island", desc = "cmd.sethome")
     @Perm(value = SkyPermissions.PLAYER_SETHOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int sethomeCommand(Player actor, GameModeAddon gm, @Arg(def = "default") String name) {
         return setHome(api, gm, actor, name);
     }
 
-    @Sub(value = "delhome <name>", category = "island", desc = "cmd.delhome")
+    @Sub(value = "home del <name>", category = "island", desc = "cmd.delhome")
     @Perm(value = SkyPermissions.PLAYER_SETHOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int delhomeCommand(Player actor, GameModeAddon gm, String name) {
         return delHome(api, gm, actor, name);
     }
 
-    @Sub(value = "renamehome <oldName> <newName>", usage = "renamehome <old> <new>", category = "island", desc = "cmd.renamehome")
+    @Sub(value = "home rename <oldName> <newName>", usage = "home rename <old> <new>", category = "island", desc = "cmd.renamehome")
     @Perm(value = SkyPermissions.PLAYER_SETHOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int renamehomeCommand(Player actor, GameModeAddon gm, String oldName, String newName) {
         return renameHome(api, gm, actor, oldName, newName);
     }
 
-    @Sub(value = "homes", usage = "homes [gui]", category = "island", desc = "cmd.homes")
+    @Sub(value = "home list", usage = "home list [gui]", category = "island", desc = "cmd.homes")
     @Perm(value = SkyPermissions.PLAYER_HOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int homesCommand(Player actor, GameModeAddon gm) {
         return listHomes(api, gm, actor, false);
     }
 
-    @Sub(value = "homes gui", hidden = true)
+    @Sub(value = "home list gui", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_HOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int homesGuiCommand(Player actor, GameModeAddon gm) {
         return listHomes(api, gm, actor, true);
     }
 
-    @Sub(value = "resethomes", category = "island", desc = "cmd.resethomes")
+    @Sub(value = "home reset", category = "island", desc = "cmd.resethomes")
     @Perm(value = SkyPermissions.PLAYER_SETHOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int resethomesCommand(Player actor, GameModeAddon gm) {
         return resetHomes(api, gm, actor);
     }
 
-    @Sub(value = "spawn", category = "island", desc = "cmd.spawn")
+    @Sub(value = "island spawn", category = "island", desc = "cmd.spawn")
     @Perm(value = SkyPermissions.PLAYER_SPAWN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int spawnCommand(Player actor) {
         return teleportSpawn(api, actor);
     }
 
-    @Sub(value = "reset", usage = "reset [gui|<blueprint>]", category = "island", desc = "cmd.reset")
+    @Sub(value = "island reset", usage = "island reset [gui|<blueprint>]", category = "island", desc = "cmd.reset")
     @Perm(value = SkyPermissions.PLAYER_RESET, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     @Confirm(timeoutSeconds = 15, messageKey = "command.confirm-reset")
     private int resetCommand(Player actor, GameModeAddon gm) {
         return resetIsland(api, gm, actor, null);
     }
 
-    @Sub(value = "reset gui", hidden = true)
+    @Sub(value = "island reset gui", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_RESET, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int resetGuiCommand(Player actor, GameModeAddon gm, CommandContext ctx) {
         return openResetMenu(api, gm, actor, ctx);
     }
 
-    @Sub(value = "reset <blueprint>", hidden = true)
+    @Sub(value = "island reset <blueprint>", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_RESET, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int resetWithBlueprint(Player actor, GameModeAddon gm, CommandContext ctx, String blueprint) {
         if (!gm.allowBlueprintChoiceOnReset() && !api.isBypassing(actor)) {
@@ -178,164 +168,160 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    @Sub(value = "delete", category = "island", desc = "cmd.delete")
+    @Sub(value = "island delete", category = "island", desc = "cmd.delete")
     @Perm(value = SkyPermissions.PLAYER_DELETE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     @Confirm(timeoutSeconds = 15, messageKey = "command.confirm-delete")
     private int deleteCommand(Player actor, GameModeAddon gm) {
         return deleteIsland(api, gm, actor);
     }
 
-    @Sub(value = "name <name...>", usage = "name <name>", category = "island", desc = "cmd.name")
+    @Sub(value = "island name <name...>", usage = "island name <name>", category = "island", desc = "cmd.name")
     @Perm(value = SkyPermissions.PERK_RENAME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int nameCommand(Player actor, GameModeAddon gm, String name) {
         return setIslandName(api, gm, actor, name);
     }
 
-    @Sub(value = "desc <description...>", usage = "desc <description>", category = "island", desc = "cmd.desc")
+    @Sub(value = "island desc <description...>", usage = "island desc <description>", category = "island", desc = "cmd.desc")
     @Perm(value = SkyPermissions.PERK_RENAME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int descCommand(Player actor, GameModeAddon gm, String description) {
         return setIslandDesc(api, gm, actor, description);
     }
 
-    @Sub(value = "radius", usage = "radius [gui|info|<size>]", category = "island", desc = "cmd.radius")
+    @Sub(value = "island radius", usage = "island radius [gui|info|<size>]", category = "island", desc = "cmd.radius")
     @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int radiusCommand(Player actor, GameModeAddon gm) {
         return openOrShowRadius(api, gm, actor);
     }
 
-    @Sub(value = "radius gui", hidden = true)
+    @Sub(value = "island radius gui", hidden = true)
     @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int radiusGuiCommand(Player actor, GameModeAddon gm) {
         return openRadiusMenu(api, gm, actor);
     }
 
-    @Sub(value = "radius info", hidden = true)
+    @Sub(value = "island radius info", hidden = true)
     @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int radiusInfoCommand(Player actor, GameModeAddon gm) {
         return showRadiusInfo(api, gm, actor);
     }
 
-    @Sub(value = "radius <size>", hidden = true)
+    @Sub(value = "island radius <size>", hidden = true)
     @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int radiusWithSize(Player actor, GameModeAddon gm, @Arg(min = 1, max = 2048) int size) {
         return setRadius(api, gm, actor, size);
     }
 
-    @Sub(value = "border", usage = "border [color]", category = "island", desc = "cmd.border")
+    @Sub(value = "island border", usage = "island border [color]", category = "island", desc = "cmd.border")
     @Perm(value = SkyPermissions.PERK_BORDER, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int borderCommand(Player actor, GameModeAddon gm) {
         return openBorderMenu(api, gm, actor);
     }
 
-    @Sub(value = "border <color>", hidden = true)
+    @Sub(value = "island border <color>", hidden = true)
     @Perm(value = SkyPermissions.PERK_BORDER, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int borderWithColor(Player actor, BorderColor color) {
         return setBorder(api, actor, color);
     }
 
-    @Sub(value = "lang <locale>", category = "general", desc = "cmd.lang")
+    @Sub(value = "prefs lang <locale>", category = "general", desc = "cmd.lang")
     @Perm(value = SkyPermissions.PLAYER_LANG, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int langCommand(Player actor, String locale) {
         return setLocale(api, actor, locale);
     }
 
-    @Sub(value = "members", usage = "members [gui]", category = "team", desc = "cmd.members")
+    @Sub(value = "prefs entry <mode>", category = "general", desc = "cmd.entry")
+    @Perm(value = SkyPermissions.PLAYER_HOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+    private int entryPreference(Player actor, IslandEntry mode) {
+        api.players().meta(actor.getUniqueId()).set(PlayerMetaKeys.HOME_ENTRY, mode == IslandEntry.HOME);
+        send(api, actor, "player-cmd.entry-updated", "mode", mode.name().toLowerCase(java.util.Locale.ROOT));
+        return 1;
+    }
+
+    @Sub(value = "team list", usage = "team list [gui]", category = "team", desc = "cmd.members")
     @Perm(value = SkyPermissions.PLAYER_TEAM_VIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int membersCommand(Player actor, GameModeAddon gm) {
         return listMembers(api, gm, actor, true);
     }
 
-    @Sub(value = "members gui", hidden = true)
+    @Sub(value = "team list gui", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_TEAM_VIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int membersGuiCommand(Player actor, GameModeAddon gm) {
         return listMembers(api, gm, actor, true);
     }
 
-    @Sub(value = "team", category = "team", desc = "cmd.team")
-    @Perm(value = SkyPermissions.PLAYER_TEAM_VIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int teamCommand(Player actor, GameModeAddon gm) {
-        return listMembers(api, gm, actor, false);
-    }
-
-    @Sub(value = "invite <player>", category = "team", desc = "cmd.invite")
+    @Sub(value = "team invite <player>", category = "team", desc = "cmd.invite")
     @Perm(value = SkyPermissions.PLAYER_TEAM_INVITE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int inviteCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return invitePlayer(api, gm, actor, player);
     }
 
-    @Sub(value = "accept", category = "team", desc = "cmd.accept")
+    @Sub(value = "team accept", category = "team", desc = "cmd.accept")
     @Perm(value = SkyPermissions.PLAYER_TEAM_JOIN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int acceptCommand(Player actor, GameModeAddon gm) {
         return acceptInvite(api, gm, actor);
     }
 
-    @Sub(value = "decline", category = "team", desc = "cmd.decline")
+    @Sub(value = "team decline", category = "team", desc = "cmd.decline")
     @Perm(value = SkyPermissions.PLAYER_TEAM_JOIN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int declineCommand(Player actor, GameModeAddon gm) {
         return declineInvite(api, gm, actor);
     }
 
-    @Sub(value = "uninvite <player>", category = "team", desc = "cmd.uninvite")
+    @Sub(value = "team cancel <player>", category = "team", desc = "cmd.uninvite")
     @Perm(value = SkyPermissions.PLAYER_TEAM_INVITE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int uninviteCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return cancelInvite(api, gm, actor, player);
     }
 
-    @Sub(value = "leave", category = "team", desc = "cmd.leave")
+    @Sub(value = "team leave", category = "team", desc = "cmd.leave")
     @Perm(value = SkyPermissions.PLAYER_TEAM_JOIN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int leaveCommand(Player actor, GameModeAddon gm) {
         return leaveIsland(api, gm, actor);
     }
 
-    @Sub(value = "kick <player>", category = "team", desc = "cmd.kick")
+    @Sub(value = "team kick <player>", category = "team", desc = "cmd.kick")
     @Perm(value = SkyPermissions.PLAYER_TEAM_KICK, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int kickCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return kickMember(api, gm, actor, player);
     }
 
-    @Sub(value = "transfer <player>", category = "team", desc = "cmd.transfer")
+    @Sub(value = "team transfer <player>", category = "team", desc = "cmd.transfer")
     @Perm(value = SkyPermissions.PLAYER_TEAM_TRANSFER, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int transferCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return transferOwner(api, gm, actor, player);
     }
 
-    @Sub(value = "ban <player>", category = "safety", desc = "cmd.ban")
+    @Sub(value = "access ban <player>", category = "safety", desc = "cmd.ban")
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int banCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return banPlayer(api, gm, actor, player);
     }
 
-    @Sub(value = "unban <player>", category = "safety", desc = "cmd.unban")
+    @Sub(value = "access unban <player>", category = "safety", desc = "cmd.unban")
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int unbanCommand(Player actor, GameModeAddon gm, String player) {
         return unbanPlayer(api, gm, actor, player);
     }
 
-    @Sub(value = "bans", category = "safety", desc = "cmd.bans")
-    @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int bansCommand(Player actor, GameModeAddon gm) {
-        return listBans(api, gm, actor, true);
-    }
-
-    @Sub(value = "banlist", usage = "banlist [gui]", category = "safety", desc = "cmd.banlist")
+    @Sub(value = "access bans", usage = "access bans [gui]", category = "safety", desc = "cmd.banlist")
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int banlistCommand(Player actor, GameModeAddon gm) {
         return listBans(api, gm, actor, false);
     }
 
-    @Sub(value = "banlist gui", hidden = true)
+    @Sub(value = "access bans gui", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int banlistGuiCommand(Player actor, GameModeAddon gm) {
         return listBans(api, gm, actor, true);
     }
 
-    @Sub(value = "expel all", usage = "expel [all|<player>]", category = "safety", desc = "cmd.expel")
+    @Sub(value = "access expel all", usage = "access expel [all|<player>]", category = "safety", desc = "cmd.expel")
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int expelAllCommand(Player actor, GameModeAddon gm) {
         return expelAll(api, gm, actor);
     }
 
-    @Sub(value = "expel <player>", hidden = true)
+    @Sub(value = "access expel <player>", hidden = true)
     @Perm(value = SkyPermissions.PLAYER_BAN, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int expelCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
         return expelPlayer(api, gm, actor, player);
@@ -347,19 +333,19 @@ public final class CoreIslandPlayerCommands {
         return visitIsland(api, gm, actor, player);
     }
 
-    @Sub(value = "setvisit", category = "social", desc = "cmd.setvisit")
+    @Sub(value = "home setvisit", category = "social", desc = "cmd.setvisit")
     @Perm(value = SkyPermissions.PLAYER_VISITORS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int setvisitCommand(Player actor, GameModeAddon gm) {
         return setHome(api, gm, actor, "visit");
     }
 
-    @Sub(value = "visitors", category = "safety", desc = "cmd.visitors")
+    @Sub(value = "access visitors", category = "safety", desc = "cmd.visitors")
     @Perm(value = SkyPermissions.PLAYER_VISITORS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int visitorsCommand(Player actor, GameModeAddon gm) {
         return showVisitors(api, gm, actor);
     }
 
-    @Sub(value = "coop list", usage = "coop <player|list|add>", category = "team", desc = "cmd.coop")
+    @Sub(value = "coop list", usage = "coop <list|add|remove>", category = "team", desc = "cmd.coop")
     @Perm(value = SkyPermissions.PLAYER_COOP, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int coopListCommand(Player actor, GameModeAddon gm) {
         return listCoops(api, gm, actor, false);
@@ -371,37 +357,25 @@ public final class CoreIslandPlayerCommands {
         return addCoop(api, gm, actor, player);
     }
 
-    @Sub(value = "coop <player>", hidden = true)
-    @Perm(value = SkyPermissions.PLAYER_COOP, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int coopCommand(Player actor, GameModeAddon gm, @Arg(suggest = "online_players") String player) {
-        return addCoop(api, gm, actor, player);
-    }
-
-    @Sub(value = "uncoop <player>", category = "team", desc = "cmd.uncoop")
+    @Sub(value = "coop remove <player>", category = "team", desc = "cmd.uncoop")
     @Perm(value = SkyPermissions.PLAYER_COOP, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int uncoopCommand(Player actor, GameModeAddon gm, String player) {
         return removeCoop(api, gm, actor, player);
     }
 
-    @Sub(value = "coops", category = "team", desc = "cmd.coops")
-    @Perm(value = SkyPermissions.PLAYER_COOP, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-    private int coopsCommand(Player actor, GameModeAddon gm) {
-        return listCoops(api, gm, actor, true);
-    }
-
-    @Sub(value = "lock", category = "safety", desc = "cmd.lock")
+    @Sub(value = "access lock", category = "safety", desc = "cmd.lock")
     @Perm(value = SkyPermissions.PLAYER_VISITORS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int lockCommand(Player actor, GameModeAddon gm) {
         return setLocked(api, gm, actor, true);
     }
 
-    @Sub(value = "open", category = "safety", desc = "cmd.open")
+    @Sub(value = "access open", category = "safety", desc = "cmd.open")
     @Perm(value = SkyPermissions.PLAYER_VISITORS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int openCommand(Player actor, GameModeAddon gm) {
         return setLocked(api, gm, actor, false);
     }
 
-    @Sub(value = "info", category = "general", desc = "cmd.info")
+    @Sub(value = "island info", category = "general", desc = "cmd.info")
     @Perm(value = SkyPermissions.PLAYER_INFO, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int infoCommand(Player actor, GameModeAddon gm) {
         return showInfo(api, gm, actor);
@@ -449,43 +423,34 @@ public final class CoreIslandPlayerCommands {
             return renderHelp(api, gm, sender, 1, null);
         }
         Optional<Island> own = api.contextResolver().resolveForPlayer(p, gm.gameModeId());
-        String permission = own.isPresent() ? SkyPermissions.PLAYER_PANEL : SkyPermissions.PLAYER_CREATE;
-        if (!p.hasPermission(permission)) {
-            send(api, p, "error.no-permission", "permission", permission);
+        boolean uiAvailable = api.ui() != null && api.ui().isAvailable();
+        if (own.isPresent()) {
+            var meta = api.players().meta(p.getUniqueId());
+            if (Boolean.TRUE.equals(meta.getOrDefault(PlayerMetaKeys.HOME_ENTRY, false)) && p.hasPermission(SkyPermissions.PLAYER_HOME)) {
+                api.teleports().teleportToIsland(p, own.get(), "default");
+                return 1;
+            }
+            if (uiAvailable && p.hasPermission(SkyPermissions.PLAYER_PANEL)) {
+                api.ui().openMainPanel(p, own.get(), gm);
+                return 1;
+            }
+            if (p.hasPermission(SkyPermissions.PLAYER_HOME)) {
+                api.teleports().teleportToIsland(p, own.get(), "default");
+                return 1;
+            }
+            String required = uiAvailable ? SkyPermissions.PLAYER_PANEL : SkyPermissions.PLAYER_HOME;
+            send(api, p, "error.server-no-permission", "permission", required);
             return 0;
         }
-        if (own.isPresent()) {
-            if (api.ui().isAvailable()) {
-                api.ui().openMainPanel(p, own.get(), gm);
-            } else {
-                api.teleports().teleportToIsland(p, own.get(), "default");
-            }
-            return 1;
+        if (!p.hasPermission(SkyPermissions.PLAYER_CREATE)) {
+            send(api, p, "error.server-no-permission", "permission", SkyPermissions.PLAYER_CREATE);
+            return 0;
         }
-        if (api.ui().isAvailable()) {
+        if (uiAvailable) {
             api.ui().openCreateMenu(p, gm);
             return 1;
         }
         return createIsland(api, gm, p, null);
-    }
-
-    private static int openPanel(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        Optional<Island> isl = resolveMemberIsland(api, gm, p);
-        if (isl.isEmpty()) {
-            if (!p.hasPermission(SkyPermissions.PLAYER_CREATE)) {
-                send(api, p, "error.no-permission", "permission", SkyPermissions.PLAYER_CREATE);
-                return 0;
-            }
-            if (api.ui().isAvailable()) {
-                api.ui().openCreateMenu(p, gm);
-            }
-            return 1;
-        }
-        if (api.ui().isAvailable()) {
-            api.ui().openMainPanel(p, isl.get(), gm);
-            return 1;
-        }
-        return showInfo(api, gm, p);
     }
 
     private static int openCreateMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {

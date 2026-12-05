@@ -1,5 +1,6 @@
 ui:
   main-title: "<dark_aqua>Island: <island>"
+  create-dialog-body: "Choose a blueprint for your island."
   create-title: "<dark_green>Create Island"
   create-default: "<green>Default Island"
   members-title: "<dark_aqua>Island Team"
@@ -204,12 +205,7 @@ ui:
   empty-visitors-lore: "<gray>No visitors are currently on your island"
 
   mode-updated: "<green>UI preference set to <aqua><mode></aqua>."
-  mode-label:
-    auto: "Auto"
-    chest: "Chest"
-    dialog: "Dialog"
-  cmd-desc: "Choose preferred menu UI mode (auto/chest/dialog)"
-  admin-cmd-desc: "Set a player's UI preference mode"
+  admin-cmd-desc: "Set a player's island command entry"
   island-created-success: "<green>Island created! Teleporting to your new island..."
   island-reset-success: "<green>Island reset complete! Teleporting..."
   player-not-found: "<red>Could not find player <white><player></white>."

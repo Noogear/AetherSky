@@ -14,7 +14,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
-final class GlobalWalletCalls implements AutoCloseable {
+public final class GlobalWalletCalls implements AutoCloseable {
     private final Plugin plugin;
     private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1, task -> {
         var thread = new Thread(task, "AS-Bank-wallet-queue");
@@ -24,7 +24,7 @@ final class GlobalWalletCalls implements AutoCloseable {
     private final Set<Queued<?>> pending = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
-    GlobalWalletCalls(Plugin plugin) {
+    public GlobalWalletCalls(Plugin plugin) {
         this.plugin = plugin;
         deadlines.setRemoveOnCancelPolicy(true);
     }
@@ -55,7 +55,7 @@ final class GlobalWalletCalls implements AutoCloseable {
         }
     }
 
-    <T> CompletableFuture<T> submit(Supplier<T> call, T failure, long timeout) {
+    public <T> CompletableFuture<T> submit(Supplier<T> call, T failure, long timeout) {
         var queued = enqueue(call, failure);
         if (!queued.result.isDone()) {
             try {

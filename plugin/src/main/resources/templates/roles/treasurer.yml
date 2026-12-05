@@ -3,3 +3,4 @@ scope: ROLE
 flags:
   "as_bank:bank-use": ALLOW
   "as_bank:bank-view-log": ALLOW
+  "as_bank:tax-control": ALLOW

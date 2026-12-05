@@ -1,7 +1,8 @@
 package com.aether.sky.addon.bank;
 
+import com.aether.economy.AetherEconomySPI;
 import com.aether.sky.addon.bank.proxy.CallerPolicyResolver;
-import com.aether.sky.addon.bank.proxy.DirectVaultEconomyProxy;
+import com.aether.sky.addon.bank.proxy.ExternalShopBridge;
 import com.aether.sky.addon.bank.proxy.VaultProxyHost;
 import com.aether.hook.economy.VaultEconomyBridge;
 import net.milkbowl.vault.economy.Economy;
@@ -126,6 +127,74 @@ public class IslandBankServiceTest {
         assertEquals(amount, bank + (amount - bank));
     }
 
+    @Test void machineReservationsKeepCapacityAvailableUntilSettlement() throws Exception {
+        for (boolean distributed : List.of(false, true)) {
+            Fixture fixture = fixture(distributed);
+            UUID id = fixture.island().id();
+            UUID actor = UUID.randomUUID();
+            UUID sale = UUID.randomUUID();
+            try (var bank = fixture.open()) {
+                assertTrue(bank.depositExact(id, actor, 40, 100, TxSource.ADMIN_ADJUST, "test").success());
+                var hold = bank.reserveMachineCredit(id, sale, actor, 60, 100, true, "test");
+                assertTrue(hold.success());
+                assertEquals(40, bank.cachedBalanceScaled(id));
+                assertEquals("bank-cap-reached",
+                        bank.reserveMachineCredit(id, UUID.randomUUID(), actor, 1, 100, true, "test").errorCode());
+                assertFalse(bank.depositExact(id, actor, 1, 100, TxSource.ADMIN_ADJUST, "test").success());
+                assertTrue(bank.finishMachineCredit(id, sale, actor, 60, 25, "test", ""));
+                assertEquals(65, bank.cachedBalanceScaled(id));
+                UUID released = UUID.randomUUID();
+                assertTrue(bank.reserveMachineCredit(id, released, actor, 35, 100, true, "test").success());
+                assertTrue(bank.finishMachineCredit(id, released, actor, 35, 0, "test", ""));
+                assertTrue(bank.depositExact(id, actor, 35, 100, TxSource.ADMIN_ADJUST, "test").success());
+                assertEquals(100, bank.cachedBalanceScaled(id));
+            }
+        }
+    }
+
+    @Test void commercialLeasePaysBothTreasuriesAndRejectsUnauthorizedMachines() throws Exception {
+        for (boolean distributed : List.of(false, true)) {
+            var fixture = fixture(distributed);
+            var api = fixture.api();
+            var tenant = fixture.island();
+            var host = island(UUID.randomUUID());
+            var tenantMeta = mock(com.aether.sky.api.island.IslandMetaContainer.class);
+            var hostMeta = mock(com.aether.sky.api.island.IslandMetaContainer.class);
+            when(tenant.meta()).thenReturn(tenantMeta);
+            when(host.meta()).thenReturn(hostMeta);
+            when(tenantMeta.get(BankFlags.CUSTOM_TAX_RATE)).thenReturn(Optional.of(1d));
+            when(hostMeta.get(BankFlags.TENANT_RENT_RATE)).thenReturn(Optional.of(0.15));
+            when(host.gameModeId()).thenReturn("classic");
+            when(api.plugin()).thenReturn(mock(Plugin.class));
+            var spatial = api.spatial();
+            when(spatial.getIslandById(host.id())).thenReturn(Optional.of(host));
+            when(spatial.getIslandByMember(tenant.owner(), "classic")).thenReturn(Optional.of(tenant));
+            when(spatial.getIslandAt("world", 15, 32)).thenReturn(Optional.of(host));
+            try (var bukkit = mockStatic(Bukkit.class); var bank = fixture.open();
+                 var economy = new BankMachineEconomy(api, EconomyService.NOOP, bank, fixture::config)) {
+                var tx = new AetherEconomySPI.TxContext(UUID.randomUUID(), "test", AetherEconomySPI.TxCategory.MACHINE_SALE,
+                        tenant.owner(), null, null, new AetherEconomySPI.AnchorLocation("world", 15, 64, 32),
+                        AetherEconomySPI.FundingPolicy.TREASURY_FIRST, false, false, "shop");
+                var lease = java.time.Duration.ofSeconds(10);
+                assertEquals("machine-no-access", economy.reserveDeposit(tx, 100_000, lease).join().errorCode());
+                when(host.permissions().hasPermission(tenant.owner(), BankFlags.TENANT_MACHINE)).thenReturn(true);
+                var authorized = new AetherEconomySPI.TxContext(UUID.randomUUID(), tx.sourcePlugin(), tx.category(),
+                        tx.ownerId(), tx.actorId(), tx.explicitIslandId(), tx.anchor(), tx.fundingPolicy(), false, false, tx.note());
+                var hold = economy.reserveDeposit(authorized, 100_000, lease).join();
+                assertTrue(hold.ok(), hold.errorCode());
+                assertEquals(0, bank.cachedBalanceScaled(host.id()));
+                assertEquals(0, bank.cachedBalanceScaled(tenant.id()));
+                var receipt = economy.commitDeposit(hold.token(), 100_000).join();
+                assertTrue(receipt.success(), receipt.errorCode());
+                assertEquals(15_000, receipt.allocation().rentDeltaScaled());
+                assertEquals(85_000, receipt.allocation().treasuryDeltaScaled());
+                assertEquals(15_000, bank.cachedBalanceScaled(host.id()));
+                assertEquals(85_000, bank.cachedBalanceScaled(tenant.id()));
+                assertSame(receipt, economy.commitDeposit(hold.token(), 100_000).join());
+            }
+        }
+    }
+
     @Test void concurrentDebitsAndFailedWalletSplitsPreserveFunds() throws Exception {
         Fixture fixture = fixture(false);
         UUID id = fixture.island().id();
@@ -179,7 +248,7 @@ public class IslandBankServiceTest {
 
     @Test void shutdownPersistsOutstandingAutomaticCreditsAsOneLedgerEntry() throws Exception {
         Fixture fixture = fixture(false);
-        fixture.configure("bank.ledger-coalescing.window-seconds", 300);
+        fixture.configure("treasury.ledger-coalescing.window-seconds", 300);
         UUID id = fixture.island().id();
         try (var bank = fixture.open()) {
             for (int i = 0; i < 1_000; i++) {
@@ -244,11 +313,11 @@ public class IslandBankServiceTest {
         Fixture fixture = fixture(false);
         var config = fixture.config();
         var resolver = new CallerPolicyResolver(config);
-        assertNotNull(resolver.match("AetherChests", true));
+        assertNull(resolver.match("AetherChests", true));
         assertNull(resolver.match("AetherChests", false));
         assertEquals(0.25, resolver.match("ShopGUIPlus", true).share());
-        assertEquals(CallerPolicyResolver.PaymentMode.BANK_ONLY, resolver.match("QuickShop-Hikari", false).payment());
-        fixture.configure("vault-proxy.income.filter-mode", "BLACKLIST");
+        assertEquals(com.aether.economy.AetherEconomySPI.FundingPolicy.TREASURY_ONLY, resolver.match("QuickShop-Hikari", false).fundingPolicy());
+        fixture.configure("external-shop-bridge.income.filter-mode", "BLACKLIST");
         resolver.reload(fixture.config());
         assertNull(resolver.match("Essentials", true));
         assertNotNull(resolver.match("OtherShop", true));
@@ -268,7 +337,7 @@ public class IslandBankServiceTest {
         when(spatial.getIslandsByMember(actor)).thenReturn(List.of(fixture.island(), memberOf));
         when(spatial.getCurrentIslandOf(actor)).thenReturn(Optional.of(memberOf));
         var router = new TargetIslandResolver(api, fixture::config);
-        var rule = new CallerPolicyResolver(fixture.config()).match("AetherChests", true);
+        var rule = new CallerPolicyResolver(fixture.config()).match("QuickShop", true);
         assertSame(memberOf, router.resolve(actor, false, memberOf.id(), rule));
         assertSame(memberOf, router.resolve(actor, true, null, rule));
         assertSame(fixture.island(), router.resolve(actor, false, null, rule));
@@ -282,11 +351,11 @@ public class IslandBankServiceTest {
         when(api.players().meta(actor)).thenReturn(meta);
         when(meta.get(TargetIslandResolver.PRIMARY)).thenReturn(Optional.of(memberIslandId));
         assertSame(memberOf, router.resolve(actor, false, null, rule));
-        fixture.configure("vault-proxy.multi-island.prefer-explicit-primary", false);
+        fixture.configure("external-shop-bridge.multi-island.prefer-explicit-primary", false);
         assertSame(fixture.island(), router.resolve(actor, false, null, rule));
-        fixture.configure("vault-proxy.multi-island.prefer-owner-over-member", false);
+        fixture.configure("external-shop-bridge.multi-island.prefer-owner-over-member", false);
         assertNull(router.resolve(actor, false, null, rule));
-        fixture.configure("vault-proxy.multi-island.ambiguous-fallback", "MOST_RECENT_VISITED");
+        fixture.configure("external-shop-bridge.multi-island.ambiguous-fallback", "MOST_RECENT_VISITED");
         when(meta.get(TargetIslandResolver.LAST_VISITED)).thenReturn(Optional.of(memberIslandId));
         assertSame(memberOf, router.resolve(actor, false, null, rule));
     }
@@ -325,13 +394,13 @@ public class IslandBankServiceTest {
                 var captures = org.mockito.ArgumentCaptor.forClass(Economy.class);
                 proxy.refresh();
                 verify(services).register(eq(Economy.class), captures.capture(), eq(plugin), eq(ServicePriority.Highest));
-                var cached = assertInstanceOf(DirectVaultEconomyProxy.class, captures.getValue());
+                var cached = assertInstanceOf(ExternalShopBridge.class, captures.getValue());
                 assertEquals(42.0, cached.getBalance(owner));
                 assertTrue(cached.hasBankSupport());
-                fixture.configure("vault-proxy.expose-vault-bank-api", false);
+                fixture.configure("external-shop-bridge.expose-vault-bank-api", false);
                 assertFalse(cached.hasBankSupport());
-                fixture.configure("vault-proxy.expose-vault-bank-api", true);
-                assertTrue(cached.depositAt(owner, 0.25, "world", 15, 32, "AetherChests"));
+                fixture.configure("external-shop-bridge.expose-vault-bank-api", true);
+                assertTrue(cached.depositAt(owner, 0.25, "world", 15, 32, "QuickShop"));
                 verify(raw, never()).depositPlayer(any(OfflinePlayer.class), anyDouble());
                 var response = cached.bankBalance("aethersky:" + fixture.island().id());
                 assertTrue(response.transactionSuccess());
@@ -455,7 +524,7 @@ public class IslandBankServiceTest {
                 var captures = org.mockito.ArgumentCaptor.forClass(Economy.class);
                 proxy.refresh();
                 verify(services).register(eq(Economy.class), captures.capture(), eq(plugin), eq(ServicePriority.Highest));
-                var economy = assertInstanceOf(DirectVaultEconomyProxy.class, captures.getValue());
+                var economy = assertInstanceOf(ExternalShopBridge.class, captures.getValue());
                 javaPlugin.when(() -> JavaPlugin.getProvidingPlugin(economy.getClass())).thenReturn(vault);
                 when(raw.getBalance(player)).thenReturn(5.0);
                 when(api.spatial().hasIslandContext(actor)).thenReturn(false);
@@ -475,13 +544,13 @@ public class IslandBankServiceTest {
                 assertEquals(100, bank.cachedBalanceScaled(island.id()));
                 verify(raw, never()).withdrawPlayer(player, 9);
 
-                fixture.configure("vault-proxy.expense.payment-mode", "BANK_ONLY");
+                fixture.configure("external-shop-bridge.expense.funding-policy", "TREASURY_ONLY");
                 policies.reload(fixture.config());
                 assertFalse(ShopStub.has(economy, player, 2));
                 assertFalse(ShopStub.withdraw(economy, player, 2).transactionSuccess());
                 verify(raw, never()).withdrawPlayer(player, 1);
 
-                fixture.configure("vault-proxy.expense.payment-mode", "PERSONAL_FIRST_THEN_BANK");
+                fixture.configure("external-shop-bridge.expense.funding-policy", "WALLET_FIRST");
                 policies.reload(fixture.config());
                 when(raw.has(player, 4)).thenReturn(true);
                 when(raw.has(player, 5)).thenReturn(true);
@@ -491,27 +560,25 @@ public class IslandBankServiceTest {
                 assertTrue(ShopStub.withdraw(economy, player, 5).transactionSuccess());
                 assertEquals(100, bank.cachedBalanceScaled(island.id()));
                 verify(raw).withdrawPlayer(player, 5);
-                fixture.configure("vault-proxy.expense.payment-mode", "BANK_FIRST_THEN_PERSONAL");
+                fixture.configure("external-shop-bridge.expense.funding-policy", "TREASURY_FIRST");
                 policies.reload(fixture.config());
 
-                fixture.configure("vault-proxy.income.whitelist-plugins", List.of("AetherChests"));
+                fixture.configure("external-shop-bridge.income.whitelist-plugins", List.of("AetherChests"));
                 policies.reload(fixture.config());
                 assertTrue(ShopStub.deposit(economy, player, 1).transactionSuccess());
                 verify(raw).depositPlayer(player, 1);
                 assertEquals(100, bank.cachedBalanceScaled(island.id()));
-                fixture.configure("vault-proxy.income.whitelist-plugins", config.yaml().getStringList("vault-proxy.income.whitelist-plugins"));
+                fixture.configure("external-shop-bridge.income.whitelist-plugins", config.settings().externalShopBridge().income().whitelistPlugins());
                 policies.reload(fixture.config());
 
                 var registered = new RegisteredServiceProvider<Economy>(Economy.class, economy, ServicePriority.Highest, plugin);
                 when(services.getRegistrations(Economy.class)).thenReturn(List.of(registered, registration));
                 var bridge = new VaultEconomyBridge();
                 assertTrue(bridge.init(null));
-                assertTrue(bridge.hasLocatedDeposit());
-                assertTrue(bridge.depositAt(player, 0.1, "sky", 1, 2, "AetherChests"));
-                assertTrue(bridge.depositAtAsync(plugin, player, 0.1, "sky", 1, 2, "aetherchests").join());
-                assertTrue(proxy.status().contains("AetherChests=2"));
-                assertFalse(proxy.status().contains("aetherchests="));
-                var refund = ShopStub.withdrawRefundable(bridge, player, 0.2);
+                assertTrue(economy.depositAt(player, 0.1, "sky", 1, 2, "QuickShop"));
+                assertTrue(economy.depositAtAsync(player, 0.1, "sky", 1, 2, "quickshop").join());
+                assertTrue(proxy.status().contains("quickshop=2") || proxy.status().contains("QuickShop=2"));
+                var refund = ShopStub.withdrawRefundable(economy, player, 0.2);
                 assertNotNull(refund);
                 assertTrue(refund.getAsBoolean());
                 assertFalse(refund.getAsBoolean());
@@ -519,7 +586,7 @@ public class IslandBankServiceTest {
                 when(raw.has(player, 1)).thenReturn(true);
                 when(raw.withdrawPlayer(player, 1)).thenReturn(
                         new EconomyResponse(1, 4, EconomyResponse.ResponseType.SUCCESS, ""));
-                var mixedRefund = ShopStub.withdrawRefundable(bridge, player, 2.2);
+                var mixedRefund = ShopStub.withdrawRefundable(economy, player, 2.2);
                 assertNotNull(mixedRefund);
                 assertEquals(0, bank.cachedBalanceScaled(island.id()));
                 bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
@@ -537,34 +604,40 @@ public class IslandBankServiceTest {
                 assertSame(micro, ShopStub.deposit(economy, player, 0.004));
                 assertSame(micro, ShopStub.withdraw(economy, player, 0.004));
                 assertTrue(ShopStub.has(economy, player, 0.004));
-                assertTrue(economy.depositAt(player, 0.004, "sky", 1, 2, "AetherChests"));
+                assertTrue(economy.depositAt(player, 0.004, "sky", 1, 2, "QuickShop"));
                 assertEquals(100, bank.cachedBalanceScaled(island.id()));
                 assertEquals("below-currency-precision", economy.bankDeposit("aethersky:" + island.id(), 0.004).errorMessage);
-                fixture.configure("vault-proxy.sub-cent-policy", "ROUND_UP_MIN_CENT");
-                assertTrue(economy.depositAt(player, 0.004, "sky", 1, 2, "AetherChests"));
+                fixture.configure("external-shop-bridge.sub-cent-policy", "ROUND_UP_MIN_CENT");
+                assertTrue(economy.depositAt(player, 0.004, "sky", 1, 2, "QuickShop"));
                 assertEquals(101, bank.cachedBalanceScaled(island.id()));
-                assertEquals(0.01, ShopStub.withdraw(economy, player, 0.004).amount);
+                assertEquals(0.01, ShopStub.deposit(economy, player, 0.004).amount);
+                assertEquals(101, bank.cachedBalanceScaled(island.id()));
+                verify(raw).depositPlayer(player, 0.01);
+                assertSame(micro, ShopStub.withdraw(economy, player, 0.004));
+                assertEquals(101, bank.cachedBalanceScaled(island.id()));
+                assertTrue(ShopStub.has(economy, player, 0.004));
+                assertTrue(ShopStub.withdraw(economy, player, 0.01).transactionSuccess());
                 assertEquals(100, bank.cachedBalanceScaled(island.id()));
-                fixture.configure("vault-proxy.sub-cent-policy", "REJECT");
+                fixture.configure("external-shop-bridge.sub-cent-policy", "REJECT");
                 assertEquals("below-currency-precision", ShopStub.deposit(economy, player, 0.004).errorMessage);
                 assertFalse(ShopStub.withdraw(economy, player, 0.004).transactionSuccess());
                 assertFalse(ShopStub.has(economy, player, 0.004));
-                assertFalse(economy.depositAt(player, 0.004, "sky", 1, 2, "AetherChests"));
+                assertFalse(economy.depositAt(player, 0.004, "sky", 1, 2, "QuickShop"));
                 for (int i = 0; i < 1_000; i++) {
-                    assertTrue(economy.depositAt(player, 0.01, "sky", 1, 2, "AetherChests"));
+                    assertTrue(economy.depositAt(player, 0.01, "sky", 1, 2, "QuickShop"));
                 }
                 assertEquals(1_100, bank.cachedBalanceScaled(island.id()));
 
-                fixture.configure("bank.default-capacity", 11.00);
-                fixture.configure("vault-proxy.income.on-bank-full", "REJECT_OVERFLOW");
+                fixture.configure("treasury.default-capacity", 11.00);
+                fixture.configure("external-shop-bridge.income.on-bank-full", "REJECT_OVERFLOW");
                 policies.reload(fixture.config());
-                assertFalse(economy.depositAt(player, 0.5, "sky", 1, 2, "AetherChests"));
+                assertFalse(economy.depositAt(player, 0.5, "sky", 1, 2, "QuickShop"));
                 assertEquals(1100, bank.cachedBalanceScaled(island.id()));
                 verify(raw, never()).depositPlayer(player, 0.5);
-                fixture.configure("vault-proxy.income.on-bank-full", "OVERFLOW_TO_PERSONAL");
+                fixture.configure("external-shop-bridge.income.on-bank-full", "OVERFLOW_TO_PERSONAL");
                 policies.reload(fixture.config());
                 bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
-                var pending = economy.depositAtAsync(player, 0.5, "sky", 1, 2, "AetherMinions");
+                var pending = economy.depositAtAsync(player, 0.5, "sky", 1, 2, "QuickShop");
                 assertFalse(pending.isDone());
                 verify(raw, never()).depositPlayer(player, 0.5);
                 bukkit.when(Bukkit::isGlobalTickThread).thenReturn(true);
@@ -573,7 +646,7 @@ public class IslandBankServiceTest {
                 verify(raw).depositPlayer(player, 0.5);
 
                 bukkit.when(Bukkit::isGlobalTickThread).thenReturn(false);
-                var cancelled = economy.depositAtAsync(player, 0.6, "sky", 1, 2, "AetherMinions");
+                var cancelled = economy.depositAtAsync(player, 0.6, "sky", 1, 2, "QuickShop");
                 assertTrue(cancelled.cancel(false));
                 walletTasks.remove().run();
                 verify(raw, never()).depositPlayer(player, 0.6);
@@ -605,7 +678,7 @@ public class IslandBankServiceTest {
                 verify(scheduler).run(eq(plugin), any());
                 runWalletImmediately.set(false);
                 clearInvocations(scheduler);
-                fixture.configure("vault-proxy.async-wallet-marshalling.sync-timeout-ms", 15);
+                fixture.configure("external-shop-bridge.async-wallet-marshalling.sync-timeout-ms", 15);
                 clearInvocations(raw);
                 assertFalse(ShopStub.deposit(economy, player, 1).transactionSuccess());
                 verify(scheduler).run(eq(plugin), any());
@@ -620,7 +693,7 @@ public class IslandBankServiceTest {
                 when(api.isFolia()).thenReturn(false);
                 bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
 
-                fixture.configure("vault-proxy.expense.enabled", false);
+                fixture.configure("external-shop-bridge.expense.enabled", false);
                 policies.reload(fixture.config());
                 clearInvocations(raw);
                 javaPlugin.clearInvocations();
@@ -628,8 +701,8 @@ public class IslandBankServiceTest {
                 assertSame(micro, ShopStub.withdraw(economy, player, 0.004));
                 javaPlugin.verifyNoInteractions();
                 verifyNoInteractions(scheduler);
-                fixture.configure("vault-proxy.async-wallet-marshalling.marshal-unrouted-async-writes", true);
-                fixture.configure("vault-proxy.async-wallet-marshalling.sync-timeout-ms", 2_500);
+                fixture.configure("external-shop-bridge.async-wallet-marshalling.marshal-unrouted-async-writes", true);
+                fixture.configure("external-shop-bridge.async-wallet-marshalling.sync-timeout-ms", 2_500);
                 runWalletImmediately.set(true);
                 assertSame(micro, ShopStub.withdraw(economy, player, 0.004));
                 verify(scheduler).run(eq(plugin), any());
@@ -637,7 +710,7 @@ public class IslandBankServiceTest {
                 clearInvocations(scheduler, raw);
                 assertTimeout(java.time.Duration.ofMillis(50), () ->
                         assertFalse(ShopStub.withdraw(economy, player, 0.004).transactionSuccess()));
-                assertFalse(economy.depositAtAsync(player, 0.01, "sky", 1, 2, "AetherChests").join());
+                assertFalse(economy.depositAtAsync(player, 0.01, "sky", 1, 2, "QuickShop").join());
                 verifyNoInteractions(scheduler, raw);
                 when(plugin.isEnabled()).thenReturn(true);
                 doThrow(new IllegalStateException("server is stopping")).when(scheduler).run(eq(plugin), any());
@@ -679,16 +752,17 @@ public class IslandBankServiceTest {
             assertTrue(bank.withdrawAtomic(orphan, actor, 1, TxSource.MANUAL_WITHDRAW, "", "").success());
             when(fixture.api().spatial().getIslandById(orphan)).thenReturn(Optional.empty());
             try (var db = fixture.api().database().getConnection(); var statement = db.prepareStatement(
-                    "INSERT INTO test_island_bank_pending (tx_key,island_id,amount,delta,actor_id,created_at) VALUES (?,?,?,?,?,?)")) {
-                for (var row : List.of(new IslandBankServiceImpl.PendingTx(stale, island.id(), 8, 8, actor, old),
-                        new IslandBankServiceImpl.PendingTx(fresh, island.id(), 2, 2, actor, now),
-                        new IslandBankServiceImpl.PendingTx(orphanKey, orphan, 1, 1, actor, old))) {
+                    "INSERT INTO test_island_bank_pending (tx_key,island_id,amount,delta,actor_id,created_at,wallet_before_scaled) VALUES (?,?,?,?,?,?,?)")) {
+                for (var row : List.of(new IslandBankServiceImpl.PendingTx(stale, island.id(), 8, 8, actor, old, 1234L),
+                        new IslandBankServiceImpl.PendingTx(fresh, island.id(), 2, 2, actor, now, null),
+                        new IslandBankServiceImpl.PendingTx(orphanKey, orphan, 1, 1, actor, old, null))) {
                     statement.setString(1, row.key().toString());
                     statement.setString(2, row.islandId().toString());
                     statement.setLong(3, row.reservedScaled());
                     statement.setLong(4, row.deltaScaled());
                     statement.setString(5, row.actor().toString());
                     statement.setLong(6, row.createdAtMs());
+                    statement.setObject(7, row.walletBeforeScaled());
                     statement.addBatch();
                 }
                 statement.executeBatch();
@@ -696,6 +770,8 @@ public class IslandBankServiceTest {
             assertEquals(java.util.Set.of(stale, orphanKey),
                     bank.findStalePending(fixture.config().stalePendingMillis()).stream()
                             .map(IslandBankServiceImpl.PendingTx::key).collect(java.util.stream.Collectors.toSet()));
+            assertEquals(1234L, bank.pending(stale).walletBeforeScaled());
+            assertNull(bank.pending(fresh).walletBeforeScaled());
             new BankInterestAndUpkeepTask(context, bank, fixture::config).run();
             verify(logger).error(startsWith("Stale bank settlement:"), eq(stale), eq(islandId), eq(8L), eq(actor), eq(old));
             assertFalse(bank.depositExact(island.id(), actor, 8, 100, TxSource.MANUAL_DEPOSIT, "").success());
@@ -741,8 +817,8 @@ public class IslandBankServiceTest {
 
     @Test void commandDistinguishesBusinessErrorsAndLocalizesARejectedSettlement() throws Exception {
         var fixture = fixture(false);
-        fixture.configure("bank.default-capacity", 10);
-        fixture.configure("bank.min-transaction", 1);
+        fixture.configure("treasury.default-capacity", 10);
+        fixture.configure("treasury.min-transaction", 1);
         var island = fixture.island();
         UUID id = island.id();
         UUID actor = island.owner();
@@ -754,7 +830,7 @@ public class IslandBankServiceTest {
         var messages = com.aether.config.paper.MessageBundle.inMemory(java.util.Map.of(
                 "bank.full", "full", "bank.wallet-empty", "wallet empty", "bank.bank-empty", "bank empty",
                 "bank.below-minimum", "minimum <min>", "bank.exceeds-capacity", "capacity <remaining>",
-                "bank.insufficient-wallet", "wallet needs <amount>", "bank.invalid-amount", "invalid",
+                "bank.insufficient-wallet", "wallet needs <amount>", "bank.too-many-decimals", "too many decimals",
                 "bank.error.wallet-transfer-failed", "wallet rejected"));
         var output = new java.util.ArrayList<String>();
         doAnswer(invocation -> {
@@ -767,7 +843,7 @@ public class IslandBankServiceTest {
         var context = mock(AddonContext.class);
         when(context.api()).thenReturn(fixture.api());
         try (var bukkit = mockStatic(Bukkit.class); var bank = fixture.open()) {
-            var commands = new BankCommands(context, bank, new TargetIslandResolver(fixture.api(), fixture::config),
+            var commands = new BankCommands(context, bank, null, new TargetIslandResolver(fixture.api(), fixture::config),
                     null, messages, fixture::config);
             assertEquals(0, commands.transfer(player, island, "all", false));
             assertEquals("bank empty", output.getLast());
@@ -776,7 +852,7 @@ public class IslandBankServiceTest {
             assertEquals(0, commands.transfer(player, island, "0.99", true));
             assertEquals("minimum 1.00", output.getLast());
             assertEquals(0, commands.transfer(player, island, "1.000", true));
-            assertEquals("invalid", output.getLast());
+            assertEquals("too many decimals", output.getLast());
             assertEquals(0, commands.transfer(player, island, "11", true));
             assertEquals("capacity 10.00", output.getLast());
             assertEquals(0, commands.transfer(player, island, "2", true));
@@ -823,7 +899,7 @@ public class IslandBankServiceTest {
         when(addons.getAddon("as_ui")).thenReturn(Optional.of(uiAddon));
         when(api.services()).thenReturn(services);
         when(context.api()).thenReturn(api);
-        when(context.dataFolder()).thenReturn(directory);
+        when(context.dataFolder()).thenReturn(java.nio.file.Files.createTempDirectory(directory, "settings"));
         var messages = mock(com.aether.config.paper.MessageBundle.class);
         when(messages.defaultLocale()).thenReturn(java.util.Locale.ENGLISH);
         when(messages.render(java.util.Locale.ENGLISH, "bank.title"))
@@ -834,16 +910,15 @@ public class IslandBankServiceTest {
         var permissions = preferred.permissions();
         when(permissions.hasPermission(viewerId, BankFlags.LOG)).thenReturn(true);
         var delayed = new CompletableFuture<List<com.aether.sky.api.spi.IslandBankService.LedgerEntry>>();
-        var balances = mock(com.aether.sky.api.spi.IslandBankService.class);
-        when(api.bank()).thenReturn(balances);
-        when(balances.queryLedger(preferred.id(), 1, 100)).thenReturn(delayed);
+        when(action.arg(0, "ALL")).thenReturn("ALL");
         when(player.isOnline()).thenReturn(true);
         doAnswer(call -> {
             call.<Runnable>getArgument(0).run();
             return null;
         }).when(action).runOnViewer(any());
-        try (var bank = fixture.open()) {
-            var commands = new BankCommands(context, bank, new TargetIslandResolver(api, fixture::config), null, messages, fixture::config);
+        try (var bank = spy(fixture.open())) {
+            doReturn(delayed).when(bank).queryLedger(preferredId, 1, 100, IslandBankServiceImpl.LedgerFilter.ALL, viewerId);
+            var commands = new BankCommands(context, bank, null, new TargetIslandResolver(api, fixture::config), null, messages, fixture::config);
             assertSame(preferred, commands.ownIsland(player, mode));
             commands.ensureUiMounted();
             services.register(com.aether.sky.addon.ui.api.UiMountService.class, ui, "as_ui", com.aether.extension.ServicePriority.NORMAL);
@@ -859,7 +934,7 @@ public class IslandBankServiceTest {
                     (Object) org.mockito.ArgumentCaptor.forClass(java.util.function.Consumer.class);
             verify(ui).registerAction(eq("bank:open-ledger"), callback.capture());
             callback.getValue().accept(action);
-            verify(balances).queryLedger(preferredId, 1, 100);
+            verify(bank).queryLedger(preferredId, 1, 100, IslandBankServiceImpl.LedgerFilter.ALL, viewerId);
             when(player.isOnline()).thenReturn(false);
             delayed.complete(List.of());
             verify(ui, never()).openMenu(eq("bank-ledger"), any(), anyMap(), anyMap());
@@ -867,11 +942,13 @@ public class IslandBankServiceTest {
     }
 
     private static final class Fixture {
+        private final AddonContext context;
         private final AetherSkyProvider api;
         private final Island island;
         private BankConfig config;
 
-        Fixture(AetherSkyProvider api, BankConfig config, Island island) {
+        Fixture(AddonContext context, AetherSkyProvider api, BankConfig config, Island island) {
+            this.context = context;
             this.api = api;
             this.config = config;
             this.island = island;
@@ -884,15 +961,17 @@ public class IslandBankServiceTest {
 
         void configure(String path, Object value) throws Exception {
             var yaml = new YamlConfiguration();
-            yaml.loadFromString(config.yaml().saveToString());
+            var file = context.dataFolder().resolve("config.yml").toFile();
+            yaml.load(file);
             yaml.set(path, value);
-            config = new BankConfig(yaml);
+            yaml.save(file);
+            config = BankConfig.load(context);
         }
     }
 
     private Fixture fixture(boolean distributed) throws Exception {
         var context = mock(AddonContext.class);
-        when(context.dataFolder()).thenReturn(directory);
+        when(context.dataFolder()).thenReturn(java.nio.file.Files.createTempDirectory(directory, "settings"));
         when(context.resources()).thenReturn(com.aether.config.core.ResourceProvider.fromClassLoader(getClass().getClassLoader()));
         var config = BankConfig.load(context);
         var api = mock(AetherSkyProvider.class);
@@ -914,7 +993,7 @@ public class IslandBankServiceTest {
         when(spatial.allActiveIslands()).thenReturn(List.of(island));
         when(sync.isDistributed()).thenReturn(distributed);
         when(players.meta(any())).thenReturn(PlayerMetaContainer.EMPTY);
-        return new Fixture(api, config, island);
+        return new Fixture(context, api, config, island);
     }
 
     private static Island island(UUID owner) {

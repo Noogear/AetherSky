@@ -4,16 +4,15 @@ import org.bukkit.permissions.PermissionDefault;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
-import com.aether.command.annotation.PlayerOnly;
 import com.aether.command.annotation.Sub;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
 import com.aether.extension.ServicePriority;
 import com.aether.sky.addon.ui.api.MenuExtensionRegistry;
-import com.aether.sky.addon.ui.api.UiMetaKeys;
 import com.aether.sky.addon.ui.api.UiMountService;
-import com.aether.sky.addon.ui.api.UiPreference;
+import com.aether.sky.api.player.PlayerMetaKeys;
+import com.aether.sky.api.player.PlayerMetaKeys.IslandEntry;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.ui.UiService;
@@ -96,17 +95,7 @@ public final class UiAddon extends AetherAddon {
 
     private void registerCommands(AddonContext ctx) {
         String id = ctx.description().id();
-        ctx.commandRegistry().attachGameMode(null, id, new PlayerUiCommand());
         ctx.commandRegistry().attachAdmin(id, new AdminUiCommand());
-    }
-
-    public final class PlayerUiCommand {
-        @Sub(value = "ui", desc = "as_ui:ui.cmd-desc", category = "preferences")
-        @Perm(value = SkyPermissions.PLAYER_UI, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-        @PlayerOnly
-        public void setMode(Player player, UiPreference mode) {
-            handlePlayerUiMode(player, mode);
-        }
     }
 
     public final class AdminUiCommand {
@@ -115,7 +104,7 @@ public final class UiAddon extends AetherAddon {
         public void setAdminMode(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
-                UiPreference mode
+                IslandEntry mode
         ) {
             handleAdminSetUi(sender, player, mode);
         }
@@ -128,27 +117,19 @@ public final class UiAddon extends AetherAddon {
             }
             if ("mode".equalsIgnoreCase(params)) {
                 return ctx.api().players().meta(player.getUniqueId())
-                        .getOrDefault(UiMetaKeys.UI_PREFERENCE, UiPreference.AUTO).name();
+                        .getOrDefault(PlayerMetaKeys.HOME_ENTRY, false) ? IslandEntry.HOME.name() : IslandEntry.PANEL.name();
             }
             return null;
         });
     }
 
-    private void handlePlayerUiMode(Player player, UiPreference pref) {
-        String modeKey = "ui.mode-label." + pref.name().toLowerCase(Locale.ROOT);
-        Locale loc = uiService.locale(player);
-        String label = messages.hasKey(loc, modeKey) ? messages.raw(loc, modeKey) : pref.name();
-        context.api().players().meta(player.getUniqueId()).set(UiMetaKeys.UI_PREFERENCE, pref);
-        messages.send(player, "ui.mode-updated", Placeholder.unparsed("mode", label));
-    }
-
-    private void handleAdminSetUi(CommandSender sender, String targetName, UiPreference pref) {
+    private void handleAdminSetUi(CommandSender sender, String targetName, IslandEntry pref) {
         Optional<UUID> pid = context.api().players().resolveUuid(targetName);
         if (pid.isEmpty()) {
             context.api().messages().send(sender, "admin.unknown-player", Placeholder.unparsed("player", targetName));
             return;
         }
-        context.api().players().meta(pid.get()).set(UiMetaKeys.UI_PREFERENCE, pref);
+        context.api().players().meta(pid.get()).set(PlayerMetaKeys.HOME_ENTRY, pref == IslandEntry.HOME);
         context.api().messages().send(sender, "admin.player-updated",
                 Placeholder.unparsed("player", targetName),
                 Placeholder.unparsed("field", "ui"),

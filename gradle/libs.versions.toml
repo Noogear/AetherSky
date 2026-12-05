@@ -15,6 +15,7 @@ junit = "5.11.4"
 mockito = "5.14.2"
 
 [libraries]
+aether-economy = { module = "com.aether:aether-economy", version.ref = "aetherLib" }
 paper-api = { module = "io.papermc.paper:paper-api", version.ref = "paper" }
 sparrow-ui = { module = "net.momirealms:sparrow-ui", version.ref = "sparrowUi" }
 aether-config-core = { module = "com.aether:aether-config-core", version.ref = "aetherLib" }

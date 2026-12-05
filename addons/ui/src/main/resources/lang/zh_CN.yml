@@ -1,5 +1,6 @@
 ui:
   main-title: "<dark_aqua>空岛面板：<island>"
+  create-dialog-body: "请选择空岛蓝图。"
   create-title: "<dark_green>创建空岛"
   create-default: "<green>默认空岛模板"
   members-title: "<dark_aqua>空岛团队成员"
@@ -204,12 +205,7 @@ ui:
   empty-visitors-lore: "<gray>目前岛内没有其他玩家参观"
 
   mode-updated: "<green>已将个人界面偏好切换为 <aqua><mode></aqua>。"
-  mode-label:
-    auto: "自动"
-    chest: "箱子界面"
-    dialog: "原生对话框"
-  cmd-desc: "切换个人菜单显示模式 (auto/chest/dialog)"
-  admin-cmd-desc: "设置指定玩家的界面显示偏好"
+  admin-cmd-desc: "设置指定玩家的空岛命令默认入口"
   island-created-success: "<green>空岛创建成功！正在传送至你的空岛..."
   island-reset-success: "<green>空岛重置完成！正在传送..."
   player-not-found: "<red>找不到玩家 <white><player></white>。"

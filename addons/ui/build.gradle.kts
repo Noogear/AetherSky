@@ -13,6 +13,7 @@ dependencies {
         exclude(group = "com.aether", module = "aether-text")
         exclude(group = "com.aether", module = "aether-prompt")
         exclude(group = "com.aether", module = "aether-action")
+        exclude(group = "com.aether", module = "aether-economy")
         exclude(group = "net.kyori")
         exclude(group = "org.yaml")
         exclude(group = "org.jetbrains")
@@ -44,6 +45,8 @@ extra["aetherAddonRelocateMap"] = mapOf(
     "com.aether.item" to "item",
     "com.aether.common" to "common",
     "com.aether.runtime" to "runtime",
+    "com.aether.loop" to "loop",
+    "com.aether.hook" to "hook",
     "net.momirealms.sparrow.ui" to "sparrow"
 )
 

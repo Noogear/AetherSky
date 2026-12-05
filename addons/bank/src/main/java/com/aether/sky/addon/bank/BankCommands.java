@@ -4,6 +4,8 @@ import org.bukkit.permissions.PermissionDefault;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
+import com.aether.common.MoneyParser;
+import com.aether.sky.addon.bank.IslandBankServiceImpl.LedgerFilter;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.addon.bank.proxy.VaultProxyHost;
 import com.aether.sky.addon.bank.proxy.TargetIslandResolver;
@@ -11,6 +13,7 @@ import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.economy.MoneyMath;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.spi.IslandBankService;
 import com.aether.sky.api.spi.IslandBankService.TxSource;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -18,7 +21,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
-import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -26,21 +28,26 @@ import java.util.function.Supplier;
 final class BankCommands {
     private final AddonContext ctx;
     private final IslandBankServiceImpl bank;
+    private final @Nullable BankGovernanceAndUpgrades governance;
     private final TargetIslandResolver islands;
     private final VaultProxyHost proxy;
     private final MessageBundle messages;
     private final Supplier<BankConfig> config;
     private BankUiIntegration ui;
 
-    BankCommands(AddonContext ctx, IslandBankServiceImpl bank, TargetIslandResolver islands,
-                 VaultProxyHost proxy, MessageBundle messages, Supplier<BankConfig> config) {
+    BankCommands(AddonContext ctx, IslandBankServiceImpl bank, @Nullable BankGovernanceAndUpgrades governance,
+                 TargetIslandResolver islands, VaultProxyHost proxy, MessageBundle messages, Supplier<BankConfig> config) {
         this.ctx = ctx;
         this.bank = bank;
+        this.governance = governance;
         this.islands = islands;
         this.proxy = proxy;
         this.messages = messages;
         this.config = config;
     }
+
+    @Nullable BankGovernanceAndUpgrades governance() { return governance; }
+    IslandBankServiceImpl bank() { return bank; }
 
     void register() {
         ctx.onCleanup(ctx.commandRegistry().attachGameMode(null, "as_bank", new PlayerCommands()));
@@ -64,36 +71,35 @@ final class BankCommands {
             return 1;
         }
 
-        @Sub(value = "bank deposit <amount>", category = "bank", desc = "as_bank:bank.cmd-deposit")
+        @Sub(value = "bank deposit <amount...>", category = "bank", desc = "as_bank:bank.cmd-deposit")
         @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int deposit(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, true);
         }
 
-        @Sub(value = "bank withdraw <amount>", category = "bank", desc = "as_bank:bank.cmd-withdraw")
+        @Sub(value = "bank withdraw <amount...>", category = "bank", desc = "as_bank:bank.cmd-withdraw")
         @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int withdraw(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, false);
         }
 
-        @Sub(value = "bank log [page]", category = "bank", desc = "as_bank:bank.cmd-log")
+        @Sub(value = "bank log [filter] [page]", category = "bank", desc = "as_bank:bank.cmd-log")
         @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-        public int ledger(Player player, GameModeAddon mode, @Nullable Integer page) {
+        public int ledger(Player player, GameModeAddon mode, @Nullable LedgerFilter filter, @Nullable Integer page) {
             Island island = ownIsland(player, mode);
             if (island == null || !allowed(player, island, BankFlags.LOG)) return 0;
             int number = page == null ? 1 : Math.max(1, page);
-            bank.queryLedger(island.id(), number, 10).whenComplete((rows, error) ->
+            ledgerRows(player, island, number, 10, filter != null ? filter : LedgerFilter.ALL).whenComplete((rows, error) ->
                     player.getScheduler().run(ctx.api().plugin(), task -> {
                         if (!player.isOnline() || !allowed(player, island, BankFlags.LOG)) return;
                         if (error != null) {
-                            send(player, "bank.failed", "detail", "storage-error");
+                            send(player, "bank.storage-error");
                         } else if (rows.isEmpty()) {
                             send(player, "bank.empty");
                         } else {
-                            rows.forEach(entry -> player.sendMessage(Component.text(
-                                    format(entry.deltaScaled()) + "  " + entry.source() + "  " + entry.pluginTag() + "  " + entry.note())));
+                            rows.forEach(entry -> player.sendMessage(ledgerLine(player, entry)));
                         }
                     }, null));
             return 1;
@@ -107,6 +113,18 @@ final class BankCommands {
             top.forEach(entry -> player.sendMessage(Component.text(
                     entry.rank() + ". " + entry.islandName() + "  " + format(entry.balanceScaled()))));
             return 1;
+        }
+
+        @Sub(value = "bank tax <rate...>", category = "bank", desc = "as_bank:bank.cmd-tax")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int tax(Player player, GameModeAddon mode, String rate) {
+            return setRate(player, ownIsland(player, mode), rate, false);
+        }
+
+        @Sub(value = "bank rent <rate...>", category = "bank", desc = "as_bank:bank.cmd-rent")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int rent(Player player, GameModeAddon mode, String rate) {
+            return setRate(player, ownIsland(player, mode), rate, true);
         }
 
         @Sub(value = "bank mode <mode>", category = "bank", desc = "as_bank:bank.cmd-mode")
@@ -137,6 +155,88 @@ final class BankCommands {
             send(player, "bank.primary", "island", display(options.getFirst()));
             return 1;
         }
+
+        @Sub(value = "bank budget <role> <spendLimit> <withdrawLimit>", category = "bank", desc = "as_bank:bank.cmd-budget")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int budget(Player player, GameModeAddon mode, String role, String spendLimit, String withdrawLimit) {
+            Island island = ownIsland(player, mode);
+            if (island == null || governance == null || !island.membership().isOwner(player.getUniqueId())) {
+                send(player, "bank.denied");
+                return 0;
+            }
+            long spend = parseBudgetAmount(spendLimit);
+            long withdraw = parseBudgetAmount(withdrawLimit);
+            if (spend < -1L || withdraw < -1L) {
+                send(player, "bank.invalid-amount");
+                return 0;
+            }
+            governance.setRoleBudget(island.id(), role, spend, withdraw);
+            player.sendMessage(Component.text("Updated daily budget for role '" + role + "': spend="
+                    + (spend < 0 ? "unlimited" : format(spend)) + ", withdraw=" + (withdraw < 0 ? "unlimited" : format(withdraw))));
+            return 1;
+        }
+
+        @Sub(value = "bank dividend <amount> [mode]", category = "bank", desc = "as_bank:bank.cmd-dividend")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int dividend(Player player, GameModeAddon mode, String amount, @Nullable String distributionMode) {
+            Island island = ownIsland(player, mode);
+            if (island == null || governance == null || !island.membership().isOwner(player.getUniqueId())) {
+                send(player, "bank.denied");
+                return 0;
+            }
+            long balance = bank.cachedBalanceScaled(island.id());
+            var parsed = MoneyParser.parse(amount, balance, config.get().minimum(), balance);
+            if (!parsed.valid()) {
+                send(player, "bank.invalid-amount");
+                return 0;
+            }
+            boolean byContribution = distributionMode != null && distributionMode.toLowerCase(Locale.ROOT).startsWith("contrib");
+            var res = governance.distributeDividend(island, player.getUniqueId(), parsed.amount(), byContribution);
+            if (!res.success()) {
+                sendError(player, res.errorCode());
+                return 0;
+            }
+            player.sendMessage(Component.text("Distributed " + format(res.distributedScaled())
+                    + " to " + res.recipients() + " members (" + (byContribution ? "contribution-weighted" : "equal") + ")."));
+            return 1;
+        }
+
+        @Sub(value = "bank upgrade [upgradeKey]", category = "bank", desc = "as_bank:bank.cmd-upgrade")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int upgrade(Player player, GameModeAddon mode, @Nullable String upgradeKey) {
+            Island island = ownIsland(player, mode);
+            if (island == null || governance == null || !allowed(player, island, BankFlags.ISLAND)) return 0;
+            if (upgradeKey == null || upgradeKey.isBlank()) {
+                if (ui != null && ui.openTab(player, island, mode, "upgrades")) return 1;
+                for (var st : governance.listUpgrades(island.id())) {
+                    long nextCost = governance.nextUpgradeCostScaled(island.id(), st.upgradeKey());
+                    player.sendMessage(Component.text("• " + st.upgradeKey() + " Lv." + st.level()
+                            + (nextCost < 0 ? " [MAX]" : " -> Next: " + format(nextCost))));
+                }
+                return 1;
+            }
+            var res = governance.purchaseUpgrade(island, player.getUniqueId(), upgradeKey);
+            if (!res.success()) {
+                sendError(player, res.errorCode());
+                return 0;
+            }
+            player.sendMessage(Component.text("Upgraded " + upgradeKey + " to Lv." + res.newLevel() + " (-" + format(res.costScaled()) + ")"));
+            return 1;
+        }
+
+        @Sub(value = "island upgrade [upgradeKey]", category = "island", desc = "as_bank:bank.cmd-upgrade")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        public int islandUpgrade(Player player, GameModeAddon mode, @Nullable String upgradeKey) {
+            return upgrade(player, mode, upgradeKey);
+        }
+    }
+
+    private static long parseBudgetAmount(String raw) {
+        if (raw == null || raw.isBlank()) return -2L;
+        String s = raw.trim().toLowerCase(Locale.ROOT);
+        if ("-1".equals(s) || "unlimited".equals(s) || "none".equals(s)) return -1L;
+        var parsed = MoneyParser.parse(s, 0L, 0L, Long.MAX_VALUE);
+        return parsed.valid() ? parsed.amount() : -2L;
     }
 
     private final class AdminCommands {
@@ -181,6 +281,74 @@ final class BankCommands {
                 return () -> rows.forEach(row -> sender.sendMessage(Component.text(row.key() + "  "
                         + row.islandId() + "  " + MoneyMath.decimal(row.deltaScaled()) + "  "
                         + java.time.Duration.ofMillis(now - row.createdAtMs()))));
+            });
+            return 1;
+        }
+
+        @Sub(value = "bank pending inspect <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-inspect")
+        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
+        public int pendingInspect(CommandSender sender, String tx) {
+            UUID transaction;
+            try {
+                transaction = UUID.fromString(tx);
+            } catch (IllegalArgumentException invalid) {
+                send(sender, "bank.pending-invalid-id");
+                return 0;
+            }
+            runPendingCommand(sender, () -> {
+                var row = bank.pending(transaction);
+                if (row == null) return () -> send(sender, "bank.pending-missing");
+                return () -> {
+                    long wallet = row.actor() != null ? ctx.api().economy().balanceScaled(row.actor()) : 0;
+                    messages.sendArgs(sender, "bank.pending-details", "tx", row.key(), "island", row.islandId(),
+                            "actor", row.actor() != null ? ctx.api().players().resolveName(row.actor()) : "—",
+                            "delta", format(row.deltaScaled()), "wallet", row.actor() == null ? "—" : format(wallet),
+                            "wallet_before", row.walletBeforeScaled() == null ? "—" : format(row.walletBeforeScaled()));
+                    if (row.walletBeforeScaled() != null) {
+                        long walletDiff = wallet - row.walletBeforeScaled();
+                        String suggested = (row.deltaScaled() > 0 && walletDiff <= -row.deltaScaled())
+                                || (row.deltaScaled() < 0 && walletDiff >= -row.deltaScaled())
+                                ? "commit" : "rollback";
+                        sender.sendMessage(Component.text("Reconciliation hint: walletDelta=" + format(walletDiff)
+                                + " -> recommended: /asky bank pending " + suggested + " " + row.key()));
+                    }
+                };
+            });
+            return 1;
+        }
+
+        @Sub(value = "bank pending commit <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-commit")
+        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
+        public int pendingCommit(CommandSender sender, String tx) {
+            UUID key;
+            try {
+                key = UUID.fromString(tx);
+            } catch (IllegalArgumentException ex) {
+                send(sender, "bank.pending-invalid-id");
+                return 0;
+            }
+            runPendingCommand(sender, () -> {
+                boolean done = bank.commitPending(key);
+                if (done) ctx.logger().warn("Bank pending tx {} COMMITTED by {}", key, sender.getName());
+                return () -> sender.sendMessage(Component.text(done ? "Committed pending tx " + key : "Pending tx not found."));
+            });
+            return 1;
+        }
+
+        @Sub(value = "bank pending rollback <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-rollback")
+        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
+        public int pendingRollback(CommandSender sender, String tx) {
+            UUID key;
+            try {
+                key = UUID.fromString(tx);
+            } catch (IllegalArgumentException ex) {
+                send(sender, "bank.pending-invalid-id");
+                return 0;
+            }
+            runPendingCommand(sender, () -> {
+                boolean done = bank.rollbackPending(key);
+                if (done) ctx.logger().warn("Bank pending tx {} ROLLED BACK by {}", key, sender.getName());
+                return () -> sender.sendMessage(Component.text(done ? "Rolled back pending tx " + key : "Pending tx not found."));
             });
             return 1;
         }
@@ -240,13 +408,12 @@ final class BankCommands {
             send(sender, "bank.island-ambiguous");
             return 0;
         }
-        long amount;
-        try {
-            amount = parse(value);
-        } catch (IllegalArgumentException | ArithmeticException ex) {
+        var parsed = MoneyParser.parse(value, 0, 0, Long.MAX_VALUE);
+        if (MoneyParser.isRelative(value) || !parsed.valid()) {
             send(sender, "bank.invalid-amount");
             return 0;
         }
+        long amount = parsed.amount();
         UUID actor = sender instanceof Player player ? player.getUniqueId() : null;
         var result = switch (operation) {
             case "set" -> bank.setBalance(island.id(), actor, amount);
@@ -261,53 +428,132 @@ final class BankCommands {
         return 1;
     }
 
+    java.util.concurrent.CompletableFuture<java.util.List<IslandBankService.LedgerEntry>> ledgerRows(
+            Player viewer, Island island, int page, int size, LedgerFilter filter) {
+        return bank.queryLedger(island.id(), page, size, filter, viewer.getUniqueId());
+    }
+
+    String sourceLabel(Player viewer, IslandBankService.LedgerEntry row) {
+        return messages.raw(messages.resolveLocale(viewer), "bank.source." + row.source().name().toLowerCase(Locale.ROOT));
+    }
+
+    String actorLabel(IslandBankService.LedgerEntry row) {
+        return row.actorId() != null ? ctx.api().players().resolveName(row.actorId()) : "—";
+    }
+
+    String relativeTime(Player viewer, IslandBankService.LedgerEntry row) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - row.timestampMs()) / 60_000L);
+        String unit = minutes >= 1440 ? "days" : minutes >= 60 ? "hours" : "minutes";
+        long amount = minutes >= 1440 ? minutes / 1440 : minutes >= 60 ? minutes / 60 : minutes;
+        var locale = messages.resolveLocale(viewer);
+        return com.aether.text.SafeMiniMessage.plainText(messages.render(locale, "bank.elapsed-" + unit,
+                MessageBundle.unparsed("amount", Long.toString(amount))));
+    }
+
+    String exactTime(Player viewer, IslandBankService.LedgerEntry row) {
+        return java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM)
+                .withLocale(messages.resolveLocale(viewer)).withZone(java.time.ZoneId.systemDefault())
+                .format(java.time.Instant.ofEpochMilli(row.timestampMs()));
+    }
+
+    private Component ledgerLine(Player viewer, IslandBankService.LedgerEntry row) {
+        return Component.text(format(row.deltaScaled()) + "  " + sourceLabel(viewer, row) + "  " + actorLabel(row) + "  ")
+                .append(Component.text(relativeTime(viewer, row)).hoverEvent(Component.text(exactTime(viewer, row))))
+                .append(Component.text("  " + row.note()));
+    }
+
+    java.util.concurrent.CompletableFuture<Long> dailyNet(Island island) { return bank.dailyNet(island.id()); }
+
+    String routingMode(Player player) { return islands.mode(player.getUniqueId()).name(); }
+
+    void cycleRoutingMode(Player player) {
+        var modes = TargetIslandResolver.Mode.values();
+        var mode = modes[(islands.mode(player.getUniqueId()).ordinal() + 1) % modes.length];
+        ctx.api().players().meta(player.getUniqueId()).set(TargetIslandResolver.MODE, mode.name());
+        send(player, "bank.mode", "mode", mode.name());
+    }
+
+    boolean canSetRate(Player player, @Nullable Island island, boolean rent) {
+        return island != null && (rent ? island.owner().equals(player.getUniqueId()) : allowed(player, island, BankFlags.TAX));
+    }
+
+    int setRate(Player player, @Nullable Island island, String input, boolean rent) {
+        if (!canSetRate(player, island, rent)) return 0;
+        var governance = config.get().settings().governance();
+        var leasing = config.get().settings().machines().tenantRent();
+        double min = rent ? leasing.minRate() : governance.minTaxRate();
+        double max = rent ? leasing.maxRate() : governance.maxTaxRate();
+        String rate = input.trim();
+        boolean off = rent && rate.equalsIgnoreCase("off");
+        double value = off ? -1 : rent && rate.equalsIgnoreCase("on") ? leasing.defaultRate() : parseRate(rate);
+        if (!off && (!Double.isFinite(value) || value < min || value > max || rent && !leasing.enabled())) {
+            messages.sendArgs(player, rent ? "bank.invalid-rent" : "bank.invalid-tax", "min", min * 100, "max", max * 100);
+            return 0;
+        }
+        var key = rent ? BankFlags.TENANT_RENT_RATE : BankFlags.CUSTOM_TAX_RATE;
+        var prior = island.meta().get(key);
+        island.meta().set(key, value);
+        UUID actor = player.getUniqueId();
+        ctx.api().auditLog().recordCustom(island.id(), key.key(), actor, null,
+                prior.map(Object::toString).orElse("default") + " -> " + value).exceptionally(error -> {
+            ctx.logger().warn("Could not audit rate change for island {}", island.id(), error);
+            return null;
+        });
+        String message = off ? "bank.rent-off" : rent ? "bank.rent-updated" : "bank.tax-updated";
+        messages.sendArgs(player, message, "rate", value * 100);
+        if (!rent) {
+            var members = new java.util.HashSet<UUID>();
+            members.add(island.owner());
+            island.membership().members().forEach(member -> members.add(member.playerId()));
+            members.remove(actor);
+            for (UUID id : members) {
+                var member = org.bukkit.Bukkit.getPlayer(id);
+                if (member != null) member.getScheduler().run(ctx.api().plugin(), task ->
+                        messages.sendArgs(member, message, "rate", value * 100), null);
+            }
+        }
+        return 1;
+    }
+
+    private static double parseRate(String rate) {
+        try {
+            return rate.endsWith("%") ? Double.parseDouble(rate.substring(0, rate.length() - 1)) / 100
+                    : Double.parseDouble(rate);
+        } catch (NumberFormatException invalid) {
+            return Double.NaN;
+        }
+    }
+
     int transfer(Player player, @Nullable Island island, String value, boolean deposit) {
         if (!allowed(player, island, deposit ? BankFlags.DEPOSIT : BankFlags.WITHDRAW)) return 0;
         UUID actor = player.getUniqueId();
         var economy = ctx.api().economy();
-        boolean all = value.equalsIgnoreCase("all");
-        long amount = 0;
-        if (!all) {
-            try {
-                amount = parse(value);
-            } catch (IllegalArgumentException | ArithmeticException ex) {
-                send(player, "bank.invalid-amount");
-                return 0;
-            }
-        }
         long minimum = config.get().minimum();
         long balance = bank.cachedBalanceScaled(island.id());
         long capacity = deposit ? bank.capacityScaled(island) : 0;
-        long remaining = deposit ? Math.max(0, capacity - balance) : 0;
-        if (all) {
-            if (deposit && remaining == 0) {
-                send(player, "bank.full");
-                return 0;
-            }
-            long available = deposit ? economy.balanceScaled(actor) : balance;
-            if (available <= 0) {
-                send(player, deposit ? "bank.wallet-empty" : "bank.bank-empty");
-                return 0;
-            }
-            if (deposit && remaining < minimum) {
-                send(player, "bank.full-below-minimum", "min", format(minimum));
-                return 0;
-            }
-            amount = deposit ? Math.min(available, remaining) : available;
-        }
-        if (amount < minimum) {
-            send(player, "bank.below-minimum", "min", format(minimum));
+        long remaining = deposit ? Math.max(0, capacity - balance) : Long.MAX_VALUE;
+        if (deposit && remaining == 0) {
+            send(player, "bank.full");
             return 0;
         }
+        boolean relative = MoneyParser.isRelative(value);
+        long available = relative ? (deposit ? economy.balanceScaled(actor) : balance) : 0;
+        if (relative && available == 0) {
+            send(player, deposit ? "bank.wallet-empty" : "bank.bank-empty");
+            return 0;
+        }
+        var parsed = MoneyParser.parse(value, available, minimum, remaining);
+        if (!parsed.valid()) {
+            switch (parsed.error()) {
+                case INVALID_SYNTAX -> send(player, "bank.invalid-amount");
+                case TOO_MANY_DECIMALS -> send(player, "bank.too-many-decimals");
+                case BELOW_MINIMUM -> send(player, "bank.below-minimum", "min", format(minimum));
+                case EXCEEDS_CAPACITY -> send(player, "bank.exceeds-capacity", "remaining", format(remaining));
+            }
+            return 0;
+        }
+        long amount = parsed.amount();
         if (deposit) {
-            if (remaining == 0) {
-                send(player, "bank.full");
-                return 0;
-            }
-            if (amount > remaining) {
-                send(player, "bank.exceeds-capacity", "remaining", format(remaining));
-                return 0;
-            }
             if (!economy.hasScaled(actor, amount)) {
                 send(player, "bank.insufficient-wallet", "amount", format(amount));
                 return 0;
@@ -317,11 +563,22 @@ final class BankCommands {
             return 0;
         }
         long transfer = amount;
+        boolean budgetConsumed = false;
+        if (!deposit && governance != null) {
+            if (!governance.tryConsumeDailyBudget(island, actor, transfer, true)) {
+                sendError(player, "daily-budget-exceeded");
+                return 0;
+            }
+            budgetConsumed = true;
+        }
         var result = deposit ? bank.depositSplit(island.id(), actor, transfer, capacity, TxSource.MANUAL_DEPOSIT,
                 "AetherSky", candidate -> candidate.overflowScaled() == 0 && economy.withdrawScaled(actor, transfer))
                 : bank.withdrawSplit(island.id(), actor, transfer, TxSource.MANUAL_WITHDRAW,
                 "AetherSky", candidate -> economy.depositScaled(actor, transfer));
         if (!result.success()) {
+            if (budgetConsumed && governance != null) {
+                governance.releaseDailyBudget(island, actor, transfer, true);
+            }
             sendError(player, result.errorCode());
             return 0;
         }
@@ -329,18 +586,10 @@ final class BankCommands {
         return 1;
     }
 
-    private static final java.util.regex.Pattern AMOUNT =
-            java.util.regex.Pattern.compile("(?:[0-9]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})");
-
-    private static long parse(String amount) {
-        if (!AMOUNT.matcher(amount).matches()) throw new IllegalArgumentException();
-        return new BigDecimal(amount).movePointRight(2).longValueExact();
-    }
-
     boolean allowed(Player player, @Nullable Island island, com.aether.sky.api.permission.IslandPermission flag) {
         if (player == null) return false;
         if (!player.hasPermission(SkyPermissions.PLAYER_BANK_USE)) {
-            messages.sendArgs(player, "error.no-permission", "permission", SkyPermissions.PLAYER_BANK_USE);
+            messages.sendArgs(player, "error.server-no-permission", "permission", SkyPermissions.PLAYER_BANK_USE);
             return false;
         }
         if (bank.isAvailable() && island != null

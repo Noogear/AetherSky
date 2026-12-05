@@ -1,3 +1,6 @@
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     id("java")
     id("com.gradleup.shadow") version "9.4.1" apply false
@@ -110,4 +113,59 @@ tasks.register("distBundles") {
     group = "distribution"
     description = "Builds minimal, standard, and full AetherSky distribution bundles."
     dependsOn(distMinimalBundle, distStandardBundle, distFullBundle)
+}
+
+(fullAddons + ":plugin").forEach { evaluationDependsOn(it) }
+
+val coreArchive = project(":plugin").tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
+val addonArchives = fullAddons.map { path ->
+    project(path).tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
+}
+val manifestFile = layout.buildDirectory.file("generated/bundle/bundle-manifest.json")
+val bundleCoreVersion = version.toString()
+val bundleManifest = tasks.register("bundleManifest") {
+    inputs.file(coreArchive)
+    inputs.files(addonArchives)
+    inputs.property("coreVersion", bundleCoreVersion)
+    outputs.file(manifestFile)
+    doLast {
+        val jars = listOf("AetherSky.jar" to coreArchive.get().asFile) + addonArchives.map {
+            val jar = it.get().asFile
+            "addons/${jar.name}" to jar
+        }
+        val hashes = jars.joinToString(",\n") { (path, file) ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            """    {"path": "$path", "sha256": "${HexFormat.of().formatHex(digest.digest())}"}"""
+        }
+        manifestFile.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("""{
+  "coreVersion": "$bundleCoreVersion",
+  "spiVersion": 2,
+  "files": [
+$hashes
+  ]
+}
+""")
+        }
+    }
+}
+
+tasks.register<Zip>("bundle") {
+    group = "distribution"
+    archiveFileName.set("AetherSky-v2-Bundle.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    from(coreArchive) { rename { "AetherSky.jar" } }
+    from(addonArchives) { into("addons") }
+    from(bundleManifest)
 }

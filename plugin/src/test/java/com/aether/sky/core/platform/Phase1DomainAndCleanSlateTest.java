@@ -455,19 +455,19 @@ class Phase1DomainAndCleanSlateTest {
 
         HelpRenderer.HelpPage page = registry.helpPage("classic", limitedSender, 1, 10, null);
         List<String> visibleLiterals = page.entries().stream().map(CommandMeta::literal).toList();
-        assertEquals(Set.of("home", "homes", "shop"), Set.copyOf(visibleLiterals));
+        assertEquals(Set.of("go", "home list", "prefs entry", "shop"), Set.copyOf(visibleLiterals));
 
         // Admin sender with all permissions sees paginated results across multiple pages
         CommandSender adminSender = mock(CommandSender.class);
         when(adminSender.hasPermission(anyString())).thenReturn(true);
         HelpRenderer.HelpPage adminPage1 = registry.helpPage("classic", adminSender, 1, 8, null);
-        assertEquals(49, adminPage1.totalEntries());
-        assertEquals(7, adminPage1.totalPages());
+        assertEquals(45, adminPage1.totalEntries());
+        assertEquals(6, adminPage1.totalPages());
         assertEquals(8, adminPage1.entries().size());
 
         // Render help sends header + entries to sender
         CoreIslandPlayerCommands.renderHelp(api, gm, limitedSender, 1, null);
-        verify(limitedSender, times(4)).sendMessage(any(Component.class));
+        verify(limitedSender, times(5)).sendMessage(any(Component.class));
     }
 
     @Test

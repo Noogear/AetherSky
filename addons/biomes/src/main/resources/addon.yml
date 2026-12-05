@@ -2,9 +2,37 @@ id: as_biomes
 name: AS-Biomes
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.biomes.BiomesAddon
 soft-depend:
   - as_ui
   - as_blueprints
 authors:
   - AetherSky
+permissions:
+  aethersky.perk.biome:
+    default: false
+    description: Open and use island biome changes
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.perk.biome.scope.chunk:
+    default: false
+    description: Apply biome changes to a chunk
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.perk.biome.scope.range:
+    default: false
+    description: Apply biome changes to a custom range
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.perk.biome.scope.island:
+    default: false
+    description: Apply biome changes to the entire island
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.admin.biome:
+    default: op
+    description: Manage island biomes as an administrator
+    bundles:
+      - aethersky.role.builder

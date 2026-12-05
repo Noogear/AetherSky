@@ -241,6 +241,8 @@ class Phase4DualGameModeIntegrationTest {
                 name: AS-ClassicDemo
                 version: 1.0.0
                 api-version: "1.0"
+                spi-version: 2
+                core-min-version: "1.0.0-SNAPSHOT"
                 main: demo.classic.ClassicStubAddon
                 """,
                 Map.of("demo/classic/ClassicStubAddon.java", CLASSIC_STUB_SOURCE),
@@ -252,6 +254,8 @@ class Phase4DualGameModeIntegrationTest {
                 name: AS-OneBlockDemo
                 version: 1.0.0
                 api-version: "1.0"
+                spi-version: 2
+                core-min-version: "1.0.0-SNAPSHOT"
                 main: demo.oneblock.OneBlockDemoAddon
                 """,
                 Map.of(
@@ -266,6 +270,8 @@ class Phase4DualGameModeIntegrationTest {
                 name: AS-DemoLevel
                 version: 1.0.0
                 api-version: "1.0"
+                spi-version: 2
+                core-min-version: "1.0.0-SNAPSHOT"
                 main: demo.level.DemoLevelAddon
                 depend:
                   - as_oneblock

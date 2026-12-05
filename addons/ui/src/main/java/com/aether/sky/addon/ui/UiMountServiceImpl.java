@@ -11,7 +11,9 @@ import com.aether.gui.menu.EntryData;
 import com.aether.gui.menu.MenuDataSource;
 import com.aether.gui.menu.MenuExtensionItem;
 import com.aether.gui.menu.MenuSession;
+import com.aether.gui.window.SparrowWindows;
 import com.aether.item.GuiItemSpec;
+import com.aether.item.GuiItems;
 import com.aether.sky.addon.ui.api.MenuExtensionRegistry;
 import com.aether.sky.addon.ui.api.PanelButton;
 import com.aether.sky.addon.ui.api.PanelIcon;
@@ -22,21 +24,39 @@ import com.aether.sky.addon.ui.api.UiSessionContext;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.island.Island;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.momirealms.sparrow.ui.item.Item;
+import net.momirealms.sparrow.ui.item.ItemBuilder;
+import net.momirealms.sparrow.ui.item.guard.ItemGuards;
+import net.momirealms.sparrow.ui.item.provider.ItemProvider;
+import net.momirealms.sparrow.ui.pane.Element;
+import net.momirealms.sparrow.ui.pane.NormalPane;
+import net.momirealms.sparrow.ui.pane.Pane;
+import net.momirealms.sparrow.ui.pane.page.Page;
+import net.momirealms.sparrow.ui.pane.page.Tab;
+import net.momirealms.sparrow.ui.window.NormalWindow;
+import net.momirealms.sparrow.ui.window.Window;
+import net.momirealms.sparrow.ui.window.WindowSession;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Bridge exposing un-relocated {@link UiMountService} and {@link MenuExtensionRegistry} contracts
@@ -154,6 +174,236 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
     @Override
     public void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit) {
         ui.openTextInput(player, title, prompt, initial, onSubmit);
+    }
+
+    @Override
+    public void openTabbedWindow(
+            Player player,
+            Component title,
+            List<TabSection> tabs,
+            String initialTabId,
+            @Nullable Runnable onBack
+    ) {
+        if (player == null || tabs == null || tabs.isEmpty()) {
+            return;
+        }
+        String effectiveInitial = initialTabId;
+        Map<String, Supplier<? extends Pane>> factories = new LinkedHashMap<>();
+        for (TabSection section : tabs) {
+            if (effectiveInitial == null || effectiveInitial.isBlank()) {
+                effectiveInitial = section.id();
+            }
+            factories.put(section.id(), () -> buildTabContentPane(player, section));
+        }
+        if (!factories.containsKey(effectiveInitial)) {
+            effectiveInitial = tabs.getFirst().id();
+        }
+        Tab<String> tab = SparrowWindows.lazyTabs(factories, effectiveInitial);
+
+        ItemStack bgGlass = GuiItems.filler(Material.GRAY_STAINED_GLASS_PANE);
+        Pane.Builder<NormalPane, ?> root = Pane.builder(
+                "012345678",
+                "TTTTTTTTT",
+                "TTTTTTTTT",
+                "TTTTTTTTT",
+                "TTTTTTTTT",
+                "####B####"
+        ).setBackground(ItemProvider.constant(bgGlass));
+        root.addIngredient('T', tab);
+        for (int i = 0; i < Math.min(9, tabs.size()); i++) {
+            TabSection sec = tabs.get(i);
+            char sym = (char) ('0' + i);
+            ItemBuilder btn = Item.builder()
+                    .dependsOn(tab.selected())
+                    .addClickGuard(ItemGuards.throttle(100L))
+                    .setItemProvider(ctx -> {
+                        boolean selected = sec.id().equals(tab.selected().get());
+                        PanelIcon icon = sec.tabButton();
+                        return GuiItems.button(icon.material(), icon.name(), icon.lore(), selected || icon.glow());
+                    })
+                    .addClickHandler(click -> tab.select(sec.id()));
+            root.addIngredient(sym, btn.build());
+        }
+        root.addIngredient('B', Item.builder()
+                .addClickGuard(ItemGuards.throttle(100L))
+                .setItemProviderConstant(GuiItems.button(Material.ARROW, Component.text("← Back", NamedTextColor.YELLOW)))
+                .addClickHandler(click -> {
+                    if (onBack != null) {
+                        onBack.run();
+                    } else {
+                        click.window().backOrClose();
+                    }
+                }).build());
+
+        NormalWindow.builder()
+                .setTitle(title)
+                .setUpperPane(root.build())
+                .setSessionKind(WindowSession.Kind.RETAINED_STACK)
+                .addModifier(w -> w.offhandFrozen(true))
+                .open(player);
+    }
+
+    private Pane buildTabContentPane(Player viewer, TabSection section) {
+        ItemStack bg = GuiItems.filler(Material.BLACK_STAINED_GLASS_PANE);
+        if (section.asyncPageFetcher() != null && section.asyncTotalCount() != null) {
+            int pageSize = 27;
+            Page<TabItem> page = Page.async(
+                    ui.provider.executors().io(),
+                    pageIndex -> section.asyncPageFetcher().apply(pageIndex, pageSize).join(),
+                    () -> {
+                        Integer c = section.asyncTotalCount().get();
+                        return c != null ? Math.max(0, c) : 0;
+                    }
+            );
+            if (page.count().get() > 1) {
+                page.prefetch(1);
+            }
+            Pane.Builder<NormalPane, ?> pane = Pane.builder(
+                    "CCCCCCCCC",
+                    "CCCCCCCCC",
+                    "CCCCCCCCC",
+                    "###<#>###"
+            ).setBackground(ItemProvider.constant(bg));
+            pane.addIngredient('C', page, item -> Element.item(buildTabItem(viewer, item)));
+            pane.addIngredient('<', Item.builder()
+                    .dependsOn(page.page(), page.count())
+                    .addClickGuard(ItemGuards.throttle(100L))
+                    .setItemProvider(ctx -> GuiItems.button(Material.ARROW,
+                            Component.text("◀ Page " + (page.page().get() + 1) + "/" + Math.max(1, page.count().get()), NamedTextColor.AQUA)))
+                    .addClickHandler(click -> {
+                        if (page.page().get() > 0) page.advance(-1);
+                    }).build());
+            pane.addIngredient('>', Item.builder()
+                    .dependsOn(page.page(), page.count())
+                    .addClickGuard(ItemGuards.throttle(100L))
+                    .setItemProvider(ctx -> GuiItems.button(Material.ARROW,
+                            Component.text("Page " + (page.page().get() + 1) + "/" + Math.max(1, page.count().get()) + " ▶", NamedTextColor.AQUA)))
+                    .addClickHandler(click -> {
+                        int cur = page.page().get();
+                        int total = Math.max(1, page.count().get());
+                        if (cur + 1 < total) {
+                            page.advance(1);
+                            if (cur + 2 < total) page.prefetch(cur + 2);
+                        }
+                    }).build());
+            return pane.build();
+        }
+        List<TabItem> items = section.contentSupplier() != null ? section.contentSupplier().get() : List.of();
+        int pageSize = 27;
+        Page<TabItem> page = Page.of(items != null ? items : List.of(), pageSize);
+        Pane.Builder<NormalPane, ?> pane = Pane.builder(
+                "CCCCCCCCC",
+                "CCCCCCCCC",
+                "CCCCCCCCC",
+                "###<#>###"
+        ).setBackground(ItemProvider.constant(bg));
+        pane.addIngredient('C', page, item -> Element.item(buildTabItem(viewer, item)));
+        pane.addIngredient('<', Item.builder()
+                .dependsOn(page.page(), page.count())
+                .addClickGuard(ItemGuards.throttle(100L))
+                .setItemProvider(ctx -> page.page().get() > 0
+                        ? GuiItems.button(Material.ARROW, Component.text("◀ Prev", NamedTextColor.AQUA))
+                        : bg)
+                .addClickHandler(click -> {
+                    if (page.page().get() > 0) page.advance(-1);
+                }).build());
+        pane.addIngredient('>', Item.builder()
+                .dependsOn(page.page(), page.count())
+                .addClickGuard(ItemGuards.throttle(100L))
+                .setItemProvider(ctx -> page.page().get() + 1 < Math.max(1, page.count().get())
+                        ? GuiItems.button(Material.ARROW, Component.text("Next ▶", NamedTextColor.AQUA))
+                        : bg)
+                .addClickHandler(click -> {
+                    if (page.page().get() + 1 < Math.max(1, page.count().get())) page.advance(1);
+                }).build());
+        return pane.build();
+    }
+
+    private Item buildTabItem(Player viewer, TabItem tabItem) {
+        PanelIcon icon = tabItem.icon();
+        ItemBuilder builder;
+        if (icon.material() == Material.PLAYER_HEAD && icon.skullOwnerId() != null) {
+            builder = SparrowWindows.asyncSkinHeadBuilder(
+                    ui.skinService,
+                    icon.skullOwnerId(),
+                    icon.skullOwnerName() != null ? icon.skullOwnerName() : "Player",
+                    icon.name() != null ? icon.name() : Component.text("Player"),
+                    icon.lore()
+            );
+        } else {
+            ItemStack rendered = GuiItems.button(icon.material(), icon.name(), icon.lore(), icon.glow());
+            builder = Item.builder().setItemProvider(ctx -> {
+                ctx.remember(tabItem);
+                return rendered;
+            });
+        }
+        if (tabItem.guardedAsyncClick() != null) {
+            builder.addClickGuard(ItemGuards.throttle(150L));
+            builder.addClickHandler(click -> {
+                Window w = click.window();
+                int slot = click.windowSlot();
+                if (w.frozenAt(slot)) return;
+                var prev = w.visualizerProvider(slot);
+                ItemStack working = GuiItems.button(Material.CLOCK, Component.text("Processing...", NamedTextColor.YELLOW), List.of(), false);
+                w.frozenAt(slot, true);
+                w.setVisualizerItem(slot, raw -> working);
+                tabItem.guardedAsyncClick().get().whenComplete((ok, ex) -> ui.runOnPlayer(viewer, () -> {
+                    w.setVisualizerProvider(slot, prev);
+                    w.frozenAt(slot, false);
+                    w.notifyUpdate(slot);
+                    if (ex == null && Boolean.TRUE.equals(ok)) {
+                        SparrowWindows.playSuccessRipple(w, new int[]{slot});
+                    }
+                }));
+            });
+        } else if (tabItem.onClick() != null) {
+            builder.addClickGuard(ItemGuards.throttle(100L));
+            builder.addClickHandler(click -> tabItem.onClick().run());
+        }
+        return builder.build();
+    }
+
+    @Override
+    public void openCartographyPreview(
+            Player player,
+            Component title,
+            byte[] mapPixels,
+            Component infoLabel,
+            @Nullable Runnable onZoomToggle
+    ) {
+        if (player == null) return;
+        Pane inputPane = Pane.builder("M", "Z")
+                .addIngredient('M', Item.simple(GuiItems.button(Material.FILLED_MAP, infoLabel)))
+                .addIngredient('Z', Item.builder()
+                        .addClickGuard(ItemGuards.throttle(150L))
+                        .setItemProviderConstant(GuiItems.button(Material.SPYGLASS, Component.text("Toggle Zoom / Refresh", NamedTextColor.AQUA)))
+                        .addClickHandler(click -> {
+                            if (onZoomToggle != null) onZoomToggle.run();
+                        }).build())
+                .build();
+        Pane resultPane = Pane.single(Item.simple(GuiItems.button(Material.COMPASS, infoLabel)));
+        var builder = SparrowWindows.cartography(title, inputPane, resultPane, null);
+        if (mapPixels != null && mapPixels.length == 128 * 128) {
+            builder.setMap(mapPixels);
+        }
+        builder.open(player);
+    }
+
+    @Override
+    public void openFurnaceProgress(
+            Player player,
+            Component title,
+            double cookProgress,
+            double fuelProgress,
+            PanelIcon input,
+            PanelIcon fuel,
+            PanelIcon result
+    ) {
+        if (player == null) return;
+        Pane inputPane = Pane.single(Item.simple(GuiItems.button(input.material(), input.name(), input.lore(), input.glow())));
+        Pane fuelPane = Pane.single(Item.simple(GuiItems.button(fuel.material(), fuel.name(), fuel.lore(), fuel.glow())));
+        Pane resultPane = Pane.single(Item.simple(GuiItems.button(result.material(), result.name(), result.lore(), result.glow())));
+        SparrowWindows.furnace(title, inputPane, fuelPane, resultPane, cookProgress, fuelProgress).open(player);
     }
 
     @Override
@@ -330,6 +580,27 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
         @Override
         public void close() {
             ctx.player().closeInventory();
+        }
+
+        @Override
+        public void backOrClose() {
+            if (ctx.window() != null) {
+                ctx.window().backOrClose();
+            } else {
+                ctx.player().closeInventory();
+            }
+        }
+
+        @Override
+        public <T> CompletableFuture<T> runSlotGuarded(Supplier<CompletableFuture<T>> asyncTask) {
+            return ctx.runSlotGuarded(null, asyncTask);
+        }
+
+        @Override
+        public void playSuccessRipple() {
+            if (ctx.window() != null && ctx.click() != null) {
+                SparrowWindows.playSuccessRipple(ctx.window(), new int[]{ctx.click().windowSlot()});
+            }
         }
 
         @Override

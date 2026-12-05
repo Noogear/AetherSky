@@ -63,15 +63,15 @@ class AddonCommandIntegrationTest {
         var dispatcher = dispatcher();
 
         for (String command : List.of(
-                "is biome range 3 minecraft:plains", "asky biome set Player minecraft:plains",
-                "is preview stop", "is preview castle",
+                "is island biome range 3 minecraft:plains", "asky biome set Player minecraft:plains",
+                "is island preview stop", "is island preview castle",
                 "asky schem paste house", "asky schem paste house 90 true false true",
                 "asky blueprint manage", "asky blueprint manage classic",
-                "is hologram add a hello message", "is npc spawn Shop keeper",
+                "is island hologram add a hello message", "is island npc spawn Shop keeper",
                 "asky npc spawn Player Guide", "asky npc spawn Player Guide Skin say hi",
-                "is warp", "is warp spawn", "is warp spawn Player", "is setwarp spawn public",
+                "is warp", "is warp spawn", "is warp spawn Player", "is warp set spawn public",
                 "is chat", "is chat hello team", "is fly", "is fly off",
-                "asky spy", "asky fly Player true", "asky setresets Player 2", "is ui auto", "asky ui Player auto"
+                "asky spy", "asky fly Player true", "asky setresets Player 2", "asky ui Player panel"
         )) {
             var result = dispatcher.parse(command, source);
             assertFalse(result.getReader().canRead(), command);
@@ -118,16 +118,16 @@ class AddonCommandIntegrationTest {
 
         for (var addon : List.of(
                 new AddonRoute("biomes", "biome", "asky biome reload", "as_biomes:admin"),
-                new AddonRoute("blueprints", "preview", "is preview stop", "as_blueprints:bundles"),
-                new AddonRoute("visuals", "hologram", "is hologram list", null),
+                new AddonRoute("blueprints", "preview", "is island preview stop", "as_blueprints:bundles"),
+                new AddonRoute("visuals", "hologram", "is island hologram list", null),
                 new AddonRoute("warps", "warp", "is warp", "as_warps:own_warps")
         )) {
-            assertTrue(completions(dispatcher, "is ").contains(addon.literal()));
+            assertTrue(completions(dispatcher, addon.owner().equals("warps") ? "is " : "is island ").contains(addon.literal()));
             if (addon.suggester() != null) {
                 assertNotNull(registry.commands().types().suggester(addon.suggester()));
             }
             assertTrue(registry.unregisterOwner(addon.owner()) > 0);
-            assertFalse(completions(dispatcher, "is ").contains(addon.literal()));
+            assertFalse(completions(dispatcher, addon.owner().equals("warps") ? "is " : "is island ").contains(addon.literal()));
             assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(addon.command(), source));
             if (addon.suggester() != null) {
                 assertNull(registry.commands().types().suggester(addon.suggester()));
@@ -136,7 +136,7 @@ class AddonCommandIntegrationTest {
 
         var replacement = mock(Runnable.class);
         register("biomes", "BiomesCommands", replacement);
-        assertTrue(completions(dispatcher, "is ").contains("biome"));
+        assertTrue(completions(dispatcher, "is island ").contains("biome"));
         assertEquals(1, dispatcher.execute("asky biome reload", source));
         verify(replacement).run();
         verifyNoMoreInteractions(reload);

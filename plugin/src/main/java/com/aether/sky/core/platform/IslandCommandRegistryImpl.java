@@ -50,7 +50,7 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
         AetherCommands.Builder builder = AetherCommands.builder(plugin);
         if (messages != null) {
             builder.messages(AetherCommandBridge.messages(messages, Map.of(
-                    CommandMessages.KEY_NO_PERMISSION, "admin.no-permission",
+                    CommandMessages.KEY_NO_PERMISSION, "error.server-no-permission",
                     CommandMessages.KEY_PLAYER_ONLY, "admin.player-only"
             )));
         }
@@ -121,7 +121,7 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
         String owner = gameMode.context() != null ? gameMode.context().description().id() : gameMode.gameModeId();
         String slot = gameModeSlot(gameMode.gameModeId());
         RegistrationHandle handle = delegate.defineRootSlot(slot, gameMode.primaryCommand(), aliases,
-                description, null, true, 8, owner, Map.of(GameModeAddon.class, gameMode));
+                description, null, "prefs help", 8, owner, Map.of(GameModeAddon.class, gameMode));
         if (rootHandler == null) {
             return handle;
         }

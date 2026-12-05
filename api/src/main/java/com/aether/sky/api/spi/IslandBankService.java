@@ -20,12 +20,32 @@ public interface IslandBankService {
         VAULT_PROXY_EXPENSE,
         VAULT_BANK_API,
         ECOSYSTEM_DIRECT,
+        TENANT_RENT,
+        DIVIDEND,
+        ISLAND_UPGRADE,
+        ISLAND_BUFF_UPKEEP,
         INTEREST,
         UPKEEP_TAX,
         REFUND,
         ADMIN_ADJUST,
         ISLAND_DELETE_LIQUIDATE
     }
+
+    record MemberContribution(
+            UUID playerId,
+            long manualDepositedScaled,
+            long machineRevenueScaled,
+            long publicSpentScaled,
+            long manualWithdrawnScaled
+    ) {
+        public long netContributionScaled() {
+            return Math.max(0L, (manualDepositedScaled + machineRevenueScaled) - manualWithdrawnScaled);
+        }
+    }
+
+    record RoleBudget(String roleId, long dailySpendLimitScaled, long dailyWithdrawLimitScaled) {}
+
+    record UpgradeState(String upgradeKey, int level, boolean active, long expiresAtMs) {}
 
     record BankTxResult(
             boolean success,

@@ -14,10 +14,6 @@ import org.bukkit.Material;
         "Declarative chests, Paper 1.21.7+ Native Dialogs, and action hint previews."
 })
 public record UiConfig(
-        @Comment("Prefer Paper 1.21.7+ Native Dialogs for text inputs and confirmations when user mode is AUTO")
-        @Default("true")
-        boolean preferDialog,
-
         @Comment("Currency/number decimal pattern (e.g. #,##0.##)")
         @Default("#,##0.##")
         String numberFormat,
@@ -55,7 +51,7 @@ public record UiConfig(
         int coopQuickExtendMinutes
 ) {
     public static final UiConfig DEFAULTS = new UiConfig(
-            true, "#,##0.##", true, true, -2, 8, 100, "LIME_STAINED_GLASS", 30
+            "#,##0.##", true, true, -2, 8, 100, "LIME_STAINED_GLASS", 30
     );
 
     public String effectiveNumberFormat() {

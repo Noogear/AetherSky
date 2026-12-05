@@ -4,12 +4,12 @@ import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
+import com.aether.gui.dialog.InteractionPromptService.TextPromptSpec;
 import com.aether.gui.menu.DeclarativeMenuHost;
 import com.aether.gui.menu.MenuSession;
 import com.aether.gui.menu.MenuSpec;
+import com.aether.hook.skin.SkinService;
 import com.aether.item.GuiItems;
-import com.aether.sky.addon.ui.api.UiMetaKeys;
-import com.aether.sky.addon.ui.api.UiPreference;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
@@ -53,8 +53,7 @@ final class SparrowUiService implements UiService {
             "menus/main.yml", "menus/create.yml", "menus/reset.yml", "menus/members.yml",
             "menus/settings.yml", "menus/permissions.yml", "menus/border.yml",
             "menus/radius.yml", "menus/homes.yml",
-            "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml",
-            "menus/confirm.yml"
+            "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml"
     );
 
     final Plugin plugin;
@@ -62,6 +61,7 @@ final class SparrowUiService implements UiService {
     final MessageBundle messages;
     final DeclarativeMenuHost menuHost;
     final UiMountServiceImpl mountBridge;
+    final SkinService skinService;
     private final Supplier<UiConfig> uiConfig;
     private final SparrowSecondaryMenus secondaryMenus;
 
@@ -83,8 +83,6 @@ final class SparrowUiService implements UiService {
 
         DeclarativeMenuHost.Builder hostBuilder = DeclarativeMenuHost.builder(plugin)
                 .setupSparrowUi()
-                .enableDialogPrompts()
-                .enableChatPrompts()
                 .messages(messages, this::locale)
                 .install(
                         new SkyMenuDataSources(this),
@@ -95,6 +93,7 @@ final class SparrowUiService implements UiService {
         }
         this.menuHost = hostBuilder.buildAndLoad();
         registerBuiltinConditions();
+        this.skinService = new SkinService(provider.executors().io());
         this.mountBridge = new UiMountServiceImpl(this);
     }
 
@@ -178,16 +177,6 @@ final class SparrowUiService implements UiService {
         return cfg != null ? cfg : UiConfig.DEFAULTS;
     }
 
-    boolean preferDialogFor(UiPreference pref) {
-        if (pref == UiPreference.CHEST) {
-            return false;
-        }
-        if (pref == UiPreference.DIALOG) {
-            return true;
-        }
-        return uiConfig().preferDialog();
-    }
-
     Locale locale(Player player) {
         String custom = provider.players().getOrDefault(player.getUniqueId()).preferredLocale();
         if (custom != null && !custom.isBlank()) {
@@ -226,10 +215,6 @@ final class SparrowUiService implements UiService {
             return BorderColor.OFF;
         }
         return meta.getOrDefault(PlayerMetaKeys.BORDER_COLOR, BorderColor.BLUE);
-    }
-
-    UiPreference uiPreference(Player player) {
-        return provider.players().meta(player.getUniqueId()).getOrDefault(UiMetaKeys.UI_PREFERENCE, UiPreference.AUTO);
     }
 
     String formatMoney(double amount) {
@@ -320,7 +305,7 @@ final class SparrowUiService implements UiService {
 
     boolean requirePermission(Player player, String permission) {
         if (player.hasPermission(permission)) return true;
-        messages.sendArgs(player, "error.no-permission", "permission", permission);
+        messages.sendArgs(player, "error.server-no-permission", "permission", permission);
         return false;
     }
 
@@ -363,11 +348,52 @@ final class SparrowUiService implements UiService {
     @Override
     public void openCreateMenu(Player player, GameModeAddon gameMode) {
         if (!requirePermission(player, SkyPermissions.PLAYER_CREATE)) return;
+        var dialog = menuHost.dialogAdapter();
+        if (dialog != null && gameMode != null) {
+            var choices = provider.blueprints().listBundles(gameMode.gameModeId()).stream()
+                    .filter(bundle -> !bundle.requirePermission() || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId())))
+                    .map(bundle -> new com.aether.prompt.DialogAdapter.ChoiceOption(bundle.id(),
+                            messages.deserialize(bundle.displayName()))).toList();
+            Component title = msg(player, "ui.create-title");
+            if (choices.isEmpty()) {
+                openConfirm(player, title, msg(player, "ui.create-dialog-body"), () -> performCreate(player, gameMode, null));
+            } else {
+                dialog.showChoiceList(plugin, player, title, msg(player, "ui.create-dialog-body"), choices,
+                        selected -> performCreate(player, gameMode, selected));
+            }
+            return;
+        }
         MenuSession session = MenuSession.builder()
                 .contextTag("create")
                 .attr(SkyMenuKeys.GAME_MODE, gameMode)
                 .build();
         menuHost.open("create", player, session);
+    }
+
+    void performCreate(Player p, GameModeAddon gameMode, @Nullable String bundleId) {
+        if (!requirePermission(p, SkyPermissions.PLAYER_CREATE)) return;
+        p.closeInventory();
+        String bp = (bundleId == null || bundleId.isBlank()) ? null : bundleId.trim();
+        boolean teleportOnCreate = gameMode.teleportOnCreate();
+        var req = com.aether.sky.api.island.IslandCreateRequest.of(p.getUniqueId(), gameMode, bp);
+        provider.lifecycle().createIsland(req).whenComplete((res, err) -> runOnPlayer(p, () -> {
+            if (err != null) {
+                sendAsyncError(p, err);
+                return;
+            }
+            if (res == null || res.isFailure()) {
+                if (res != null) {
+                    sendOperationFailure(p, res);
+                }
+                return;
+            }
+            if (teleportOnCreate) {
+                messages.send(p, "ui.island-created-success");
+                provider.teleports().teleportToIsland(p, res.value(), "default");
+            } else {
+                messages.send(p, "player-cmd.created");
+            }
+        }));
     }
 
     @Override
@@ -499,18 +525,11 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit) {
-        UiPreference pref = uiPreference(player);
-        menuHost.openTextInput(
-                player,
-                preferDialogFor(pref),
-                title,
-                prompt,
-                initial,
-                msg(player, "ui.input-submit"),
-                msg(player, "ui.confirm-no"),
-                msg(player, "ui.chat-input-prompt", Placeholder.component("prompt", prompt)),
-                msg(player, "ui.chat-input-cancelled"),
-                onSubmit
-        );
+        menuHost.prompts().openText(null, player, new TextPromptSpec(
+                title, prompt, initial != null ? initial : "", msg(player, "ui.input-submit"),
+                msg(player, "ui.confirm-no"), text -> {
+                    onSubmit.accept(text);
+                    return true;
+                }, null));
     }
 }

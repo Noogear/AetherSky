@@ -51,7 +51,7 @@ public record ClassicConfig(
         @Range(min = 1, max = 100)
         @Default("8") int maxMembers,
 
-        @Comment({"Maximum number of named homes (/is sethome <name>) per island."})
+        @Comment({"Maximum number of named homes (/is home set <name>) per island."})
         @Range(min = 1, max = 50)
         @Default("5") int maxHomes,
 
@@ -59,18 +59,18 @@ public record ClassicConfig(
         @Range(min = 10, max = 600)
         @Default("60") int inviteExpireSeconds,
 
-        @Comment({"Cooldown in seconds between /is create attempts (0 disables cooldown)."})
+        @Comment({"Cooldown in seconds between /is island create attempts (0 disables cooldown)."})
         @Range(min = 0, max = 86400)
         @Default("300") int createCooldownSeconds,
 
-        @Comment({"Cooldown in seconds between /is reset attempts (0 disables cooldown)."})
+        @Comment({"Cooldown in seconds between /is island reset attempts (0 disables cooldown)."})
         @Range(min = 0, max = 86400)
         @Default("300") int resetCooldownSeconds,
 
-        @Comment({"Automatically teleport the owner to their new island when /is create completes."})
+        @Comment({"Automatically teleport the owner to their new island when /is island create completes."})
         @Default("true") boolean teleportOnCreate,
 
-        @Comment({"Automatically teleport the owner to their island home when /is reset completes."})
+        @Comment({"Automatically teleport the owner to their island home when /is island reset completes."})
         @Default("true") boolean teleportOnReset,
 
         @Comment({"Automatically teleport the invited player to the island when running /is accept."})
@@ -79,7 +79,7 @@ public record ClassicConfig(
         @Comment({"Default schematic filename inside plugins/AetherSky/addons/as-skyblock/schematics/."})
         @Default("classic_island.schem") String defaultSchematic,
 
-        @Comment({"Additional named schematics available for /is create <schematic> (key: filename)."})
+        @Comment({"Additional named schematics available for /is island create <schematic> (key: filename)."})
         Map<String, String> schematics,
 
         @Comment({"Spawn a PacketEvents TextDisplay welcome hologram above newly created islands when available."})
@@ -133,7 +133,7 @@ public record ClassicConfig(
         @Comment({"World seed for the Skyblock End dimension (0 for random/default)."})
         @Default("0") long endSeed,
 
-        @Comment({"Allow players to specify a blueprint when running /is reset <blueprint>."})
+        @Comment({"Allow players to specify a blueprint when running /is island reset <blueprint>."})
         @Default("true") boolean resetAllowBlueprintChoice,
 
         @Comment({"Center anchor block generated in the default starter schematic when none exists on disk (e.g. BEDROCK)."})

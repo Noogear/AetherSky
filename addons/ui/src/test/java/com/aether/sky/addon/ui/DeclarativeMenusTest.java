@@ -35,7 +35,7 @@ class DeclarativeMenusTest {
     private static final List<String> ALL_MENUS = List.of(
             "main", "create", "reset", "members", "permissions", "settings",
             "border", "radius", "homes",
-            "coops", "templates", "bans", "visitors", "confirm"
+            "coops", "templates", "bans", "visitors"
     );
 
     private static final List<String> PAGED_MENUS = List.of(
@@ -54,7 +54,7 @@ class DeclarativeMenusTest {
             "inspect-template", "extend-coop", "revoke-coop",
             "unban-player", "expel-visitor", "ban-visitor",
             "rename-island", "describe-island",
-            "set-border-color", "apply-radius", "custom-radius", "confirm-yes",
+            "set-border-color", "apply-radius", "custom-radius",
             "invite-member", "switch-permission-role", "add-home",
             "reset-homes", "add-coop", "add-ban", "toggle-visitors-lock", "expel-all-visitors"
     );
@@ -119,10 +119,6 @@ class DeclarativeMenusTest {
         assertTrue(mainSpec.icon('+').isExtensionSource());
         assertEquals('#', mainSpec.icon('+').emptyIcon());
 
-        MenuSpec confirmSpec = specs.get("confirm");
-        assertNotNull(confirmSpec);
-        assertEquals(3, confirmSpec.layout().size());
-        assertTrue(confirmSpec.icon('Y').display().glow());
 
         for (String pagedId : PAGED_MENUS) {
             MenuSpec spec = specs.get(pagedId);
@@ -137,7 +133,6 @@ class DeclarativeMenusTest {
     @Test
     void uiConfigDefaultsAreSound() {
         UiConfig cfg = UiConfig.DEFAULTS;
-        assertTrue(cfg.preferDialog());
         assertTrue(cfg.showBlueprintCostInLore());
         assertTrue(cfg.showBlueprintPreviewHint());
         assertEquals("#,##0.##", cfg.effectiveNumberFormat());

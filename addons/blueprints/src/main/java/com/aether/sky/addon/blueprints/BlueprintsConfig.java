@@ -32,7 +32,7 @@ public record BlueprintsConfig(
         @Comment("Save /asky schem save files into the selected GameModeAddon schematics directory when specified.")
         @Default("true") boolean saveToGameModeDirectory,
 
-        @Comment("Allow players to preview blueprint bundles with 3D models or ghost blocks (/is preview).")
+        @Comment("Allow players to preview blueprint bundles with 3D models or ghost blocks (/is island preview).")
         @Default("true") boolean previewEnabled,
 
         @Comment("Duration in seconds before an active blueprint preview ends automatically.")

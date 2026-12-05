@@ -37,7 +37,7 @@ public final class CompatHooksBridge {
     public static synchronized void reconcileVault(Plugin plugin, CoreConfig.HooksSection hooks) {
         if (hooks.vaultEconomyEnabled() && vaultHandle == null) {
             vaultHandle = VAULT.bindDynamic(plugin, provider -> provider.getClass().getName()
-                    .equals(com.aether.hook.economy.VaultEconomyBridge.DIRECT_PROXY_CLASS), plugin.getSLF4JLogger());
+                    .equals("com.aether.sky.addon.bank.proxy.ExternalShopBridge"), plugin.getSLF4JLogger());
         } else if (!hooks.vaultEconomyEnabled() && vaultHandle != null) {
             closeQuietly(vaultHandle);
             vaultHandle = null;

@@ -1,0 +1,6 @@
+maps:
+  cmd-preview: "打开实时空岛制图台预览地图"
+  title: "<aqua>空岛地图: <white><island> <gray>(x<zoom>)</gray>"
+  info: "<gold>中心 (<x>, <z>) • 保护半径 <radius>"
+  no-island: "<red>你在此处没有所属空岛。"
+  ui-unavailable: "<red>打开制图台预览需要启用 AS-UI 模块。"

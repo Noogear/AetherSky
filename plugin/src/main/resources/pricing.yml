@@ -1,0 +1,47 @@
+# Base sale prices in cents, shared by seller minions and automatic sale chests.
+config-version: 2
+# Custom item base prices in cents (CraftEngine / ItemsAdder / Nexo / Oraxen IDs, e.g. 'craftengine:ruby': 25000).
+custom-prices-scaled: {}
+prices-scaled:
+  COBBLESTONE: 50
+  STONE: 100
+  DEEPSLATE: 80
+  COBBLED_DEEPSLATE: 60
+  COAL: 200
+  RAW_IRON: 400
+  IRON_INGOT: 500
+  RAW_COPPER: 250
+  COPPER_INGOT: 350
+  RAW_GOLD: 800
+  GOLD_INGOT: 1000
+  REDSTONE: 200
+  LAPIS_LAZULI: 300
+  DIAMOND: 4500
+  EMERALD: 5000
+  NETHERITE_SCRAP: 12000
+  NETHERITE_INGOT: 52000
+  OAK_LOG: 200
+  BIRCH_LOG: 200
+  SPRUCE_LOG: 200
+  JUNGLE_LOG: 250
+  ACACIA_LOG: 250
+  DARK_OAK_LOG: 250
+  CHERRY_LOG: 300
+  WHEAT: 200
+  CARROT: 180
+  POTATO: 180
+  BEETROOT: 220
+  NETHER_WART: 400
+  MELON_SLICE: 150
+  PUMPKIN: 400
+  SUGAR_CANE: 200
+  COD: 400
+  SALMON: 600
+  TROPICAL_FISH: 1200
+  PUFFERFISH: 1000
+  ROTTEN_FLESH: 150
+  BONE: 250
+  STRING: 200
+  GUNPOWDER: 400
+  ENDER_PEARL: 1200
+  BLAZE_ROD: 1500

@@ -1,5 +1,6 @@
 package com.aether.sky.core.economy;
 
+import com.aether.economy.AetherEconomySPI.FundingPolicy;
 import com.aether.hook.economy.VaultEconomyBridge;
 import com.aether.runtime.PaperRuntime;
 import com.aether.runtime.scheduler.AetherScheduler;
@@ -56,24 +57,26 @@ public final class CoreVaultEconomyService implements EconomyService {
     private ChargeResult plan(ChargeRequest request, IslandBankService bank, boolean transaction) {
         CoreConfig.EconomySection settings = config.get().effectiveEconomy();
         long amount = request.amountScaled();
-        if (!settings.enabled() || amount <= 0 || request.adminBypass() || bypasses(request, settings)) {
+        if (!settings.enabled() || amount <= 0 || request.adminBypass() || bypasses(request)) {
             return new ChargeResult(FREE, null, "");
         }
-        ChargeTarget target = request.targetOverride() != null ? request.targetOverride() : settings.defaultChargeTarget();
+        FundingPolicy policy = request.fundingPolicyOverride() != null
+                ? request.fundingPolicyOverride()
+                : settings.defaultFundingPolicy();
         var island = request.island();
         UUID owner = island != null ? island.owner() : request.fallbackOwnerId();
         UUID actor = request.actorId() != null ? request.actorId() : owner;
-        UUID payer = target == ChargeTarget.OWNER || target == ChargeTarget.BANK_FIRST_THEN_OWNER ? owner : actor;
-        boolean wantsBank = target != ChargeTarget.ACTOR && target != ChargeTarget.OWNER;
+        UUID payer = actor != null ? actor : owner;
+        boolean wantsBank = policy != FundingPolicy.WALLET_ONLY;
         boolean bankAvailable = wantsBank && bank.isAvailable() && island != null;
         boolean canUseBank = bankAvailable && actor != null && api.permissions()
                 .getPermission("as_bank:bank-spend-island")
                 .filter(permission -> island.permissions().hasPermission(actor, permission)).isPresent();
         boolean wallet = walletAvailable() && payer != null;
-        if (target == ChargeTarget.BANK_ONLY && !bankAvailable && isFailClosed()) {
+        if (policy == FundingPolicy.TREASURY_ONLY && !bankAvailable && isFailClosed()) {
             return rejected(ECONOMY_UNAVAILABLE, amount);
         }
-        if (target == ChargeTarget.BANK_ONLY && bankAvailable && !canUseBank) {
+        if (policy == FundingPolicy.TREASURY_ONLY && bankAvailable && !canUseBank) {
             return rejected(BANK_NO_PERMISSION, amount);
         }
         if (!wallet && !canUseBank) {
@@ -87,27 +90,27 @@ public final class CoreVaultEconomyService implements EconomyService {
             api.plugin().getLogger().log(java.util.logging.Level.WARNING, "Could not price bank charge", ex);
             return rejected(FAILED, amount);
         }
-        long bankPart = switch (target) {
-            case BANK_ONLY -> bankAvailable ? amount : 0;
-            case BANK_FIRST_THEN_ACTOR, BANK_FIRST_THEN_OWNER -> Math.min(bankBalance, amount);
-            case PERSONAL_FIRST_THEN_BANK -> Math.min(bankBalance, amount - Math.min(amount, wallet ? balanceScaled(payer) : 0));
-            default -> 0;
+        long bankPart = switch (policy) {
+            case TREASURY_ONLY -> bankAvailable ? amount : 0;
+            case TREASURY_FIRST -> Math.min(bankBalance, amount);
+            case WALLET_FIRST -> Math.min(bankBalance, amount - Math.min(amount, wallet ? balanceScaled(payer) : 0));
+            case WALLET_ONLY -> 0;
         };
         long personalPart = amount - bankPart;
         if (bankPart > bankBalance) return rejected(INSUFFICIENT_FUNDS, amount);
         if (personalPart > 0 && (!wallet || !hasScaled(payer, personalPart))) {
             if (bankAvailable && !canUseBank) return rejected(BANK_NO_PERMISSION, amount);
-            return rejected(!wallet && target != ChargeTarget.BANK_ONLY && isFailClosed()
+            return rejected(!wallet && policy != FundingPolicy.TREASURY_ONLY && isFailClosed()
                     ? ECONOMY_UNAVAILABLE : INSUFFICIENT_FUNDS, amount);
         }
         return new ChargeResult(CHARGED, new ChargeReceipt(request.reasonCode(),
                 island == null ? null : island.id(), actor, bankPart, personalPart == 0 ? null : payer, personalPart), formatScaled(amount));
     }
 
-    private boolean bypasses(ChargeRequest request, CoreConfig.EconomySection settings) {
+    private boolean bypasses(ChargeRequest request) {
         if (!request.checkActorBypassPerm() || request.actorId() == null || Bukkit.getServer() == null) return false;
         var player = Bukkit.getPlayer(request.actorId());
-        return player != null && (player.hasPermission(settings.bypassPermission())
+        return player != null && (player.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_COST)
                 || request.extraBypassPermission() != null && player.hasPermission(request.extraBypassPermission()));
     }
 

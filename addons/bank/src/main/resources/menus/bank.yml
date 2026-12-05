@@ -1,7 +1,10 @@
 title: '<lang:as_bank:bank.title>'
 layout:
 - '####I####'
-- '# D W L #'
+- '# T   R #'
+- '# d a D #'
+- '# w t W #'
+- '# M   L #'
 - '####B####'
 icons:
   '#':
@@ -12,19 +15,62 @@ icons:
     display:
       material: GOLD_BLOCK
       name: '{balance}'
-      lore: ['{capacity}']
-  'D':
+      lore: ['{usage}  {capacity}', '<lang:as_bank:bank.wallet-line> {wallet}', '<lang:as_bank:bank.net-today> {net_today}']
+  'd':
     display:
       material: GOLD_INGOT
+      name: '<lang:as_bank:bank.deposit-25>'
+    actions:
+      all: ['call: bank:preset deposit 25%']
+  'a':
+    display:
+      material: GOLD_INGOT
+      name: '<lang:as_bank:bank.deposit-all>'
+    actions:
+      all: ['call: bank:preset deposit all']
+  'D':
+    display:
+      material: WRITABLE_BOOK
       name: '<lang:as_bank:bank.deposit>'
     actions:
       all: ['call: bank:deposit']
-  'W':
+  'w':
     display:
       material: GOLD_NUGGET
+      name: '<lang:as_bank:bank.withdraw-25>'
+    actions:
+      all: ['call: bank:preset withdraw 25%']
+  't':
+    display:
+      material: GOLD_NUGGET
+      name: '<lang:as_bank:bank.withdraw-all>'
+    actions:
+      all: ['call: bank:preset withdraw all']
+  'W':
+    display:
+      material: WRITABLE_BOOK
       name: '<lang:as_bank:bank.withdraw>'
     actions:
       all: ['call: bank:withdraw']
+  'T':
+    display:
+      material: GOLDEN_CARROT
+      name: '<lang:as_bank:bank.tax>'
+    actions:
+      all: ['call: bank:tax']
+  'R':
+    display:
+      material: BRICK
+      name: '<lang:as_bank:bank.rent>'
+    actions:
+      all: ['call: bank:rent']
+  'M':
+    display:
+      material: COMPARATOR
+      name: '<lang:as_bank:bank.routing-title>'
+      lore: ['{routing}']
+    actions:
+      all: ['call: bank:mode']
   'L':
     display:
       material: BOOK

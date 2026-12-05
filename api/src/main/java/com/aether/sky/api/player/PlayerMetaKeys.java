@@ -27,6 +27,11 @@ public final class PlayerMetaKeys {
             new NamespacedKey("aethersky", "border_enabled")
     );
 
+    public enum IslandEntry { PANEL, HOME }
+
+    public static final PlayerMetaKey<Boolean> HOME_ENTRY =
+            PlayerMetaKey.ofBoolean(new NamespacedKey("aethersky", "home_entry"));
+
     private PlayerMetaKeys() {
     }
 }

@@ -1,6 +1,5 @@
 package com.aether.sky.core.config;
 
-import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.database.DatabaseConfig;
 
 import com.aether.config.annotation.Comment;
@@ -10,10 +9,11 @@ import com.aether.config.annotation.Range;
 import com.aether.config.annotation.RequiresRestart;
 import com.aether.config.annotation.Version;
 import com.aether.config.paper.PaperCodecs;
+import com.aether.economy.AetherEconomySPI.FundingPolicy;
 import com.aether.text.ParticleSpec;
 import com.aether.text.SoundSpec;
+import com.aether.text.ThemePalette;
 import com.aether.sky.api.visual.BorderColor;
-import com.aether.sky.api.economy.EconomyService.ChargeTarget;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -24,7 +24,7 @@ import java.util.Map;
         "AetherSky Core Configuration",
         "Native Paper & Folia Skyblock Infrastructure (1.21.4 - 26.3)"
 })
-@Version(value = 3, key = "config-version", autoBackup = true)
+@Version(value = 4, key = "config-version", autoBackup = true)
 public record CoreConfig(
         @Comment({"Default language locale for core messages (e.g. zh_CN, en_US)."})
         @Default("zh_CN") Locale locale,
@@ -68,8 +68,15 @@ public record CoreConfig(
         AddonSection addons,
 
         @Comment({"Configurable audio and particle feedback for island lifecycle, teleportation, protection, and visual edits."})
-        FeedbackSection feedback
+        FeedbackSection feedback,
+
+        @Comment({"Authoritative ecosystem ThemePalette synchronized across AetherSky, AetherMinions, AetherChests, and AetherPets."})
+        ThemeSection theme
 ) {
+
+    public ThemeSection effectiveTheme() {
+        return theme != null ? theme : ThemeSection.DEFAULTS;
+    }
 
     public FeedbackSection effectiveFeedback() {
         return feedback != null ? feedback : FeedbackSection.DEFAULTS;
@@ -106,7 +113,7 @@ public record CoreConfig(
     public record CommandSection(
             @Comment({"Primary administrative command label (without leading slash)."})
             @Default("aethersky") String adminCommand,
-            @Comment({"Aliases for the administrative command."})
+            @Comment({"Aliases for the administrative command. An empty list uses the defaults (as, asky)."})
             List<String> adminAliases,
             @Comment({"Command description shown in /help."})
             @Default("AetherSky core administration command") String adminDescription
@@ -120,7 +127,7 @@ public record CoreConfig(
         }
 
         public List<String> effectiveAdminAliases() {
-            if (adminAliases == null) {
+            if (adminAliases == null || adminAliases.isEmpty()) {
                 return List.of("as", "asky");
             }
             return adminAliases.stream()
@@ -141,29 +148,28 @@ public record CoreConfig(
             @Default("true") boolean placeholderApiEnabled,
             @Comment({"Resolve external PlaceholderAPI placeholders (%...% / <papi:...>) inside messages, menus, and holograms."})
             @Default("true") boolean parseExternalPlaceholders,
-            @Comment({"Short-TTL outbound cache in milliseconds for %aethersky_*% placeholders queried frequently by scoreboards/TAB (0 disables)."})
+            @Comment({"Short-TTL outbound cache in milliseconds for %aethersky_*% placeholders (event-invalidated on writes; 0 disables)."})
             @Range(min = 0, max = 30000, clamp = true)
-            @Default("500") long placeholderCacheTtlMs,
+            @Default("3000") long placeholderCacheTtlMs,
             @Comment({"Hook CraftEngine/ItemsAdder/Oraxen/Nexo custom block & furniture protection events."})
             @Default("true") boolean customItemProtectionEnabled,
             @Default("true") boolean vaultEconomyEnabled,
             @Default("false") boolean economyFailClosed
     ) {
-        public static final HooksSection DEFAULTS = new HooksSection(true, true, 500L, true, true, false);
+        public static final HooksSection DEFAULTS = new HooksSection(true, true, 3000L, true, true, false);
     }
 
 
     public record EconomySection(
             @Default("true") boolean enabled,
-            @Default("BANK_FIRST_THEN_ACTOR") ChargeTarget defaultChargeTarget,
-            @Default(SkyPermissions.BYPASS_COST) String bypassPermission,
+            @Default("TREASURY_FIRST") FundingPolicy defaultFundingPolicy,
             @Default("$") String currencySymbol,
             @Default("#,##0.##") String numberFormat,
             @Default("false") boolean useVaultFormat,
             Costs costs
     ) {
         public static final EconomySection DEFAULTS = new EconomySection(
-                true, ChargeTarget.BANK_FIRST_THEN_ACTOR, SkyPermissions.BYPASS_COST, "$", "#,##0.##", false, Costs.ZERO);
+                true, FundingPolicy.TREASURY_FIRST, "$", "#,##0.##", false, Costs.ZERO);
 
         public record Costs(
                 @Default("0.0") double createIsland,
@@ -608,5 +614,31 @@ public record CoreConfig(
             @Default("true") boolean logConfigDiagnostics
     ) {
         public static final AddonSection DEFAULTS = new AddonSection(true);
+    }
+
+    public record ThemeSection(
+            @Default("#38BDF8") String primary,
+            @Default("#5EEAD4") String accent,
+            @Default("#4ADE80") String ok,
+            @Default("#FACC15") String warn,
+            @Default("#F87171") String err,
+            @Default("#94A3B8") String muted,
+            @Default("#FDE047") String cmd
+    ) {
+        public static final ThemeSection DEFAULTS = new ThemeSection(
+                "#38BDF8", "#5EEAD4", "#4ADE80", "#FACC15", "#F87171", "#94A3B8", "#FDE047"
+        );
+
+        public ThemePalette toPalette() {
+            return new ThemePalette(
+                    ThemePalette.parseColor(primary, ThemePalette.DEFAULT.primary()),
+                    ThemePalette.parseColor(accent, ThemePalette.DEFAULT.accent()),
+                    ThemePalette.parseColor(ok, ThemePalette.DEFAULT.ok()),
+                    ThemePalette.parseColor(warn, ThemePalette.DEFAULT.warn()),
+                    ThemePalette.parseColor(err, ThemePalette.DEFAULT.err()),
+                    ThemePalette.parseColor(muted, ThemePalette.DEFAULT.muted()),
+                    ThemePalette.parseColor(cmd, ThemePalette.DEFAULT.cmd())
+            );
+        }
     }
 }

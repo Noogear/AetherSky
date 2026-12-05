@@ -184,7 +184,7 @@ class WarpsAddonTest {
             EconomyService eco = mock(EconomyService.class);
             when(eco.charge(any())).thenAnswer(invocation -> {
                 EconomyService.ChargeRequest request = invocation.getArgument(0);
-                assertNull(request.targetOverride());
+                assertNull(request.fundingPolicyOverride());
                 double fee = request.amountScaled() / 100.0;
                 if (fee == 0 || request.adminBypass()) {
                     return new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, "");

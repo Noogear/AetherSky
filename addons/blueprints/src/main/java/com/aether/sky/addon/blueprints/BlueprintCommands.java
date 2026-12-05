@@ -31,7 +31,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Registers {@code /asky schem ...}, {@code /asky blueprint ...}, and player {@code /is preview ...} subcommands.
+ * Registers {@code /asky schem ...}, {@code /asky blueprint ...}, and player {@code /is island preview ...} subcommands.
  */
 final class BlueprintCommands {
 
@@ -221,7 +221,7 @@ final class BlueprintCommands {
             MessageBundle messages,
             BlueprintServiceImpl blueprints
     ) {
-        @Sub(value = "preview stop", usage = "preview <blueprint|stop>", category = "blueprints", desc = "as_blueprints:blueprint.preview-cmd-desc")
+        @Sub(value = "island preview stop", usage = "island preview <blueprint|stop>", category = "blueprints", desc = "as_blueprints:blueprint.preview-cmd-desc")
         @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewStopCommand(Player actor) {
                                 if (blueprints.stopPreview(actor)) {
@@ -230,7 +230,7 @@ final class BlueprintCommands {
             return 1;
         }
 
-        @Sub(value = "preview <blueprint>", hidden = true)
+        @Sub(value = "island preview <blueprint>", hidden = true)
         @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewCommand(
                 Player actor,
@@ -240,7 +240,7 @@ final class BlueprintCommands {
             return startPreview(api, messages, blueprints, gm, actor, blueprint);
         }
 
-        @Sub(value = "blueprint", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
+        @Sub(value = "island blueprint", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
         @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintCommand(Player actor, GameModeAddon gm) {
                                         if (!gm.openBlueprintManager(actor)) {

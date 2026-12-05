@@ -22,7 +22,7 @@ import java.util.Map;
  */
 @Header({
         "Classic Skyblock Blueprint Bundles (blueprints.yml)",
-        "Define starter island blueprints shown in /is create and available for /is reset <blueprint>."
+        "Define starter island blueprints shown in /is island create and available for /is island reset <blueprint>."
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record ClassicBlueprintsConfig(
@@ -67,10 +67,10 @@ public record ClassicBlueprintsConfig(
     }
 
     public record BundleEntry(
-            @Comment("MiniMessage display name shown in /is create GUI.")
+            @Comment("MiniMessage display name shown in /is island create GUI.")
             @Default("<green><bold>Classic Island</bold></green>") String displayName,
 
-            @Comment("MiniMessage lore description lines shown in /is create GUI.")
+            @Comment("MiniMessage lore description lines shown in /is island create GUI.")
             List<String> description,
 
             @Comment("Bukkit Material name for the GUI icon.")
@@ -100,7 +100,7 @@ public record ClassicBlueprintsConfig(
             @Comment("Maximum uses per player (0 = unlimited).")
             @Default("0") int maxUses,
 
-            @Comment("Allow players to preview this blueprint using client-side ghost blocks (/is preview).")
+            @Comment("Allow players to preview this blueprint using client-side ghost blocks (/is island preview).")
             @Default("true") boolean previewEnabled,
 
             @Comment("Relative X spawn offset from anchor block when bedrock auto-detection is off or missing.")

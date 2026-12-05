@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Core modular placeholder registry supporting built-in {@code %aethersky_*%} tokens,
@@ -79,6 +80,18 @@ public interface PlaceholderRegistry {
     }
 
     default void registerDocs(Collection<String> docs) {
+    }
+
+    /** Event-driven cache invalidation for a single player's namespace placeholders. */
+    default void invalidatePlayer(@Nullable UUID playerId, @Nullable String namespace) {
+    }
+
+    /** Event-driven cache invalidation across all players for a namespace. */
+    default void invalidateGlobal(@Nullable String namespace) {
+    }
+
+    /** Event-driven cache invalidation for relational placeholders involving {@code playerId}. */
+    default void invalidateRelational(@Nullable UUID playerId) {
     }
 
     Set<String> namespaces();

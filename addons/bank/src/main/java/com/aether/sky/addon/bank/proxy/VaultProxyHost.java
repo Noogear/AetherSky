@@ -28,7 +28,7 @@ public final class VaultProxyHost implements Listener, AutoCloseable {
     private static final class Link {
         static Binding create(AetherSkyProvider api, IslandBankServiceImpl bank, Supplier<BankConfig> config,
                               CallerPolicyResolver policy, TargetIslandResolver islands, GlobalWalletCalls calls) {
-            return new DirectVaultEconomyProxy(api, bank, config, policy, new SmartEconomyRouter(api, bank, islands), calls);
+            return new ExternalShopBridge(api, bank, config, policy, new SmartEconomyRouter(api, bank, islands), calls);
         }
     }
 

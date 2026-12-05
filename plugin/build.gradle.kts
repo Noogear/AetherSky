@@ -8,6 +8,7 @@ dependencies {
     api(project(":api"))
     implementation(libs.aether.config.yaml)
     implementation(libs.aether.hook)
+    implementation(libs.aether.item)
     implementation(libs.aether.common)
     implementation(libs.aether.loop)
     implementation(libs.aether.runtime)

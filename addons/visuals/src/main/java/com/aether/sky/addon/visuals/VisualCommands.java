@@ -64,61 +64,61 @@ final class VisualCommands {
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier
     ) {
-        @Sub(value = "hologram", usage = "hologram [list|add <text>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.hologram-cmd-desc")
+        @Sub(value = "island hologram", usage = "island hologram [list|add <text>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.hologram-cmd-desc")
         @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramCommand(Player actor) {
             return listPlayerHolograms(api, messages, visuals, actor);
         }
 
-        @Sub(value = "hologram list", hidden = true)
+        @Sub(value = "island hologram list", hidden = true)
         @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramListCommand(Player actor) {
             return listPlayerHolograms(api, messages, visuals, actor);
         }
 
-        @Sub(value = "hologram add <text...>", hidden = true)
+        @Sub(value = "island hologram add <text...>", hidden = true)
         @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramAddCommand(Player actor, String text) {
             return addPlayerHologram(api, messages, visuals, manager, configSupplier, actor, text);
         }
 
-        @Sub(value = "hologram remove <id>", hidden = true)
+        @Sub(value = "island hologram remove <id>", hidden = true)
         @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramRemoveCommand(Player actor, String id) {
             return removePlayerHologram(api, messages, visuals, manager, actor, id);
         }
 
-        @Sub(value = "hologram clear", hidden = true)
+        @Sub(value = "island hologram clear", hidden = true)
         @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramClearCommand(Player actor) {
             return clearPlayerHolograms(api, messages, visuals, manager, actor);
         }
 
-        @Sub(value = "npc", usage = "npc [list|spawn <name>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.npc-cmd-desc")
+        @Sub(value = "island npc", usage = "island npc [list|spawn <name>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.npc-cmd-desc")
         @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcCommand(Player actor) {
             return listPlayerNpcs(api, messages, visuals, actor);
         }
 
-        @Sub(value = "npc list", hidden = true)
+        @Sub(value = "island npc list", hidden = true)
         @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcListCommand(Player actor) {
             return listPlayerNpcs(api, messages, visuals, actor);
         }
 
-        @Sub(value = "npc spawn <name...>", hidden = true)
+        @Sub(value = "island npc spawn <name...>", hidden = true)
         @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcSpawnCommand(Player actor, String name) {
             return spawnPlayerNpc(api, messages, visuals, manager, configSupplier, actor, name);
         }
 
-        @Sub(value = "npc remove <id>", hidden = true)
+        @Sub(value = "island npc remove <id>", hidden = true)
         @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcRemoveCommand(Player actor, String id) {
             return removePlayerNpc(api, messages, visuals, manager, actor, id);
         }
 
-        @Sub(value = "npc clear", hidden = true)
+        @Sub(value = "island npc clear", hidden = true)
         @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcClearCommand(Player actor) {
             return clearPlayerNpcs(api, messages, visuals, manager, actor);

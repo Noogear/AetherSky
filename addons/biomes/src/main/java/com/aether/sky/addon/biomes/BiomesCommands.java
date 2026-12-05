@@ -75,25 +75,25 @@ final class BiomesCommands {
             MessageBundle messages,
             BiomeService service
     ) {
-        @Sub(value = "biome", usage = "biome [gui|info|island|chunk|range|<biome>]", category = "island", desc = "as_biomes:biomes.cmd-desc")
+        @Sub(value = "island biome", usage = "island biome [gui|info|island|chunk|range|<biome>]", category = "island", desc = "as_biomes:biomes.cmd-desc")
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
-        @Sub(value = "biome gui", hidden = true)
+        @Sub(value = "island biome gui", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeGuiCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
-        @Sub(value = "biome info", hidden = true)
+        @Sub(value = "island biome info", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeInfoCommand(Player actor, GameModeAddon gm) {
             return showBiomeInfo(api, messages, service, gm, actor);
         }
 
-        @Sub(value = "biome island <biome>", hidden = true)
+        @Sub(value = "island biome island <biome>", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeIslandCommand(
                 Player actor,
@@ -103,7 +103,7 @@ final class BiomesCommands {
             return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.ISLAND, 0);
         }
 
-        @Sub(value = "biome chunk <biome>", hidden = true)
+        @Sub(value = "island biome chunk <biome>", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeChunkCommand(
                 Player actor,
@@ -113,7 +113,7 @@ final class BiomesCommands {
             return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.CHUNK, 0);
         }
 
-        @Sub(value = "biome range <radius> <biome>", hidden = true)
+        @Sub(value = "island biome range <radius> <biome>", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeRangeCommand(
                 Player actor,
@@ -124,7 +124,7 @@ final class BiomesCommands {
             return runPlayerChange(api, messages, service, gm, actor, biome, BiomeScope.RANGE, radius);
         }
 
-        @Sub(value = "biome <biome>", hidden = true)
+        @Sub(value = "island biome <biome>", hidden = true)
         @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeWithBiome(
                 Player actor,

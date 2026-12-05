@@ -217,7 +217,7 @@ public final class TeamChatService implements Listener {
         if (!sender.hasPermission(SkyPermissions.PLAYER_CHAT)) {
             event.setCancelled(true);
             toggledPlayers.remove(sender.getUniqueId());
-            messages.sendArgs(sender, "error.no-permission", "permission", SkyPermissions.PLAYER_CHAT);
+            messages.sendArgs(sender, "error.server-no-permission", "permission", SkyPermissions.PLAYER_CHAT);
             return;
         }
         java.util.Optional<Island> target = contextResolver != null

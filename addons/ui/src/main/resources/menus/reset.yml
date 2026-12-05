@@ -9,7 +9,6 @@ title: '<lang:ui.reset-title>'
 title-update: 0
 options:
   min-click-delay: 100
-  shared-pane: false
 events:
   open:
   - 'sound: minecraft:block.chest.open'
@@ -92,4 +91,4 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'open: main'
+      - 'back'

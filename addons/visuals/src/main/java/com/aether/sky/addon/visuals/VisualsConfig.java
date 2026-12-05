@@ -64,7 +64,7 @@ public record VisualsConfig(
         @Comment({"Fallback PacketEvents EntityType spawned when an NPC has no player skin (e.g. VILLAGER, WANDERING_TRADER, ALLAY)."})
         @Default("VILLAGER") String npcDefaultEntityType,
 
-        @Comment({"Default skin strategy for player /is npc spawn without explicit skin: OWNER or NONE."})
+        @Comment({"Default skin strategy for player /is island npc spawn without explicit skin: OWNER or NONE."})
         @Default("OWNER") String npcDefaultSkinMode,
 
         @Comment({"Hologram billboard mode: FIXED, VERTICAL, HORIZONTAL, or CENTER."})

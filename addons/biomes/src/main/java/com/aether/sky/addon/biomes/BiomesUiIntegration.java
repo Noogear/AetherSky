@@ -49,15 +49,6 @@ final class BiomesUiIntegration {
         }
         UiMountService ui = uiOpt.get();
 
-        ctx.onCleanup(ui.mountMenus(
-                ctx.description().id(),
-                ctx.dataFolder().resolve("menus"),
-                ctx.configManager(),
-                ctx.resources(),
-                List.of("menus/biomes.yml"),
-                messages
-        ));
-
         ctx.api().services().find(MenuExtensionRegistry.class).ifPresent(ext ->
                 ctx.onCleanup(ext.registerButton("main", PanelButton.of(
                         "as_biomes:main",
@@ -205,6 +196,14 @@ final class BiomesUiIntegration {
         }));
 
         ctx.onCleanup(ui.registerAction("biomes:back-main", UiActionContext::reopenMainPanel));
+        ctx.onCleanup(ui.mountMenus(
+                ctx.description().id(),
+                ctx.dataFolder().resolve("menus"),
+                ctx.configManager(),
+                ctx.resources(),
+                List.of("menus/biomes.yml"),
+                messages
+        ));
         return true;
     }
 

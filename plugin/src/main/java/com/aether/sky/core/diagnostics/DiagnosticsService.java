@@ -118,6 +118,12 @@ public final class DiagnosticsService {
                 .append(", Vault proxy: ").append(core.economy().isProxyActive())
                 .append(", fail-closed: ").append(core.economy().isFailClosed()).append('\n');
 
+        if (org.bukkit.Bukkit.getServer() != null) {
+            var services = org.bukkit.Bukkit.getServicesManager();
+            var economySpi = services == null ? null : services.load(com.aether.economy.AetherEconomySPI.class);
+            if (economySpi != null) sb.append(economySpi.routingSummary());
+        }
+
         var phNamespaces = core.placeholders().namespaces();
         sb.append("\n[Extension Registries]\n");
         sb.append(" - Placeholder namespaces (").append(phNamespaces.size()).append("): ").append(phNamespaces).append('\n');

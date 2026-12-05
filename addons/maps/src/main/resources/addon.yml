@@ -2,6 +2,8 @@ id: as_maps
 name: AS-Maps
 version: "${version}"
 api-version: "1.0"
+spi-version: 2
+core-min-version: "1.0.0-SNAPSHOT"
 main: com.aether.sky.addon.maps.MapsAddon
 authors:
   - AetherSky
