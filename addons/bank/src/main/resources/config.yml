@@ -69,6 +69,7 @@ vault-proxy:
       - DisplayShops
       - AetherChests
       - AetherMinions
+    # 只过滤通过 Vault API 调用的插件。EssentialsX 的 /eco、/pay、/balance 直接访问后端个人账户。
     blacklist-plugins:
       - Essentials
       - CMI
@@ -113,6 +114,8 @@ vault-proxy:
   # ==================== 2. 支出通道（拦截 withdrawPlayer / has / getBalance）====================
   expense:
     enabled: true
+    # 拒绝将个人账户扣成负数，包含经代理但未路由到金库的支出。
+    prevent-personal-overdraft: true
     # 支出拥有完全独立的黑白名单，互不干扰！
     filter-mode: WHITELIST
     whitelist-plugins:
@@ -125,8 +128,9 @@ vault-proxy:
       - ExcellentShop
       - DisplayShops
       # - AetherMinions  # Opt in to bank-funded purchases, upgrades, food and particles.
+    # 只过滤通过 Vault API 调用的插件。EssentialsX 的 /eco、/pay、/balance 直接访问后端个人账户。
     blacklist-plugins:
-      - Essentials                    # 防止 /pay 个人转账误扣金库
+      - Essentials
       - CMI
       - AuctionHouse                  # 防止全球拍卖行误扣金库
       - PlayerAuctions

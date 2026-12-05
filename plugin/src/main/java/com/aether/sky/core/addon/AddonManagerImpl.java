@@ -2,8 +2,11 @@ package com.aether.sky.core.addon;
 
 import com.aether.config.annotation.Default;
 import com.aether.config.core.ConfigManager;
-import com.aether.config.core.ResourceProvider;
+import com.aether.config.bind.NamingStrategy;
+import com.aether.config.bind.UnknownKeyPolicy;
+import com.aether.config.paper.PaperDiagnostics;
 import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.interpolate.InterpolationMode;
 import com.aether.config.view.ConfigSection;
 import com.aether.extension.AddonManifest;
 import com.aether.extension.DagAddonClassLoader;
@@ -40,11 +43,11 @@ import java.util.stream.Stream;
  */
 public final class AddonManagerImpl implements AddonManager {
 
-    public record AddonYml(
+    private record AddonYml(
             String id,
             @Default("") String name,
             @Default("1.0.0") String version,
-            @Default("1.0") String apiVersion,
+            String apiVersion,
             String main,
             List<String> depend,
             List<String> softDepend,
@@ -66,6 +69,7 @@ public final class AddonManagerImpl implements AddonManager {
     private final Plugin hostPlugin;
     private final Path addonsDir;
     private final ConfigManager baseConfigManager;
+    private final ConfigManager manifestConfigManager;
     private final AetherSkyProvider api;
     private final ComponentLogger logger;
     private final java.util.function.BooleanSupplier logConfigDiagnostics;
@@ -94,6 +98,12 @@ public final class AddonManagerImpl implements AddonManager {
         this.hostPlugin = hostPlugin;
         this.addonsDir = addonsDir;
         this.baseConfigManager = baseConfigManager;
+        this.manifestConfigManager = baseConfigManager.fork()
+                .naming(NamingStrategy.KEBAB_CASE)
+                .unknownKeys(UnknownKeyPolicy.ERROR)
+                .interpolation(InterpolationMode.DISABLED)
+                .strictMode(true)
+                .build();
         this.api = api;
         this.logger = logger;
         this.logConfigDiagnostics = logConfigDiagnostics;
@@ -170,7 +180,7 @@ public final class AddonManagerImpl implements AddonManager {
                     desc,
                     dataDir,
                     baseConfigManager.fork().build(),
-                    ResourceProvider.fromClassLoader(loader),
+                    loader::openLocalResource,
                     api,
                     ComponentLogger.logger("AetherSky/" + desc.name()),
                     logConfigDiagnostics
@@ -321,7 +331,7 @@ public final class AddonManagerImpl implements AddonManager {
                 description,
                 dataDir,
                 baseConfigManager.fork().build(),
-                ResourceProvider.fromClassLoader(ownerPlugin.getClass().getClassLoader()),
+                PaperDiagnostics.resourceProvider(ownerPlugin),
                 api,
                 ownerPlugin.getComponentLogger(),
                 logConfigDiagnostics
@@ -434,7 +444,7 @@ public final class AddonManagerImpl implements AddonManager {
         return Collections.unmodifiableCollection(gameModes.values());
     }
 
-    private @Nullable AddonDescription readDescription(Path jarPath) {
+    @Nullable AddonDescription readDescription(Path jarPath) {
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             JarEntry entry = jar.getJarEntry("addon.yml");
             if (entry == null) {
@@ -443,10 +453,22 @@ public final class AddonManagerImpl implements AddonManager {
             }
             try (InputStreamReader reader = new InputStreamReader(jar.getInputStream(entry), StandardCharsets.UTF_8)) {
                 ConfigDiagnostics diag = new ConfigDiagnostics();
-                ConfigSection section = baseConfigManager.parseSection(jarPath.getFileName().toString() + "!/addon.yml", reader, diag);
-                AddonYml yml = baseConfigManager.binder().bind(AddonYml.class, section, null, null);
-                if (diag.hasErrors() || yml.id() == null || yml.id().isBlank() || yml.main() == null || yml.main().isBlank()) {
+                ConfigSection section = manifestConfigManager.parseSection(jarPath.getFileName().toString() + "!/addon.yml", reader, diag);
+                AddonYml yml = manifestConfigManager.binder().bind(AddonYml.class, section, null, null);
+                if (diag.hasErrors()) {
                     logger.error("Invalid addon.yml in {}: {}", jarPath.getFileName(), diag.formatAll());
+                    return null;
+                }
+                if (yml.id() == null || !yml.id().matches("[a-z0-9_-]+")
+                        || yml.main() == null || yml.main().isBlank()
+                        || yml.apiVersion() == null || !yml.apiVersion().matches("[0-9]{1,9}\\.[0-9]{1,9}")) {
+                    logger.error("Invalid addon.yml in {}: expected id, main and api-version", jarPath.getFileName());
+                    return null;
+                }
+                var manifest = new AddonManifest(yml.id(), yml.name(), yml.version(), yml.apiVersion(), yml.main(),
+                        yml.depend(), yml.softDepend(), yml.authors());
+                if (!manifest.isApiCompatible(HOST_API_VERSION)) {
+                    logger.error("Addon {} requires API {}, available {}", yml.id(), yml.apiVersion(), HOST_API_VERSION);
                     return null;
                 }
                 if (diag.hasWarnings() && logConfigDiagnostics.getAsBoolean()) {

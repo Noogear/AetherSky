@@ -1,5 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -277,8 +278,7 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
             return CompletableFuture.completedFuture(PreviewResult.DISABLED);
         }
         if (bundle.requirePermission()
-                && !player.hasPermission("aethersky.admin.bypass")
-                && !player.hasPermission("aethersky.admin")
+                && !player.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
                 && !player.hasPermission(bundle.effectivePermission(gameMode.gameModeId()))) {
             return CompletableFuture.completedFuture(PreviewResult.NO_PERMISSION);
         }

@@ -1,5 +1,7 @@
 package com.aether.sky.addon.bank;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
 import com.aether.config.paper.MessageBundle;
@@ -54,6 +56,7 @@ final class BankCommands {
 
     private final class PlayerCommands {
         @Sub(value = "bank", category = "bank", desc = "as_bank:bank.cmd-open")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int open(Player player, GameModeAddon mode) {
             Island island = ownIsland(player, mode);
             if (island == null || !allowed(player, island, BankFlags.ACCESS)) return 0;
@@ -62,18 +65,21 @@ final class BankCommands {
         }
 
         @Sub(value = "bank deposit <amount>", category = "bank", desc = "as_bank:bank.cmd-deposit")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int deposit(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, true);
         }
 
         @Sub(value = "bank withdraw <amount>", category = "bank", desc = "as_bank:bank.cmd-withdraw")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int withdraw(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, false);
         }
 
         @Sub(value = "bank log [page]", category = "bank", desc = "as_bank:bank.cmd-log")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int ledger(Player player, GameModeAddon mode, @Nullable Integer page) {
             Island island = ownIsland(player, mode);
             if (island == null || !allowed(player, island, BankFlags.LOG)) return 0;
@@ -94,6 +100,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank top", category = "bank", desc = "as_bank:bank.cmd-top")
+        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int top(Player player) {
             var top = bank.topBalancesSnapshot();
             if (top.isEmpty()) send(player, "bank.empty");
@@ -103,6 +110,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank mode <mode>", category = "bank", desc = "as_bank:bank.cmd-mode")
+        @Perm(value = SkyPermissions.PLAYER_BANK_ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int mode(Player player, String mode) {
             try {
                 String name = TargetIslandResolver.Mode.valueOf(mode.toUpperCase(Locale.ROOT)).name();
@@ -116,6 +124,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank primary <island>", category = "bank", desc = "as_bank:bank.cmd-primary")
+        @Perm(value = SkyPermissions.PLAYER_BANK_ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int primary(Player player, String island) {
             UUID id = player.getUniqueId();
             var options = ctx.api().spatial().getIslandsByMember(id).stream()
@@ -130,9 +139,9 @@ final class BankCommands {
         }
     }
 
-    @Perm("aethersky.admin")
     private final class AdminCommands {
         @Sub(value = "bank info <target>", category = "bank", desc = "as_bank:bank.cmd-info")
+        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
         public int info(CommandSender sender, String target) {
             Island island = adminIsland(target);
             if (island == null) {
@@ -144,21 +153,26 @@ final class BankCommands {
         }
 
         @Sub(value = "bank give <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-give")
+        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
         public int give(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "give"); }
 
         @Sub(value = "bank take <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-take")
+        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
         public int take(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "take"); }
 
         @Sub(value = "bank set <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-set")
+        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
         public int set(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "set"); }
 
         @Sub(value = "bank proxy-status", category = "bank", desc = "as_bank:bank.cmd-proxy-status")
+        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
         public int proxyStatus(CommandSender sender) {
             sender.sendMessage(Component.text(proxy.status()));
             return 1;
         }
 
         @Sub(value = "bank pending list", category = "bank", desc = "as_bank:bank.cmd-pending-list")
+        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
         public int pendingList(CommandSender sender) {
             runPendingCommand(sender, () -> {
                 var rows = bank.findStalePending(config.get().stalePendingMillis());
@@ -172,6 +186,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank pending clear <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-clear")
+        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
         public int pendingClear(CommandSender sender, String tx) {
             UUID key;
             try {
@@ -189,6 +204,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank debug-caller <mode>", category = "bank", desc = "as_bank:bank.cmd-debug-caller")
+        @Perm(SkyPermissions.ADMIN_SYSTEM_DIAGNOSTICS)
         public int debug(CommandSender sender, String mode) {
             if (!"on".equalsIgnoreCase(mode) && !"off".equalsIgnoreCase(mode)) return 0;
             proxy.debug("on".equalsIgnoreCase(mode));
@@ -212,6 +228,12 @@ final class BankCommands {
         });
     }
 
+    private void sendError(CommandSender sender, @Nullable String code) {
+        var locale = sender instanceof Player player ? messages.resolveLocale(player) : messages.defaultLocale();
+        String key = "bank.error." + code;
+        messages.send(sender, locale, code != null && messages.hasKey(locale, key) ? key : "bank.failed");
+    }
+
     private int adjust(CommandSender sender, String target, String value, String operation) {
         var island = adminIsland(target);
         if (island == null) {
@@ -232,7 +254,7 @@ final class BankCommands {
             default -> bank.depositExact(island.id(), actor, amount, Long.MAX_VALUE, TxSource.ADMIN_ADJUST, "AetherSky");
         };
         if (!result.success()) {
-            send(sender, "bank.failed", "detail", result.errorCode());
+            sendError(sender, result.errorCode());
             return 0;
         }
         showBalance(sender, island);
@@ -243,37 +265,84 @@ final class BankCommands {
         if (!allowed(player, island, deposit ? BankFlags.DEPOSIT : BankFlags.WITHDRAW)) return 0;
         UUID actor = player.getUniqueId();
         var economy = ctx.api().economy();
-        long amount;
-        try {
-            amount = value.equalsIgnoreCase("all")
-                    ? deposit ? Math.min(economy.balanceScaled(actor), Math.max(0, bank.capacityScaled(island) - bank.cachedBalanceScaled(island.id())))
-                              : bank.cachedBalanceScaled(island.id())
-                    : parse(value);
-            if (amount < config.get().minimum()) throw new IllegalArgumentException();
-        } catch (IllegalArgumentException | ArithmeticException ex) {
-            send(player, "bank.invalid-amount");
+        boolean all = value.equalsIgnoreCase("all");
+        long amount = 0;
+        if (!all) {
+            try {
+                amount = parse(value);
+            } catch (IllegalArgumentException | ArithmeticException ex) {
+                send(player, "bank.invalid-amount");
+                return 0;
+            }
+        }
+        long minimum = config.get().minimum();
+        long balance = bank.cachedBalanceScaled(island.id());
+        long capacity = deposit ? bank.capacityScaled(island) : 0;
+        long remaining = deposit ? Math.max(0, capacity - balance) : 0;
+        if (all) {
+            if (deposit && remaining == 0) {
+                send(player, "bank.full");
+                return 0;
+            }
+            long available = deposit ? economy.balanceScaled(actor) : balance;
+            if (available <= 0) {
+                send(player, deposit ? "bank.wallet-empty" : "bank.bank-empty");
+                return 0;
+            }
+            if (deposit && remaining < minimum) {
+                send(player, "bank.full-below-minimum", "min", format(minimum));
+                return 0;
+            }
+            amount = deposit ? Math.min(available, remaining) : available;
+        }
+        if (amount < minimum) {
+            send(player, "bank.below-minimum", "min", format(minimum));
             return 0;
         }
-        var result = deposit ? bank.depositSplit(island.id(), actor, amount, bank.capacityScaled(island), TxSource.MANUAL_DEPOSIT,
-                "AetherSky", candidate -> candidate.overflowScaled() == 0 && economy.withdrawScaled(actor, amount))
-                : bank.withdrawSplit(island.id(), actor, amount, TxSource.MANUAL_WITHDRAW,
-                "AetherSky", candidate -> economy.depositScaled(actor, amount));
+        if (deposit) {
+            if (remaining == 0) {
+                send(player, "bank.full");
+                return 0;
+            }
+            if (amount > remaining) {
+                send(player, "bank.exceeds-capacity", "remaining", format(remaining));
+                return 0;
+            }
+            if (!economy.hasScaled(actor, amount)) {
+                send(player, "bank.insufficient-wallet", "amount", format(amount));
+                return 0;
+            }
+        } else if (amount > balance) {
+            send(player, "bank.insufficient-bank", "balance", format(balance));
+            return 0;
+        }
+        long transfer = amount;
+        var result = deposit ? bank.depositSplit(island.id(), actor, transfer, capacity, TxSource.MANUAL_DEPOSIT,
+                "AetherSky", candidate -> candidate.overflowScaled() == 0 && economy.withdrawScaled(actor, transfer))
+                : bank.withdrawSplit(island.id(), actor, transfer, TxSource.MANUAL_WITHDRAW,
+                "AetherSky", candidate -> economy.depositScaled(actor, transfer));
         if (!result.success()) {
-            send(player, "bank.failed", "detail", result.errorCode());
+            sendError(player, result.errorCode());
             return 0;
         }
         showBalance(player, island);
         return 1;
     }
 
+    private static final java.util.regex.Pattern AMOUNT =
+            java.util.regex.Pattern.compile("(?:[0-9]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})");
+
     private static long parse(String amount) {
-        long value = new BigDecimal(amount).movePointRight(2).longValueExact();
-        if (value < 0) throw new IllegalArgumentException();
-        return value;
+        if (!AMOUNT.matcher(amount).matches()) throw new IllegalArgumentException();
+        return new BigDecimal(amount).movePointRight(2).longValueExact();
     }
 
     boolean allowed(Player player, @Nullable Island island, com.aether.sky.api.permission.IslandPermission flag) {
         if (player == null) return false;
+        if (!player.hasPermission(SkyPermissions.PLAYER_BANK_USE)) {
+            messages.sendArgs(player, "error.no-permission", "permission", SkyPermissions.PLAYER_BANK_USE);
+            return false;
+        }
         if (bank.isAvailable() && island != null
                 && ctx.api().spatial().getIslandById(island.id()).isPresent()
                 && island.permissions().hasPermission(player.getUniqueId(), flag)

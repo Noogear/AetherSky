@@ -13,10 +13,9 @@ import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
 public final class SmartEconomyRouter {
-    record Withdrawal(BankTxResult result, @Nullable BooleanSupplier refund) {}
+    record Withdrawal(BankTxResult result, long bankPart, long personalPart) {}
 
     private final AetherSkyProvider api;
     private final IslandBankServiceImpl bank;
@@ -47,39 +46,47 @@ public final class SmartEconomyRouter {
                                 raw, player, name, world, true, amount - candidate.deltaScaled())));
     }
 
-    Withdrawal splitWithdrawal(Island island, UUID actor, long amount, CallerPolicyResolver.PaymentMode mode,
-                               String caller, Economy raw, OfflinePlayer player, String name, String world,
-                               boolean refundable) {
-        long bankBalance;
-        try {
-            bankBalance = bank.transactionBalanceScaled(island.id());
-        } catch (IllegalStateException ex) {
-            api.plugin().getLogger().log(java.util.logging.Level.WARNING, "Could not read bank balance", ex);
-            return new Withdrawal(new BankTxResult(false, 0, 0, 0, "storage-error"), null);
+    Withdrawal splitWithdrawal(Island island, UUID actor, long amount, CallerPolicyResolver.Rule rule,
+                               String caller, Economy raw, OfflinePlayer player, String name, String world) {
+        boolean preventOverdraft = rule.preventOverdraft();
+        long maximumBank = amount;
+        if (rule.payment() == CallerPolicyResolver.PaymentMode.PERSONAL_FIRST_THEN_BANK) {
+            long available = Math.min(amount, scaledBalance(raw, player, name, world));
+            if (walletHas(raw, player, name, world, MoneyMath.fromScaled(available), preventOverdraft)) {
+                maximumBank -= available;
+            }
         }
-        long bankPart = mode == CallerPolicyResolver.PaymentMode.PERSONAL_FIRST_THEN_BANK
-                ? amount - Math.min(amount, scaledBalance(raw, player, name, world))
-                : Math.min(amount, bankBalance);
-        if (bankPart > bankBalance) return new Withdrawal(new BankTxResult(false, 0, bankBalance, 0, "insufficient-funds"), null);
-        long personal = amount - bankPart;
-        BankTxResult debit;
-        if (bankPart > 0) {
-            debit = personal == 0 ? bank.withdrawAtomic(island.id(), actor, bankPart, TxSource.VAULT_PROXY_EXPENSE, caller, "")
-                    : bank.withdrawSplit(island.id(), actor, bankPart, TxSource.VAULT_PROXY_EXPENSE, caller,
-                            candidate -> walletTransaction(raw, player, name, world, false, personal));
-        } else {
-            boolean paid = personal == 0 || walletTransaction(raw, player, name, world, false, personal);
-            debit = new BankTxResult(paid, 0, bankBalance, 0, paid ? null : "wallet-withdrawal-failed");
+        if (maximumBank == 0) {
+            boolean paid = walletTransaction(raw, player, name, world, false, amount);
+            return new Withdrawal(new BankTxResult(paid, 0, bank.cachedBalanceScaled(island.id()), 0,
+                    paid ? null : "wallet-withdrawal-failed"), 0, paid ? amount : 0);
         }
-        return new Withdrawal(debit, debit.success() && refundable
-                ? () -> refund(island, actor, bankPart, caller, raw, player, name, world, personal) : null);
+        var debit = bank.withdrawUpToSplit(island.id(), actor, maximumBank, TxSource.VAULT_PROXY_EXPENSE, caller,
+                candidate -> {
+                    long personal = amount + candidate.deltaScaled();
+                    return personal == 0
+                            || walletHas(raw, player, name, world, MoneyMath.fromScaled(personal), preventOverdraft)
+                            && walletTransaction(raw, player, name, world, false, personal);
+                });
+        return new Withdrawal(debit, -debit.deltaScaled(), debit.success() ? amount + debit.deltaScaled() : 0);
     }
 
-    boolean refund(Island island, UUID actor, long bankPart, String caller, Economy raw, OfflinePlayer player,
-                   String name, String world, long personal) {
-        boolean bankRefund = bankPart == 0 || bank.depositExact(island.id(), actor, bankPart, Long.MAX_VALUE, TxSource.REFUND, caller).success();
-        boolean walletRefund = personal == 0 || walletTransaction(raw, player, name, world, true, personal);
-        return bankRefund && walletRefund;
+    boolean refundBank(Island island, UUID actor, long bankPart, String caller) {
+        return bankPart == 0 || bank.depositExact(island.id(), actor, bankPart, Long.MAX_VALUE, TxSource.REFUND, caller).success();
+    }
+
+    static boolean walletHas(Economy raw, OfflinePlayer player, String name, String world, double amount,
+                             boolean preventOverdraft) {
+        if (amount == 0) return true;
+        try {
+            if (preventOverdraft) {
+                double balance = rawBalance(raw, player, name, world);
+                if (!Double.isFinite(balance) || balance < amount) return false;
+            }
+            return rawHas(raw, player, name, world, amount);
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     private boolean walletTransaction(Economy raw, OfflinePlayer player, String name, String world, boolean deposit, long amount) {
@@ -99,7 +106,7 @@ public final class SmartEconomyRouter {
 
     static long scaledBalance(Economy raw, OfflinePlayer player, String name, String world) {
         double value = rawBalance(raw, player, name, world);
-        return Double.isNaN(value) || value < 0 ? 0 : MoneyMath.toScaled(value);
+        return !Double.isFinite(value) || value < 0 ? 0 : MoneyMath.toScaled(value);
     }
 
     static boolean rawHas(Economy raw, OfflinePlayer player, String name, String world, double amount) {

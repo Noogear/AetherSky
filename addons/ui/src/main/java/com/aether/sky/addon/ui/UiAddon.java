@@ -1,5 +1,7 @@
 package com.aether.sky.addon.ui;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.PlayerOnly;
@@ -100,6 +102,7 @@ public final class UiAddon extends AetherAddon {
 
     public final class PlayerUiCommand {
         @Sub(value = "ui", desc = "as_ui:ui.cmd-desc", category = "preferences")
+        @Perm(value = SkyPermissions.PLAYER_UI, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         @PlayerOnly
         public void setMode(Player player, UiPreference mode) {
             handlePlayerUiMode(player, mode);
@@ -108,7 +111,7 @@ public final class UiAddon extends AetherAddon {
 
     public final class AdminUiCommand {
         @Sub(value = "ui", desc = "as_ui:ui.admin-cmd-desc", category = "ui")
-        @Perm("aethersky.admin.player")
+        @Perm(SkyPermissions.ADMIN_PLAYER)
         public void setAdminMode(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,

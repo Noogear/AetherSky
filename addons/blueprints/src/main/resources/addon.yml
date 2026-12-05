@@ -1,9 +1,9 @@
 id: as_blueprints
 name: AS-Blueprints
 version: "${version}"
-apiVersion: "1.0"
+api-version: "1.0"
 main: com.aether.sky.addon.blueprints.BlueprintsAddon
-softDepend:
+soft-depend:
   - as_ui
   - as_visuals
 authors:

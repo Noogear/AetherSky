@@ -1,7 +1,10 @@
 package com.aether.sky.addon.bank.proxy;
 
 import com.aether.sky.addon.bank.BankConfig;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Locale;
@@ -21,9 +24,9 @@ public final class CallerPolicyResolver {
     }
 
     public record Rule(Scope scope, PaymentMode payment, double share, boolean respectMode,
-                       boolean requireSpend, boolean rejectOverflow) {}
+                       boolean requireSpend, boolean rejectOverflow, boolean preventOverdraft) {}
 
-    public record Match(String caller, Rule rule) {}
+    public record Match(String key, String displayName, @Nullable Rule rule) {}
     private record Policies(long version, Policy income, Policy expense) {}
     private record Compiled(long version, Match income, Match expense) {}
 
@@ -37,16 +40,20 @@ public final class CallerPolicyResolver {
     };
 
     private static final class CallerSlot {
-        final String owner;
+        final String key;
+        final String displayName;
         volatile Compiled cached;
 
-        CallerSlot(String owner) { this.owner = owner; }
+        CallerSlot(String displayName) {
+            this.key = normalize(displayName);
+            this.displayName = displayName;
+        }
 
         Match match(Policies policies, boolean income) {
             Compiled value = cached;
             if (value == null || value.version() != policies.version()) {
-                value = new Compiled(policies.version(), new Match(owner, policies.income().match(owner)),
-                        new Match(owner, policies.expense().match(owner)));
+                value = new Compiled(policies.version(), new Match(key, displayName, policies.income().match(key)),
+                        new Match(key, displayName, policies.expense().match(key)));
                 cached = value;
             }
             return income ? value.income() : value.expense();
@@ -67,8 +74,8 @@ public final class CallerPolicyResolver {
         try {
             JavaPlugin owner = JavaPlugin.getProvidingPlugin(type);
             if (owner == null) return "";
-            String plugin = normalize(owner.getName());
-            return IGNORED_PLUGINS.contains(plugin) ? "" : plugin;
+            String plugin = owner.getName();
+            return IGNORED_PLUGINS.contains(normalize(plugin)) ? "" : plugin;
         } catch (IllegalArgumentException | IllegalStateException ignored) {
             return "";
         }
@@ -91,7 +98,7 @@ public final class CallerPolicyResolver {
     public Match resolveCaller(boolean income) {
         var current = policies;
         return WALKER.walk(frames -> frames.skip(2).map(frame -> slots.get(frame.getDeclaringClass()))
-                .filter(slot -> !slot.owner.isEmpty()).findFirst().map(slot -> slot.match(current, income)).orElse(null));
+                .filter(slot -> !slot.key.isEmpty()).findFirst().map(slot -> slot.match(current, income)).orElse(null));
     }
 
     public Rule match(String caller, boolean income) {
@@ -99,7 +106,27 @@ public final class CallerPolicyResolver {
         return (income ? current.income() : current.expense()).match(normalize(caller));
     }
 
-    private static String normalize(String raw) { return raw.trim().toLowerCase(Locale.ROOT); }
+    private final Map<String, String> explicitNames = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public Match explicit(String caller, boolean income) {
+        String key = normalize(caller);
+        String display = explicitNames.get(key);
+        var manager = display == null && Bukkit.getServer() != null ? Bukkit.getPluginManager() : null;
+        if (manager != null) {
+            for (Plugin plugin : manager.getPlugins()) {
+                if (plugin.getName().equalsIgnoreCase(key)) {
+                    display = plugin.getName();
+                    explicitNames.putIfAbsent(key, display);
+                    break;
+                }
+            }
+        }
+        return new Match(key, display == null ? caller.trim() : display, match(key, income));
+    }
+
+    public static String normalize(@Nullable String raw) {
+        return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+    }
 
     private static Policy disabled() { return new Policy(false, false, Set.of(), null, Map.of()); }
 
@@ -114,7 +141,7 @@ public final class CallerPolicyResolver {
                 .stream().map(CallerPolicyResolver::normalize).collect(Collectors.toUnmodifiableSet());
         Rule defaults = new Rule(
                 income ? Scope.CURRENT_OR_OFFLINE_OWN : Scope.CURRENT_ISLAND_ONLY,
-                PaymentMode.BANK_FIRST_THEN_PERSONAL, 1, !income, !income, false);
+                PaymentMode.BANK_FIRST_THEN_PERSONAL, 1, !income, !income, false, true);
         Rule rules = rule(cfg, defaults);
         var overrides = cfg.getConfigurationSection("plugin-overrides");
         Map<String, Rule> compiled = new java.util.HashMap<>();
@@ -136,6 +163,7 @@ public final class CallerPolicyResolver {
                 share, cfg.getBoolean("respect-player-mode", fallback.respectMode()),
                 cfg.getBoolean("require-spend-permission", fallback.requireSpend()),
                 "REJECT_OVERFLOW".equalsIgnoreCase(cfg.getString("on-bank-full",
-                        fallback.rejectOverflow() ? "REJECT_OVERFLOW" : "OVERFLOW_TO_PERSONAL")));
+                        fallback.rejectOverflow() ? "REJECT_OVERFLOW" : "OVERFLOW_TO_PERSONAL")),
+                cfg.getBoolean("prevent-personal-overdraft", fallback.preventOverdraft()));
     }
 }

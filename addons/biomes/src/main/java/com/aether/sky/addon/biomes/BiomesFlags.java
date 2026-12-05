@@ -1,5 +1,6 @@
 package com.aether.sky.addon.biomes;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.permission.BuiltInFlagGroups;
 import com.aether.sky.api.permission.BuiltInPermissions;
@@ -14,14 +15,14 @@ import org.bukkit.World;
  */
 public final class BiomesFlags {
 
-    public static final String ADMIN_BYPASS = "aethersky.admin.bypass";
-    public static final String PERM_USE = "aethersky.island.biome";
-    public static final String PERM_SCOPE_ISLAND = "aethersky.biomes.scope.island";
-    public static final String PERM_SCOPE_CHUNK = "aethersky.biomes.scope.chunk";
-    public static final String PERM_SCOPE_RANGE = "aethersky.biomes.scope.range";
-    public static final String PERM_BYPASS_COST = "aethersky.biomes.bypass.cost";
-    public static final String PERM_BYPASS_COOLDOWN = "aethersky.biomes.bypass.cooldown";
-    public static final String PERM_ADMIN = "aethersky.admin.biome";
+    public static final String ADMIN_BYPASS = SkyPermissions.BYPASS_PROTECTION;
+    public static final String PERM_USE = SkyPermissions.PERK_BIOME;
+    public static final String PERM_SCOPE_ISLAND = SkyPermissions.PERK_BIOME_SCOPE_ISLAND;
+    public static final String PERM_SCOPE_CHUNK = SkyPermissions.PERK_BIOME_SCOPE_CHUNK;
+    public static final String PERM_SCOPE_RANGE = SkyPermissions.PERK_BIOME_SCOPE_RANGE;
+    public static final String PERM_BYPASS_COST = SkyPermissions.BYPASS_COST;
+    public static final String PERM_BYPASS_COOLDOWN = SkyPermissions.BYPASS_COOLDOWN;
+    public static final String PERM_ADMIN = SkyPermissions.ADMIN_BIOME;
 
     public static final NamespacedKey AUDIT_BIOME_CHANGE = new NamespacedKey("as_biomes", "change");
 

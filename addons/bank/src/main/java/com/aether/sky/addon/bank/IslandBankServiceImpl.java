@@ -41,7 +41,11 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     }
 
     private record SqlChange(BankTxResult result, State state) {}
-    private record Settlement(java.util.function.Predicate<BankTxResult> apply) {}
+    private record Settlement(java.util.function.Predicate<BankTxResult> apply, boolean withdrawUpTo) {
+        private Settlement(java.util.function.Predicate<BankTxResult> apply) {
+            this(apply, false);
+        }
+    }
     private record LedgerKey(UUID actor, TxSource source, String plugin, long window) {}
 
     private record Journal(Entry entry, Journal before) {}
@@ -172,6 +176,13 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         return change(id, actor, -amount, Long.MAX_VALUE, source, plugin, "", new Settlement(accept), false, false);
     }
 
+    public BankTxResult withdrawUpToSplit(UUID id, UUID actor, long maximum, TxSource source, String plugin,
+                                          java.util.function.Predicate<BankTxResult> accept) {
+        if (maximum < 0) throw new IllegalArgumentException("Negative withdrawal");
+        return change(id, actor, -maximum, Long.MAX_VALUE, source, plugin, "",
+                new Settlement(accept, true), false, false);
+    }
+
     private BankTxResult change(UUID id, UUID actor, long delta, long cap, TxSource source, String plugin, String note) {
         return change(id, actor, delta, cap, source, plugin, note, null, false, false);
     }
@@ -219,14 +230,14 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 }
                 continue;
             }
-            BankTxResult result = apply(before.balance(), absolute ? delta - before.balance() : delta, cap);
+            BankTxResult result = apply(before.balance(), calculateDelta(before, delta, absolute, settlement), cap);
             if (!result.success()) return result;
             if (exact && result.overflowScaled() != 0) return rejectedDeposit(before, result);
             if (settlement != null) {
                 State reserved = new State(before.balance(), before.deposited(), before.withdrawn(), before.journal(), false, true);
                 if (!account.compareAndSet(before, reserved)) continue;
                 try {
-                    if (!settlement.apply().test(result)) return rejectedDeposit(before, result);
+                    if (!settlement.apply().test(result)) return rejectedSettlement(before, result, settlement);
                     if (result.deltaScaled() != 0) {
                         Entry entry = entry(actor, source, plugin, note, result, true);
                         account.set(changed(before, result, append(before.journal(), entry)));
@@ -251,6 +262,17 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     private static Journal append(Journal journal, Entry entry) {
         return journal != null && journal.entry().mergesWith(entry)
                 ? new Journal(journal.entry().merge(entry), journal.before()) : new Journal(entry, journal);
+    }
+
+    private static long calculateDelta(State state, long delta, boolean absolute, Settlement settlement) {
+        if (settlement != null && settlement.withdrawUpTo()) return Math.max(delta, -state.balance());
+        return absolute ? delta - state.balance() : delta;
+    }
+
+    private static BankTxResult rejectedSettlement(State state, BankTxResult result, Settlement settlement) {
+        return settlement.withdrawUpTo()
+                ? new BankTxResult(false, 0, state.balance(), 0, "wallet-withdrawal-failed")
+                : rejectedDeposit(state, result);
     }
 
     private static BankTxResult rejectedDeposit(State state, BankTxResult result) {
@@ -296,7 +318,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         synchronized (account) {
             if (!open) return new BankTxResult(false, 0, account.get().balance(), Math.max(delta, 0), "economy-unavailable");
             try {
-                prepared = prepareSql(id, actor, delta, cap, source, plugin, note, settlement != null, absolute, exact, key);
+                prepared = prepareSql(id, actor, delta, cap, source, plugin, note, settlement, absolute, exact, key);
                 account.set(prepared.state());
             } catch (SQLException ex) {
                 return sqlFailure(id, actor, key, delta, account.get().balance(), ex);
@@ -320,7 +342,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             return new BankTxResult(false, 0, account.get().balance(), 0, "settlement-unknown");
         }
         if (result.deltaScaled() == 0) {
-            return accepted ? result : rejectedDeposit(prepared.state(), result);
+            return accepted ? result : rejectedSettlement(prepared.state(), result, settlement);
         }
         synchronized (account) {
             try {
@@ -328,7 +350,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 account.set(settled);
                 api.syncBus().publishCustom(SYNC, id, null, null);
                 return accepted ? new BankTxResult(true, result.deltaScaled(), settled.balance(), result.overflowScaled(), null)
-                        : rejectedDeposit(settled, result);
+                        : rejectedSettlement(settled, result, settlement);
             } catch (SQLException ex) {
                 return sqlFailure(id, actor, key, result.deltaScaled(), account.get().balance(), ex);
             }
@@ -336,7 +358,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     }
 
     private SqlChange prepareSql(UUID id, UUID actor, long delta, long cap, TxSource source, String plugin,
-                                 String note, boolean split, boolean absolute, boolean exact, String key) throws SQLException {
+                                 String note, Settlement settlement, boolean absolute, boolean exact, String key) throws SQLException {
         SqlChange prepared = null;
         boolean committing = false;
         try (var c = db.getConnection()) {
@@ -344,12 +366,12 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             ensureAccount(c, id);
             State before = readAccount(c, id, true);
             long held = heldAmount(c, id);
-            var result = apply(before.balance(), absolute ? delta - before.balance() : delta, Math.max(0, cap - held));
+            var result = apply(before.balance(), calculateDelta(before, delta, absolute, settlement), Math.max(0, cap - held));
             if (!result.success() || result.deltaScaled() == 0 || exact && result.overflowScaled() != 0) {
                 c.rollback();
                 return new SqlChange(exact && result.overflowScaled() != 0 ? rejectedDeposit(before, result) : result, before);
             }
-            if (split) {
+            if (settlement != null) {
                 try (var ps = c.prepareStatement("INSERT INTO " + pendingTable
                         + " (tx_key, island_id, amount, delta, actor_id, created_at) VALUES (?,?,?,?,?,?)")) {
                     ps.setString(1, key);
@@ -363,14 +385,14 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             }
             // Incoming funds stay invisible until the wallet succeeds. Outgoing funds are debited now
             // and their former headroom is retained so a refund can always fit.
-            State after = split && result.deltaScaled() > 0 ? before
+            State after = settlement != null && result.deltaScaled() > 0 ? before
                     : writeSqlChange(c, id, actor, before, result, source, plugin, note, key);
             prepared = new SqlChange(result, after);
             committing = true;
             c.commit();
             return prepared;
         } catch (SQLException ex) {
-            if (committing && existsSqlKey(split ? pendingTable : ledgerTable, key)) return prepared;
+            if (committing && existsSqlKey(settlement != null ? pendingTable : ledgerTable, key)) return prepared;
             throw ex;
         }
     }

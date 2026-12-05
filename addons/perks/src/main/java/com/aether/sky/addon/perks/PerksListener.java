@@ -1,5 +1,6 @@
 package com.aether.sky.addon.perks;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.event.IslandEnterEvent;
@@ -50,9 +51,9 @@ public final class PerksListener implements Listener {
         if (island == null) {
             return false;
         }
-        return api.isBypassing(player)
-                || player.hasPermission(configSupplier.get().effectiveFlyBypassPermission())
-                || island.permissions().hasPermission(player.getUniqueId(), PerksFlags.ISLAND_FLY);
+        return player.hasPermission(configSupplier.get().effectiveFlyBypassPermission())
+                || player.hasPermission(SkyPermissions.PERK_FLY)
+                && island.permissions().hasPermission(player.getUniqueId(), PerksFlags.ISLAND_FLY);
     }
 
     public void onIslandTransition(Player player, @Nullable Island nextIsland) {

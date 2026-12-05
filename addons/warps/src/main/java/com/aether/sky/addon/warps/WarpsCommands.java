@@ -1,5 +1,7 @@
 package com.aether.sky.addon.warps;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -64,11 +66,13 @@ final class WarpsCommands {
             WarpService warps
     ) {
         @Sub(value = "warps", category = "teleport", desc = "as_warps:warps.cmd-list-desc")
+        @Perm(value = SkyPermissions.PLAYER_WARP_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int warpsCommand(Player actor, GameModeAddon gm) {
             return openOrListWarps(api, messages, warps, gm, actor);
         }
 
         @Sub(value = "warp [name] [player]", category = "teleport", desc = "as_warps:warps.cmd-warp-desc")
+        @Perm(value = SkyPermissions.PLAYER_WARP_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int warpCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -83,28 +87,31 @@ final class WarpsCommands {
         }
 
         @Sub(value = "setwarp <name>", usage = "setwarp <name> [public]", category = "teleport", desc = "as_warps:warps.cmd-setwarp-desc")
+        @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int setwarpCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, false);
         }
 
         @Sub(value = "setwarp <name> public", hidden = true)
+        @Perm(value = SkyPermissions.PERK_WARP_PUBLIC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int setwarpPublicCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, true);
         }
 
         @Sub(value = "delwarp <name>", category = "teleport", desc = "as_warps:warps.cmd-delwarp-desc")
+        @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int delwarpCommand(Player actor, GameModeAddon gm, String name) {
             return delWarp(api, messages, warps, gm, actor, name);
         }
     }
 
-    @Perm("aethersky.admin")
     private record AdminWarpsCommands(
             AetherSkyProvider api,
             MessageBundle messages,
             WarpService warps
     ) {
         @Sub(value = "delwarp <player> <warp>", category = "warps", desc = "as_warps:warps.admin-delwarp-desc")
+        @Perm(SkyPermissions.ADMIN_MODERATE)
         private int delwarpCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String warp) {
             return adminDelWarp(api, messages, warps, sender, player, warp);
         }
@@ -217,7 +224,7 @@ final class WarpsCommands {
             return 1;
         }
         Island isl = islOpt.get();
-        if (!hasManagePerm(p, isl)) {
+        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) || !hasManagePerm(p, isl)) {
             messages.send(p, "warps.no-permission");
             return 1;
         }
@@ -254,7 +261,7 @@ final class WarpsCommands {
             return 1;
         }
         Island isl = islOpt.get();
-        if (!hasManagePerm(p, isl)) {
+        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) || !hasManagePerm(p, isl)) {
             messages.send(p, "warps.no-permission");
             return 1;
         }

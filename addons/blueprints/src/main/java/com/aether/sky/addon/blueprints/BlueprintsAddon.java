@@ -1,5 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
@@ -144,7 +145,7 @@ public final class BlueprintsAddon extends AetherAddon {
             return null;
         }
         BlueprintBundle b = bundleOpt.get();
-        if (b.maxUses() > 0 && ac.player() != null && !ac.player().hasPermission("aethersky.admin.bypass")) {
+        if (b.maxUses() > 0 && ac.player() != null && !ac.player().hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)) {
             int used = ctx.api().players().meta(ac.player().getUniqueId())
                     .getOrDefault(BlueprintBridgeListener.usageMetaKey(gm.gameModeId(), b.id()), 0);
             boolean exhausted = used >= b.maxUses();

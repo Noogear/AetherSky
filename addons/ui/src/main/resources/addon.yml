@@ -1,7 +1,7 @@
 id: as_ui
 name: AS-UI
 version: "${version}"
-apiVersion: "1.0"
+api-version: "1.0"
 main: com.aether.sky.addon.ui.UiAddon
 authors:
   - AetherSky

@@ -16,10 +16,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -34,6 +34,12 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
 
     private record Backend(Economy raw, boolean active, boolean threadSafe) {}
     private record Destination(UUID actor, Island island, String caller, CallerPolicyResolver.Rule rule) {}
+    private record CallerCounter(String displayName, LongAdder count) {}
+
+    private static final Object[] WALLET_LOCKS = new Object[64];
+    static {
+        java.util.Arrays.setAll(WALLET_LOCKS, index -> new Object());
+    }
 
     private final AetherSkyProvider api;
     private final IslandBankServiceImpl bank;
@@ -42,7 +48,7 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
     private final SmartEconomyRouter router;
     private final GlobalWalletCalls calls;
     private final ThreadLocal<Boolean> activeWrite = new ThreadLocal<>();
-    private final ConcurrentHashMap<String, LongAdder> counts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CallerCounter> counts = new ConcurrentHashMap<>();
     private volatile Backend backend;
     private volatile Boolean debug;
 
@@ -68,12 +74,18 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
 
     @Override public String status() {
         Backend current = backend;
-        return (current != null && current.active() ? "active" : "inactive") + " " + counts.entrySet().stream()
-                .sorted(Comparator.<Map.Entry<String, LongAdder>>comparingLong(entry -> entry.getValue().sum()).reversed())
-                .limit(10).map(entry -> entry.getKey() + "=" + entry.getValue().sum()).toList();
+        if (current == null) return "inactive";
+        return (current.active() ? "active" : "inactive")
+                + " (backend=" + current.raw().getName() + ", threadSafe=" + current.threadSafe()
+                + ", preventOverdraft=" + config.get().proxy().preventPersonalOverdraft() + ") "
+                + counts.values().stream()
+                .sorted(Comparator.comparingLong((CallerCounter counter) -> counter.count().sum()).reversed()
+                        .thenComparing(CallerCounter::displayName))
+                .limit(10).map(counter -> counter.displayName() + "=" + counter.count().sum()).toList();
     }
 
     @Override public boolean isEnabled() { var b = backend; return b != null && b.raw().isEnabled(); }
+    // EssentialsX uses the backend name to identify its own Vault adapter and avoid recursive routing.
     @Override public String getName() { var b = backend; return b == null ? "AS-Bank" : b.raw().getName(); }
     @Override public int fractionalDigits() { var b = backend; return b == null ? 2 : b.raw().fractionalDigits(); }
     @Override public String format(double amount) { var b = backend; return b == null ? Double.toString(amount) : b.raw().format(amount); }
@@ -124,20 +136,19 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
     private boolean has(OfflinePlayer player, String name, String world, double amount) {
         Backend b = backend;
         if (b == null || !valid(amount)) return false;
+        if (amount == 0) return true;
         Destination to = destination(b, player, name, false, null, null);
-        if (to == null) return rawHas(b.raw(), player, name, world, amount);
-        long scaled = MoneyMath.toScaled(amount);
-        if (scaled == 0 && amount > 0) {
+        boolean preventOverdraft = to == null ? config.get().proxy().preventPersonalOverdraft() : to.rule().preventOverdraft();
+        if (to == null) return walletHas(b.raw(), player, name, world, amount, preventOverdraft);
+        long scaled = routedAmount(amount);
+        if (scaled == 0) {
             return config.get().proxy().subCentPolicy() != BankConfig.SubCentPolicy.REJECT
-                    && rawHas(b.raw(), player, name, world, amount);
+                    && walletHas(b.raw(), player, name, world, amount, preventOverdraft);
         }
         long balance = bank.cachedBalanceScaled(to.island().id());
         if (balance >= scaled) return true;
-        if (to.rule().payment() == BANK_ONLY) return false;
-        if (ServerThreadClassifier.classify(api.isFolia()) == ServerThreadClassifier.ThreadKind.ASYNC_WORKER) {
-            return rawHas(b.raw(), player, name, world, amount);
-        }
-        return rawHas(b.raw(), player, name, world, MoneyMath.fromScaled(scaled - balance));
+        return to.rule().payment() != BANK_ONLY
+                && walletHas(b.raw(), player, name, world, MoneyMath.fromScaled(scaled - balance), preventOverdraft);
     }
 
     private EconomyResponse deposit(OfflinePlayer player, String name, String world, double value, UUID anchor, String caller) {
@@ -146,7 +157,7 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         if (!valid(value)) return failure("invalid-amount");
         Destination to = destination(b, player, name, true, anchor, caller);
         if (to == null) return rawWrite(b, player, name, world, true, value, false);
-        long amount = depositAmount(value);
+        long amount = routedAmount(value);
         if (amount == 0 && value > 0) {
             return config.get().proxy().subCentPolicy() == BankConfig.SubCentPolicy.REJECT ? failure("below-currency-precision")
                     : rawWrite(b, player, name, world, true, value, true);
@@ -186,18 +197,18 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         if (!valid(value)) return failure("invalid-amount");
         Destination to = destination(b, player, name, false, null, null);
         if (to == null) return rawWrite(b, player, name, world, false, value, false);
-        long amount = MoneyMath.toScaled(value);
+        long amount = routedAmount(value);
         if (amount == 0 && value > 0) {
             return config.get().proxy().subCentPolicy() == BankConfig.SubCentPolicy.REJECT ? failure("below-currency-precision")
-                    : rawWrite(b, player, name, world, false, value, true);
+                    : rawWrite(b, player, name, world, false, value, true, to.rule().preventOverdraft(), true);
         }
         BankTxResult pure = pureWithdrawal(to, amount);
         if (pure != null) return response(pure, amount);
         if (marshal(b, true, false)) {
-            return calls.await(() -> backend == b ? response(splitWithdrawal(b, to, amount, player, name, world, false).result(), amount)
+            return calls.await(() -> backend == b ? response(splitWithdrawal(b, to, amount, player, name, world).result(), amount)
                     : UNAVAILABLE, UNAVAILABLE, config.get().proxy().syncMarshalTimeoutMs());
         }
-        return response(splitWithdrawal(b, to, amount, player, name, world, false).result(), amount);
+        return response(splitWithdrawal(b, to, amount, player, name, world).result(), amount);
     }
 
     private @Nullable BankTxResult pureWithdrawal(Destination to, long amount) {
@@ -207,13 +218,18 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
     }
 
     private SmartEconomyRouter.Withdrawal splitWithdrawal(Backend b, Destination to, long amount, OfflinePlayer player,
-                                                           String name, String world, boolean refundable) {
-        activeWrite.set(true);
-        try {
-            return router.splitWithdrawal(to.island(), to.actor(), amount, to.rule().payment(), to.caller(),
-                    b.raw(), player, name, world, refundable);
-        } finally {
-            activeWrite.remove();
+                                                           String name, String world) {
+        if (Boolean.TRUE.equals(activeWrite.get())) {
+            return new SmartEconomyRouter.Withdrawal(new BankTxResult(false, 0, 0, 0, "wallet-busy"), 0, 0);
+        }
+        synchronized (walletLock(to.actor())) {
+            activeWrite.set(true);
+            try {
+                return router.splitWithdrawal(to.island(), to.actor(), amount, to.rule(), to.caller(),
+                        b.raw(), player, name, world);
+            } finally {
+                activeWrite.remove();
+            }
         }
     }
 
@@ -227,16 +243,16 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         if (b == null || !valid(value) || !api.plugin().isEnabled()) return CompletableFuture.completedFuture(false);
         UUID anchor = api.spatial().getIslandAt(world, x, z).map(Island::id).orElse(null);
         Destination to = destination(b, player, null, true, anchor, plugin);
-        long amount = depositAmount(value);
+        long amount = routedAmount(value);
         if (to == null || amount == 0 && value > 0) {
             if (to != null && config.get().proxy().subCentPolicy() == BankConfig.SubCentPolicy.REJECT) {
                 return CompletableFuture.completedFuture(false);
             }
             if (marshal(b, true, true)) {
-                return calls.submit(() -> backend == b && success(b.raw().depositPlayer(player, value)),
+                return calls.submit(() -> backend == b && success(writeWallet(b, player, null, null, true, value, false)),
                         false, config.get().proxy().syncMarshalTimeoutMs());
             }
-            return CompletableFuture.completedFuture(success(b.raw().depositPlayer(player, value)));
+            return CompletableFuture.completedFuture(success(writeWallet(b, player, null, null, true, value, false)));
         }
         long share = MoneyMath.multiplyRate(amount, to.rule().share());
         long cap = bank.capacityScaled(to.island());
@@ -253,37 +269,84 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
     public @Nullable BooleanSupplier withdrawRefundable(OfflinePlayer player, double value) {
         Backend b = backend;
         if (b == null || !valid(value)) return null;
+        if (value == 0) return () -> true;
         Destination to = destination(b, player, null, false, null, null);
-        long amount = MoneyMath.toScaled(value);
-        if (to == null || amount == 0 && value > 0) {
+        long amount = routedAmount(value);
+        if (to == null || amount == 0) {
+            boolean preventOverdraft = to == null ? config.get().proxy().preventPersonalOverdraft() : to.rule().preventOverdraft();
             if (to != null && config.get().proxy().subCentPolicy() == BankConfig.SubCentPolicy.REJECT
-                    || !success(rawWrite(b, player, null, null, false, value, to != null))) return null;
-            return () -> success(b.raw().depositPlayer(player, value));
+                    || !success(rawWrite(b, player, null, null, false, value, to != null, preventOverdraft, true))) return null;
+            return once(() -> success(rawWrite(b, player, null, null, true, value, true, false, false)));
         }
         BankTxResult pure = pureWithdrawal(to, amount);
         if (pure != null) {
-            return pure.success() ? () -> router.refund(to.island(), to.actor(), amount, to.caller(),
-                    b.raw(), player, null, null, 0) : null;
+            return pure.success() ? once(() -> router.refundBank(to.island(), to.actor(), amount, to.caller())) : null;
         }
         SmartEconomyRouter.Withdrawal withdrawal = marshal(b, true, false)
-                ? calls.await(() -> backend == b ? splitWithdrawal(b, to, amount, player, null, null, true) : null,
+                ? calls.await(() -> backend == b ? splitWithdrawal(b, to, amount, player, null, null) : null,
                         null, config.get().proxy().syncMarshalTimeoutMs())
-                : splitWithdrawal(b, to, amount, player, null, null, true);
-        return withdrawal == null ? null : withdrawal.refund();
+                : splitWithdrawal(b, to, amount, player, null, null);
+        if (withdrawal == null || !withdrawal.result().success()) return null;
+        return once(() -> {
+            boolean bankRefund = router.refundBank(to.island(), to.actor(), withdrawal.bankPart(), to.caller());
+            boolean walletRefund = withdrawal.personalPart() == 0 || success(rawWrite(b, player, null, null,
+                    true, MoneyMath.fromScaled(withdrawal.personalPart()), true, false, false));
+            return bankRefund && walletRefund;
+        });
+    }
+
+    private static BooleanSupplier once(BooleanSupplier refund) {
+        AtomicBoolean used = new AtomicBoolean();
+        return () -> used.compareAndSet(false, true) && refund.getAsBoolean();
     }
 
     private EconomyResponse rawWrite(Backend b, OfflinePlayer player, String name, String world,
                                       boolean deposit, double value, boolean routed) {
-        if (marshal(b, routed, false)) {
-            return calls.await(() -> backend == b ? rawTransfer(b.raw(), player, name, world, deposit, value) : UNAVAILABLE,
+        return rawWrite(b, player, name, world, deposit, value, routed, config.get().proxy().preventPersonalOverdraft(), true);
+    }
+
+    private EconomyResponse rawWrite(Backend b, OfflinePlayer player, String name, String world,
+                                      boolean deposit, double value, boolean routed, boolean preventOverdraft,
+                                      boolean requireCurrentBackend) {
+        if (Boolean.TRUE.equals(activeWrite.get())) return failure("wallet-busy");
+        boolean marshalWallet = requireCurrentBackend ? marshal(b, routed, false)
+                : marshalWallet(b, config.get().proxy(), false);
+        if (marshalWallet) {
+            return calls.await(() -> !requireCurrentBackend || backend == b
+                            ? writeWallet(b, player, name, world, deposit, value, preventOverdraft) : UNAVAILABLE,
                     UNAVAILABLE, config.get().proxy().syncMarshalTimeoutMs());
         }
-        return rawTransfer(b.raw(), player, name, world, deposit, value);
+        return writeWallet(b, player, name, world, deposit, value, preventOverdraft);
+    }
+
+    private EconomyResponse writeWallet(Backend b, OfflinePlayer player, String name, String world,
+                                         boolean deposit, double amount, boolean preventOverdraft) {
+        if (Boolean.TRUE.equals(activeWrite.get())) return failure("wallet-busy");
+        activeWrite.set(true);
+        try {
+            if (deposit || !preventOverdraft) return rawTransfer(b.raw(), player, name, world, deposit, amount);
+            UUID uuid = player == null ? playerId(name) : player.getUniqueId();
+            Object key = uuid == null ? CallerPolicyResolver.normalize(name) : uuid;
+            synchronized (walletLock(key)) {
+                if (!walletHas(b.raw(), player, name, world, amount, true)) return failure("insufficient-funds");
+                return rawTransfer(b.raw(), player, name, world, false, amount);
+            }
+        } finally {
+            activeWrite.remove();
+        }
+    }
+
+    private static Object walletLock(Object key) {
+        return WALLET_LOCKS[key.hashCode() & (WALLET_LOCKS.length - 1)];
     }
 
     private boolean marshal(Backend b, boolean routed, boolean asyncApi) {
         var settings = config.get().proxy();
         if (!asyncApi && (!b.active() || !routed && !settings.marshalUnroutedAsyncWrites())) return false;
+        return marshalWallet(b, settings, asyncApi);
+    }
+
+    private boolean marshalWallet(Backend b, BankConfig.ProxySettings settings, boolean asyncApi) {
         boolean applies = switch (settings.asyncMarshalMode()) {
             case OFF -> false;
             case AUTO -> !b.threadSafe();
@@ -303,9 +366,10 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         if (actor == null || explicitAnchor == null && !api.spatial().hasIslandContext(actor)
                 && !ShopLocationContextHook.hasActiveContext()) return null;
         if (Boolean.TRUE.equals(activeWrite.get())) return null;
-        CallerPolicyResolver.Match match = explicitCaller == null ? policy.resolveCaller(income) : null;
-        String caller = explicitCaller != null ? explicitCaller : match == null ? "" : match.caller();
-        CallerPolicyResolver.Rule rule = explicitCaller != null ? policy.match(caller, income) : match == null ? null : match.rule();
+        CallerPolicyResolver.Match match = explicitCaller == null
+                ? policy.resolveCaller(income) : policy.explicit(explicitCaller, income);
+        String caller = match == null ? "" : match.displayName();
+        CallerPolicyResolver.Rule rule = match == null ? null : match.rule();
         UUID anchor = explicitCaller == null ? ShopLocationContextHook.current(caller) : explicitAnchor;
         Island island = rule == null || explicitCaller != null && anchor == null
                 && rule.scope() == CallerPolicyResolver.Scope.CURRENT_ISLAND_ONLY ? null
@@ -316,7 +380,7 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
                     + " island=" + (island == null ? "-" : island.id()));
         }
         if (island == null) return null;
-        counts.computeIfAbsent(caller, key -> new LongAdder()).increment();
+        counts.computeIfAbsent(match.key(), key -> new CallerCounter(caller, new LongAdder())).count().increment();
         return new Destination(actor, island, caller, rule);
     }
 
@@ -328,7 +392,7 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         return online == null ? null : online.getUniqueId();
     }
 
-    private long depositAmount(double value) {
+    private long routedAmount(double value) {
         long amount = MoneyMath.toScaled(value);
         return amount == 0 && value > 0 && config.get().proxy().subCentPolicy() == BankConfig.SubCentPolicy.ROUND_UP_MIN_CENT
                 ? 1 : amount;
@@ -436,8 +500,8 @@ public final class DirectVaultEconomyProxy implements Economy, VaultProxyHost.Bi
         if (match == null || match.rule() == null) return failure("caller-not-allowed");
         long amount = MoneyMath.toScaled(value);
         BankTxResult result = income
-                ? bank.depositExact(island.id(), null, amount, bank.capacityScaled(island), TxSource.VAULT_BANK_API, match.caller())
-                : bank.withdrawAtomic(island.id(), null, amount, TxSource.VAULT_BANK_API, match.caller(), "");
+                ? bank.depositExact(island.id(), null, amount, bank.capacityScaled(island), TxSource.VAULT_BANK_API, match.displayName())
+                : bank.withdrawAtomic(island.id(), null, amount, TxSource.VAULT_BANK_API, match.displayName(), "");
         return response(result, amount);
     }
 

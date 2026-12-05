@@ -114,7 +114,7 @@ class CommandLocalizationTest {
 
         try (var mounted = messages.mountNamespace("as_warps", warps);
              var branch = registry.attachAdminSpec(CommandSpec.route("delwarp <name>")
-                     .desc("as_warps:warps.admin-delwarp-desc").perm("addon.delwarp")
+                     .desc("as_warps:warps.admin-delwarp-desc").perm(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)
                      .category("teleport").owner("warps").exec(ctx -> 1))) {
             var dispatcher = new CommandDispatcher<CommandSourceStack>();
             dispatcher.getRoot().addChild(registry.buildGameModeRoot("classic").orElseThrow());
@@ -142,6 +142,19 @@ class CommandLocalizationTest {
                 when(player.getUniqueId()).thenReturn(UUID.randomUUID());
                 var source = mock(CommandSourceStack.class);
                 when(source.getSender()).thenReturn(player);
+
+                var resolver = mock(com.aether.sky.api.island.IslandContextResolver.class);
+                when(core.contextResolver()).thenReturn(resolver);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_CREATE)).thenReturn(false);
+                assertEquals(0, dispatcher.execute("is", source));
+                collect(player);
+                var owned = mock(com.aether.sky.api.island.Island.class);
+                when(resolver.resolveForPlayer(player, "classic")).thenReturn(Optional.of(owned));
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL)).thenReturn(false);
+                assertEquals(0, dispatcher.execute("is", source));
+                collect(player);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_CREATE)).thenReturn(true);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL)).thenReturn(true);
 
                 dispatcher.execute("is help 1 island", source);
                 List<Component> island = collect(player);
@@ -176,7 +189,13 @@ class CommandLocalizationTest {
                 assertTrue(SafeMiniMessage.plainText(delete).contains(zh ? "永久删除" : "permanently deletes"));
                 assertTrue(clicks(delete).anyMatch(ClickEvent.runCommand("/is delete")::equals));
 
-                when(player.hasPermission("aethersky.admin")).thenReturn(false);
+                when(player.hasPermission(anyString())).thenReturn(false);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)).thenReturn(true);
+                dispatcher.execute("asky help", source);
+                assertTrue(collect(player).stream().map(SafeMiniMessage::plainText)
+                        .anyMatch(line -> line.contains(addonDescription)));
+                when(player.hasPermission(anyString())).thenReturn(false);
+                when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)).thenReturn(false);
                 assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("asky help", source));
             }
         }

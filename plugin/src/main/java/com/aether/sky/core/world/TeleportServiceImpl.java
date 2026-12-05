@@ -1,5 +1,6 @@
 package com.aether.sky.core.world;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.island.Island;
@@ -376,7 +377,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             Supplier<CompletableFuture<Boolean>> action
     ) {
         CoreConfig.PlayerLifecycleSection cfg = lifecycleConfig.get();
-        boolean bypass = player.hasPermission("aethersky.admin.bypass") || player.hasPermission("aethersky.bypass.warmup");
+        boolean bypass = player.hasPermission(SkyPermissions.BYPASS_WARMUP);
         if (cfg.preventTeleportWhenFalling() && !bypass && worlds != null
                 && worlds.isIslandWorld(player.getWorld().getName())
                 && player.getFallDistance() > cfg.fallingThreshold() && !player.isFlying() && !player.isGliding()) {

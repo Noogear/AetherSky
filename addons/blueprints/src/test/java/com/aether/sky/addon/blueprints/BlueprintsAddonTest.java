@@ -116,7 +116,7 @@ class BlueprintsAddonTest {
                 SchematicPasteOptions.DEFAULT, List.of(), 0, 0, java.util.Map.of()
         );
         org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
-        when(player.hasPermission("aethersky.admin.bypass")).thenReturn(false);
+        when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_BLUEPRINTS)).thenReturn(false);
         when(player.hasPermission("aethersky.admin")).thenReturn(false);
         when(player.hasPermission("aethersky.bp.vip")).thenReturn(false);
 

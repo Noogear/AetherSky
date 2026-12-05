@@ -7,6 +7,7 @@ import com.aether.sky.addon.ui.api.PanelIcon;
 import com.aether.sky.addon.ui.api.UiActionContext;
 import com.aether.sky.addon.ui.api.UiEntry;
 import com.aether.sky.addon.ui.api.UiMountService;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -142,9 +143,7 @@ final class WarpsUiIntegration {
         ctx.onCleanup(ui.registerAction("warps:open", ac -> {
             Player viewer = ac.viewer();
             Island isl = ac.island();
-            if (viewer == null || isl == null) {
-                return;
-            }
+            if (viewer == null || isl == null || !canUse(viewer, messages)) return;
             ac.openMenu(
                     "warps",
                     islandAttrs(isl, ac.gameMode()),
@@ -152,16 +151,17 @@ final class WarpsUiIntegration {
             );
         }));
 
-        ctx.onCleanup(ui.registerAction("warps:open-public", ac ->
-                ac.openMenu("public-warps", islandAttrs(ac.island(), ac.gameMode()), Map.of())));
+        ctx.onCleanup(ui.registerAction("warps:open-public", ac -> {
+            if (ac.viewer() != null && canUse(ac.viewer(), messages)) {
+                ac.openMenu("public-warps", islandAttrs(ac.island(), ac.gameMode()), Map.of());
+            }
+        }));
 
         ctx.onCleanup(ui.registerAction("warps:back-main", UiActionContext::reopenMainPanel));
 
         ctx.onCleanup(ui.registerAction("warps:teleport", ac -> {
             Player viewer = ac.viewer();
-            if (viewer == null) {
-                return;
-            }
+            if (viewer == null || !canUse(viewer, messages)) return;
             String warpName = ac.attr("warpName", String.class);
             UUID targetIslId = ac.attr("warpIslandId", UUID.class);
             if (targetIslId == null && ac.island() != null) {
@@ -187,7 +187,7 @@ final class WarpsUiIntegration {
             if (viewer == null || isl == null) {
                 return;
             }
-            if (!canManage(viewer, isl)) {
+            if (!canManage(viewer, isl) || !viewer.hasPermission(SkyPermissions.PERK_WARP_PUBLIC)) {
                 messages.send(viewer, "warps.no-permission");
                 return;
             }
@@ -253,7 +253,7 @@ final class WarpsUiIntegration {
                     "",
                     raw -> {
                         String trimmed = raw != null ? raw.trim() : "";
-                        if (trimmed.isEmpty()) {
+                        if (trimmed.isEmpty() || !canManage(viewer, isl)) {
                             return;
                         }
                         warps.setWarp(isl, viewer, trimmed, viewer.getLocation(), false).thenAccept(outcome ->
@@ -281,6 +281,7 @@ final class WarpsUiIntegration {
     }
 
     static boolean openWarpsMenu(AetherSkyProvider api, Player p, Island isl, GameModeAddon gm) {
+        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_USE)) return false;
         boolean canManage = canManage(p, isl);
         return api.services().find(UiMountService.class)
                 .map(ui -> ui.openMenu("warps", p, islandAttrs(isl, gm), Map.of("can_manage", canManage)))
@@ -299,9 +300,15 @@ final class WarpsUiIntegration {
     }
 
     private static boolean canManage(Player p, Island isl) {
-        return isl.owner().equals(p.getUniqueId())
+        return p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) && (isl.owner().equals(p.getUniqueId())
                 || p.hasPermission(WarpService.ADMIN_BYPASS)
-                || isl.permissions().hasPermission(p.getUniqueId(), BuiltInPermissions.MANAGE_SETTINGS);
+                || isl.permissions().hasPermission(p.getUniqueId(), BuiltInPermissions.MANAGE_SETTINGS));
+    }
+
+    private static boolean canUse(Player player, MessageBundle messages) {
+        if (player.hasPermission(SkyPermissions.PLAYER_WARP_USE)) return true;
+        messages.sendArgs(player, "error.no-permission", "permission", SkyPermissions.PLAYER_WARP_USE);
+        return false;
     }
 
     private static String coord(double val) {

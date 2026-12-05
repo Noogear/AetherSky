@@ -1,5 +1,6 @@
 package com.aether.sky.addon.chat;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.event.IslandChatEvent;
 import com.aether.sky.api.island.Island;
@@ -33,7 +34,7 @@ import java.util.function.Supplier;
  */
 public final class TeamChatService implements Listener {
 
-    public static final String SPY_PERMISSION = "aethersky.admin.spy";
+    public static final String SPY_PERMISSION = SkyPermissions.ADMIN_SPY;
     public static final NamespacedKey SYNC_CHANNEL = new NamespacedKey("as_chat", "team");
 
     private final SpatialIndex spatial;
@@ -211,6 +212,12 @@ public final class TeamChatService implements Listener {
     public void onChat(AsyncChatEvent event) {
         Player sender = event.getPlayer();
         if (!toggledPlayers.contains(sender.getUniqueId())) {
+            return;
+        }
+        if (!sender.hasPermission(SkyPermissions.PLAYER_CHAT)) {
+            event.setCancelled(true);
+            toggledPlayers.remove(sender.getUniqueId());
+            messages.sendArgs(sender, "error.no-permission", "permission", SkyPermissions.PLAYER_CHAT);
             return;
         }
         java.util.Optional<Island> target = contextResolver != null

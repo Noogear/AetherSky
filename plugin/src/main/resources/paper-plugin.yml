@@ -54,21 +54,238 @@ dependencies:
       required: false
       join-classpath: true
 permissions:
-  aethersky.economy.bypass:
-    description: Exempt from island action charges
+  aethersky.player.panel:
+    default: false
+  aethersky.player.create:
+    default: false
+  aethersky.player.home:
+    default: false
+  aethersky.player.sethome:
+    default: false
+  aethersky.player.spawn:
+    default: false
+  aethersky.player.reset:
+    default: false
+  aethersky.player.delete:
+    default: false
+  aethersky.player.info:
+    default: false
+  aethersky.player.lang:
+    default: false
+  aethersky.player.team.view:
+    default: false
+  aethersky.player.team.invite:
+    default: false
+  aethersky.player.team.join:
+    default: false
+  aethersky.player.team.kick:
+    default: false
+  aethersky.player.team.transfer:
+    default: false
+  aethersky.player.coop:
+    default: false
+  aethersky.player.visit:
+    default: false
+  aethersky.player.visitors:
+    default: false
+  aethersky.player.ban:
+    default: false
+  aethersky.player.settings:
+    default: false
+  aethersky.player.role:
+    default: false
+  aethersky.player.ui:
+    default: false
+  aethersky.player.chat:
+    default: false
+  aethersky.player.preview:
+    default: false
+  aethersky.player.warp.use:
+    default: false
+  aethersky.player.warp.manage:
+    default: false
+  aethersky.player.bank.use:
+    default: false
+  aethersky.player.bank.routing:
+    default: false
+  aethersky.perk.rename:
+    default: false
+  aethersky.perk.border:
+    default: false
+  aethersky.perk.radius:
+    default: false
+  aethersky.perk.template:
+    default: false
+  aethersky.perk.fly:
+    default: false
+  aethersky.perk.warp.public:
+    default: false
+  aethersky.perk.hologram:
+    default: false
+  aethersky.perk.npc:
+    default: false
+  aethersky.perk.biome:
+    default: false
+  aethersky.perk.biome.scope.chunk:
+    default: false
+  aethersky.perk.biome.scope.range:
+    default: false
+  aethersky.perk.biome.scope.island:
+    default: false
+  aethersky.bypass.protection:
     default: op
-  aethersky.admin:
-    description: 拥有 AetherSky 全部管理命令权限
-    default: op
-  aethersky.admin.bypass:
-    description: 绕过空岛保护规则检测
-    default: op
-  aethersky.admin.spy:
-    description: 监听所有空岛的队伍聊天消息
-    default: op
-  aethersky.fly.bypass:
-    description: 无视空岛飞行权限与区域限制，允许在空岛世界飞行
+  aethersky.bypass.fly:
     default: op
   aethersky.bypass.warmup:
-    description: 绕过传送预热倒计时限制
     default: op
+  aethersky.bypass.cooldown:
+    default: op
+  aethersky.bypass.cost:
+    default: op
+  aethersky.bypass.limits:
+    default: op
+  aethersky.bypass.blueprints:
+    default: op
+  aethersky.admin.info:
+    default: op
+  aethersky.admin.tp:
+    default: op
+  aethersky.admin.audit:
+    default: op
+  aethersky.admin.spy:
+    default: op
+  aethersky.admin.moderate:
+    default: op
+  aethersky.admin.bank.view:
+    default: op
+  aethersky.admin.schem:
+    default: op
+  aethersky.admin.blueprint:
+    default: op
+  aethersky.admin.biome:
+    default: op
+  aethersky.admin.bypass.toggle:
+    default: op
+  aethersky.admin.island.lifecycle:
+    default: op
+  aethersky.admin.island.edit:
+    default: op
+  aethersky.admin.snapshot:
+    default: op
+  aethersky.admin.player:
+    default: op
+  aethersky.admin.visuals:
+    default: op
+  aethersky.admin.bank.edit:
+    default: op
+  aethersky.admin.spawn:
+    default: op
+  aethersky.admin.system.reload:
+    default: op
+  aethersky.admin.system.diagnostics:
+    default: op
+  aethersky.admin.system.maintenance:
+    default: op
+  aethersky.bundle.player:
+    default: true
+    children:
+      aethersky.player.panel: true
+      aethersky.player.create: true
+      aethersky.player.home: true
+      aethersky.player.sethome: true
+      aethersky.player.spawn: true
+      aethersky.player.reset: true
+      aethersky.player.delete: true
+      aethersky.player.info: true
+      aethersky.player.lang: true
+      aethersky.player.team.view: true
+      aethersky.player.team.invite: true
+      aethersky.player.team.join: true
+      aethersky.player.team.kick: true
+      aethersky.player.team.transfer: true
+      aethersky.player.coop: true
+      aethersky.player.visit: true
+      aethersky.player.visitors: true
+      aethersky.player.ban: true
+      aethersky.player.settings: true
+      aethersky.player.role: true
+      aethersky.player.ui: true
+      aethersky.player.chat: true
+      aethersky.player.preview: true
+      aethersky.player.warp.use: true
+      aethersky.player.warp.manage: true
+      aethersky.player.bank.use: true
+      aethersky.player.bank.routing: true
+  aethersky.bundle.perks:
+    default: true
+    children:
+      aethersky.perk.rename: true
+      aethersky.perk.border: true
+      aethersky.perk.radius: true
+      aethersky.perk.template: true
+      aethersky.perk.fly: true
+      aethersky.perk.warp.public: true
+      aethersky.perk.hologram: true
+      aethersky.perk.npc: true
+      aethersky.perk.biome: true
+      aethersky.perk.biome.scope.chunk: true
+      aethersky.perk.biome.scope.range: true
+      aethersky.perk.biome.scope.island: true
+  aethersky.bundle.bypass:
+    default: op
+    children:
+      aethersky.bypass.protection: true
+      aethersky.bypass.fly: true
+      aethersky.bypass.warmup: true
+      aethersky.bypass.cooldown: true
+      aethersky.bypass.cost: true
+      aethersky.bypass.limits: true
+      aethersky.bypass.blueprints: true
+  aethersky.role.mod:
+    default: op
+    children:
+      aethersky.admin.info: true
+      aethersky.admin.tp: true
+      aethersky.admin.audit: true
+      aethersky.admin.spy: true
+      aethersky.admin.moderate: true
+      aethersky.admin.bank.view: true
+  aethersky.role.builder:
+    default: op
+    children:
+      aethersky.admin.schem: true
+      aethersky.admin.blueprint: true
+      aethersky.admin.biome: true
+      aethersky.admin.bypass.toggle: true
+      aethersky.bypass.protection: true
+      aethersky.bypass.fly: true
+      aethersky.bypass.blueprints: true
+  aethersky.role.admin:
+    default: op
+    children:
+      aethersky.admin.island.lifecycle: true
+      aethersky.admin.island.edit: true
+      aethersky.admin.snapshot: true
+      aethersky.admin.player: true
+      aethersky.admin.visuals: true
+      aethersky.admin.bank.edit: true
+      aethersky.admin.spawn: true
+      aethersky.role.mod: true
+      aethersky.role.builder: true
+  aethersky.role.ops:
+    default: op
+    children:
+      aethersky.admin.system.reload: true
+      aethersky.admin.system.diagnostics: true
+      aethersky.admin.system.maintenance: true
+      aethersky.role.admin: true
+  aethersky.admin:
+    default: op
+    children:
+      aethersky.role.ops: true
+      aethersky.bundle.bypass: true
+  aethersky.player.*:
+    default: false
+    children:
+      aethersky.bundle.player: true
+      aethersky.bundle.perks: true

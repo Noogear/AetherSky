@@ -65,7 +65,7 @@ class Phase0PlatformFoundationTest {
                 id: addon-a
                 name: AddonA
                 version: 1.0.0
-                apiVersion: "1.0"
+                api-version: "1.0"
                 main: test.addona.AddonAMain
                 """,
                 Map.of(
@@ -107,7 +107,7 @@ class Phase0PlatformFoundationTest {
                 id: addon-b
                 name: AddonB
                 version: 1.0.0
-                apiVersion: "1.0"
+                api-version: "1.0"
                 main: test.addonb.AddonBMain
                 depend:
                   - addon-a

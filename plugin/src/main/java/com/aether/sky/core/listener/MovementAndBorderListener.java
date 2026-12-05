@@ -1,5 +1,6 @@
 package com.aether.sky.core.listener;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.event.IslandEnterEvent;
 import com.aether.sky.api.event.IslandLeaveEvent;
@@ -52,7 +53,7 @@ import java.util.function.Supplier;
  */
 public final class MovementAndBorderListener implements Listener {
 
-    private static final String BYPASS_PERMISSION = "aethersky.admin.bypass";
+    private static final String BYPASS_PERMISSION = SkyPermissions.BYPASS_PROTECTION;
 
     private final SpatialIndex spatial;
     private final WorldManager worlds;

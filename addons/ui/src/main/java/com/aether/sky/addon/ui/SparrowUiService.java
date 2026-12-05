@@ -1,5 +1,6 @@
 package com.aether.sky.addon.ui;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
@@ -317,8 +318,15 @@ final class SparrowUiService implements UiService {
         });
     }
 
+    boolean requirePermission(Player player, String permission) {
+        if (player.hasPermission(permission)) return true;
+        messages.sendArgs(player, "error.no-permission", "permission", permission);
+        return false;
+    }
+
     @Override
     public void openMainPanel(Player player, Island island, GameModeAddon gameMode) {
+        if (!requirePermission(player, SkyPermissions.PLAYER_PANEL)) return;
         String displayName = island.identity().name() != null && !island.identity().name().isBlank()
                 ? island.identity().name()
                 : provider.players().resolveName(island.owner());
@@ -354,6 +362,7 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void openCreateMenu(Player player, GameModeAddon gameMode) {
+        if (!requirePermission(player, SkyPermissions.PLAYER_CREATE)) return;
         MenuSession session = MenuSession.builder()
                 .contextTag("create")
                 .attr(SkyMenuKeys.GAME_MODE, gameMode)
@@ -363,6 +372,7 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void openResetMenu(Player player, Island island, GameModeAddon gameMode) {
+        if (!requirePermission(player, SkyPermissions.PLAYER_RESET)) return;
         GameModeAddon gm = gameMode != null ? gameMode : resolveGameMode(island);
         boolean allowChoice = gm == null || gm.allowBlueprintChoiceOnReset();
         Collection<BlueprintBundle> rawBundles = (gm != null && gm.supportsBlueprints() && allowChoice)
@@ -385,10 +395,8 @@ final class SparrowUiService implements UiService {
     }
 
     void performReset(Player player, Island island, @Nullable GameModeAddon gameMode, @Nullable String blueprintId) {
-        boolean bypass = provider.isBypassing(player);
-        var req = bypass
-                ? com.aether.sky.api.island.IslandResetRequest.admin(island, player, blueprintId)
-                : com.aether.sky.api.island.IslandResetRequest.of(island, player, blueprintId);
+        if (!requirePermission(player, SkyPermissions.PLAYER_RESET)) return;
+        var req = com.aether.sky.api.island.IslandResetRequest.of(island, player, blueprintId);
         provider.lifecycle().resetIsland(req).whenComplete((res, err) -> runOnPlayer(player, () -> {
             if (err != null) {
                 sendAsyncError(player, err);
@@ -411,9 +419,13 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void openMembersMenu(Player player, Island island) {
-        boolean canInvite = canManage(player, island, BuiltInPermissions.INVITE_MEMBER);
-        boolean canKick = canManage(player, island, BuiltInPermissions.KICK_MEMBER);
-        boolean canRoles = canManage(player, island, BuiltInPermissions.MANAGE_ROLES);
+        if (!requirePermission(player, SkyPermissions.PLAYER_TEAM_VIEW)) return;
+        boolean canInvite = player.hasPermission(SkyPermissions.PLAYER_TEAM_INVITE)
+                && canManage(player, island, BuiltInPermissions.INVITE_MEMBER);
+        boolean canKick = player.hasPermission(SkyPermissions.PLAYER_TEAM_KICK)
+                && canManage(player, island, BuiltInPermissions.KICK_MEMBER);
+        boolean canRoles = player.hasPermission(SkyPermissions.PLAYER_ROLE)
+                && canManage(player, island, BuiltInPermissions.MANAGE_ROLES);
         List<IslandRole> roles = new ArrayList<>(island.membership().roles());
         roles.sort(Comparator.comparingInt(IslandRole::priority).reversed());
 
@@ -430,6 +442,7 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void openPermissionsMenu(Player player, Island island, @Nullable UUID roleId) {
+        if (!requirePermission(player, SkyPermissions.PLAYER_ROLE)) return;
         boolean canEdit = canManage(player, island, BuiltInPermissions.MANAGE_ROLES);
         List<IslandRole> roles = new ArrayList<>(island.membership().roles());
         roles.sort(Comparator.comparingInt(IslandRole::priority).reversed());
@@ -450,14 +463,38 @@ final class SparrowUiService implements UiService {
         menuHost.open("permissions", player, sb.build());
     }
 
-    @Override public void openSettingsMenu(Player player, Island island) { secondaryMenus.openSettingsMenu(player, island); }
-    @Override public void openBorderMenu(Player player, Island island) { secondaryMenus.openBorderMenu(player, island); }
-    @Override public void openRadiusMenu(Player player, Island island) { secondaryMenus.openRadiusMenu(player, island); }
-    @Override public void openHomesMenu(Player player, Island island) { secondaryMenus.openHomesMenu(player, island); }
-    @Override public void openCoopsMenu(Player player, Island island) { secondaryMenus.openCoopsMenu(player, island); }
-    @Override public void openTemplatesMenu(Player player, Island island) { secondaryMenus.openTemplatesMenu(player, island); }
-    @Override public void openBansMenu(Player player, Island island) { secondaryMenus.openBansMenu(player, island); }
-    @Override public void openVisitorsMenu(Player player, Island island) { secondaryMenus.openVisitorsMenu(player, island); }
+    @Override
+    public void openSettingsMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PLAYER_SETTINGS)) secondaryMenus.openSettingsMenu(player, island);
+    }
+    @Override
+    public void openBorderMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PERK_BORDER)) secondaryMenus.openBorderMenu(player, island);
+    }
+    @Override
+    public void openRadiusMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PERK_RADIUS)) secondaryMenus.openRadiusMenu(player, island);
+    }
+    @Override
+    public void openHomesMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PLAYER_HOME)) secondaryMenus.openHomesMenu(player, island);
+    }
+    @Override
+    public void openCoopsMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PLAYER_COOP)) secondaryMenus.openCoopsMenu(player, island);
+    }
+    @Override
+    public void openTemplatesMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PERK_TEMPLATE)) secondaryMenus.openTemplatesMenu(player, island);
+    }
+    @Override
+    public void openBansMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PLAYER_BAN)) secondaryMenus.openBansMenu(player, island);
+    }
+    @Override
+    public void openVisitorsMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PLAYER_VISITORS)) secondaryMenus.openVisitorsMenu(player, island);
+    }
     @Override public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) { secondaryMenus.openConfirm(player, title, body, onConfirm); }
 
     @Override

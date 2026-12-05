@@ -106,7 +106,7 @@ class IslandLifecycleAndSafetyTest {
         }).when(eco).refund(any(), anyString());
         return new com.aether.sky.core.economy.CoreEconomyChargeListener(
                 () -> new com.aether.sky.core.config.CoreConfig.EconomySection(true, EconomyService.ChargeTarget.ACTOR,
-                        "aethersky.economy.bypass", "$", "#,##0.##", false,
+                        com.aether.sky.api.permission.SkyPermissions.BYPASS_COST, "$", "#,##0.##", false,
                         new com.aether.sky.core.config.CoreConfig.EconomySection.Costs(0, resetCost, expandPerBlock, 0, 0)),
                 () -> eco, mock(com.aether.config.paper.MessageBundle.class));
     }

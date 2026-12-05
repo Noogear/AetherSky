@@ -1,9 +1,9 @@
 id: as_skyblock
 name: AS-Skyblock
 version: "${version}"
-apiVersion: "1.0"
+api-version: "1.0"
 main: com.aether.sky.addon.classic.ClassicSkyblockAddon
-softDepend:
+soft-depend:
   - as_ui
   - as_blueprints
   - as_visuals

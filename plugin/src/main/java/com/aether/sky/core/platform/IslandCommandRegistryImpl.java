@@ -110,7 +110,7 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
     }
 
     public RegistrationHandle defineAdminRoot(String label, @Nullable String description, Collection<String> aliases) {
-        return delegate.defineRootSlot(ADMIN_SLOT, label, aliases, description, "aethersky.admin",
+        return delegate.defineRootSlot(ADMIN_SLOT, label, aliases, description, null,
                 true, 8, "core", Map.of());
     }
 

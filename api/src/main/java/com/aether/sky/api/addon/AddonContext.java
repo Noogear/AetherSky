@@ -19,7 +19,10 @@ import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.Listener;
 
+import org.bukkit.permissions.PermissionDefault;
+
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -45,6 +48,11 @@ public interface AddonContext {
     void registerFlagGroup(FlagGroup group);
 
     int registerPermission(IslandPermission permission);
+
+    default void registerBukkitPermission(String node, PermissionDefault def, String description, String... bundles) {
+        com.aether.command.AetherCommands.registerPermission(api().plugin().getServer().getPluginManager(),
+                node, def, description, List.of(bundles));
+    }
 
     int registerSetting(IslandSetting setting);
 

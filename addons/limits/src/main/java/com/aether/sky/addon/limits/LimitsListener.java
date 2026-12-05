@@ -1,5 +1,6 @@
 package com.aether.sky.addon.limits;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.hook.stacker.RoseStackerBridge;
 import com.aether.sky.api.AetherSkyProvider;
@@ -128,7 +129,7 @@ public final class LimitsListener implements Listener {
         }
         Player actor = event.actor();
         int baseMax = configSupplier.get().maxResets();
-        if (baseMax <= 0 || actor.hasPermission("aethersky.admin.bypass")) {
+        if (baseMax <= 0 || actor.hasPermission(SkyPermissions.BYPASS_LIMITS)) {
             return;
         }
         int maxResets = api.quotas().resolveQuota(actor, event.island(), "resets", baseMax);

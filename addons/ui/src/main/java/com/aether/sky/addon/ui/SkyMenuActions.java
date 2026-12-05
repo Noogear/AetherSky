@@ -1,5 +1,6 @@
 package com.aether.sky.addon.ui;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.gui.menu.ActionResult;
 import com.aether.gui.menu.MenuModule;
 import com.aether.gui.menu.MenuRegistry;
@@ -56,6 +57,7 @@ final class SkyMenuActions implements MenuModule {
 
     private void registerNavigationActions(MenuRegistry registry) {
         registry.registerAction("teleport-home", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_HOME)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             p.closeInventory();
@@ -78,6 +80,7 @@ final class SkyMenuActions implements MenuModule {
         registry.registerAction("open:templates", ctx -> { ui.openTemplatesMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("open:reset", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_RESET)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             if (gameMode == null) {
@@ -103,6 +106,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("create-blueprint", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_CREATE)) return ActionResult.FAIL;
             String bundleId = ctx.get(SkyMenuKeys.BUNDLE_ID);
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             if (gameMode == null) {
@@ -114,11 +118,8 @@ final class SkyMenuActions implements MenuModule {
             Player p = ctx.player();
             p.closeInventory();
             String bp = (bundleId == null || bundleId.isBlank()) ? null : bundleId.trim();
-            boolean bypass = ui.provider.isBypassing(p);
             boolean teleportOnCreate = gameMode.teleportOnCreate();
-            IslandCreateRequest req = bypass
-                    ? IslandCreateRequest.admin(p.getUniqueId(), gameMode, bp)
-                    : IslandCreateRequest.of(p.getUniqueId(), gameMode, bp);
+            IslandCreateRequest req = IslandCreateRequest.of(p.getUniqueId(), gameMode, bp);
             ui.provider.lifecycle().createIsland(req).whenComplete((res, err) -> ui.runOnPlayer(p, () -> {
                 if (err != null) {
                     ui.sendAsyncError(p, err);
@@ -141,6 +142,7 @@ final class SkyMenuActions implements MenuModule {
         });
 
         registry.registerAction("reset-blueprint", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_RESET)) return ActionResult.FAIL;
             String bundleId = ctx.require(SkyMenuKeys.BUNDLE_ID);
             if (bundleId.isBlank()) {
                 return ActionResult.SKIPPED;
@@ -168,6 +170,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.BUNDLE_ID);
 
         registry.registerAction("preview-blueprint", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_PREVIEW)) return ActionResult.FAIL;
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             BlueprintBundle bundle = ctx.get(SkyMenuKeys.BUNDLE);
             if (gameMode == null || bundle == null) {
@@ -190,6 +193,7 @@ final class SkyMenuActions implements MenuModule {
     @SuppressWarnings("unchecked")
     private void registerMemberAndPermissionActions(MenuRegistry registry) {
         registry.registerAction("promote-member", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_ROLE)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandMember member = ctx.require(SkyMenuKeys.MEMBER);
             List<IslandRole> roles = (List<IslandRole>) ctx.get(SkyMenuKeys.ROLES);
@@ -204,6 +208,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.MEMBER);
 
         registry.registerAction("kick-member", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_TEAM_KICK)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandMember member = ctx.require(SkyMenuKeys.MEMBER);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_KICK))) {
@@ -219,6 +224,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.MEMBER);
 
         registry.registerAction("invite-member", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_TEAM_INVITE)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             if (!ui.canManage(p, island, BuiltInPermissions.INVITE_MEMBER)) {
@@ -250,6 +256,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("toggle-permission", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_ROLE)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandPermission perm = ctx.require(SkyMenuKeys.PERMISSION);
             TriState cur = ctx.require(SkyMenuKeys.PERM_STATE);
@@ -274,6 +281,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.PERMISSION, SkyMenuKeys.PERM_STATE);
 
         registry.registerAction("switch-permission-role", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_ROLE)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             List<IslandRole> roles = (List<IslandRole>) ctx.get(SkyMenuKeys.ROLES);
             if (roles == null || roles.isEmpty()) {
@@ -301,6 +309,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("inspect-template", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_TEMPLATE)) return ActionResult.FAIL;
             Island island = ctx.get(SkyMenuKeys.ISLAND);
             String key = ctx.require(SkyMenuKeys.TEMPLATE_KEY);
             Player p = ctx.player();
@@ -323,6 +332,7 @@ final class SkyMenuActions implements MenuModule {
 
     private void registerLocationActions(MenuRegistry registry) {
         registry.registerAction("teleport-named-home", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_HOME)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             String homeName = ctx.require(SkyMenuKeys.HOME_NAME);
             Player p = ctx.player();
@@ -332,6 +342,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
         registry.registerAction("rename-home", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETHOME)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             String homeName = ctx.require(SkyMenuKeys.HOME_NAME);
             if (Boolean.TRUE.equals(ctx.get(SkyMenuKeys.HOME_IS_DEFAULT)) || !Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_MANAGE_HOMES))) {
@@ -349,6 +360,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
         registry.registerAction("delete-home", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETHOME)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             String homeName = ctx.require(SkyMenuKeys.HOME_NAME);
             if (Boolean.TRUE.equals(ctx.get(SkyMenuKeys.HOME_IS_DEFAULT)) || !Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_MANAGE_HOMES))) {
@@ -363,6 +375,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
         registry.registerAction("add-home", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETHOME)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             ui.openTextInput(p, ui.msg(p, "ui.home-create-title"), ui.msg(p, "ui.home-create-prompt"), "", name -> {
@@ -385,6 +398,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("reset-homes", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETHOME)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-homes-title"), ui.msg(p, "ui.confirm-reset-homes-body"), () ->
@@ -395,6 +409,7 @@ final class SkyMenuActions implements MenuModule {
 
     private void registerIslandSettingsAndSocialActions(MenuRegistry registry) {
         registry.registerAction("toggle-setting", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETTINGS)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandSetting setting = ctx.require(SkyMenuKeys.SETTING);
             Boolean cur = ctx.require(SkyMenuKeys.SETTING_VALUE);
@@ -408,6 +423,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.SETTING, SkyMenuKeys.SETTING_VALUE);
 
         registry.registerAction("rename-island", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RENAME)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             String displayName = ctx.get(SkyMenuKeys.DISPLAY_NAME);
@@ -431,6 +447,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("describe-island", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RENAME)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             String description = ctx.get(SkyMenuKeys.DESCRIPTION);
@@ -452,6 +469,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("set-border-color", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_BORDER)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             String colorArg = ctx.arg(0, "").trim().toUpperCase(Locale.ROOT);
             if (colorArg.isEmpty()) {
@@ -479,6 +497,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("apply-radius", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RADIUS)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             RadiusBounds bounds = ctx.require(SkyMenuKeys.RADIUS_BOUNDS);
             Player p = ctx.player();
@@ -513,6 +532,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.RADIUS_BOUNDS);
 
         registry.registerAction("custom-radius", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RADIUS)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             RadiusBounds bounds = ctx.require(SkyMenuKeys.RADIUS_BOUNDS);
             Player p = ctx.player();
@@ -539,6 +559,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.RADIUS_BOUNDS);
 
         registry.registerAction("extend-coop", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_COOP)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandCoop coop = ctx.require(SkyMenuKeys.COOP);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
@@ -563,6 +584,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.COOP);
 
         registry.registerAction("revoke-coop", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_COOP)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             IslandCoop coop = ctx.require(SkyMenuKeys.COOP);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
@@ -575,6 +597,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.COOP);
 
         registry.registerAction("add-coop", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_COOP)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
@@ -604,6 +627,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("unban-player", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             UUID bannedId = ctx.require(SkyMenuKeys.BANNED_ID);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_BAN))) {
@@ -619,6 +643,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.BANNED_ID);
 
         registry.registerAction("add-ban", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_BAN))) {
@@ -648,6 +673,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("expel-visitor", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             UUID visitorId = ctx.require(SkyMenuKeys.VISITOR_ID);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_MANAGE_VISITORS))) {
@@ -660,6 +686,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.VISITOR_ID);
 
         registry.registerAction("ban-visitor", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             UUID visitorId = ctx.require(SkyMenuKeys.VISITOR_ID);
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_MANAGE_VISITORS))) {
@@ -675,6 +702,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.VISITOR_ID);
 
         registry.registerAction("toggle-visitors-lock", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_VISITORS)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Boolean allowVisitors = ctx.require(SkyMenuKeys.ALLOW_VISITORS);
             Player p = ctx.player();
@@ -683,6 +711,7 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.ALLOW_VISITORS);
 
         registry.registerAction("expel-all-visitors", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
             ui.openConfirm(p, ui.msg(p, "ui.confirm-expel-all-title"), ui.msg(p, "ui.confirm-expel-all-body"), () ->

@@ -1,5 +1,7 @@
 package com.aether.sky.addon.blueprints;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -72,7 +74,6 @@ final class BlueprintCommands {
                 new PlayerBlueprintCommands(api, messages, blueprints));
     }
 
-    @Perm("aethersky.admin.schem")
     private record AdminSchemCommands(
             AetherSkyProvider api,
             MessageBundle messages,
@@ -81,31 +82,37 @@ final class BlueprintCommands {
             Supplier<BlueprintsConfig> cfgSupplier
     ) {
         @Sub(value = "schem wand", usage = "schem <wand|pos1|pos2|origin|show|save|paste|list|delete|rename|clearcache>", category = "blueprints", desc = "as_blueprints:blueprint.admin-schem-desc")
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemWandCommand(CommandSender sender) {
             return schemWand(messages, capture, sender);
         }
 
         @Sub(value = "schem pos1", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemPos1Command(CommandSender sender) {
             return schemPos(messages, capture, sender, true);
         }
 
         @Sub(value = "schem pos2", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemPos2Command(CommandSender sender) {
             return schemPos(messages, capture, sender, false);
         }
 
         @Sub(value = "schem origin", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemOriginCommand(CommandSender sender) {
             return schemOrigin(messages, capture, sender);
         }
 
         @Sub(value = "schem show", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemShowCommand(CommandSender sender) {
             return schemShow(messages, capture, sender);
         }
 
         @Sub(value = "schem clearcache", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemClearcacheCommand(CommandSender sender) {
             api.worldEdit().invalidateCache();
             messages.send(sender, localeOf(sender), "admin.schem-cache-cleared");
@@ -113,11 +120,13 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "schem list [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemListCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") @Nullable String gameMode) {
             return schemList(messages, blueprints, sender, gameMode);
         }
 
         @Sub(value = "schem save <name> [saveAir] [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemSaveCommand(
                 CommandSender sender,
                 String name,
@@ -128,6 +137,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "schem paste <name> [rotation] [ignoreAir] [copyEntities] [copyBiomes]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemPasteCommand(
                 CommandSender sender,
                 @Arg(suggest = "as_blueprints:schem_files") String name,
@@ -145,6 +155,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "schem delete <name> [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemDeleteCommand(
                 CommandSender sender,
                 @Arg(suggest = "as_blueprints:schem_files") String name,
@@ -154,6 +165,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "schem rename <oldName> <newName> [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_SCHEM)
         private int schemRenameCommand(
                 CommandSender sender,
                 @Arg(suggest = "as_blueprints:schem_files") String oldName,
@@ -164,18 +176,19 @@ final class BlueprintCommands {
         }
     }
 
-    @Perm("aethersky.admin.blueprint")
     private record AdminBlueprintCommands(
             AetherSkyProvider api,
             MessageBundle messages,
             BlueprintServiceImpl blueprints
     ) {
         @Sub(value = "blueprint reload", usage = "blueprint <list|info|manage|reload>", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
+        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintReloadCommand(CommandSender sender) {
             return blueprintReload(api, messages, blueprints, sender);
         }
 
         @Sub(value = "blueprint manage [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintManageCommand(
                 CommandSender sender,
                 @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
@@ -184,6 +197,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "blueprint list [gameMode]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintListCommand(
                 CommandSender sender,
                 @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
@@ -192,6 +206,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "blueprint info <gameMode> <id>", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintInfoCommand(
                 CommandSender sender,
                 @Arg(suggest = "sky:gamemodes") String gameMode,
@@ -207,6 +222,7 @@ final class BlueprintCommands {
             BlueprintServiceImpl blueprints
     ) {
         @Sub(value = "preview stop", usage = "preview <blueprint|stop>", category = "blueprints", desc = "as_blueprints:blueprint.preview-cmd-desc")
+        @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewStopCommand(Player actor) {
                                 if (blueprints.stopPreview(actor)) {
                 messages.send(actor, "blueprint.preview-stopped");
@@ -215,6 +231,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "preview <blueprint>", hidden = true)
+        @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -224,7 +241,7 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "blueprint", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
-        @Perm("aethersky.admin.blueprint")
+        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
         private int blueprintCommand(Player actor, GameModeAddon gm) {
                                         if (!gm.openBlueprintManager(actor)) {
                 messages.send(actor, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));

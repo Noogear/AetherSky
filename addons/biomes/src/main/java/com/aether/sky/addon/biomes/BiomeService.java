@@ -126,51 +126,38 @@ public final class BiomeService implements Listener {
     }
 
     public boolean canChangeBiome(Player player, Island island) {
-        if (player == null || island == null) {
-            return false;
-        }
-        if (island.owner().equals(player.getUniqueId())
-                || api.isBypassing(player)
-                || player.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
-            return true;
-        }
-        if (!player.hasPermission(BiomesFlags.PERM_USE)) {
-            return false;
-        }
-        return island.permissions().hasPermission(player.getUniqueId(), BiomesFlags.CHANGE_BIOME);
+        return player != null && island != null && player.hasPermission(BiomesFlags.PERM_USE)
+                && (island.owner().equals(player.getUniqueId()) || api.isBypassing(player)
+                || island.permissions().hasPermission(player.getUniqueId(), BiomesFlags.CHANGE_BIOME));
     }
 
     public boolean canUseScope(Player player, BiomeScope scope) {
         if (player == null) {
             return false;
         }
-        if (api.isBypassing(player) || player.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
-            return true;
-        }
         String node = switch (scope) {
             case ISLAND -> BiomesFlags.PERM_SCOPE_ISLAND;
             case CHUNK -> BiomesFlags.PERM_SCOPE_CHUNK;
             case RANGE -> BiomesFlags.PERM_SCOPE_RANGE;
         };
-        return !player.isPermissionSet(node) || player.hasPermission(node);
+        return player.hasPermission(node);
     }
 
     public long remainingCooldownSeconds(Player player) {
-        if (player == null || player.hasPermission(BiomesFlags.PERM_BYPASS_COOLDOWN)
-                || player.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
+        if (player == null || player.hasPermission(BiomesFlags.PERM_BYPASS_COOLDOWN)) {
             return 0L;
         }
         return api.cooldowns().remainingSeconds(player.getUniqueId(), COOLDOWN_KEY);
     }
 
-    private EconomyService.ChargeRequest chargeRequest(Island island, @Nullable UUID actor, boolean bypass, double cost) {
+    private EconomyService.ChargeRequest chargeRequest(Island island, @Nullable UUID actor, double cost) {
         return new EconomyService.ChargeRequest("as_biomes:change", island, actor, null,
-                MoneyMath.toScaled(Math.max(0, cost)), null, bypass, true, BiomesFlags.PERM_BYPASS_COST);
+                MoneyMath.toScaled(Math.max(0, cost)), null, false, true, BiomesFlags.PERM_BYPASS_COST);
     }
 
     public EconomyService.ChargeResult previewCost(Player player, Island island,
                                                     @Nullable BiomeCatalog.CatalogEntry entry, BiomeScope scope) {
-        return api.economy().preview(chargeRequest(island, player.getUniqueId(), player.hasPermission(BiomesFlags.ADMIN_BYPASS),
+        return api.economy().preview(chargeRequest(island, player.getUniqueId(),
                 catalog.computeCost(config(), entry, scope)));
     }
 
@@ -339,8 +326,7 @@ public final class BiomeService implements Listener {
 
         EconomyService eco = api.economy();
         var charge = cause.chargesEconomy()
-                ? eco.charge(chargeRequest(island, actorId,
-                        actorPlayer != null && actorPlayer.hasPermission(BiomesFlags.ADMIN_BYPASS), finalCost))
+                ? eco.charge(chargeRequest(island, actorId, finalCost))
                 : new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, "");
         if (!charge.isOk()) {
             inFlightKeys.remove(lockKey);
@@ -375,8 +361,7 @@ public final class BiomeService implements Listener {
             }
 
             if (cause.enforcesCooldown() && actorPlayer != null && cfg.cooldownSeconds() > 0
-                    && !actorPlayer.hasPermission(BiomesFlags.PERM_BYPASS_COOLDOWN)
-                    && !actorPlayer.hasPermission(BiomesFlags.ADMIN_BYPASS)) {
+                    && !actorPlayer.hasPermission(BiomesFlags.PERM_BYPASS_COOLDOWN)) {
                 api.cooldowns().setCooldown(actorPlayer.getUniqueId(), COOLDOWN_KEY, Duration.ofSeconds(cfg.cooldownSeconds()));
             }
 

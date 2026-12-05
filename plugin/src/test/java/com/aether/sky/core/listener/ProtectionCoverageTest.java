@@ -401,7 +401,7 @@ class ProtectionCoverageTest {
 
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(owner);
-        when(player.hasPermission("aethersky.admin.bypass")).thenReturn(false);
+        when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_PROTECTION)).thenReturn(false);
 
         Location inside = new Location(world, 10, 100, 10);
         Location outside = new Location(world, 80, 100, 80);

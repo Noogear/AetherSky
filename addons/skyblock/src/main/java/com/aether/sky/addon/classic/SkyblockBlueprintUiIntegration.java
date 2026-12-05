@@ -1,5 +1,6 @@
 package com.aether.sky.addon.classic;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.addon.ui.api.UiActionContext;
 import com.aether.sky.addon.ui.api.UiEntry;
 import com.aether.sky.addon.ui.api.UiMountService;
@@ -107,14 +108,14 @@ final class SkyblockBlueprintUiIntegration {
     }
 
     boolean openList(Player player) {
-        if (player == null || !player.hasPermission("aethersky.admin")) {
+        if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
             return false;
         }
         return ui.openMenu("blueprint-manager", player, Map.of(), Map.of());
     }
 
     void openEditor(Player player, String bundleId) {
-        if (player == null || !player.hasPermission("aethersky.admin")) {
+        if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
             return;
         }
         ClassicBlueprintsConfig.BundleEntry entry = addon.blueprintsConfig().bundles().get(bundleId);
@@ -162,7 +163,7 @@ final class SkyblockBlueprintUiIntegration {
         reg("skyblock:edit-bundle", ac -> {
             Player p = ac.viewer();
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);
-            if (p != null && id != null && p.hasPermission("aethersky.admin")) {
+            if (p != null && id != null && p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 openEditor(p, id);
             }
         });
@@ -170,7 +171,7 @@ final class SkyblockBlueprintUiIntegration {
         reg("skyblock:preview-bundle", ac -> {
             Player p = ac.viewer();
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);
-            if (p == null || id == null || !p.hasPermission("aethersky.admin")) {
+            if (p == null || id == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 return;
             }
             ac.close();
@@ -181,7 +182,7 @@ final class SkyblockBlueprintUiIntegration {
 
         reg("skyblock:new-bundle", ac -> {
             Player p = ac.viewer();
-            if (p == null || !p.hasPermission("aethersky.admin")) {
+            if (p == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 return;
             }
             Locale loc = playerLocale(p);
@@ -220,7 +221,7 @@ final class SkyblockBlueprintUiIntegration {
 
         reg("skyblock:reload-bundles", ac -> {
             Player p = ac.viewer();
-            if (p == null || !p.hasPermission("aethersky.admin")) {
+            if (p == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 return;
             }
             addon.onReloadAsync().thenRun(() -> ac.runOnViewer(() -> openList(p)));
@@ -228,7 +229,7 @@ final class SkyblockBlueprintUiIntegration {
 
         reg("skyblock:back-list", ac -> {
             Player p = ac.viewer();
-            if (p != null && p.hasPermission("aethersky.admin")) {
+            if (p != null && p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 openList(p);
             }
         });
@@ -421,7 +422,7 @@ final class SkyblockBlueprintUiIntegration {
     private void regBundle(String actionId, BundleAction action) {
         ctx.onCleanup(ui.registerAction(actionId, ac -> {
             Player player = ac.viewer();
-            if (player == null || !player.hasPermission("aethersky.admin")) {
+            if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
                 return;
             }
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);

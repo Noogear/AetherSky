@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -30,7 +31,6 @@ import java.util.concurrent.CompletableFuture;
 /**
  * Core {@code /aethersky} administrative commands.
  */
-@Perm("aethersky.admin")
 public final class CoreAdminCommands {
 
     private final AetherSkyCore core;
@@ -49,51 +49,61 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "reload", category = "admin", desc = "cmd.admin.reload")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int reloadCommand(CommandSender sender) {
         return reloadAll(core, sender);
     }
 
     @Sub(value = "save", category = "admin", desc = "cmd.admin.save")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int saveCommand(CommandSender sender) {
         return CoreAdminHandlers.dbFlush(core, sender);
     }
 
     @Sub(value = "doctor", category = "admin", desc = "cmd.admin.doctor")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_DIAGNOSTICS)
     private int doctorCommand(CommandSender sender) {
         return runDoctor(core, sender);
     }
 
     @Sub(value = "dump", category = "admin", desc = "cmd.admin.dump")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_DIAGNOSTICS)
     private int dumpCommand(CommandSender sender) {
         return dumpDiagnostics(core, sender);
     }
 
     @Sub(value = "housekeeping run", category = "admin", desc = "cmd.admin.housekeeping")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int housekeepingRunCommand(CommandSender sender) {
         return runHousekeeping(core, sender);
     }
 
     @Sub(value = "regions scan <world>", usage = "regions <scan|purge> <world>", category = "admin", desc = "cmd.admin.regions")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int regionsScanCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
         return regionsAction(core, sender, world, false);
     }
 
     @Sub(value = "regions purge <world>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int regionsPurgeCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
         return regionsAction(core, sender, world, true);
     }
 
     @Sub(value = "pregen status", usage = "pregen <start|status|stop>", category = "admin", desc = "cmd.admin.pregen")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int pregenStatusCommand(CommandSender sender) {
         return pregenStatus(core, sender);
     }
 
     @Sub(value = "pregen stop", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int pregenStopCommand(CommandSender sender) {
         return pregenStop(core, sender);
     }
 
     @Sub(value = "pregen start <gamemode> <slots>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int pregenStartCommand(
             CommandSender sender,
             @Arg(suggest = "sky:gamemodes") String gamemode,
@@ -103,6 +113,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "snapshot create <player> [label]", usage = "snapshot <create|list|restore|delete> <player> ...", category = "admin", desc = "cmd.admin.snapshot")
+    @Perm(SkyPermissions.ADMIN_SNAPSHOT)
     private int snapshotCreateCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -112,11 +123,13 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "snapshot list <player>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SNAPSHOT)
     private int snapshotListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return snapshotList(core, sender, player);
     }
 
     @Sub(value = "snapshot restore <player> <name>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SNAPSHOT)
     private int snapshotRestoreCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -126,6 +139,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "snapshot delete <player> <name>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SNAPSHOT)
     private int snapshotDeleteCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -135,6 +149,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "audit <player> [limit]", category = "admin", desc = "cmd.admin.audit")
+    @Perm(SkyPermissions.ADMIN_AUDIT)
     private int auditCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -144,81 +159,97 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "addons", category = "admin", desc = "cmd.admin.addons")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int addonsCommand(CommandSender sender) {
         return listAddons(core, sender);
     }
 
     @Sub(value = "addon list", usage = "addon <list|info|reload|unload>", category = "admin", desc = "cmd.admin.addon")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int addonListCommand(CommandSender sender) {
         return listAddons(core, sender);
     }
 
     @Sub(value = "addon info <id>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int addonInfoCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
         return CoreAdminHandlers.addonInfo(core, sender, id);
     }
 
     @Sub(value = "addon reload <id>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int addonReloadCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
         return CoreAdminHandlers.addonReload(core, sender, id);
     }
 
     @Sub(value = "addon unload <id>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int addonUnloadCommand(CommandSender sender, @Arg(suggest = "sky:addons") String id) {
         return CoreAdminHandlers.addonUnload(core, sender, id);
     }
 
     @Sub(value = "info", usage = "info [player]", category = "admin", desc = "cmd.admin.info")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int infoCommand(CommandSender sender) {
         return showSystemInfo(core, sender);
     }
 
     @Sub(value = "info <player>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int infoWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return inspectPlayerIsland(core, sender, player);
     }
 
     @Sub(value = "inspect", category = "admin", desc = "cmd.admin.inspect")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int inspectCommand(CommandSender sender) {
         return inspectHere(core, sender);
     }
 
     @Sub(value = "bypass", category = "admin", desc = "cmd.admin.bypass")
+    @Perm(SkyPermissions.ADMIN_BYPASS_TOGGLE)
     private int bypassCommand(CommandSender sender) {
         return toggleBypass(core, sender);
     }
 
     @Sub(value = "why", category = "admin", desc = "cmd.admin.why")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int whyCommand(CommandSender sender) {
         return toggleWhy(core, sender);
     }
 
     @Sub(value = "setspawn", category = "admin", desc = "cmd.admin.setspawn")
+    @Perm(SkyPermissions.ADMIN_SPAWN)
     private int setspawnCommand(CommandSender sender) {
         return setServerSpawn(core, sender);
     }
 
     @Sub(value = "clearspawn", category = "admin", desc = "cmd.admin.clearspawn")
+    @Perm(SkyPermissions.ADMIN_SPAWN)
     private int clearspawnCommand(CommandSender sender) {
         return CoreAdminHandlers.clearServerSpawn(core, sender);
     }
 
     @Sub(value = "safeloc", category = "admin", desc = "cmd.admin.safeloc")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int safelocCommand(CommandSender sender) {
         return CoreAdminHandlers.checkSafeLocation(core, sender);
     }
 
     @Sub(value = "spawn", usage = "spawn [player]", category = "admin", desc = "cmd.admin.spawn")
+    @Perm(SkyPermissions.ADMIN_TP)
     private int spawnCommand(CommandSender sender) {
         return spawnSelf(core, sender);
     }
 
     @Sub(value = "spawn <player>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_TP)
     private int spawnWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return spawnOther(core, sender, player);
     }
 
     @Sub(value = "tp <player> [dimension]", category = "admin", desc = "cmd.admin.tp")
+    @Perm(SkyPermissions.ADMIN_TP)
     private int tpCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -228,6 +259,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "create <player> [gameMode] [schematic]", category = "admin", desc = "cmd.admin.create")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int createCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -238,16 +270,19 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "delete <player>", usage = "delete <player> [hard]", category = "admin", desc = "cmd.admin.delete")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int deleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminDelete(core, sender, player, false);
     }
 
     @Sub(value = "delete <player> hard", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int deleteHardCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminDelete(core, sender, player, true);
     }
 
     @Sub(value = "reset <player> [schematic]", category = "admin", desc = "cmd.admin.reset")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int resetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -257,21 +292,25 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "evacuate <player>", category = "admin", desc = "cmd.admin.evacuate")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int evacuateCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminHandlers.adminEvacuate(core, sender, player);
     }
 
     @Sub(value = "resethomes <player>", category = "admin", desc = "cmd.admin.resethomes")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int resethomesCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminHandlers.adminResetHomes(core, sender, player);
     }
 
     @Sub(value = "setname <player> <name...>", usage = "setname <player> <name>", category = "admin", desc = "cmd.admin.setname")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int setnameCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
         return CoreAdminHandlers.adminSetName(core, sender, player, name);
     }
 
     @Sub(value = "setdesc <player> <description...>", usage = "setdesc <player> <description>", category = "admin", desc = "cmd.admin.setdesc")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int setdescCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -281,6 +320,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "setowner <player> <newOwner>", category = "admin", desc = "cmd.admin.setowner")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int setownerCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -290,6 +330,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "addmember <player> <target>", category = "admin", desc = "cmd.admin.addmember")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int addmemberCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -299,6 +340,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "kick <player> <target>", category = "admin", desc = "cmd.admin.kick")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int kickCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -308,6 +350,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "setradius <player> <radius>", category = "admin", desc = "cmd.admin.setradius")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int setradiusCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -317,6 +360,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "setmaxradius <player> <maxRadius>", category = "admin", desc = "cmd.admin.setmaxradius")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int setmaxradiusCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -326,6 +370,7 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "setting <player> <setting> <value>", category = "admin", desc = "cmd.admin.setting")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int settingCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -336,71 +381,85 @@ public final class CoreAdminCommands {
     }
 
     @Sub(value = "lock <player>", category = "admin", desc = "cmd.admin.lock")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int lockCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminHandlers.adminSetLock(core, sender, player, true);
     }
 
     @Sub(value = "open <player>", category = "admin", desc = "cmd.admin.open")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int openCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminHandlers.adminSetLock(core, sender, player, false);
     }
 
     @Sub(value = "undelete", usage = "undelete [islandId]", category = "admin", desc = "cmd.admin.undelete")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int undeleteCommand(CommandSender sender) {
         return CoreAdminHandlers.listSoftDeleted(core, sender);
     }
 
     @Sub(value = "undelete <islandId>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int undeleteWithIslandId(CommandSender sender, String islandId) {
         return CoreAdminHandlers.adminUndelete(core, sender, islandId);
     }
 
     @Sub(value = "purge protect", usage = "purge <days|protect>", category = "admin", desc = "cmd.admin.purge")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int purgeProtectCommand(CommandSender sender) {
         return CoreAdminHandlers.togglePurgeProtectHere(core, sender);
     }
 
     @Sub(value = "purge protect <player>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int purgeProtectWithPlayer(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminHandlers.togglePurgeProtectPlayer(core, sender, player);
     }
 
     @Sub(value = "purge <days>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int purgeCommand(CommandSender sender, @Arg(min = 1, max = 3650) int days) {
         return CoreAdminHandlers.adminPurge(core, sender, days);
     }
 
     @Sub(value = "cluster status", usage = "cluster <status|poll|prune>", category = "admin", desc = "cmd.admin.cluster")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int clusterStatusCommand(CommandSender sender) {
         return CoreAdminHandlers.clusterStatus(core, sender);
     }
 
     @Sub(value = "cluster poll", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int clusterPollCommand(CommandSender sender) {
         return CoreAdminHandlers.clusterPoll(core, sender);
     }
 
     @Sub(value = "cluster prune", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int clusterPruneCommand(CommandSender sender) {
         return CoreAdminHandlers.clusterPrune(core, sender);
     }
 
     @Sub(value = "db status", usage = "db <status|flush|export|import>", category = "admin", desc = "cmd.admin.db")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int dbStatusCommand(CommandSender sender) {
         return CoreAdminHandlers.dbStatus(core, sender);
     }
 
     @Sub(value = "db flush", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int dbFlushCommand(CommandSender sender) {
         return CoreAdminHandlers.dbFlush(core, sender);
     }
 
     @Sub(value = "db export [file]", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int dbExportCommand(CommandSender sender, @Nullable String file) {
         return CoreAdminHandlers.dbExport(core, sender, file);
     }
 
     @Sub(value = "db import <file>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int dbImportCommand(CommandSender sender, String file) {
         return CoreAdminHandlers.dbImport(core, sender, file);
     }

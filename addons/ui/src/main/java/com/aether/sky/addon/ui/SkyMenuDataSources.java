@@ -1,5 +1,6 @@
 package com.aether.sky.addon.ui;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.gui.menu.EntryData;
 import com.aether.gui.menu.MenuDataSource;
 import com.aether.gui.menu.MenuIconSpec;
@@ -218,7 +219,7 @@ final class SkyMenuDataSources implements MenuModule {
             }
         }
         boolean hasPerm = !bundle.requirePermission()
-                || viewer.hasPermission("aethersky.admin.bypass")
+                || viewer.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
                 || viewer.hasPermission(bundle.effectivePermission(gameMode.gameModeId()));
         if (!hasPerm) {
             metaLore.add("<lang:ui.lore-blueprint-no-perm>");

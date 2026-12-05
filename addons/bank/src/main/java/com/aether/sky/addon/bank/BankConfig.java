@@ -18,7 +18,7 @@ public final class BankConfig {
     public enum AmbiguousFallback { FALLBACK_PERSONAL, MOST_RECENT_VISITED }
 
     public record ProxySettings(boolean enabled, boolean followCoreVaultToggle, boolean exposeVaultBankApi,
-                                boolean debugCallerTrace, String defaultGameMode, SubCentPolicy subCentPolicy,
+                                boolean debugCallerTrace, boolean preventPersonalOverdraft, String defaultGameMode, SubCentPolicy subCentPolicy,
                                 AsyncMarshalMode asyncMarshalMode, boolean marshalUnroutedAsyncWrites,
                                 long syncMarshalTimeoutMs, Set<String> threadSafeProviders,
                                 boolean allowCoopRouting, boolean preferExplicitPrimary, boolean preferOwnerOverMember,
@@ -57,7 +57,7 @@ public final class BankConfig {
         this.proxy = new ProxySettings(
                 yaml.getBoolean(key + "enabled", true), yaml.getBoolean(key + "follow-core-vault-toggle", true),
                 yaml.getBoolean(key + "expose-vault-bank-api", true), yaml.getBoolean(key + "debug-caller-trace"),
-                yaml.getString(key + "default-gamemode", ""),
+                yaml.getBoolean(key + "expense.prevent-personal-overdraft", true), yaml.getString(key + "default-gamemode", ""),
                 readEnum(key + "sub-cent-policy", SubCentPolicy.PASS_THROUGH),
                 readEnum(marshal + "mode", AsyncMarshalMode.AUTO),
                 yaml.getBoolean(marshal + "marshal-unrouted-async-writes"),

@@ -119,7 +119,7 @@ class LimitsAddonTest {
         UUID ownerId = UUID.randomUUID();
         Player owner = mock(Player.class);
         when(owner.getUniqueId()).thenReturn(ownerId);
-        when(owner.hasPermission("aethersky.admin.bypass")).thenReturn(false);
+        when(owner.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_LIMITS)).thenReturn(false);
 
         Island island = mock(Island.class);
         AetherSkyProvider api = mock(AetherSkyProvider.class);

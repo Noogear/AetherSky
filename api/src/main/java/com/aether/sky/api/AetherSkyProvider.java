@@ -1,5 +1,6 @@
 package com.aether.sky.api;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.extension.OperationResult;
 import com.aether.extension.ServiceRegistry;
@@ -144,7 +145,7 @@ public interface AetherSkyProvider {
     }
 
     default boolean isBypassing(Player player) {
-        return player.hasPermission("aethersky.admin.bypass");
+        return player.hasPermission(SkyPermissions.BYPASS_PROTECTION);
     }
 
     default boolean toggleBypass(Player player) {

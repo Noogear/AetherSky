@@ -1,5 +1,6 @@
 package com.aether.sky.api.blueprint;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import org.bukkit.World;
 import org.jetbrains.annotations.Nullable;
@@ -103,7 +104,7 @@ public record BlueprintBundle(
         if (permission != null && !permission.isBlank()) {
             return permission.trim();
         }
-        return "aethersky.blueprint." + gameModeId + "." + id;
+        return SkyPermissions.BLUEPRINT_PREFIX + gameModeId + "." + id;
     }
 
     public @Nullable String schematicFor(World.Environment environment) {

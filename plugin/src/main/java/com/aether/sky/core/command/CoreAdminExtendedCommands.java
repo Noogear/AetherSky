@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -41,7 +42,6 @@ import static com.aether.sky.core.command.CoreAdminCommands.runAsync;
  * delegation, protection rules inspection, permission/setting registries, server presets,
  * and player profile management.
  */
-@Perm("aethersky.admin")
 final class CoreAdminExtendedCommands {
 
     private final AetherSkyCore core;
@@ -51,6 +51,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "ban <player> <target>", category = "admin", desc = "cmd.admin.ban")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int banCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -60,6 +61,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "unban <player> <target>", category = "admin", desc = "cmd.admin.unban")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int unbanCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -69,11 +71,13 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "role <player> list", usage = "role <player> <list|create|delete|assign|set>", category = "admin", desc = "cmd.admin.role")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int roleListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminRoleList(core, sender, player);
     }
 
     @Sub(value = "role <player> create <name> <priority>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int roleCreateCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -84,11 +88,13 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "role <player> delete <name>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int roleDeleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
         return adminRoleDelete(core, sender, player, name);
     }
 
     @Sub(value = "role <player> assign <target> <role>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int roleAssignCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -99,6 +105,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "role <player> set <role> <permission> <state>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int roleSetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -110,6 +117,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "guest <player> set <permission> <state>", category = "admin", desc = "cmd.admin.guest")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int guestSetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -120,6 +128,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "member <player> set <target> <permission> <state>", category = "admin", desc = "cmd.admin.member")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int memberSetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -131,11 +140,13 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "coop <player> list", usage = "coop <player> <list|add|remove>", category = "admin", desc = "cmd.admin.coop")
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int coopListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminCoopList(core, sender, player);
     }
 
     @Sub(value = "coop <player> add <target>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int coopAddCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -145,6 +156,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "coop <player> add <target> <minutes>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int coopAddWithPlayerTargetMinutes(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -155,6 +167,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "coop <player> remove <target>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_MODERATE)
     private int coopRemoveCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -164,26 +177,31 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "home <player> list", usage = "home <player> <list|set|delete>", category = "admin", desc = "cmd.admin.home")
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int homeListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminHomeList(core, sender, player);
     }
 
     @Sub(value = "home <player> set <name>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int homeSetCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
         return adminHomeSet(core, sender, player, name);
     }
 
     @Sub(value = "home <player> delete <name>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int homeDeleteCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String name) {
         return adminHomeDelete(core, sender, player, name);
     }
 
     @Sub(value = "meta <player> list", usage = "meta <player> <list|get|set|remove>", category = "admin", desc = "cmd.admin.meta")
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int metaListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return adminMetaList(core, sender, player);
     }
 
     @Sub(value = "meta <player> get <key>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int metaGetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -193,6 +211,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "meta <player> set <key> <value...>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int metaSetCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -203,6 +222,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "meta <player> remove <key>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
     private int metaRemoveCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -212,66 +232,79 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "rules list", usage = "rules <list|check>", category = "admin", desc = "cmd.admin.rules")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int rulesListCommand(CommandSender sender) {
         return rulesList(core, sender, "interact", 1);
     }
 
     @Sub(value = "rules list <type>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int rulesListWithType(CommandSender sender, String type) {
         return rulesList(core, sender, type, 1);
     }
 
     @Sub(value = "rules list <type> <page>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int rulesListWithTypePage(CommandSender sender, String type, @Arg(min = 1, max = 500) int page) {
         return rulesList(core, sender, type, page);
     }
 
     @Sub(value = "rules check <material>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int rulesCheckCommand(CommandSender sender, String material) {
         return rulesCheck(core, sender, material);
     }
 
     @Sub(value = "perms", usage = "perms list", category = "admin", desc = "cmd.admin.perms")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int permsCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.permsList(core, sender, null);
     }
 
     @Sub(value = "perms list", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int permsListCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.permsList(core, sender, null);
     }
 
     @Sub(value = "perms list <group>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int permsListWithGroup(CommandSender sender, String group) {
         return CoreAdminExtendedHandlers.permsList(core, sender, group);
     }
 
     @Sub(value = "settings", usage = "settings list", category = "admin", desc = "cmd.admin.settings")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int settingsCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.settingsList(core, sender, null);
     }
 
     @Sub(value = "settings list", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int settingsListCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.settingsList(core, sender, null);
     }
 
     @Sub(value = "settings list <group>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int settingsListWithGroup(CommandSender sender, String group) {
         return CoreAdminExtendedHandlers.settingsList(core, sender, group);
     }
 
     @Sub(value = "preset list", usage = "preset <list|reload|create|set|delete>", category = "admin", desc = "cmd.admin.preset")
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int presetListCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.presetList(core, sender);
     }
 
     @Sub(value = "preset reload", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int presetReloadCommand(CommandSender sender) {
         return CoreAdminExtendedHandlers.presetReload(core, sender);
     }
 
     @Sub(value = "preset create <key> <scope> [displayName...]", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int presetCreateCommand(
             CommandSender sender,
             NamespacedKey key,
@@ -283,6 +316,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "preset set <key> <flag> <state>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int presetSetCommand(
             CommandSender sender,
             @Arg(suggest = "sky:presets") NamespacedKey key,
@@ -293,16 +327,19 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "preset delete <key>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_RELOAD)
     private int presetDeleteCommand(CommandSender sender, @Arg(suggest = "sky:presets") NamespacedKey key) {
         return CoreAdminExtendedHandlers.presetDelete(core, sender, CoreAdminExtendedHandlers.extractKey(key));
     }
 
     @Sub(value = "player info <player>", usage = "player <info|border|lang> <player>", category = "admin", desc = "cmd.admin.player")
+    @Perm(SkyPermissions.ADMIN_INFO)
     private int playerInfoCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
         return CoreAdminExtendedHandlers.playerInfo(core, sender, player);
     }
 
     @Sub(value = "player border <player> <color>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_PLAYER)
     private int playerBorderCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
@@ -312,6 +349,7 @@ final class CoreAdminExtendedCommands {
     }
 
     @Sub(value = "player lang <player> <locale>", hidden = true)
+    @Perm(SkyPermissions.ADMIN_PLAYER)
     private int playerLangCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,

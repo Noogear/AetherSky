@@ -528,7 +528,10 @@ class BiomesAddonTest {
             when(ownerPlayer.getUniqueId()).thenReturn(ownerId);
             when(ownerPlayer.getLocation()).thenReturn(new Location(world, 0.5, 65.0, 0.5));
             when(ownerPlayer.hasPermission(anyString())).thenReturn(false);
-            when(ownerPlayer.isPermissionSet(anyString())).thenReturn(false);
+            when(ownerPlayer.hasPermission(BiomesFlags.PERM_USE)).thenReturn(true);
+            when(ownerPlayer.hasPermission(BiomesFlags.PERM_SCOPE_ISLAND)).thenReturn(true);
+            when(ownerPlayer.hasPermission(BiomesFlags.PERM_SCOPE_CHUNK)).thenReturn(true);
+            when(ownerPlayer.hasPermission(BiomesFlags.PERM_SCOPE_RANGE)).thenReturn(true);
 
             BiomeMutationEngine fakeFawe = new BiomeMutationEngine() {
                 @Override

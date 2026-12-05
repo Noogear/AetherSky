@@ -28,7 +28,8 @@ class CallerPolicyResolverTest {
             assertEquals("", CallerPolicyResolver.resolveOwner(proxy.getClass()));
             assertEquals("", CallerPolicyResolver.resolveOwner(ShopStub.VaultFrame.class));
             assertEquals("", CallerPolicyResolver.resolveOwner(ShopStub.CoreFrame.class));
-            assertEquals("shopguiplus", CallerPolicyResolver.resolveOwner(ShopStub.class));
+            assertEquals("ShopGUIPlus", CallerPolicyResolver.resolveOwner(ShopStub.class));
+            assertEquals("shopguiplus", CallerPolicyResolver.normalize(CallerPolicyResolver.resolveOwner(ShopStub.class)));
             paper.verify(() -> JavaPlugin.getProvidingPlugin(proxy.getClass()), never());
         }
     }

@@ -1,5 +1,6 @@
 package com.aether.sky.addon.warps;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.EconomyService;
@@ -35,7 +36,7 @@ import java.util.function.Supplier;
  */
 public final class WarpService implements Listener {
 
-    public static final String ADMIN_BYPASS = "aethersky.admin.bypass";
+    public static final String ADMIN_BYPASS = SkyPermissions.BYPASS_PROTECTION;
 
     public enum SetWarpStatus {
         SUCCESS,
@@ -212,8 +213,8 @@ public final class WarpService implements Listener {
         String key = norm(trimmed);
         Map<String, WarpRecord> existing = byIsland.getOrDefault(island.id(), new ConcurrentHashMap<>());
         boolean isNew = !existing.containsKey(key);
-        boolean bypassAll = adminBypass || actor.hasPermission(ADMIN_BYPASS);
-        int maxAllowed = bypassAll
+        boolean bypassLimits = adminBypass || actor.hasPermission(SkyPermissions.BYPASS_LIMITS);
+        int maxAllowed = bypassLimits
                 ? Integer.MAX_VALUE
                 : api.quotas().resolveQuota(actor, island, "warps", cfg.maxWarpsPerIsland());
         if (isNew && maxAllowed > 0 && existing.size() >= maxAllowed) {
@@ -224,7 +225,7 @@ public final class WarpService implements Listener {
         double baseFee = isNew ? Math.max(0.0, cfg.createWarpCost()) : 0.0;
         boolean async = Bukkit.getServer() != null && !Bukkit.isPrimaryThread();
         WarpPreSetEvent pre = new WarpPreSetEvent(
-                island, actor, trimmed, location, isPublic, isNew, bypassAll, baseFee, async);
+                island, actor, trimmed, location, isPublic, isNew, adminBypass, baseFee, async);
         if (Bukkit.getServer() != null) {
             Bukkit.getPluginManager().callEvent(pre);
         }
@@ -234,7 +235,7 @@ public final class WarpService implements Listener {
         }
 
         EconomyService eco = api.economy();
-        var charge = eco.charge(chargeRequest(island, actor, bypassAll, isNew ? pre.cost() : 0));
+        var charge = eco.charge(chargeRequest(island, actor, adminBypass, isNew ? pre.cost() : 0));
         if (!charge.isOk()) {
             var status = switch (charge.status()) {
                 case ECONOMY_UNAVAILABLE -> SetWarpStatus.ECONOMY_UNAVAILABLE;

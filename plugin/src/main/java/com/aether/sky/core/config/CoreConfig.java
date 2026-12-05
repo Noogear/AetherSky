@@ -1,5 +1,6 @@
 package com.aether.sky.core.config;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.database.DatabaseConfig;
 
 import com.aether.config.annotation.Comment;
@@ -155,14 +156,14 @@ public record CoreConfig(
     public record EconomySection(
             @Default("true") boolean enabled,
             @Default("BANK_FIRST_THEN_ACTOR") ChargeTarget defaultChargeTarget,
-            @Default("aethersky.economy.bypass") String bypassPermission,
+            @Default(SkyPermissions.BYPASS_COST) String bypassPermission,
             @Default("$") String currencySymbol,
             @Default("#,##0.##") String numberFormat,
             @Default("false") boolean useVaultFormat,
             Costs costs
     ) {
         public static final EconomySection DEFAULTS = new EconomySection(
-                true, ChargeTarget.BANK_FIRST_THEN_ACTOR, "aethersky.economy.bypass", "$", "#,##0.##", false, Costs.ZERO);
+                true, ChargeTarget.BANK_FIRST_THEN_ACTOR, SkyPermissions.BYPASS_COST, "$", "#,##0.##", false, Costs.ZERO);
 
         public record Costs(
                 @Default("0.0") double createIsland,
@@ -233,7 +234,7 @@ public record CoreConfig(
             @Default("true") boolean disableEndDragonInIslandEnd,
             @Comment({"Allow non-player entities to travel through portals inside island worlds."})
             @Default("false") boolean allowEntityPortals,
-            @Comment({"When true, admins with aethersky.admin.bypass must run /asky bypass to activate bypass mode."})
+            @Comment({"When true, admins with aethersky.bypass.protection must run /asky bypass to activate bypass mode."})
             @Default("false") boolean requireBypassToggle,
             @Comment({"Optional public spawn region inside an island world with peaceful visitor protection."})
             SpawnRegion spawnRegion,

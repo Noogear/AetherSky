@@ -1,5 +1,6 @@
 package com.aether.sky.core.limit;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.hook.permission.PermissionLimitResolver;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.limit.QuotaResolver;
@@ -19,7 +20,7 @@ import java.util.UUID;
  */
 public final class QuotaResolverImpl implements QuotaResolver {
 
-    public static final String PERMISSION_PREFIX = "aethersky.limit.";
+    public static final String PERMISSION_PREFIX = SkyPermissions.LIMIT_PREFIX;
 
     private final IslandModifierService modifiers;
     private final PermissionLimitResolver permissionLimits = new PermissionLimitResolver(3_000L);

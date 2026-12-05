@@ -10,6 +10,7 @@ import com.aether.sky.api.spi.IslandBankService;
 import com.aether.sky.api.spi.IslandBankService.TxSource;
 import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.DecimalFormat;
@@ -161,15 +162,28 @@ public final class CoreVaultEconomyService implements EconomyService {
     @Override public long balanceScaled(UUID player) {
         if (!walletAvailable()) return 0;
         double balance = vault.getBalance(Bukkit.getOfflinePlayer(player));
-        return Double.isNaN(balance) || balance < 0 ? 0 : MoneyMath.toScaled(balance);
+        return !Double.isFinite(balance) || balance < 0 ? 0 : MoneyMath.toScaled(balance);
     }
 
     @Override public boolean hasScaled(UUID player, long amount) {
-        return amount == 0 || walletAvailable() && vault.has(Bukkit.getOfflinePlayer(player), MoneyMath.fromScaled(amount));
+        if (amount <= 0) return amount == 0;
+        if (!walletAvailable()) return false;
+        OfflinePlayer owner = Bukkit.getOfflinePlayer(player);
+        double required = MoneyMath.fromScaled(amount);
+        return coversDebit(owner, required) && vault.has(owner, required);
     }
 
     @Override public boolean withdrawScaled(UUID player, long amount) {
-        return amount == 0 || walletAvailable() && vault.withdraw(Bukkit.getOfflinePlayer(player), MoneyMath.fromScaled(amount));
+        if (amount <= 0) return amount == 0;
+        if (!walletAvailable()) return false;
+        OfflinePlayer owner = Bukkit.getOfflinePlayer(player);
+        double required = MoneyMath.fromScaled(amount);
+        return coversDebit(owner, required) && vault.withdraw(owner, required);
+    }
+
+    private boolean coversDebit(OfflinePlayer player, double required) {
+        double balance = vault.getBalance(player);
+        return Double.isFinite(balance) && balance >= required;
     }
 
     @Override public boolean depositScaled(UUID player, long amount) {

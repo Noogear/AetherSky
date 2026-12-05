@@ -1,5 +1,6 @@
 package com.aether.sky.addon.bank;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.addon.ui.api.MenuExtensionRegistry;
 import com.aether.sky.addon.ui.api.PanelButton;
@@ -76,6 +77,7 @@ final class BankUiIntegration {
     }
 
     boolean open(Player player, Island island, GameModeAddon mode) {
+        if (!player.hasPermission(SkyPermissions.PLAYER_BANK_USE)) return false;
         if (player == null || island == null) return false;
         var bank = ctx.api().bank();
         var eco = ctx.api().economy();

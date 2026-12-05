@@ -1,5 +1,7 @@
 package com.aether.sky.addon.chat;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.PlayerOnly;
@@ -46,6 +48,7 @@ final class ChatCommands {
         }
 
         @Sub(value = "chat [message...]", desc = "as_chat:chat.cmd-desc", category = "chat")
+        @Perm(value = SkyPermissions.PLAYER_CHAT, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         @PlayerOnly
         public void chat(Player p, GameModeAddon gm, @Arg(greedy = true, optional = true) @Nullable String message) {
             Optional<Island> isl = api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId())
@@ -73,7 +76,7 @@ final class ChatCommands {
         }
 
         @Sub(value = "spy", desc = "as_chat:chat.admin-spy-desc", category = "chat")
-        @Perm(TeamChatService.SPY_PERMISSION)
+        @Perm(SkyPermissions.ADMIN_SPY)
         @PlayerOnly
         public void spy(Player p) {
             boolean enabled = chatService.toggleSpy(p.getUniqueId());

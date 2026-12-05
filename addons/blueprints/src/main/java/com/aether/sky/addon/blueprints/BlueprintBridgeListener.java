@@ -1,5 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
@@ -85,7 +86,7 @@ final class BlueprintBridgeListener implements Listener {
         Player onlineOwner = Bukkit.getServer() != null ? Bukkit.getPlayer(event.ownerId()) : null;
         if (!event.adminBypass() && bundle != null && bundle.requirePermission() && Bukkit.getServer() != null
                 && (onlineOwner == null
-                || (!onlineOwner.hasPermission("aethersky.admin.bypass")
+                || (!onlineOwner.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
                 && !onlineOwner.hasPermission(bundle.effectivePermission(gm.gameModeId()))))) {
             event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_NO_PERMISSION,
                     Map.of("detail", bundle.effectivePermission(gm.gameModeId())), null);
@@ -97,7 +98,7 @@ final class BlueprintBridgeListener implements Listener {
         if (!event.adminBypass() && bundle != null && bundle.maxUses() > 0 && usageKey != null) {
             int used = api.players().meta(event.ownerId()).getOrDefault(usageKey, 0);
             if (used >= bundle.maxUses()
-                    && (onlineOwner == null || !onlineOwner.hasPermission("aethersky.admin.bypass"))) {
+                    && (onlineOwner == null || !onlineOwner.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS))) {
                 event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_MAX_USES,
                         Map.of("detail", String.valueOf(bundle.maxUses())), null);
                 return;
@@ -154,7 +155,7 @@ final class BlueprintBridgeListener implements Listener {
                 && !bundle.id().equals(previousBundleId);
         Player actor = event.actor();
         if (!event.adminBypass() && bundle != null && bundle.requirePermission() && actor != null
-                && !actor.hasPermission("aethersky.admin.bypass")
+                && !actor.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
                 && !actor.hasPermission(bundle.effectivePermission(gm.gameModeId()))) {
             event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_NO_PERMISSION,
                     Map.of("detail", bundle.effectivePermission(gm.gameModeId())), null);
@@ -165,7 +166,7 @@ final class BlueprintBridgeListener implements Listener {
                 : null;
         if (!event.adminBypass() && switchedBundle && bundle.maxUses() > 0 && usageKey != null) {
             int used = api.players().meta(actor.getUniqueId()).getOrDefault(usageKey, 0);
-            if (used >= bundle.maxUses() && !actor.hasPermission("aethersky.admin.bypass")) {
+            if (used >= bundle.maxUses() && !actor.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)) {
                 event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_MAX_USES,
                         Map.of("detail", String.valueOf(bundle.maxUses())), null);
                 return;

@@ -66,6 +66,7 @@ class CoreVaultEconomyServiceTest {
         when(bank.depositAtomic(id, actor, 6_000, TxSource.REFUND, "AetherSky", "db-failed", Long.MAX_VALUE))
                 .thenAnswer(call -> new BankTxResult(true, 6_000, treasury.addAndGet(6_000), 0, null));
         when(vault.isAvailable()).thenReturn(true);
+        when(vault.getBalance(owner)).thenAnswer(call -> wallet.get() / 100.0);
         when(vault.has(owner, 40)).thenAnswer(call -> wallet.get() >= 4_000);
         when(vault.withdraw(owner, 40)).thenAnswer(call -> wallet.compareAndSet(4_000, 0));
         when(vault.deposit(owner, 40)).thenAnswer(call -> wallet.compareAndSet(0, 4_000));
@@ -75,6 +76,11 @@ class CoreVaultEconomyServiceTest {
             bukkit.when(() -> Bukkit.getOfflinePlayer(actor)).thenReturn(owner);
             bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
             var eco = new CoreVaultEconomyService(api, vault, () -> config, scheduler);
+            when(vault.has(owner, 41)).thenReturn(true);
+            when(vault.withdraw(owner, 41)).thenReturn(true);
+            assertFalse(eco.hasScaled(actor, 4_100));
+            assertFalse(eco.withdrawScaled(actor, 4_100));
+            verify(vault, never()).withdraw(owner, 41);
             var request = ChargeRequest.forAction("core:expand", island, actor, 100.0);
             assertTrue(eco.canAfford(request));
             assertEquals(6_000, treasury.get());

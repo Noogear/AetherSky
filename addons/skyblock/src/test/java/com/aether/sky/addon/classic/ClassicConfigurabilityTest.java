@@ -212,7 +212,7 @@ class ClassicConfigurabilityTest {
         verify(mount, times(32)).registerAction(startsWith("skyblock:"), any());
 
         Player admin = mock(Player.class);
-        when(admin.hasPermission("aethersky.admin")).thenReturn(true);
+        when(admin.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_BLUEPRINT)).thenReturn(true);
         assertTrue(integration.openList(admin));
         verify(mount).openMenu(eq("blueprint-manager"), eq(admin), anyMap(), anyMap());
     }

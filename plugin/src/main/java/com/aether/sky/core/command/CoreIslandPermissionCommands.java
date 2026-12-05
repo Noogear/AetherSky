@@ -1,5 +1,7 @@
 package com.aether.sky.core.command;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -43,43 +45,43 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "settings", category = "management", desc = "cmd.settings")
-    @Perm("aethersky.island.settings")
+    @Perm(value = SkyPermissions.PLAYER_SETTINGS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int settingsCommand(Player actor, GameModeAddon gm) {
         return openSettingsUi(api, gm, actor);
     }
 
     @Sub(value = "perms", category = "management", desc = "cmd.perms")
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int permsCommand(Player actor, GameModeAddon gm) {
         return openPermsUi(api, gm, actor);
     }
 
     @Sub(value = "templates", category = "management", desc = "cmd.templates")
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templatesCommand(Player actor, GameModeAddon gm) {
         return listTemplates(api, gm, actor, true);
     }
 
     @Sub(value = "role", usage = "role <list|info|create|delete|assign|set>", category = "management", desc = "cmd.role")
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleCommand(Player actor, GameModeAddon gm) {
         return showRoleList(api, gm, actor);
     }
 
     @Sub(value = "role list", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleListCommand(Player actor, GameModeAddon gm) {
         return showRoleList(api, gm, actor);
     }
 
     @Sub(value = "role info <role>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleInfoCommand(Player actor, GameModeAddon gm, String role) {
         return showRoleInfo(api, gm, actor, role);
     }
 
     @Sub(value = "role create <name> <priority>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleCreateCommand(
             Player actor,
             GameModeAddon gm,
@@ -90,13 +92,13 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "role delete <name>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleDeleteCommand(Player actor, GameModeAddon gm, String name) {
         return deleteRole(api, gm, actor, name);
     }
 
     @Sub(value = "role assign <player> <role>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleAssignCommand(
             Player actor,
             GameModeAddon gm,
@@ -107,7 +109,7 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "role set <role> <permission> <state>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int roleSetCommand(
             Player actor,
             GameModeAddon gm,
@@ -119,13 +121,13 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "guest list", usage = "guest <list|set>", category = "management", desc = "cmd.guest")
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int guestListCommand(Player actor, GameModeAddon gm) {
         return showGuestPerms(api, gm, actor);
     }
 
     @Sub(value = "guest set <permission> <state>", hidden = true)
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int guestSetCommand(
             Player actor,
             GameModeAddon gm,
@@ -136,7 +138,7 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "member set <player> <permission> <state>", usage = "member set <player> <perm> <state>", category = "management", desc = "cmd.member")
-    @Perm("aethersky.island.role")
+    @Perm(value = SkyPermissions.PLAYER_ROLE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int memberSetCommand(
             Player actor,
             GameModeAddon gm,
@@ -148,19 +150,19 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "template", usage = "template <list|create|info|delete|apply>", category = "management", desc = "cmd.template")
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateCommand(Player actor, GameModeAddon gm) {
         return listTemplates(api, gm, actor, true);
     }
 
     @Sub(value = "template list", hidden = true)
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateListCommand(Player actor, GameModeAddon gm) {
         return listTemplates(api, gm, actor, false);
     }
 
     @Sub(value = "template create <key> <scope>", hidden = true)
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateCreateCommand(
             Player actor,
             GameModeAddon gm,
@@ -171,7 +173,7 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "template info <template>", hidden = true)
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateInfoCommand(Player player, @Arg(suggest = "sky:templates") NamespacedKey template) {
         String key = extractKey(template);
         var found = api.templates().findTemplate(key, player.getUniqueId());
@@ -187,7 +189,7 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "template delete <template>", hidden = true)
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateDeleteCommand(
             Player actor,
             GameModeAddon gm,
@@ -197,7 +199,7 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "template apply <scope> <target> <template> <mode>", hidden = true)
-    @Perm("aethersky.island.template")
+    @Perm(value = SkyPermissions.PERK_TEMPLATE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
     private int templateApplyCommand(
             Player actor,
             GameModeAddon gm,
@@ -210,19 +212,19 @@ final class CoreIslandPermissionCommands {
     }
 
     @Sub(value = "setting", usage = "setting <list|set>", category = "management", desc = "cmd.setting")
-    @Perm("aethersky.island.settings")
+    @Perm(value = SkyPermissions.PLAYER_SETTINGS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int settingCommand(Player actor, GameModeAddon gm) {
         return openSettingsUi(api, gm, actor);
     }
 
     @Sub(value = "setting list", hidden = true)
-    @Perm("aethersky.island.settings")
+    @Perm(value = SkyPermissions.PLAYER_SETTINGS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int settingListCommand(Player actor, GameModeAddon gm) {
         return listSettings(api, gm, actor);
     }
 
     @Sub(value = "setting set <setting> <value>", hidden = true)
-    @Perm("aethersky.island.settings")
+    @Perm(value = SkyPermissions.PLAYER_SETTINGS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
     private int settingSetCommand(
             Player actor,
             GameModeAddon gm,

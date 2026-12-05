@@ -1,9 +1,9 @@
 id: as_warps
 name: AS-Warps
 version: "${version}"
-apiVersion: "1.0"
+api-version: "1.0"
 main: com.aether.sky.addon.warps.WarpsAddon
-softDepend:
+soft-depend:
   - as_ui
 authors:
   - AetherSky

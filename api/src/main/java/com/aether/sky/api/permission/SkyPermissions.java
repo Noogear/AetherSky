@@ -1,0 +1,86 @@
+package com.aether.sky.api.permission;
+
+/** Server-wide permission nodes shared by core and addons. */
+public final class SkyPermissions {
+    private SkyPermissions() {
+    }
+
+    public static final String PLAYER_PANEL = "aethersky.player.panel";
+    public static final String PLAYER_CREATE = "aethersky.player.create";
+    public static final String PLAYER_HOME = "aethersky.player.home";
+    public static final String PLAYER_SETHOME = "aethersky.player.sethome";
+    public static final String PLAYER_SPAWN = "aethersky.player.spawn";
+    public static final String PLAYER_RESET = "aethersky.player.reset";
+    public static final String PLAYER_DELETE = "aethersky.player.delete";
+    public static final String PLAYER_INFO = "aethersky.player.info";
+    public static final String PLAYER_LANG = "aethersky.player.lang";
+    public static final String PLAYER_TEAM_VIEW = "aethersky.player.team.view";
+    public static final String PLAYER_TEAM_INVITE = "aethersky.player.team.invite";
+    public static final String PLAYER_TEAM_JOIN = "aethersky.player.team.join";
+    public static final String PLAYER_TEAM_KICK = "aethersky.player.team.kick";
+    public static final String PLAYER_TEAM_TRANSFER = "aethersky.player.team.transfer";
+    public static final String PLAYER_COOP = "aethersky.player.coop";
+    public static final String PLAYER_VISIT = "aethersky.player.visit";
+    public static final String PLAYER_VISITORS = "aethersky.player.visitors";
+    public static final String PLAYER_BAN = "aethersky.player.ban";
+    public static final String PLAYER_SETTINGS = "aethersky.player.settings";
+    public static final String PLAYER_ROLE = "aethersky.player.role";
+    public static final String PLAYER_UI = "aethersky.player.ui";
+    public static final String PLAYER_CHAT = "aethersky.player.chat";
+    public static final String PLAYER_PREVIEW = "aethersky.player.preview";
+    public static final String PLAYER_WARP_USE = "aethersky.player.warp.use";
+    public static final String PLAYER_WARP_MANAGE = "aethersky.player.warp.manage";
+    public static final String PLAYER_BANK_USE = "aethersky.player.bank.use";
+    public static final String PLAYER_BANK_ROUTING = "aethersky.player.bank.routing";
+    public static final String PERK_RENAME = "aethersky.perk.rename";
+    public static final String PERK_BORDER = "aethersky.perk.border";
+    public static final String PERK_RADIUS = "aethersky.perk.radius";
+    public static final String PERK_TEMPLATE = "aethersky.perk.template";
+    public static final String PERK_FLY = "aethersky.perk.fly";
+    public static final String PERK_WARP_PUBLIC = "aethersky.perk.warp.public";
+    public static final String PERK_HOLOGRAM = "aethersky.perk.hologram";
+    public static final String PERK_NPC = "aethersky.perk.npc";
+    public static final String PERK_BIOME = "aethersky.perk.biome";
+    public static final String PERK_BIOME_SCOPE_CHUNK = "aethersky.perk.biome.scope.chunk";
+    public static final String PERK_BIOME_SCOPE_RANGE = "aethersky.perk.biome.scope.range";
+    public static final String PERK_BIOME_SCOPE_ISLAND = "aethersky.perk.biome.scope.island";
+    public static final String BYPASS_PROTECTION = "aethersky.bypass.protection";
+    public static final String BYPASS_FLY = "aethersky.bypass.fly";
+    public static final String BYPASS_WARMUP = "aethersky.bypass.warmup";
+    public static final String BYPASS_COOLDOWN = "aethersky.bypass.cooldown";
+    public static final String BYPASS_COST = "aethersky.bypass.cost";
+    public static final String BYPASS_LIMITS = "aethersky.bypass.limits";
+    public static final String BYPASS_BLUEPRINTS = "aethersky.bypass.blueprints";
+    public static final String ADMIN_INFO = "aethersky.admin.info";
+    public static final String ADMIN_TP = "aethersky.admin.tp";
+    public static final String ADMIN_AUDIT = "aethersky.admin.audit";
+    public static final String ADMIN_SPY = "aethersky.admin.spy";
+    public static final String ADMIN_MODERATE = "aethersky.admin.moderate";
+    public static final String ADMIN_BANK_VIEW = "aethersky.admin.bank.view";
+    public static final String ADMIN_SCHEM = "aethersky.admin.schem";
+    public static final String ADMIN_BLUEPRINT = "aethersky.admin.blueprint";
+    public static final String ADMIN_BIOME = "aethersky.admin.biome";
+    public static final String ADMIN_BYPASS_TOGGLE = "aethersky.admin.bypass.toggle";
+    public static final String ADMIN_ISLAND_LIFECYCLE = "aethersky.admin.island.lifecycle";
+    public static final String ADMIN_ISLAND_EDIT = "aethersky.admin.island.edit";
+    public static final String ADMIN_SNAPSHOT = "aethersky.admin.snapshot";
+    public static final String ADMIN_PLAYER = "aethersky.admin.player";
+    public static final String ADMIN_VISUALS = "aethersky.admin.visuals";
+    public static final String ADMIN_BANK_EDIT = "aethersky.admin.bank.edit";
+    public static final String ADMIN_SPAWN = "aethersky.admin.spawn";
+    public static final String ADMIN_SYSTEM_RELOAD = "aethersky.admin.system.reload";
+    public static final String ADMIN_SYSTEM_DIAGNOSTICS = "aethersky.admin.system.diagnostics";
+    public static final String ADMIN_SYSTEM_MAINTENANCE = "aethersky.admin.system.maintenance";
+    public static final String BUNDLE_PLAYER = "aethersky.bundle.player";
+    public static final String BUNDLE_PERKS = "aethersky.bundle.perks";
+    public static final String BUNDLE_BYPASS = "aethersky.bundle.bypass";
+    public static final String ROLE_MOD = "aethersky.role.mod";
+    public static final String ROLE_BUILDER = "aethersky.role.builder";
+    public static final String ROLE_ADMIN = "aethersky.role.admin";
+    public static final String ROLE_OPS = "aethersky.role.ops";
+    public static final String ADMIN = "aethersky.admin";
+    public static final String ALL_PLAYER = "aethersky.player.*";
+    public static final String LIMIT_PREFIX = "aethersky.limit.";
+    public static final String BLUEPRINT_PREFIX = "aethersky.blueprint.";
+    public static final String BIOME_PREFIX = "aethersky.biome.";
+}

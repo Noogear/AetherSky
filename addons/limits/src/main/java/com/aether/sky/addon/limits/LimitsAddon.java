@@ -1,5 +1,6 @@
 package com.aether.sky.addon.limits;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -89,7 +90,7 @@ public final class LimitsAddon extends AetherAddon {
         ctx.registerActionHint(ActionHintRegistry.RESET_ISLAND, ac -> {
             int baseMax = effectiveConfig().maxResets();
             Player p = ac.player();
-            if (baseMax <= 0 || p == null || p.hasPermission("aethersky.admin.bypass")) {
+            if (baseMax <= 0 || p == null || p.hasPermission(SkyPermissions.BYPASS_LIMITS)) {
                 return null;
             }
             int maxResets = ctx.api().quotas().resolveQuota(p, ac.island(), "resets", baseMax);
@@ -118,7 +119,7 @@ public final class LimitsAddon extends AetherAddon {
         }
 
         @Sub(value = "setresets", desc = "as_limits:limits.admin-setresets-desc", category = "limits")
-        @Perm("aethersky.admin")
+        @Perm(SkyPermissions.ADMIN_PLAYER)
         public void setResets(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,

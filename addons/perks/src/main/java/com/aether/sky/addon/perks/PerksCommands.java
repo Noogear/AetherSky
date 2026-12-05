@@ -1,5 +1,7 @@
 package com.aether.sky.addon.perks;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.PlayerOnly;
@@ -56,6 +58,7 @@ final class PerksCommands {
         }
 
         @Sub(value = "fly [mode]", desc = "as_perks:perks.fly-cmd-desc", category = "perks")
+        @Perm(value = SkyPermissions.PERK_FLY, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         @PlayerOnly
         public void fly(Player p, @Arg(optional = true) @Nullable FlyMode mode) {
             Optional<Island> islOpt = api.spatial().getIslandAt(p.getLocation());
@@ -92,7 +95,7 @@ final class PerksCommands {
         }
 
         @Sub(value = "fly", desc = "as_perks:perks.admin-fly-desc", category = "perks")
-        @Perm("aethersky.admin")
+        @Perm(SkyPermissions.ADMIN_PLAYER)
         public void adminSetFly(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String playerName,

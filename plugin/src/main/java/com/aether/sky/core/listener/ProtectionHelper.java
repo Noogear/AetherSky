@@ -1,5 +1,6 @@
 package com.aether.sky.core.listener;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.common.cooldown.CooldownManager;
 import com.aether.config.paper.MessageBundle;
 import com.aether.extension.OperationResult;
@@ -50,7 +51,7 @@ import java.util.function.LongSupplier;
  */
 public final class ProtectionHelper {
 
-    public static final String BYPASS_PERMISSION = "aethersky.admin.bypass";
+    public static final String BYPASS_PERMISSION = SkyPermissions.BYPASS_PROTECTION;
 
     private final SpatialIndex spatial;
     private final WorldManager worlds;

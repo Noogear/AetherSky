@@ -1,5 +1,6 @@
 package com.aether.sky.core.island;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.extension.OperationResult;
 import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -96,7 +97,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             }
         }
         int createCooldownSec = gameMode.createCooldownSeconds();
-        if (!request.adminBypass() && createCooldownSec > 0) {
+        if (!request.adminBypass() && createCooldownSec > 0 && !hasCooldownBypass(ownerId)) {
             long remaining = state.cooldowns().remainingSeconds(ownerId, cooldownKey(gameMode.gameModeId(), "create"));
             if (remaining > 0L) {
                 OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.COOLDOWN_ACTIVE,
@@ -367,6 +368,11 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         return OperationResult.ok(island);
     }
 
+    private static boolean hasCooldownBypass(UUID playerId) {
+        Player player = Bukkit.getServer() == null ? null : Bukkit.getPlayer(playerId);
+        return player != null && player.hasPermission(SkyPermissions.BYPASS_COOLDOWN);
+    }
+
     private static String cooldownKey(String gameModeId, String action) {
         return gameModeId.trim().toLowerCase(Locale.ROOT) + ":" + action;
     }
@@ -444,7 +450,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             return CompletableFuture.completedFuture(denied);
         }
         int resetCooldownSec = gm.resetCooldownSeconds();
-        if (!request.adminBypass() && resetCooldownSec > 0) {
+        if (!request.adminBypass() && resetCooldownSec > 0 && !hasCooldownBypass(actorId)) {
             long remaining = state.cooldowns().remainingSeconds(actorId, cooldownKey(gm.gameModeId(), "reset"));
             if (remaining > 0L) {
                 OperationResult<Void> denied = OperationResult.fail(SkyErrorCodes.COOLDOWN_ACTIVE,

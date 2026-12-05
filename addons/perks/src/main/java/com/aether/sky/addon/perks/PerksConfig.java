@@ -1,5 +1,6 @@
 package com.aether.sky.addon.perks;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
@@ -24,13 +25,13 @@ public record PerksConfig(
         @Default("18000") long timeLockNightTicks,
 
         @Comment({"Permission node allowing players to fly inside islands regardless of island permission."})
-        @Default("aethersky.fly.bypass") String flyBypassPermission
+        @Default(SkyPermissions.BYPASS_FLY) String flyBypassPermission
 ) {
-    public static final PerksConfig DEFAULTS = new PerksConfig(6000L, 18000L, "aethersky.fly.bypass");
+    public static final PerksConfig DEFAULTS = new PerksConfig(6000L, 18000L, SkyPermissions.BYPASS_FLY);
 
     public String effectiveFlyBypassPermission() {
         return flyBypassPermission != null && !flyBypassPermission.isBlank()
                 ? flyBypassPermission.trim()
-                : "aethersky.fly.bypass";
+                : SkyPermissions.BYPASS_FLY;
     }
 }

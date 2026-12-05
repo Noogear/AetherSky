@@ -1,5 +1,6 @@
 package com.aether.sky.core.island;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.extension.OperationResult;
 import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -65,7 +66,8 @@ public final class IslandInviteServiceImpl implements IslandInviteService {
         GameModeAddon gm = state.gameModeLookup.apply(island.gameModeId());
         Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(island.owner()) : null;
         int defaultMaxMembers = gm != null && gm.maxMembers() > 0 ? gm.maxMembers() : state.defaultMaxMembers;
-        int maxMembers = state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
+        int maxMembers = ownerPlayer != null && ownerPlayer.hasPermission(SkyPermissions.BYPASS_LIMITS)
+                ? 0 : state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
         if (maxMembers > 0 && (island.membership().members().size() + 1) >= maxMembers) {
             OperationResult<IslandInvite> res = OperationResult.fail(SkyErrorCodes.TEAM_FULL,
                     Map.of("max", String.valueOf(maxMembers)));
@@ -188,7 +190,8 @@ public final class IslandInviteServiceImpl implements IslandInviteService {
         GameModeAddon gm = state.gameModeLookup.apply(island.gameModeId());
         Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(island.owner()) : null;
         int defaultMaxMembers = gm != null && gm.maxMembers() > 0 ? gm.maxMembers() : state.defaultMaxMembers;
-        int maxMembers = state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
+        int maxMembers = ownerPlayer != null && ownerPlayer.hasPermission(SkyPermissions.BYPASS_LIMITS)
+                ? 0 : state.quotaResolver.resolveQuota(ownerPlayer, island, "members", defaultMaxMembers);
         if (maxMembers > 0 && (island.membership().members().size() + 1) >= maxMembers) {
             OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.TEAM_FULL,
                     Map.of("max", String.valueOf(maxMembers)));

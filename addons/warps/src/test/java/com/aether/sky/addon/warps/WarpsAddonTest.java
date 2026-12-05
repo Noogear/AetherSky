@@ -214,7 +214,7 @@ class WarpsAddonTest {
             Player member = mock(Player.class);
             when(member.getUniqueId()).thenReturn(memberId);
             when(member.hasPermission(WarpService.ADMIN_BYPASS)).thenReturn(false);
-            when(member.hasPermission("aethersky.economy.bypass")).thenReturn(false);
+            when(member.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_COST)).thenReturn(false);
 
             ActionHintRegistry hints = mock(ActionHintRegistry.class);
             AetherSkyProvider api = mock(AetherSkyProvider.class);

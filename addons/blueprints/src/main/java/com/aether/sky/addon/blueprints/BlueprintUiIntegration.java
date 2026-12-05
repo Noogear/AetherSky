@@ -1,5 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.addon.ui.api.MenuExtensionRegistry;
 import com.aether.sky.addon.ui.api.PanelButton;
@@ -31,7 +32,7 @@ final class BlueprintUiIntegration {
                             "as_blueprints:admin_manage",
                             ctx.description().id(),
                             5,
-                            "perm:aethersky.admin.blueprint",
+                            "perm:" + SkyPermissions.ADMIN_BLUEPRINT,
                             session -> PanelIcon.builder(Material.CARTOGRAPHY_TABLE)
                                     .name(messages.render(session.viewer() != null ? session.viewer().locale() : java.util.Locale.US, "blueprint.ui-manage-btn"))
                                     .addLore(messages.render(session.viewer() != null ? session.viewer().locale() : java.util.Locale.US, "blueprint.ui-manage-lore"))
@@ -44,7 +45,7 @@ final class BlueprintUiIntegration {
                                 }
                             },
                             (player, session) -> player != null
-                                    && player.hasPermission("aethersky.admin.blueprint")
+                                    && player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)
                                     && session.gameMode() != null
                                     && session.gameMode().supportsBlueprints()
                     )

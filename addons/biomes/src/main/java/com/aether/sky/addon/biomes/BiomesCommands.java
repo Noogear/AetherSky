@@ -1,5 +1,7 @@
 package com.aether.sky.addon.biomes;
 
+import org.bukkit.permissions.PermissionDefault;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
 import com.aether.command.annotation.Sub;
@@ -68,28 +70,31 @@ final class BiomesCommands {
         registry.attachAdmin(ownerAddonId, new AdminBiomeCommands(api, messages, service, reloadAction));
     }
 
-    @Perm(BiomesFlags.PERM_USE)
     private record PlayerBiomeCommands(
             AetherSkyProvider api,
             MessageBundle messages,
             BiomeService service
     ) {
         @Sub(value = "biome", usage = "biome [gui|info|island|chunk|range|<biome>]", category = "island", desc = "as_biomes:biomes.cmd-desc")
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
         @Sub(value = "biome gui", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeGuiCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
         @Sub(value = "biome info", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeInfoCommand(Player actor, GameModeAddon gm) {
             return showBiomeInfo(api, messages, service, gm, actor);
         }
 
         @Sub(value = "biome island <biome>", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeIslandCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -99,6 +104,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "biome chunk <biome>", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeChunkCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -108,6 +114,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "biome range <radius> <biome>", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeRangeCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -118,6 +125,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "biome <biome>", hidden = true)
+        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeWithBiome(
                 Player actor,
                 GameModeAddon gm,
@@ -132,7 +140,6 @@ final class BiomesCommands {
         }
     }
 
-    @Perm({BiomesFlags.PERM_ADMIN, "aethersky.admin"})
     private record AdminBiomeCommands(
             AetherSkyProvider api,
             MessageBundle messages,
@@ -140,6 +147,7 @@ final class BiomesCommands {
             Runnable reloadAction
     ) {
         @Sub(value = "biome reload", usage = "biome <set|chunk|range|reload>", category = "admin", desc = "as_biomes:biomes.admin-cmd-desc")
+        @Perm(SkyPermissions.ADMIN_BIOME)
         private int biomeReloadCommand(CommandSender sender) {
             reloadAction.run();
             messages.send(sender, localeOf(sender), "biomes.reloaded");
@@ -147,6 +155,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "biome set <player> <biome> [dimension]", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BIOME)
         private int biomeSetCommand(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
@@ -157,11 +166,13 @@ final class BiomesCommands {
         }
 
         @Sub(value = "biome chunk <biome>", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BIOME)
         private int biomeChunkCommand(Player actor, @Arg(suggest = "as_biomes:admin") NamespacedKey biome) {
             return adminLocalChange(api, messages, service, actor, biome, BiomeScope.CHUNK, 0);
         }
 
         @Sub(value = "biome range <radius> <biome>", hidden = true)
+        @Perm(SkyPermissions.ADMIN_BIOME)
         private int biomeRangeCommand(
                 Player actor,
                 @Arg(min = 1, max = 512) int radius,

@@ -381,7 +381,7 @@ class Phase1DomainAndCleanSlateTest {
             Player normalPlayer = mock(Player.class);
             when(normalPlayer.getUniqueId()).thenReturn(normalOwner);
             when(normalPlayer.isOnline()).thenReturn(true);
-            when(normalPlayer.hasPermission("aethersky.admin.bypass")).thenReturn(false);
+            when(normalPlayer.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_PROTECTION)).thenReturn(false);
             io.papermc.paper.threadedregions.scheduler.EntityScheduler entitySched =
                     mock(io.papermc.paper.threadedregions.scheduler.EntityScheduler.class);
             when(normalPlayer.getScheduler()).thenReturn(entitySched);
@@ -450,12 +450,12 @@ class Phase1DomainAndCleanSlateTest {
 
         CommandSender limitedSender = mock(CommandSender.class);
         when(limitedSender.hasPermission(anyString())).thenReturn(false);
-        when(limitedSender.hasPermission("aethersky.island.home")).thenReturn(true);
+        when(limitedSender.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_HOME)).thenReturn(true);
         when(limitedSender.hasPermission("addon.shop.use")).thenReturn(true);
 
         HelpRenderer.HelpPage page = registry.helpPage("classic", limitedSender, 1, 10, null);
         List<String> visibleLiterals = page.entries().stream().map(CommandMeta::literal).toList();
-        assertEquals(Set.of("home", "shop"), Set.copyOf(visibleLiterals));
+        assertEquals(Set.of("home", "homes", "shop"), Set.copyOf(visibleLiterals));
 
         // Admin sender with all permissions sees paginated results across multiple pages
         CommandSender adminSender = mock(CommandSender.class);
@@ -467,7 +467,7 @@ class Phase1DomainAndCleanSlateTest {
 
         // Render help sends header + entries to sender
         CoreIslandPlayerCommands.renderHelp(api, gm, limitedSender, 1, null);
-        verify(limitedSender, times(3)).sendMessage(any(Component.class));
+        verify(limitedSender, times(4)).sendMessage(any(Component.class));
     }
 
     @Test
