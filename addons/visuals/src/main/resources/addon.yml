@@ -8,17 +8,17 @@ main: com.aether.sky.addon.visuals.VisualsAddon
 authors:
   - AetherSky
 permissions:
-  aethersky.perk.hologram:
+  aethersky.visuals.hologram:
     default: false
     description: Create and manage island holograms
     bundles:
       - aethersky.bundle.perks
-  aethersky.perk.npc:
+  aethersky.visuals.npc:
     default: false
     description: Create and manage island NPCs
     bundles:
       - aethersky.bundle.perks
-  aethersky.admin.visuals:
+  aethersky.visuals.admin:
     default: op
     description: Manage global visual presets and cleanup
     bundles:

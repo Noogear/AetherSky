@@ -32,7 +32,7 @@ final class ChatCommands {
             TeamChatService chatService
     ) {
         IslandCommandRegistry cmdReg = api.commandRegistry();
-        cmdReg.attachGameMode(null, ownerAddonId, new PlayerChatHandler(api, messages, chatService));
+        cmdReg.attachPlayer(ownerAddonId, new PlayerChatHandler(api, messages, chatService));
         cmdReg.attachAdmin(ownerAddonId, new AdminSpyHandler(messages, chatService));
     }
 
@@ -48,11 +48,10 @@ final class ChatCommands {
         }
 
         @Sub(value = "chat [message...]", desc = "as_chat:chat.cmd-desc", category = "chat")
-        @Perm(value = SkyPermissions.PLAYER_CHAT, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = ChatPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         @PlayerOnly
         public void chat(Player p, GameModeAddon gm, @Arg(greedy = true, optional = true) @Nullable String message) {
-            Optional<Island> isl = api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId())
-                    .or(() -> api.contextResolver().resolveForPlayer(p));
+            Optional<Island> isl = api.spatial().getIslandByMember(p.getUniqueId());
             if (isl.isEmpty()) {
                 messages.send(p, "chat.no-island");
                 return;
@@ -75,8 +74,8 @@ final class ChatCommands {
             this.chatService = chatService;
         }
 
-        @Sub(value = "spy", desc = "as_chat:chat.admin-spy-desc", category = "chat")
-        @Perm(SkyPermissions.ADMIN_SPY)
+        @Sub(value = "chat spy", desc = "as_chat:chat.admin-spy-desc", category = "chat")
+        @Perm(ChatPermissions.ADMIN_SPY)
         @PlayerOnly
         public void spy(Player p) {
             boolean enabled = chatService.toggleSpy(p.getUniqueId());

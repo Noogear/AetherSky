@@ -162,18 +162,18 @@ public final class AddonContextImpl implements AddonContext {
     }
 
     public void cleanup() {
-        scope.close();
         String id = description.id();
+        try {
+            api.placeholders().unregisterAll(id);
+        } catch (Throwable ignored) {
+        }
+        scope.close();
         try {
             api.services().unregisterAll(id);
         } catch (Throwable ignored) {
         }
         try {
             api.actionHints().unregisterAll(id);
-        } catch (Throwable ignored) {
-        }
-        try {
-            api.placeholders().unregisterAll(id);
         } catch (Throwable ignored) {
         }
         try {

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PermissionAuditTest {
     private static final Pattern ANNOTATION = Pattern.compile("@Perm\\(([^\\n]*)\\)");
-    private static final Pattern NODE = Pattern.compile("SkyPermissions\\.([A-Z_]+)");
+    private static final Pattern NODE = Pattern.compile("([A-Z][A-Za-z0-9_]*Permissions)\\.([A-Z_]+)");
 
     private record MergedPermissions(
             Map<String, String> defaults,
@@ -36,21 +36,29 @@ class PermissionAuditTest {
         var coreOnly = loadCoreOnly();
         var merged = loadCoreAndAddons();
 
-        // Core paper-plugin.yml must not carry addon-exclusive ghost permissions
-        for (String addonOnly : Set.of(PLAYER_UI, PLAYER_CHAT, PLAYER_PREVIEW, PLAYER_WARP_USE, PLAYER_BANK_USE,
-                PERK_FLY, PERK_HOLOGRAM, PERK_NPC, PERK_BIOME, BYPASS_FLY, BYPASS_BLUEPRINTS,
-                ADMIN_SPY, ADMIN_SCHEM, ADMIN_BLUEPRINT, ADMIN_BIOME, ADMIN_BANK_VIEW, ADMIN_BANK_EDIT, ADMIN_VISUALS)) {
-            assertFalse(coreOnly.defaults().containsKey(addonOnly), "Addon permission leaked into core paper-plugin.yml: " + addonOnly);
-        }
-
-        var known = new HashSet<String>();
+        // SkyPermissions in api must contain ONLY core permissions + shared bundles/roles (zero addon leakage)
+        var coreConstants = new HashSet<String>();
         for (var field : SkyPermissions.class.getFields()) {
             if (Modifier.isStatic(field.getModifiers()) && !field.getName().endsWith("_PREFIX")) {
-                known.add((String) field.get(null));
+                coreConstants.add((String) field.get(null));
             }
         }
-        assertEquals(known, merged.defaults().keySet());
+        assertEquals(coreConstants, coreOnly.defaults().keySet(),
+                "SkyPermissions in api must strictly match core paper-plugin.yml with zero addon permissions");
 
+        // Every addon-declared permission must live exclusively in addon.yml and start with aethersky.<addon>.
+        for (var entry : merged.ownerByNode().entrySet()) {
+            String node = entry.getKey();
+            String owner = entry.getValue();
+            if (!"core".equals(owner)) {
+                assertFalse(coreOnly.defaults().containsKey(node),
+                        () -> "Addon permission leaked into core paper-plugin.yml: " + node);
+                assertTrue(node.startsWith("aethersky." + owner + "."),
+                        () -> "Addon permission must start with aethersky." + owner + ".: " + node);
+            }
+        }
+
+        var known = merged.defaults().keySet();
         var adminLeaves = new HashSet<String>();
         expand(merged, ROLE_OPS, adminLeaves);
         int count = 0;
@@ -68,7 +76,9 @@ class PermissionAuditTest {
                         String annotation = annotations.group(1);
                         var names = NODE.matcher(annotation);
                         assertTrue(names.find(), () -> file + " " + annotation);
-                        String node = (String) SkyPermissions.class.getField(names.group(1)).get(null);
+                        String permClassName = names.group(1);
+                        String fieldName = names.group(2);
+                        String node = resolvePermissionConstant(moduleOwner, permClassName, fieldName);
                         assertTrue(known.contains(node), node);
                         String declaredOwner = merged.ownerByNode().get(node);
                         if ("core".equals(moduleOwner)) {
@@ -77,12 +87,17 @@ class PermissionAuditTest {
                             assertTrue("core".equals(declaredOwner) || moduleOwner.equals(declaredOwner),
                                     () -> moduleOwner + " command references permission owned by " + declaredOwner + ": " + node);
                         }
-                        if (node.startsWith("aethersky.admin.")) {
+                        boolean isAdminPerm = node.startsWith("aethersky.admin.")
+                                || node.contains(".admin.")
+                                || node.endsWith(".admin");
+                        if (isAdminPerm) {
                             assertTrue(adminLeaves.contains(node), node);
                             assertFalse(annotation.contains("hideWithoutPerm = false"), node);
                         } else {
-                            String bundle = node.startsWith("aethersky.perk.") ? BUNDLE_PERKS : BUNDLE_PLAYER;
-                            assertTrue(merged.hasChild(bundle, node), node);
+                            assertTrue(merged.hasChild(BUNDLE_PLAYER, node) || merged.hasChild(BUNDLE_PERKS, node), node);
+                            if (node.startsWith("aethersky.perk.")) {
+                                assertTrue(merged.hasChild(BUNDLE_PERKS, node), node);
+                            }
                             assertTrue(annotation.contains("def = PermissionDefault.FALSE"), node);
                             assertTrue(annotation.contains("hideWithoutPerm = false"), node);
                         }
@@ -93,6 +108,27 @@ class PermissionAuditTest {
         assertTrue(count > 100);
     }
 
+    private static String resolvePermissionConstant(String moduleOwner, String className, String fieldName) throws Exception {
+        if ("SkyPermissions".equals(className)) {
+            return (String) SkyPermissions.class.getField(fieldName).get(null);
+        }
+        Path addonSrc = Path.of("../addons", moduleOwner, "src/main/java");
+        try (var files = Files.walk(addonSrc)) {
+            Path permFile = files
+                    .filter(p -> p.getFileName().toString().equals(className + ".java"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("Missing " + className + ".java in addon " + moduleOwner));
+            String src = Files.readString(permFile);
+            var matcher = Pattern.compile(
+                    "static\\s+final\\s+String\\s+" + Pattern.quote(fieldName) + "\\s*=\\s*\"([^\"]+)\"\\s*;")
+                    .matcher(src);
+            if (!matcher.find()) {
+                throw new AssertionError("Constant " + className + "." + fieldName + " not found in " + permFile);
+            }
+            return matcher.group(1);
+        }
+    }
+
     @Test
     void nonOpDefaultsVipOptInAndStaffRolesKeepTheirBoundaries() throws Exception {
         var coreOnly = loadCoreOnly();
@@ -101,31 +137,35 @@ class PermissionAuditTest {
             if ("true".equals(entry.getValue())) expand(coreOnly, entry.getKey(), coreOrdinary);
         }
         assertTrue(coreOrdinary.containsAll(Set.of(PLAYER_CREATE, PLAYER_HOME, PLAYER_PANEL, PERK_RENAME)));
-        assertFalse(coreOrdinary.contains(PERK_FLY));
-        assertFalse(coreOrdinary.contains(PLAYER_BANK_USE));
+        assertFalse(coreOrdinary.contains("aethersky.perks.fly"));
+        assertFalse(coreOrdinary.contains("aethersky.bank.use"));
 
         var permissions = loadCoreAndAddons();
         var ordinary = new HashSet<String>();
         for (var entry : permissions.defaults().entrySet()) {
             if ("true".equals(entry.getValue())) expand(permissions, entry.getKey(), ordinary);
         }
-        assertTrue(ordinary.containsAll(Set.of(PLAYER_CREATE, PLAYER_HOME, PLAYER_PANEL, PERK_BIOME, PERK_FLY, PLAYER_BANK_USE)));
+        assertTrue(ordinary.containsAll(Set.of(PLAYER_CREATE, PLAYER_HOME, PLAYER_PANEL,
+                "aethersky.biomes.use", "aethersky.perks.fly", "aethersky.bank.use")));
         assertFalse(ordinary.contains(ADMIN_INFO));
         var commercial = new HashSet<String>();
         expand(permissions, BUNDLE_PLAYER, commercial);
         assertTrue(commercial.contains(PLAYER_CREATE));
-        assertTrue(commercial.contains(PLAYER_BANK_USE));
-        assertFalse(commercial.contains(PERK_FLY));
-        commercial.add(PERK_FLY);
-        assertFalse(commercial.contains(PERK_NPC));
+        assertTrue(commercial.contains("aethersky.bank.use"));
+        assertFalse(commercial.contains("aethersky.perks.fly"));
+        commercial.add("aethersky.perks.fly");
+        assertFalse(commercial.contains("aethersky.visuals.npc"));
 
-        checkRole(permissions, ROLE_MOD, Set.of(ADMIN_TP, ADMIN_SPY, ADMIN_BANK_VIEW),
-                Set.of(ADMIN_SCHEM, ADMIN_BANK_EDIT, ADMIN_SYSTEM_MAINTENANCE));
-        checkRole(permissions, ROLE_BUILDER, Set.of(ADMIN_SCHEM, ADMIN_BLUEPRINT, BYPASS_PROTECTION, BYPASS_FLY, BYPASS_BLUEPRINTS),
-                Set.of(ADMIN_BANK_EDIT, BYPASS_COST, ADMIN_SYSTEM_RELOAD));
-        checkRole(permissions, ROLE_ADMIN, Set.of(ADMIN_SCHEM, ADMIN_AUDIT, ADMIN_BANK_EDIT, ADMIN_VISUALS),
+        checkRole(permissions, ROLE_MOD, Set.of(ADMIN_TP, "aethersky.chat.admin.spy", "aethersky.bank.admin.view"),
+                Set.of("aethersky.blueprints.admin.schem", "aethersky.bank.admin.edit", ADMIN_SYSTEM_MAINTENANCE));
+        checkRole(permissions, ROLE_BUILDER, Set.of(
+                        "aethersky.blueprints.admin.schem", "aethersky.blueprints.admin.manage",
+                        BYPASS_PROTECTION, "aethersky.perks.fly.bypass", "aethersky.blueprints.bypass"),
+                Set.of("aethersky.bank.admin.edit", BYPASS_COST, ADMIN_SYSTEM_RELOAD));
+        checkRole(permissions, ROLE_ADMIN, Set.of(
+                        "aethersky.blueprints.admin.schem", ADMIN_AUDIT, "aethersky.bank.admin.edit", "aethersky.visuals.admin"),
                 Set.of(ADMIN_SYSTEM_RELOAD, ADMIN_SYSTEM_MAINTENANCE));
-        checkRole(permissions, ROLE_OPS, Set.of(ADMIN_SYSTEM_RELOAD, ADMIN_SYSTEM_MAINTENANCE, ADMIN_BANK_EDIT),
+        checkRole(permissions, ROLE_OPS, Set.of(ADMIN_SYSTEM_RELOAD, ADMIN_SYSTEM_MAINTENANCE, "aethersky.bank.admin.edit"),
                 Set.of(BYPASS_COST, ADMIN));
     }
 

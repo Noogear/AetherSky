@@ -99,7 +99,7 @@ class CommandLocalizationTest {
         when(gameMode.registerCorePlayerCommands()).thenReturn(true);
         when(gameMode.allowBlueprintChoiceOnReset()).thenReturn(true);
         var addons = mock(AddonManager.class);
-        when(addons.getGameMode("classic")).thenReturn(Optional.of(gameMode));
+        when(addons.activeGameMode()).thenReturn(Optional.of(gameMode));
         var registry = new IslandCommandRegistryImpl(addons, null, messages);
         var core = mock(AetherSkyCore.class);
         var config = mock(CoreConfig.class);
@@ -113,13 +113,13 @@ class CommandLocalizationTest {
         CoreAdminCommands.register(core);
 
         try (var mounted = messages.mountNamespace("as_warps", warps);
-             var branch = registry.attachAdminSpec(CommandSpec.route("delwarp <name>")
+             var branch = registry.attachAdminSpec(CommandSpec.route("warps delete <player> <name>")
                      .desc("as_warps:warps.admin-delwarp-desc").perm(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)
                      .category("teleport").owner("warps").exec(ctx -> 1))) {
             var dispatcher = new CommandDispatcher<CommandSourceStack>();
-            dispatcher.getRoot().addChild(registry.buildGameModeRoot("classic").orElseThrow());
+            dispatcher.getRoot().addChild(registry.buildPlayerRoot().orElseThrow());
             dispatcher.getRoot().addChild(registry.buildAdminRoot().orElseThrow());
-            var playerEntries = registry.commands().helpEntries("gm:classic", null, null);
+            var playerEntries = registry.commands().helpEntries(IslandCommandRegistryImpl.PLAYER_SLOT, null, null);
             var adminEntries = registry.commands().helpEntries(IslandCommandRegistryImpl.ADMIN_SLOT, null, null);
             for (String file : LANGUAGES) {
                 var yaml = new YamlConfiguration();
@@ -161,7 +161,7 @@ class CommandLocalizationTest {
                 assertTrue(deniedCreate.contains(zh ? "没有权限使用此功能" : "do not have permission to use this feature"), deniedCreate);
 
                 var owned = mock(com.aether.sky.api.island.Island.class);
-                when(resolver.resolveForPlayer(player, "classic")).thenReturn(Optional.of(owned));
+                when(resolver.resolveForPlayer(player)).thenReturn(Optional.of(owned));
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_PANEL)).thenReturn(false);
                 assertEquals(1, dispatcher.execute("is", source));
                 verify(teleports).teleportToIsland(player, owned, "default");
@@ -207,6 +207,16 @@ class CommandLocalizationTest {
                 Component delete = collect(player).getFirst();
                 assertTrue(SafeMiniMessage.plainText(delete).contains(zh ? "永久删除" : "permanently deletes"));
                 assertTrue(clicks(delete).anyMatch(ClickEvent.runCommand("/is island delete")::equals));
+
+                var removedCoreResets = dispatcher.parse("asky player resets Player 2", source);
+                assertTrue(removedCoreResets.getReader().canRead() || removedCoreResets.getContext().getCommand() == null,
+                        "asky player resets must no longer live in Core (moved to /asky skyblock resets)");
+                var createAdmin = dispatcher.parse("asky create Player", source);
+                assertFalse(createAdmin.getReader().canRead());
+                assertNotNull(createAdmin.getContext().getCommand());
+                var warpsDeleteAdmin = dispatcher.parse("asky warps delete Player spawn", source);
+                assertFalse(warpsDeleteAdmin.getReader().canRead());
+                assertNotNull(warpsDeleteAdmin.getContext().getCommand());
 
                 when(player.hasPermission(anyString())).thenReturn(false);
                 when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_MODERATE)).thenReturn(true);

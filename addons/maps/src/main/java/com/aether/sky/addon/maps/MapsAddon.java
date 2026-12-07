@@ -46,7 +46,7 @@ public final class MapsAddon extends AetherAddon {
     public void onEnable(AddonContext ctx) {
         ctx.onCleanup(ctx.api().messages().mountNamespace("as_maps", messages));
         reconcileBlueMap(ctx);
-        ctx.onCleanup(ctx.commandRegistry().attachGameMode(null, "as_maps", new MapPreviewCommands(ctx)));
+        ctx.onCleanup(ctx.commandRegistry().attachPlayer("as_maps", new MapPreviewCommands(ctx)));
     }
 
     public final class MapPreviewCommands {
@@ -57,9 +57,9 @@ public final class MapsAddon extends AetherAddon {
         }
 
         @Sub(value = "island map", category = "island", desc = "as_maps:maps.cmd-preview")
-        @Perm(value = SkyPermissions.PLAYER_INFO, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = MapsPermissions.PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int openMapPreview(Player player, GameModeAddon mode) {
-            Island island = ctx.api().spatial().getIslandByMember(player.getUniqueId(), mode.gameModeId())
+            Island island = ctx.api().spatial().getIslandByMember(player.getUniqueId())
                     .or(() -> ctx.api().spatial().getCurrentIslandOf(player.getUniqueId()))
                     .orElse(null);
             if (island == null) {

@@ -178,7 +178,7 @@ final class WarpsUiIntegration {
             if (viewer == null || isl == null) {
                 return;
             }
-            if (!canManage(viewer, isl) || !viewer.hasPermission(SkyPermissions.PERK_WARP_PUBLIC)) {
+            if (!canManage(viewer, isl) || !viewer.hasPermission(WarpsPermissions.PUBLIC)) {
                 messages.send(viewer, "warps.no-permission");
                 return;
             }
@@ -286,7 +286,7 @@ final class WarpsUiIntegration {
     }
 
     static boolean openWarpsMenu(AetherSkyProvider api, Player p, Island isl, GameModeAddon gm) {
-        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_USE)) return false;
+        if (!p.hasPermission(WarpsPermissions.USE)) return false;
         boolean canManage = canManage(p, isl);
         return api.services().find(UiMountService.class)
                 .map(ui -> ui.openMenu("warps", p, islandAttrs(isl, gm), Map.of("can_manage", canManage)))
@@ -305,14 +305,14 @@ final class WarpsUiIntegration {
     }
 
     private static boolean canManage(Player p, Island isl) {
-        return p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) && (isl.owner().equals(p.getUniqueId())
+        return p.hasPermission(WarpsPermissions.MANAGE) && (isl.owner().equals(p.getUniqueId())
                 || p.hasPermission(WarpService.ADMIN_BYPASS)
                 || isl.permissions().hasPermission(p.getUniqueId(), BuiltInPermissions.MANAGE_SETTINGS));
     }
 
     private static boolean canUse(Player player, MessageBundle messages) {
-        if (player.hasPermission(SkyPermissions.PLAYER_WARP_USE)) return true;
-        messages.sendArgs(player, "error.server-no-permission", "permission", SkyPermissions.PLAYER_WARP_USE);
+        if (player.hasPermission(WarpsPermissions.USE)) return true;
+        messages.sendArgs(player, "error.server-no-permission", "permission", WarpsPermissions.USE);
         return false;
     }
 

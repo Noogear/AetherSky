@@ -111,7 +111,7 @@ class BankGovernanceAndUpgradesTest {
             when(api.syncBus()).thenReturn(sync);
             when(sync.isDistributed()).thenReturn(false);
             when(api.quotas()).thenReturn(quotas);
-            when(quotas.resolveQuota(any(), any(), anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(3));
+            when(quotas.resolveQuota(any(), any(), anyString(), anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(4));
             when(api.executors()).thenReturn(execs);
             when(execs.io()).thenReturn((Executor) Runnable::run);
             when(api.players()).thenReturn(players);
@@ -124,9 +124,9 @@ class BankGovernanceAndUpgradesTest {
                     BankConfig.Profile.COMMERCIAL_TAX,
                     new BankConfig.Treasury(true, 10_000_000.0, 0.01, BankConfig.Deletion.REFUND_OWNER, 30, 500, "UTC", 10,
                             new BankConfig.Coalescing(false, 5, 10_000.0)),
-                    new BankConfig.ExternalShopBridge(false, true, false, false, "", BankConfig.SubCentPolicy.PASS_THROUGH,
+                    new BankConfig.ExternalShopBridge(false, true, false, false, BankConfig.SubCentPolicy.PASS_THROUGH,
                             new BankConfig.WalletMarshalling(BankConfig.AsyncMarshalMode.AUTO, false, 2500, Set.of()),
-                            new BankConfig.MultiIsland(false, true, true, BankConfig.AmbiguousFallback.FALLBACK_PERSONAL, false),
+                            new BankConfig.Routing(false, false),
                             new BankConfig.Channel(false, BankConfig.Filter.WHITELIST, List.of(), List.of(), null, null, null, null, null, null, null, Map.of()),
                             new BankConfig.Channel(false, BankConfig.Filter.WHITELIST, List.of(), List.of(), null, null, null, null, null, null, null, Map.of())),
                     new BankConfig.Interest(false, 24, 7, 100_000.0, 0.01, 0.002, 5_000.0),

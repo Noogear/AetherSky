@@ -61,6 +61,7 @@ class SpongeSchematicAndClassicTest {
         assertEquals(24, cfg.maxSizeChunks());
         assertEquals(60, cfg.inviteExpireSeconds());
         assertEquals(5, cfg.maxHomes());
+        assertEquals(0, cfg.maxResets());
         assertTrue(cfg.teleportOnCreate());
         assertTrue(cfg.teleportOnReset());
         assertTrue(cfg.teleportOnAccept());

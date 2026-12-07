@@ -79,6 +79,13 @@ public abstract class GameModeAddon extends AetherAddon {
     }
 
     /**
+     * Default maximum number of island resets per player before quota overrides ({@code <= 0} disables the cap).
+     */
+    public int maxResets() {
+        return 0;
+    }
+
+    /**
      * Whether to automatically teleport the owner to their newly created island.
      */
     public boolean teleportOnCreate() {

@@ -85,7 +85,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
         if (patch.revokeOnCoopOffline() != null) {
             impl.meta().set(IslandCoopPolicy.KEY_REVOKE_COOP_OFFLINE, patch.revokeOnCoopOffline());
         }
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         return CompletableFuture.completedFuture(getEffectiveCoopPolicy(impl));
     }
 
@@ -145,7 +145,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
         impl.membership().putCoop(coop);
         state.templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(state.templateService::getInternal);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandCoopChangeEvent(
                 impl, IslandCoopChangeEvent.Action.ADD, targetId, coop, PaperRuntime.isCurrentThreadAsync()));
         state.recordAudit(impl.id(), AuditAction.COOP_GRANT, grantedBy, targetId, "coop_granted");
@@ -199,7 +199,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
         impl.membership().putCoop(updated);
         state.templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(state.templateService::getInternal);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandCoopChangeEvent(
                 impl, IslandCoopChangeEvent.Action.UPDATE, targetId, updated, PaperRuntime.isCurrentThreadAsync()));
         return state.storage.upsertCoop(impl.id(), updated).thenApply(v -> updated);
@@ -214,7 +214,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
         }
         state.templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(state.templateService::getInternal);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandCoopChangeEvent(
                 impl, IslandCoopChangeEvent.Action.REMOVE, targetId, removed, PaperRuntime.isCurrentThreadAsync()));
         state.recordAudit(impl.id(), AuditAction.COOP_REVOKE, impl.owner(), targetId, "coop_revoked");
@@ -246,7 +246,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
             expiredCount += removedList.size();
             state.templateService.rebuildReverseLinks(impl);
             impl.recompilePermissions(state.templateService::getInternal);
-            state.syncBus.publishPermissionChange(impl.id());
+            state.publishPermissionChange(impl.id());
             for (IslandCoop coop : removedList) {
                 PaperRuntime.callEvent(new IslandCoopChangeEvent(
                         impl, IslandCoopChangeEvent.Action.EXPIRE, coop.playerId(), coop, PaperRuntime.isCurrentThreadAsync()));
@@ -317,7 +317,7 @@ public final class IslandCoopServiceImpl implements IslandCoopService {
                 removedCount += removedByOwnerQuit.size() + removedByTeamQuit.size();
                 state.templateService.rebuildReverseLinks(impl);
                 impl.recompilePermissions(state.templateService::getInternal);
-                state.syncBus.publishPermissionChange(impl.id());
+                state.publishPermissionChange(impl.id());
                 if (notify && state.messages != null && Bukkit.getServer() != null) {
                     String ownerName = state.resolveName(impl.owner());
                     for (IslandCoop coop : removedByOwnerQuit) {

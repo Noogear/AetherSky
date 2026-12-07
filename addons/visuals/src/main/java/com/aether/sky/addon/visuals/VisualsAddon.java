@@ -129,7 +129,6 @@ public final class VisualsAddon extends AetherAddon {
         var installed = PacketEventsVisualBridge.install(
                 ctx.api().plugin(),
                 this::effectiveConfig,
-                () -> ctx.api().messages().externalPlaceholderBackend(),
                 islandId -> ctx.api().spatial().getIslandById(islandId)
                         .map(isl -> {
                             org.bukkit.entity.Player online = Bukkit.getPlayer(isl.owner());

@@ -56,7 +56,7 @@ final class WarpsCommands {
                 });
             }));
         }
-        registry.attachGameMode(null, ownerAddonId, new PlayerWarpsCommands(api, messages, warps));
+        registry.attachPlayer(ownerAddonId, new PlayerWarpsCommands(api, messages, warps));
         registry.attachAdmin(ownerAddonId, new AdminWarpsCommands(api, messages, warps));
     }
 
@@ -66,13 +66,13 @@ final class WarpsCommands {
             WarpService warps
     ) {
         @Sub(value = "warp list", category = "teleport", desc = "as_warps:warps.cmd-list-desc")
-        @Perm(value = SkyPermissions.PLAYER_WARP_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = WarpsPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int warpsCommand(Player actor, GameModeAddon gm) {
             return openOrListWarps(api, messages, warps, gm, actor);
         }
 
         @Sub(value = "warp [name] [player]", category = "teleport", desc = "as_warps:warps.cmd-warp-desc")
-        @Perm(value = SkyPermissions.PLAYER_WARP_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = WarpsPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int warpCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -87,19 +87,19 @@ final class WarpsCommands {
         }
 
         @Sub(value = "warp set <name>", usage = "warp set <name> [public]", category = "teleport", desc = "as_warps:warps.cmd-setwarp-desc")
-        @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = WarpsPermissions.MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int setwarpCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, false);
         }
 
         @Sub(value = "warp set <name> public", hidden = true)
-        @Perm(value = SkyPermissions.PERK_WARP_PUBLIC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = WarpsPermissions.PUBLIC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int setwarpPublicCommand(Player actor, GameModeAddon gm, String name) {
             return setWarp(api, messages, warps, gm, actor, name, true);
         }
 
         @Sub(value = "warp del <name>", category = "teleport", desc = "as_warps:warps.cmd-delwarp-desc")
-        @Perm(value = SkyPermissions.PLAYER_WARP_MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = WarpsPermissions.MANAGE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int delwarpCommand(Player actor, GameModeAddon gm, String name) {
             return delWarp(api, messages, warps, gm, actor, name);
         }
@@ -110,7 +110,7 @@ final class WarpsCommands {
             MessageBundle messages,
             WarpService warps
     ) {
-        @Sub(value = "delwarp <player> <warp>", category = "warps", desc = "as_warps:warps.admin-delwarp-desc")
+        @Sub(value = "warps delete <player> <warp>", category = "warps", desc = "as_warps:warps.admin-delwarp-desc")
         @Perm(SkyPermissions.ADMIN_MODERATE)
         private int delwarpCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String warp) {
             return adminDelWarp(api, messages, warps, sender, player, warp);
@@ -118,8 +118,7 @@ final class WarpsCommands {
     }
 
     private static Optional<Island> resolveIslandForMode(AetherSkyProvider api, Player p, GameModeAddon gm) {
-        return api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId())
-                .or(() -> api.contextResolver().resolveForPlayer(p, gm.gameModeId()));
+        return api.spatial().getIslandByMember(p.getUniqueId());
     }
 
     private static boolean hasManagePerm(Player p, Island isl) {
@@ -192,7 +191,7 @@ final class WarpsCommands {
             messages.send(p, "warps.not-found", Placeholder.unparsed("warp", warpName));
             return 1;
         }
-        Optional<Island> islOpt = api.spatial().getIslandByMember(targetId, gm.gameModeId());
+        Optional<Island> islOpt = api.spatial().getIslandByMember(targetId);
         if (islOpt.isEmpty()) {
             messages.send(p, "warps.not-found", Placeholder.unparsed("warp", warpName));
             return 1;
@@ -224,7 +223,7 @@ final class WarpsCommands {
             return 1;
         }
         Island isl = islOpt.get();
-        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) || !hasManagePerm(p, isl)) {
+        if (!p.hasPermission(WarpsPermissions.MANAGE) || !hasManagePerm(p, isl)) {
             messages.send(p, "warps.no-permission");
             return 1;
         }
@@ -261,7 +260,7 @@ final class WarpsCommands {
             return 1;
         }
         Island isl = islOpt.get();
-        if (!p.hasPermission(SkyPermissions.PLAYER_WARP_MANAGE) || !hasManagePerm(p, isl)) {
+        if (!p.hasPermission(WarpsPermissions.MANAGE) || !hasManagePerm(p, isl)) {
             messages.send(p, "warps.no-permission");
             return 1;
         }
@@ -289,13 +288,11 @@ final class WarpsCommands {
             messages.send(sender, loc, "warps.admin-not-found", Placeholder.unparsed("warp", warpName));
             return 1;
         }
-        var islList = api.spatial().getIslandsByMember(pid);
-        for (Island isl : islList) {
-            if (warps.getWarp(isl.id(), warpName).isPresent()) {
-                warps.deleteWarp(isl.id(), warpName).thenRun(() ->
-                        messages.send(sender, loc, "warps.deleted", Placeholder.unparsed("warp", warpName)));
-                return 1;
-            }
+        Optional<Island> islOpt = api.spatial().getIslandByMember(pid);
+        if (islOpt.isPresent() && warps.getWarp(islOpt.get().id(), warpName).isPresent()) {
+            warps.deleteWarp(islOpt.get().id(), warpName).thenRun(() ->
+                    messages.send(sender, loc, "warps.deleted", Placeholder.unparsed("warp", warpName)));
+            return 1;
         }
         messages.send(sender, loc, "warps.not-found", Placeholder.unparsed("warp", warpName));
         return 1;

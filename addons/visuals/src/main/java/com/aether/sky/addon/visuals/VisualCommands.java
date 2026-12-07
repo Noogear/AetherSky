@@ -52,7 +52,7 @@ final class VisualCommands {
             Supplier<VisualsConfig> configSupplier
     ) {
         IslandCommandRegistry registry = api.commandRegistry();
-        registry.attachGameMode(null, ownerAddonId,
+        registry.attachPlayer(ownerAddonId,
                 new PlayerVisualCommands(api, messages, visualService, manager, configSupplier));
         registry.attachAdmin(ownerAddonId, new AdminVisualCommands(api, messages, manager, configSupplier));
     }
@@ -65,61 +65,61 @@ final class VisualCommands {
             Supplier<VisualsConfig> configSupplier
     ) {
         @Sub(value = "island hologram", usage = "island hologram [list|add <text>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.hologram-cmd-desc")
-        @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramCommand(Player actor) {
             return listPlayerHolograms(api, messages, visuals, actor);
         }
 
         @Sub(value = "island hologram list", hidden = true)
-        @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramListCommand(Player actor) {
             return listPlayerHolograms(api, messages, visuals, actor);
         }
 
         @Sub(value = "island hologram add <text...>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramAddCommand(Player actor, String text) {
             return addPlayerHologram(api, messages, visuals, manager, configSupplier, actor, text);
         }
 
         @Sub(value = "island hologram remove <id>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramRemoveCommand(Player actor, String id) {
             return removePlayerHologram(api, messages, visuals, manager, actor, id);
         }
 
         @Sub(value = "island hologram clear", hidden = true)
-        @Perm(value = SkyPermissions.PERK_HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.HOLOGRAM, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int hologramClearCommand(Player actor) {
             return clearPlayerHolograms(api, messages, visuals, manager, actor);
         }
 
         @Sub(value = "island npc", usage = "island npc [list|spawn <name>|remove <id>|clear]", category = "visuals", desc = "as_visuals:visual.npc-cmd-desc")
-        @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcCommand(Player actor) {
             return listPlayerNpcs(api, messages, visuals, actor);
         }
 
         @Sub(value = "island npc list", hidden = true)
-        @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcListCommand(Player actor) {
             return listPlayerNpcs(api, messages, visuals, actor);
         }
 
         @Sub(value = "island npc spawn <name...>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcSpawnCommand(Player actor, String name) {
             return spawnPlayerNpc(api, messages, visuals, manager, configSupplier, actor, name);
         }
 
         @Sub(value = "island npc remove <id>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcRemoveCommand(Player actor, String id) {
             return removePlayerNpc(api, messages, visuals, manager, actor, id);
         }
 
         @Sub(value = "island npc clear", hidden = true)
-        @Perm(value = SkyPermissions.PERK_NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = VisualsPermissions.NPC, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int npcClearCommand(Player actor) {
             return clearPlayerNpcs(api, messages, visuals, manager, actor);
         }
@@ -131,14 +131,14 @@ final class VisualCommands {
             IslandVisualManager manager,
             Supplier<VisualsConfig> configSupplier
     ) {
-        @Sub(value = "hologram list <player>", usage = "hologram <list|create|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-hologram-desc")
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals hologram list <player>", usage = "visuals hologram <list|create|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-hologram-desc")
+        @Perm(VisualsPermissions.ADMIN)
         private int hologramListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
             return adminHoloList(api, messages, manager, configSupplier, sender, player);
         }
 
-        @Sub(value = "hologram create <player> <text...>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals hologram create <player> <text...>", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int hologramCreateCommand(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
@@ -147,8 +147,8 @@ final class VisualCommands {
             return adminHoloCreate(api, messages, manager, configSupplier, sender, player, text);
         }
 
-        @Sub(value = "hologram remove <player> <id>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals hologram remove <player> <id>", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int hologramRemoveCommand(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
@@ -157,20 +157,20 @@ final class VisualCommands {
             return adminHoloRemove(api, messages, manager, sender, player, id);
         }
 
-        @Sub(value = "hologram clear <player>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals hologram clear <player>", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int hologramClearCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
             return adminHoloClear(api, messages, manager, sender, player);
         }
 
-        @Sub(value = "npc list <player>", usage = "npc <list|spawn|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-npc-desc")
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals npc list <player>", usage = "visuals npc <list|spawn|remove|clear> <player> ...", category = "visuals", desc = "as_visuals:visual.admin-npc-desc")
+        @Perm(VisualsPermissions.ADMIN)
         private int npcListCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
             return adminNpcList(api, messages, manager, sender, player);
         }
 
-        @Sub(value = "npc spawn <player> <name> [skin] [command...]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals npc spawn <player> <name> [skin] [command...]", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int npcSpawnCommand(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
@@ -181,14 +181,14 @@ final class VisualCommands {
             return adminNpcSpawn(api, messages, manager, sender, player, name, skin, command);
         }
 
-        @Sub(value = "npc remove <player> <id>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals npc remove <player> <id>", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int npcRemoveCommand(CommandSender sender, @Arg(suggest = "online_players") String player, String id) {
             return adminNpcRemove(api, messages, manager, sender, player, id);
         }
 
-        @Sub(value = "npc clear <player>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_VISUALS)
+        @Sub(value = "visuals npc clear <player>", hidden = true)
+        @Perm(VisualsPermissions.ADMIN)
         private int npcClearCommand(CommandSender sender, @Arg(suggest = "online_players") String player) {
             return adminNpcClear(api, messages, manager, sender, player);
         }
@@ -262,7 +262,7 @@ final class VisualCommands {
         }
         int max = p.hasPermission(SkyPermissions.BYPASS_LIMITS)
                 ? Integer.MAX_VALUE
-                : api.quotas().resolveQuota(p, isl, "holograms", configSupplier.get().maxHologramsPerIsland());
+                : api.quotas().resolveQuota(p, isl, "visuals", "holograms", configSupplier.get().maxHologramsPerIsland());
         String delim = configSupplier.get().effectiveHologramLineDelimiter();
         var safeText = SafeMiniMessage.parseAndValidate(SafeProfile.SAFE_USER, rawText, 1, 256, 1024);
         if (!safeText.isOk() || safeText.text() == null) {
@@ -378,7 +378,7 @@ final class VisualCommands {
         }
         int max = p.hasPermission(SkyPermissions.BYPASS_LIMITS)
                 ? Integer.MAX_VALUE
-                : api.quotas().resolveQuota(p, isl, "npcs", configSupplier.get().maxNpcsPerIsland());
+                : api.quotas().resolveQuota(p, isl, "visuals", "npcs", configSupplier.get().maxNpcsPerIsland());
         String displayName = name.trim();
         String defaultMode = configSupplier.get().npcDefaultSkinMode();
         String skin = "NONE".equalsIgnoreCase(defaultMode) ? null : p.getName();
@@ -649,9 +649,9 @@ final class VisualCommands {
             }
         }
         if (uid != null) {
-            Collection<Island> memberOf = api.spatial().getIslandsByMember(uid);
-            if (!memberOf.isEmpty()) {
-                return Optional.of(memberOf.iterator().next());
+            Optional<Island> memberOf = api.spatial().getIslandByMember(uid);
+            if (memberOf.isPresent()) {
+                return memberOf;
             }
         }
         messages.send(sender, localeOf(sender), "visual.admin-island-not-found",

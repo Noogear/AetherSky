@@ -12,12 +12,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Predicate;
 
-/** Declares game-mode command roots and attaches owner-scoped command groups or routes. */
+/** Declares the active game-mode player command root and attaches owner-scoped player or admin command groups. */
 public interface IslandCommandRegistry {
 
     IslandCommandRegistry NOOP = new IslandCommandRegistry() {
         @Override
-        public RegistrationHandle defineGameModeRoot(
+        public RegistrationHandle definePlayerRoot(
                 GameModeAddon gameMode, @Nullable Object rootHandler, @Nullable String description,
                 Collection<String> aliases
         ) {
@@ -25,14 +25,14 @@ public interface IslandCommandRegistry {
         }
 
         @Override
-        public RegistrationHandle attachGameMode(
+        public RegistrationHandle attachPlayer(
                 @Nullable Predicate<GameModeAddon> filter, String ownerAddonId, Object subcommandGroup
         ) {
             return RegistrationHandle.NOOP;
         }
 
         @Override
-        public RegistrationHandle attachGameModeSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec) {
+        public RegistrationHandle attachPlayerSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec) {
             return RegistrationHandle.NOOP;
         }
 
@@ -53,7 +53,7 @@ public interface IslandCommandRegistry {
 
         @Override
         public HelpRenderer.HelpPage helpPage(
-                String gameModeId, @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
+                @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
         ) {
             return new HelpRenderer.HelpPage(1, 1, 0, List.of());
         }
@@ -64,18 +64,26 @@ public interface IslandCommandRegistry {
         }
     };
 
-    RegistrationHandle defineGameModeRoot(
+    RegistrationHandle definePlayerRoot(
             GameModeAddon gameMode,
             @Nullable Object rootHandler,
             @Nullable String description,
             Collection<String> aliases
     );
 
-    RegistrationHandle attachGameMode(
+    default RegistrationHandle attachPlayer(String ownerAddonId, Object subcommandGroup) {
+        return attachPlayer(null, ownerAddonId, subcommandGroup);
+    }
+
+    RegistrationHandle attachPlayer(
             @Nullable Predicate<GameModeAddon> filter, String ownerAddonId, Object subcommandGroup
     );
 
-    RegistrationHandle attachGameModeSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec);
+    default RegistrationHandle attachPlayerSpec(CommandSpec spec) {
+        return attachPlayerSpec(null, spec);
+    }
+
+    RegistrationHandle attachPlayerSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec);
 
     RegistrationHandle attachAdmin(String ownerAddonId, Object subcommandGroup);
 
@@ -84,7 +92,7 @@ public interface IslandCommandRegistry {
     @Nullable AetherCommands commands();
 
     HelpRenderer.HelpPage helpPage(
-            String gameModeId, @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
+            @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
     );
 
     int unregisterOwner(String ownerAddonId);

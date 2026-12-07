@@ -10,17 +10,17 @@ soft-depend:
 authors:
   - AetherSky
 permissions:
-  aethersky.player.warp.use:
+  aethersky.warps.use:
     default: false
     description: Browse and teleport to island warps
     bundles:
       - aethersky.bundle.player
-  aethersky.player.warp.manage:
+  aethersky.warps.manage:
     default: false
     description: Create, edit, and delete island warps
     bundles:
       - aethersky.bundle.player
-  aethersky.perk.warp.public:
+  aethersky.warps.public:
     default: false
     description: Publish warps to the public directory
     bundles:

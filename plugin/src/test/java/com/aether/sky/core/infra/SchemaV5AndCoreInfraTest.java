@@ -24,8 +24,6 @@ import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.world.WorldEditEngine;
 import java.nio.file.Files;
-import org.bukkit.Material;
-import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.junit.jupiter.api.Test;
@@ -146,8 +144,8 @@ class SchemaV5AndCoreInfraTest {
 
             @Override
             public int additiveBonus(Island island, String modifierKey) {
-                if ("limit.members".equals(modifierKey)) return 4;
-                if ("limit.block.observer".equals(modifierKey)) return 16;
+                if ("skyblock.limit.members".equals(modifierKey)) return 4;
+                if ("skyblock.limit.resets".equals(modifierKey)) return 2;
                 return 0;
             }
         });
@@ -157,19 +155,20 @@ class SchemaV5AndCoreInfraTest {
         Player vip = mock(Player.class);
         PermissionAttachmentInfo pMembers = mock(PermissionAttachmentInfo.class);
         when(pMembers.getValue()).thenReturn(true);
-        when(pMembers.getPermission()).thenReturn("aethersky.limit.members.12");
-        PermissionAttachmentInfo pObs = mock(PermissionAttachmentInfo.class);
-        when(pObs.getValue()).thenReturn(true);
-        when(pObs.getPermission()).thenReturn("aethersky.limit.block.observer.96");
-        when(vip.getEffectivePermissions()).thenReturn(Set.of(pMembers, pObs));
+        when(pMembers.getPermission()).thenReturn("aethersky.skyblock.limit.members.12");
+        PermissionAttachmentInfo pResets = mock(PermissionAttachmentInfo.class);
+        when(pResets.getValue()).thenReturn(true);
+        when(pResets.getPermission()).thenReturn("aethersky.skyblock.limit.resets.5");
+        when(vip.getEffectivePermissions()).thenReturn(Set.of(pMembers, pResets));
 
         // Base 8 -> perm 12 -> +4 modifier = 16
-        assertEquals(16, resolver.resolveQuota(vip, island, "members", 8));
-        // Perm 96 + 16 modifier = 112
-        assertEquals(112, resolver.resolveBlockLimit(island, vip, Material.OBSERVER));
-        // Uncapped without Limits addon
-        assertEquals(0, resolver.resolveBlockLimit(island, vip, Material.HOPPER));
-        assertEquals(0, resolver.resolveEntityLimit(island, vip, EntityType.VILLAGER));
+        assertEquals(16, resolver.resolveQuota(vip, island, "skyblock", "members", 8));
+        // Base 3 -> perm 5 -> +2 modifier = 7
+        assertEquals(7, resolver.resolveQuota(vip, island, "skyblock", "resets", 3));
+        // Default passthrough without perm/modifier
+        assertEquals(5, resolver.resolveQuota(vip, island, "skyblock", "homes", 5));
+        // Addon isolation: skyblock permission and modifier must not leak to another addon
+        assertEquals(8, resolver.resolveQuota(vip, island, "oneblock", "members", 8));
         // Multiplier resolution
         assertEquals(1.5, modifiers.resolveMultiplier(island, "crop-growth", 1.0), 0.0001);
 

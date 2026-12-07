@@ -134,3 +134,6 @@ blueprint-editor:
   field-max-size: "最大保护边长（区块，0 为继承）"
   field-default-biome: "默认群系（例如 plains）"
   field-paste-y: "主世界粘贴高度 Y"
+
+skyblock:
+  admin-resets-desc: "设置玩家经典空岛已使用的重置次数"

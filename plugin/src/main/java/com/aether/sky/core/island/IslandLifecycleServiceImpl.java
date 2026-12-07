@@ -26,6 +26,7 @@ import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.island.SkyErrorCodes;
 import com.aether.sky.api.permission.TriState;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
@@ -60,9 +61,10 @@ import java.util.function.Function;
 /**
  * Pure core {@link IslandLifecycleService} state machine.
  * <p>
- * Economy charging/refunding, blueprint permission/usage gating, and reset limits are decoupled
+ * Economy charging/refunding and blueprint permission/usage gating are decoupled
  * via {@code Pre*} events (with structured {@code deniedBySource}/{@code ErrorCode} attribution),
- * {@code Post*} events, and {@link IslandOperationFailedEvent} rollback hooks.
+ * {@code Post*} events, and {@link IslandOperationFailedEvent} rollback hooks, while game-mode
+ * policies (cooldowns, reset caps, member/home limits) are enforced natively here.
  */
 public final class IslandLifecycleServiceImpl implements IslandLifecycleService {
 
@@ -80,23 +82,18 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         UUID ownerId = request.ownerId();
         GameModeAddon gameMode = request.gameMode();
 
-        if (state.spatialIndex.getIslandByMember(ownerId, gameMode.gameModeId()).isPresent()) {
+        if (state.spatialIndex.getIslandByMember(ownerId).isPresent()) {
             OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.ALREADY_HAS_ISLAND);
             state.traceOperationDenied(ownerId, "create", res);
             return CompletableFuture.completedFuture(res);
         }
         CoreConfig.IslandDefaultsSection defaults = state.islandDefaults.get();
-        int maxIslands = defaults.maxIslandsPerGameMode();
-        if (maxIslands > 0) {
-            long currentCount = state.spatialIndex.allActiveIslands().stream()
-                    .filter(i -> i.gameModeId().equals(gameMode.gameModeId()))
-                    .count();
-            if (currentCount >= maxIslands) {
-                OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.MAX_ISLANDS_REACHED,
-                        Map.of("max", String.valueOf(maxIslands)));
-                state.traceOperationDenied(ownerId, "create", res);
-                return CompletableFuture.completedFuture(res);
-            }
+        int maxIslands = defaults.maxIslands();
+        if (maxIslands > 0 && state.spatialIndex.activeIslandCount() >= maxIslands) {
+            OperationResult<Island> res = OperationResult.fail(SkyErrorCodes.MAX_ISLANDS_REACHED,
+                    Map.of("max", String.valueOf(maxIslands)));
+            state.traceOperationDenied(ownerId, "create", res);
+            return CompletableFuture.completedFuture(res);
         }
         int createCooldownSec = gameMode.createCooldownSeconds();
         if (!request.adminBypass() && createCooldownSec > 0 && !hasCooldownBypass(ownerId)) {
@@ -383,13 +380,18 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         } else {
             PaperRuntime.callEvent(new IslandPostCreateEvent(opId, island, postAttrs, PaperRuntime.isCurrentThreadAsync()));
         }
-        state.syncBus.publishIslandUpdate(island.id());
+        state.publishIslandUpdate(island.id());
         return OperationResult.ok(island);
     }
 
     private static boolean hasCooldownBypass(UUID playerId) {
         Player player = Bukkit.getServer() == null ? null : Bukkit.getPlayer(playerId);
         return player != null && player.hasPermission(SkyPermissions.BYPASS_COOLDOWN);
+    }
+
+    private static boolean hasLimitsBypass(@Nullable Player actor, UUID playerId) {
+        Player player = actor != null ? actor : (Bukkit.getServer() == null ? null : Bukkit.getPlayer(playerId));
+        return player != null && player.hasPermission(SkyPermissions.BYPASS_LIMITS);
     }
 
     private static String cooldownKey(String gameModeId, String action) {
@@ -480,6 +482,22 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                         Map.of("seconds", String.valueOf(remaining), "action", "reset"));
                 state.traceOperationDenied(actor, "reset", denied);
                 return CompletableFuture.completedFuture(denied);
+            }
+        }
+        int baseMaxResets = gm.maxResets();
+        if (!request.adminBypass() && baseMaxResets > 0 && state.playerDataService != null
+                && !hasLimitsBypass(actor, actorId)) {
+            Player quotaTarget = actor != null ? actor : (Bukkit.getServer() == null ? null : Bukkit.getPlayer(actorId));
+            int maxResets = state.quotaResolver.resolveQuota(quotaTarget, impl, gm.gameModeId(), "resets", baseMaxResets);
+            if (maxResets > 0) {
+                int used = state.playerDataService.meta(actorId)
+                        .getOrDefault(PlayerMetaKeys.resetCount(gm.gameModeId()), 0);
+                if (used >= maxResets) {
+                    OperationResult<Void> denied = OperationResult.fail(SkyErrorCodes.MAX_RESETS_EXCEEDED,
+                            Map.of("used", String.valueOf(used), "max", String.valueOf(maxResets), "detail", String.valueOf(maxResets)));
+                    state.traceOperationDenied(actor, "reset", denied);
+                    return CompletableFuture.completedFuture(denied);
+                }
             }
         }
 
@@ -672,10 +690,15 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 geometryService.ensureDimensionPasted(impl, World.Environment.NETHER);
                 geometryService.ensureDimensionPasted(impl, World.Environment.THE_END);
             }
-            state.syncBus.publishIslandUpdate(impl.id());
+            state.publishIslandUpdate(impl.id());
             if (!pre.adminBypass() && gm.resetCooldownSeconds() > 0) {
                 state.cooldowns().setCooldown(actorId, cooldownKey(gm.gameModeId(), "reset"),
                         Duration.ofSeconds(gm.resetCooldownSeconds()));
+            }
+            if (!pre.adminBypass() && actorId != null && state.playerDataService != null) {
+                var meta = state.playerDataService.meta(actorId);
+                var resetKey = PlayerMetaKeys.resetCount(gm.gameModeId());
+                meta.set(resetKey, meta.getOrDefault(resetKey, 0) + 1);
             }
             state.recordAudit(impl.id(), AuditAction.RESET, actorId, null,
                     pre.schematicName() != null ? pre.schematicName() : "default");
@@ -756,7 +779,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                         impl.id(), impl.identity().name(), impl.identity().description(),
                         impl.identity().lastActiveAt(), now))
                 .thenApply(v -> {
-                    state.syncBus.publishIslandDelete(impl.id());
+                    state.publishIslandDelete(impl.id());
                     if (Bukkit.getServer() != null) {
                         PaperRuntime.callEventAsync(state.plugin, () -> new IslandPostDeleteEvent(impl, true));
                     } else {
@@ -821,7 +844,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 state.spatialIndex.unindex(impl);
                 state.softDeletedIslands.remove(impl.id(), impl);
                 state.allocatorFor(impl.gameModeId()).releaseSlot(impl.spiralIndex(), pending);
-                state.syncBus.publishIslandDelete(impl.id());
+                state.publishIslandDelete(impl.id());
                 if (!alreadySoftDeleted) {
                     if (Bukkit.getServer() != null) {
                         PaperRuntime.callEventAsync(state.plugin, () -> new IslandPostDeleteEvent(impl, true));
@@ -850,7 +873,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         if (impl == null) {
             return CompletableFuture.completedFuture(false);
         }
-        if (state.spatialIndex.getIslandByMember(impl.owner(), impl.gameModeId()).isPresent()) {
+        if (state.spatialIndex.getIslandByMember(impl.owner()).isPresent()) {
             return CompletableFuture.failedFuture(new IllegalStateException("OWNER_ALREADY_HAS_ISLAND"));
         }
         state.softDeletedIslands.remove(islandId);
@@ -863,7 +886,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 .thenCompose(v -> state.storage.updateIslandIdentityMeta(
                         impl.id(), impl.identity().name(), impl.identity().description(), now, null))
                 .thenApply(v -> {
-                    state.syncBus.publishIslandUpdate(impl.id());
+                    state.publishIslandUpdate(impl.id());
                     state.recordAudit(impl.id(), AuditAction.RESTORE, impl.owner(), null, "undeleted");
                     return true;
                 });

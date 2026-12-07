@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -132,15 +133,14 @@ public final class DiagnosticsService {
                 .append(", softDeleted=").append(core.lifecycle().softDeletedSnapshot().size()).append('\n');
 
         List<String> warnings = new ArrayList<>();
-        if (core.addons().gameModes().isEmpty()) {
+        Optional<GameModeAddon> activeGm = core.addons().activeGameMode();
+        if (activeGm.isEmpty()) {
             warnings.add("No GameModeAddon loaded (install AS-Skyblock or another GameModeAddon to create player islands).");
-        }
-        if (Bukkit.getServer() != null) {
-            for (GameModeAddon gm : core.addons().gameModes()) {
-                String primaryWorld = gm.primaryWorldSpec().worldName();
-                if (Bukkit.getWorld(primaryWorld) == null) {
-                    warnings.add("GameMode '" + gm.gameModeId() + "' primary world '" + primaryWorld + "' is not loaded!");
-                }
+        } else if (Bukkit.getServer() != null) {
+            GameModeAddon gm = activeGm.get();
+            String primaryWorld = gm.primaryWorldSpec().worldName();
+            if (Bukkit.getWorld(primaryWorld) == null) {
+                warnings.add("GameMode '" + gm.gameModeId() + "' primary world '" + primaryWorld + "' is not loaded!");
             }
         }
         if (!core.economy().isAvailable()) {

@@ -66,7 +66,7 @@ final class BiomesCommands {
                 }
             }));
         }
-        registry.attachGameMode(null, ownerAddonId, new PlayerBiomeCommands(api, messages, service));
+        registry.attachPlayer(ownerAddonId, new PlayerBiomeCommands(api, messages, service));
         registry.attachAdmin(ownerAddonId, new AdminBiomeCommands(api, messages, service, reloadAction));
     }
 
@@ -76,25 +76,25 @@ final class BiomesCommands {
             BiomeService service
     ) {
         @Sub(value = "island biome", usage = "island biome [gui|info|island|chunk|range|<biome>]", category = "island", desc = "as_biomes:biomes.cmd-desc")
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
         @Sub(value = "island biome gui", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeGuiCommand(Player actor, GameModeAddon gm) {
             return openGuiOrUsage(api, messages, service, gm, actor);
         }
 
         @Sub(value = "island biome info", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeInfoCommand(Player actor, GameModeAddon gm) {
             return showBiomeInfo(api, messages, service, gm, actor);
         }
 
         @Sub(value = "island biome island <biome>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeIslandCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -104,7 +104,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "island biome chunk <biome>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeChunkCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -114,7 +114,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "island biome range <radius> <biome>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeRangeCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -125,7 +125,7 @@ final class BiomesCommands {
         }
 
         @Sub(value = "island biome <biome>", hidden = true)
-        @Perm(value = SkyPermissions.PERK_BIOME, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = BiomesPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         private int biomeWithBiome(
                 Player actor,
                 GameModeAddon gm,
@@ -146,16 +146,16 @@ final class BiomesCommands {
             BiomeService service,
             Runnable reloadAction
     ) {
-        @Sub(value = "biome reload", usage = "biome <set|chunk|range|reload>", category = "admin", desc = "as_biomes:biomes.admin-cmd-desc")
-        @Perm(SkyPermissions.ADMIN_BIOME)
+        @Sub(value = "biomes reload", usage = "biomes <set|chunk|range|reload>", category = "admin", desc = "as_biomes:biomes.admin-cmd-desc")
+        @Perm(BiomesPermissions.ADMIN)
         private int biomeReloadCommand(CommandSender sender) {
             reloadAction.run();
             messages.send(sender, localeOf(sender), "biomes.reloaded");
             return 1;
         }
 
-        @Sub(value = "biome set <player> <biome> [dimension]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BIOME)
+        @Sub(value = "biomes set <player> <biome> [dimension]", hidden = true)
+        @Perm(BiomesPermissions.ADMIN)
         private int biomeSetCommand(
                 CommandSender sender,
                 @Arg(suggest = "online_players") String player,
@@ -165,14 +165,14 @@ final class BiomesCommands {
             return adminSetIslandBiome(api, messages, service, sender, player, biome, dimension);
         }
 
-        @Sub(value = "biome chunk <biome>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BIOME)
+        @Sub(value = "biomes chunk <biome>", hidden = true)
+        @Perm(BiomesPermissions.ADMIN)
         private int biomeChunkCommand(Player actor, @Arg(suggest = "as_biomes:admin") NamespacedKey biome) {
             return adminLocalChange(api, messages, service, actor, biome, BiomeScope.CHUNK, 0);
         }
 
-        @Sub(value = "biome range <radius> <biome>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BIOME)
+        @Sub(value = "biomes range <radius> <biome>", hidden = true)
+        @Perm(BiomesPermissions.ADMIN)
         private int biomeRangeCommand(
                 Player actor,
                 @Arg(min = 1, max = 512) int radius,
@@ -364,9 +364,8 @@ final class BiomesCommands {
 
     private static Optional<Island> resolveIsland(AetherSkyProvider api, Player player, GameModeAddon gm) {
         return api.spatial().getIslandAt(player.getLocation())
-                .filter(i -> i.gameModeId().equals(gm.gameModeId()) && (i.membership().isTrusted(player.getUniqueId()) || api.isBypassing(player)))
-                .or(() -> api.spatial().getIslandByMember(player.getUniqueId(), gm.gameModeId()))
-                .or(() -> api.contextResolver().resolveForPlayer(player, gm.gameModeId()));
+                .filter(i -> i.membership().isTrusted(player.getUniqueId()) || api.isBypassing(player))
+                .or(() -> api.spatial().getIslandByMember(player.getUniqueId()));
     }
 
     private static World.Environment parseDimension(String raw) {

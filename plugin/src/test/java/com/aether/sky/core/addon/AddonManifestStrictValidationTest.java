@@ -51,7 +51,7 @@ class AddonManifestStrictValidationTest {
         var diagnostics = mockingDetails(logger).getInvocations().stream()
                 .map(invocation -> java.util.Arrays.toString(invocation.getArguments())).toList();
         assertTrue(diagnostics.isEmpty(), diagnostics.toString());
-        assertEquals(11, descriptions.size());
+        assertEquals(10, descriptions.size());
         var sort = AddonTopologicalSorter.sort(descriptions);
         assertTrue(sort.rejectedWithReason().isEmpty(), sort.rejectedWithReason().toString());
         var order = sort.ordered().stream().map(AddonDescription::id).toList();
@@ -65,12 +65,12 @@ class AddonManifestStrictValidationTest {
         assertTrue(order.indexOf("as_visuals") < order.indexOf("as_skyblock"));
 
         int declaredPermissions = descriptions.stream().mapToInt(d -> d.permissions().size()).sum();
-        assertEquals(24, declaredPermissions);
+        assertEquals(25, declaredPermissions);
         var bank = descriptions.stream().filter(d -> d.id().equals("as_bank")).findFirst().orElseThrow();
-        assertEquals(PermissionDefault.FALSE, bank.permissions().get(SkyPermissions.PLAYER_BANK_USE).defaultValue());
-        assertEquals(List.of(SkyPermissions.BUNDLE_PLAYER), bank.permissions().get(SkyPermissions.PLAYER_BANK_USE).bundles());
-        assertEquals(PermissionDefault.OP, bank.permissions().get(SkyPermissions.ADMIN_BANK_EDIT).defaultValue());
-        assertEquals(List.of(SkyPermissions.ROLE_ADMIN), bank.permissions().get(SkyPermissions.ADMIN_BANK_EDIT).bundles());
+        assertEquals(PermissionDefault.FALSE, bank.permissions().get("aethersky.bank.use").defaultValue());
+        assertEquals(List.of(SkyPermissions.BUNDLE_PLAYER), bank.permissions().get("aethersky.bank.use").bundles());
+        assertEquals(PermissionDefault.OP, bank.permissions().get("aethersky.bank.admin.edit").defaultValue());
+        assertEquals(List.of(SkyPermissions.ROLE_ADMIN), bank.permissions().get("aethersky.bank.admin.edit").bundles());
     }
 
     @Test

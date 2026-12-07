@@ -95,7 +95,7 @@ public final class AddonManagerImpl implements AddonManager {
     private final java.util.function.BooleanSupplier logConfigDiagnostics;
 
     private final Map<String, LoadedEntry> addons = new LinkedHashMap<>();
-    private final Map<String, GameModeAddon> gameModes = new ConcurrentHashMap<>();
+    private volatile @Nullable GameModeAddon activeGameMode;
 
     public AddonManagerImpl(
             Plugin hostPlugin,
@@ -205,13 +205,20 @@ public final class AddonManagerImpl implements AddonManager {
                     ComponentLogger.logger("AetherSky/" + desc.name()),
                     logConfigDiagnostics
             );
+            if (instance instanceof GameModeAddon) {
+                GameModeAddon existing = activeGameMode;
+                if (existing != null) {
+                    throw new IllegalStateException("AetherSky supports only a single GameModeAddon per server instance; already loaded '"
+                            + existing.gameModeId() + "', refusing addon '" + desc.id() + "'.");
+                }
+            }
             registerManifestPermissions(ctx, desc);
             instance.attachContext(ctx);
             instance.onLoad(ctx);
             instance.setState(AddonState.LOADED);
             addons.put(desc.id(), new LoadedEntry(desc, instance, ctx, loader, loader));
             if (instance instanceof GameModeAddon gm) {
-                gameModes.put(gm.gameModeId(), gm);
+                activeGameMode = gm;
             }
             logger.info("Loaded addon {} v{}", desc.name(), desc.version());
         } catch (Throwable ex) {
@@ -302,8 +309,8 @@ public final class AddonManagerImpl implements AddonManager {
         if (removed == null) {
             return;
         }
-        if (removed.instance() instanceof GameModeAddon gm) {
-            gameModes.remove(gm.gameModeId(), gm);
+        if (removed.instance() == activeGameMode) {
+            activeGameMode = null;
         }
         try {
             removed.instance().onDisable();
@@ -338,13 +345,20 @@ public final class AddonManagerImpl implements AddonManager {
             }
         }
         addons.clear();
-        gameModes.clear();
+        activeGameMode = null;
     }
 
     @Override
     public void registerExternal(Plugin ownerPlugin, AddonDescription description, AetherAddon addon) {
         if (addons.containsKey(description.id())) {
             throw new IllegalArgumentException("Addon already registered: " + description.id());
+        }
+        if (addon instanceof GameModeAddon) {
+            GameModeAddon existing = activeGameMode;
+            if (existing != null) {
+                throw new IllegalStateException("AetherSky supports only a single GameModeAddon per server instance; already loaded '"
+                        + existing.gameModeId() + "', refusing addon '" + description.id() + "'.");
+            }
         }
         Path dataDir = ownerPlugin.getDataPath();
         AddonContextImpl ctx = new AddonContextImpl(
@@ -375,7 +389,7 @@ public final class AddonManagerImpl implements AddonManager {
             }
         }
         if (addon instanceof GameModeAddon gm) {
-            gameModes.put(gm.gameModeId(), gm);
+            activeGameMode = gm;
         }
         enableSingle(entry);
     }
@@ -462,13 +476,8 @@ public final class AddonManagerImpl implements AddonManager {
     }
 
     @Override
-    public Optional<GameModeAddon> getGameMode(String gameModeId) {
-        return Optional.ofNullable(gameModes.get(gameModeId));
-    }
-
-    @Override
-    public Collection<GameModeAddon> gameModes() {
-        return Collections.unmodifiableCollection(gameModes.values());
+    public Optional<GameModeAddon> activeGameMode() {
+        return Optional.ofNullable(activeGameMode);
     }
 
     @Nullable AddonDescription readDescription(Path jarPath) {

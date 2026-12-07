@@ -16,6 +16,21 @@ public record PlayerProfile(
         @Nullable String preferredLocale,
         Instant lastSeen
 ) {
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.Locale> LOCALES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    public @Nullable java.util.Locale parsedPreferredLocale() {
+        if (preferredLocale == null || preferredLocale.isBlank()) {
+            return null;
+        }
+        var locale = LOCALES.get(preferredLocale);
+        if (locale == null) {
+            locale = java.util.Locale.forLanguageTag(preferredLocale.replace('_', '-'));
+            if (LOCALES.size() < 256) LOCALES.putIfAbsent(preferredLocale, locale);
+        }
+        return locale.getLanguage().isEmpty() ? null : locale;
+    }
+
     public PlayerProfile {
         Objects.requireNonNull(playerId, "playerId");
         lastName = lastName != null ? lastName : playerId.toString().substring(0, 8);

@@ -220,7 +220,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         String normRole = roleId.trim().toLowerCase(Locale.ROOT);
         RoleBudget budget = new RoleBudget(normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled);
         roleBudgets.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>()).put(normRole, budget);
-        api.placeholders().invalidateGlobal("bank");
+        api.placeholders().invalidateIsland(islandId, "bank");
         db.executeAsync(c -> {
             String base = " INTO " + roleBudgetsTable + " (island_id, role_id, daily_spend_limit, daily_withdraw_limit) VALUES (?,?,?,?)";
             String sql = switch (db.dialectKind()) {
@@ -479,8 +479,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             bank.depositAtomic(island.id(), actorId, undelivered, TxSource.REFUND, "AetherSky",
                     "dividend-partial-refund", Long.MAX_VALUE);
         }
-        api.placeholders().invalidateGlobal("bank");
-        api.placeholders().invalidateGlobal("spendable");
+        api.placeholders().invalidateIsland(island.id(), "bank");
         return new DividendResult(paidCount > 0, paidCount > 0 ? null : "wallet-deposit-failed", paidCount, distributed, undelivered);
     }
 
@@ -598,8 +597,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         upgrades.computeIfAbsent(island.id(), k -> new ConcurrentHashMap<>()).put(key, state);
         persistUpgrade(island.id(), state);
         applyUpgradeSideEffects(island, actorId, key, nextLevel, true);
-        api.placeholders().invalidateGlobal("bank");
-        api.placeholders().invalidateGlobal("upgrade");
+        api.placeholders().invalidateIsland(island.id(), "bank");
         return new UpgradeResult(true, null, nextLevel, cost);
     }
 

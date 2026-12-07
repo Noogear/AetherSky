@@ -165,7 +165,7 @@ public final class SpatialIslandIndex implements SpatialIndex {
         return grid;
     }
     private final Map<UUID, IslandImpl> byId = new ConcurrentHashMap<>();
-    private final Map<UUID, Set<UUID>> byMember = new ConcurrentHashMap<>();
+    private final Map<UUID, IslandImpl> byMember = new ConcurrentHashMap<>();
     private final Set<UUID> activeIslandIds = ConcurrentHashMap.newKeySet();
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> playersByIsland = new ConcurrentHashMap<>();
@@ -196,8 +196,8 @@ public final class SpatialIslandIndex implements SpatialIndex {
         byId.put(island.id(), island);
         worldsByExactName.get(world).put(island);
         syncActiveStatus(island);
-        indexMember(island.owner(), island.id());
-        island.membership().members().forEach(m -> indexMember(m.playerId(), island.id()));
+        byMember.put(island.owner(), island);
+        island.membership().members().forEach(m -> byMember.put(m.playerId(), island));
     }
 
     public void syncActiveStatus(IslandImpl island) {
@@ -235,17 +235,14 @@ public final class SpatialIslandIndex implements SpatialIndex {
     }
 
     public void indexMember(UUID playerId, UUID islandId) {
-        byMember.computeIfAbsent(playerId, p -> ConcurrentHashMap.newKeySet()).add(islandId);
+        IslandImpl island = byId.get(islandId);
+        if (island != null) {
+            byMember.put(playerId, island);
+        }
     }
 
     public void unindexMember(UUID playerId, UUID islandId) {
-        Set<UUID> set = byMember.get(playerId);
-        if (set != null) {
-            set.remove(islandId);
-            if (set.isEmpty()) {
-                byMember.remove(playerId, set);
-            }
-        }
+        byMember.computeIfPresent(playerId, (k, existing) -> existing.id().equals(islandId) ? null : existing);
     }
 
     public Optional<IslandImpl> getInternalById(UUID id) {
@@ -299,54 +296,27 @@ public final class SpatialIslandIndex implements SpatialIndex {
     }
 
     @Override
-    public Collection<Island> getIslandsByMember(UUID playerId) {
-        Set<UUID> ids = byMember.get(playerId);
-        if (ids == null || ids.isEmpty()) {
-            return List.of();
+    public Optional<Island> getIslandByMember(UUID playerId) {
+        if (playerId == null) {
+            return Optional.empty();
         }
-        List<Island> result = new java.util.ArrayList<>(ids.size());
-        for (UUID id : ids) {
-            IslandImpl island = byId.get(id);
-            if (island != null && island.identity().status() != IslandStatus.DELETED) {
-                result.add(island);
-            }
-        }
-        return Collections.unmodifiableList(result);
+        IslandImpl island = byMember.get(playerId);
+        return (island != null && island.identity().status() != IslandStatus.DELETED)
+                ? Optional.of(island)
+                : Optional.empty();
     }
 
     @Override
-    public Optional<Island> getIslandByMember(UUID playerId, String gameModeId) {
-        Set<UUID> ids = byMember.get(playerId);
-        if (ids == null) {
+    public Optional<Island> getIslandByOwner(UUID ownerId) {
+        if (ownerId == null) {
             return Optional.empty();
         }
-        for (UUID id : ids) {
-            IslandImpl island = byId.get(id);
-            if (island != null
-                    && island.identity().status() != IslandStatus.DELETED
-                    && island.gameModeId().equals(gameModeId)) {
-                return Optional.of(island);
-            }
-        }
-        return Optional.empty();
-    }
-
-    @Override
-    public Optional<Island> getIslandByOwner(UUID ownerId, String gameModeId) {
-        Set<UUID> ids = byMember.get(ownerId);
-        if (ids == null) {
-            return Optional.empty();
-        }
-        for (UUID id : ids) {
-            IslandImpl island = byId.get(id);
-            if (island != null
-                    && island.identity().status() != IslandStatus.DELETED
-                    && island.gameModeId().equals(gameModeId)
-                    && island.owner().equals(ownerId)) {
-                return Optional.of(island);
-            }
-        }
-        return Optional.empty();
+        IslandImpl island = byMember.get(ownerId);
+        return (island != null
+                && island.identity().status() != IslandStatus.DELETED
+                && island.owner().equals(ownerId))
+                ? Optional.of(island)
+                : Optional.empty();
     }
 
     @Override
@@ -364,9 +334,7 @@ public final class SpatialIslandIndex implements SpatialIndex {
 
     @Override
     public boolean hasIslandContext(UUID playerId) {
-        if (playerId == null) return false;
-        Set<UUID> memberships = byMember.get(playerId);
-        return playerCurrentIsland.containsKey(playerId) || memberships != null && !memberships.isEmpty();
+        return playerId != null && (playerCurrentIsland.containsKey(playerId) || byMember.containsKey(playerId));
     }
 
     @Override

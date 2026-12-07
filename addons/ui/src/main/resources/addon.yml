@@ -8,7 +8,7 @@ main: com.aether.sky.addon.ui.UiAddon
 authors:
   - AetherSky
 permissions:
-  aethersky.player.ui:
+  aethersky.ui.use:
     default: false
     description: Switch personal UI menu style preference
     bundles:

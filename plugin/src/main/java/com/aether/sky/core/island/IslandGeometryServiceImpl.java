@@ -18,6 +18,7 @@ import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.island.SkyErrorCodes;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.core.config.CoreConfig;
 import org.bukkit.Bukkit;
@@ -66,7 +67,9 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                     quotaTarget = Bukkit.getPlayer(impl.owner());
                 }
             }
-            int maxHomes = state.quotaResolver.resolveQuota(quotaTarget, impl, "homes", defaultMaxHomes);
+            int maxHomes = quotaTarget != null && quotaTarget.hasPermission(SkyPermissions.BYPASS_LIMITS)
+                    ? 0
+                    : state.quotaResolver.resolveQuota(quotaTarget, impl, impl.gameModeId(), "homes", defaultMaxHomes);
             long countedHomes = impl.geometry().homes().keySet().stream()
                     .filter(k -> !"visit".equalsIgnoreCase(k))
                     .count();
@@ -104,7 +107,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                 state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_HOME,
                         impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.INTERNAL_ERROR, err, pre.attributes());
             } else {
-                state.syncBus.publishIslandUpdate(impl.id());
+                state.publishIslandUpdate(impl.id());
             }
         });
     }
@@ -119,7 +122,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         if (!removed) {
             return CompletableFuture.completedFuture(false);
         }
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandHomeChangeEvent(
                 impl, IslandHomeChangeEvent.Action.DELETE, name, null, PaperRuntime.isCurrentThreadAsync()));
         return state.storage.updateHomes(impl.id(), impl.geometry().homes()).thenApply(v -> true);
@@ -137,7 +140,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         }
         impl.geometry().removeHome(oldName);
         impl.geometry().putHome(newName, existing);
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandHomeChangeEvent(
                 impl, IslandHomeChangeEvent.Action.RENAME, newName, existing, PaperRuntime.isCurrentThreadAsync()));
         return state.storage.updateHomes(impl.id(), impl.geometry().homes()).thenApply(v -> true);
@@ -154,7 +157,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                 impl.geometry().centerZ() + 0.5
         );
         impl.geometry().putHome("default", defPt);
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         PaperRuntime.callEvent(new IslandHomeChangeEvent(
                 impl, IslandHomeChangeEvent.Action.RESET, "default", defPt, PaperRuntime.isCurrentThreadAsync()));
         return state.storage.updateHomes(impl.id(), impl.geometry().homes());
@@ -256,7 +259,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                                 impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.INTERNAL_ERROR,
                                 err, pre.attributes());
                     } else {
-                        state.syncBus.publishIslandUpdate(impl.id());
+                        state.publishIslandUpdate(impl.id());
                         if (!adminBypass || actorId != null) {
                             CoreConfig.FeedbackSection fb = state.feedback();
                             state.playPlayerFeedback(actorId != null ? actorId : impl.owner(),
@@ -274,7 +277,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         int initial = gm != null ? gm.defaultSizeChunks() : impl.geometry().sizeChunks();
         Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(impl.owner()) : null;
         int max = impl.geometry().maxSizeChunks();
-        int effectiveMax = state.quotaResolver.resolveQuota(ownerPlayer, impl, "size-chunks", max);
+        int effectiveMax = state.quotaResolver.resolveQuota(ownerPlayer, impl, impl.gameModeId(), "size", max);
         return SizeBounds.resolve(min, initial, effectiveMax, impl.geometry().spacingChunks());
     }
 
@@ -293,7 +296,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                 if (state.sizeChangedHook != null) {
                     state.sizeChangedHook.accept(impl);
                 }
-                state.syncBus.publishIslandUpdate(impl.id());
+                state.publishIslandUpdate(impl.id());
             });
         });
     }
@@ -384,7 +387,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         IslandImpl impl = IslandCoreState.requireImpl(island);
         String sanitized = name != null && !name.isBlank() ? name.trim() : null;
         impl.identity().setName(sanitized);
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         return state.storage.updateIslandIdentityMeta(
                 impl.id(), sanitized, impl.identity().description(),
                 impl.identity().lastActiveAt(), impl.identity().deletedAt());
@@ -395,7 +398,7 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         IslandImpl impl = IslandCoreState.requireImpl(island);
         String sanitized = description != null && !description.isBlank() ? description.trim() : null;
         impl.identity().setDescription(sanitized);
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         return state.storage.updateIslandIdentityMeta(
                 impl.id(), impl.identity().name(), sanitized,
                 impl.identity().lastActiveAt(), impl.identity().deletedAt());

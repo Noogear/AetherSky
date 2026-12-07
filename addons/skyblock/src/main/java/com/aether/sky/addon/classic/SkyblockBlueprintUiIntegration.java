@@ -75,7 +75,7 @@ final class SkyblockBlueprintUiIntegration {
                 ClassicBlueprintsConfig.BundleEntry entry = mapEntry.getValue();
                 IconParts icon = splitIconSpec(entry.icon(), "GRASS_BLOCK");
                 String permDisplay = entry.requirePermission()
-                        ? nonNullOr(entry.permission(), "aethersky.blueprint.classic." + id)
+                        ? nonNullOr(entry.permission(), SkyPermissions.blueprintPermission("skyblock", id))
                         : noneLbl;
                 entries.add(UiEntry.builder()
                         .attr(ATTR_BUNDLE_ID, id)
@@ -106,15 +106,19 @@ final class SkyblockBlueprintUiIntegration {
         ));
     }
 
+    private boolean canManage(@Nullable Player player) {
+        return player != null && api.blueprints().canManageBlueprints(player);
+    }
+
     boolean openList(Player player) {
-        if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+        if (!canManage(player)) {
             return false;
         }
         return ui.openMenu("blueprint-manager", player, Map.of(), Map.of());
     }
 
     void openEditor(Player player, String bundleId) {
-        if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+        if (!canManage(player)) {
             return;
         }
         ClassicBlueprintsConfig.BundleEntry entry = addon.blueprintsConfig().bundles().get(bundleId);
@@ -141,7 +145,7 @@ final class SkyblockBlueprintUiIntegration {
         vars.put("bundle.cost", entry.cost());
         vars.put("bundle.require_perm", entry.requirePermission());
         vars.put("bundle.require_perm_badge", boolBadge(loc, entry.requirePermission()));
-        vars.put("bundle.perm_node", nonNullOr(entry.permission(), "aethersky.blueprint.classic." + bundleId));
+        vars.put("bundle.perm_node", nonNullOr(entry.permission(), SkyPermissions.blueprintPermission("skyblock", bundleId)));
         vars.put("bundle.slot", entry.slot());
         vars.put("bundle.max_uses", entry.maxUses());
         vars.put("bundle.initial_size_chunks", entry.initialSizeChunks());
@@ -162,7 +166,7 @@ final class SkyblockBlueprintUiIntegration {
         reg("skyblock:edit-bundle", ac -> {
             Player p = ac.viewer();
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);
-            if (p != null && id != null && p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (canManage(p) && id != null) {
                 openEditor(p, id);
             }
         });
@@ -170,18 +174,18 @@ final class SkyblockBlueprintUiIntegration {
         reg("skyblock:preview-bundle", ac -> {
             Player p = ac.viewer();
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);
-            if (p == null || id == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (!canManage(p) || id == null) {
                 return;
             }
             ac.close();
             addon.blueprintBundle(id).ifPresent(b ->
-                    api.blueprints().startPreviewDetailed(p, addon, b)
+                    api.blueprints().startPreviewDetailed(p, b)
                             .thenAccept(res -> sendPreviewFeedback(p, b, res)));
         });
 
         reg("skyblock:new-bundle", ac -> {
             Player p = ac.viewer();
-            if (p == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (!canManage(p)) {
                 return;
             }
             Locale loc = playerLocale(p);
@@ -220,7 +224,7 @@ final class SkyblockBlueprintUiIntegration {
 
         reg("skyblock:reload-bundles", ac -> {
             Player p = ac.viewer();
-            if (p == null || !p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (!canManage(p)) {
                 return;
             }
             addon.onReloadAsync().thenRun(() -> ac.runOnViewer(() -> openList(p)));
@@ -228,7 +232,7 @@ final class SkyblockBlueprintUiIntegration {
 
         reg("skyblock:back-list", ac -> {
             Player p = ac.viewer();
-            if (p != null && p.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (canManage(p)) {
                 openList(p);
             }
         });
@@ -295,7 +299,7 @@ final class SkyblockBlueprintUiIntegration {
                         entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:input-permission", (p, id, entry) ->
-                promptText(p, id, "blueprint-editor.field-permission-node", nonNullOr(entry.permission(), "aethersky.blueprint.classic." + id),
+                promptText(p, id, "blueprint-editor.field-permission-node", nonNullOr(entry.permission(), SkyPermissions.blueprintPermission("skyblock", id)),
                         val -> saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                                 entry.requirePermission(), val.isBlank() ? null : val.trim(), entry.cost(), entry.maxUses(), entry.slot(),
                                 entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
@@ -396,7 +400,7 @@ final class SkyblockBlueprintUiIntegration {
         reg("skyblock:delete-bundle", action -> {
             Player player = action.viewer();
             String id = action.attr(ATTR_BUNDLE_ID, String.class);
-            if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)
+            if (!canManage(player)
                     || id == null || "default".equalsIgnoreCase(id)) return;
             Locale locale = playerLocale(player);
             action.openConfirm("skyblock:delete-bundle-confirmed",
@@ -423,7 +427,7 @@ final class SkyblockBlueprintUiIntegration {
     private void regBundle(String actionId, BundleAction action) {
         ctx.onCleanup(ui.registerAction(actionId, ac -> {
             Player player = ac.viewer();
-            if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)) {
+            if (!canManage(player)) {
                 return;
             }
             String id = ac.attr(ATTR_BUNDLE_ID, String.class);
@@ -523,7 +527,7 @@ final class SkyblockBlueprintUiIntegration {
     }
 
     private @Nullable String cycleSchematic(@Nullable String current, boolean allowEmpty) {
-        List<Path> files = api.blueprints().listSchematicFiles(addon.gameModeId());
+        List<Path> files = api.blueprints().listSchematicFiles();
         if (files.isEmpty()) {
             return current;
         }

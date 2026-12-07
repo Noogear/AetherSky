@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Pre-execution hint &amp; cost preview SPI allowing policy addons (economy, limits, blueprints)
+ * Pre-execution hint &amp; cost preview SPI allowing policy providers (core, economy, blueprints)
  * to expose costs, remaining cooldowns, quota usage, and eligibility lines to UI menus and info
  * commands before the player actually triggers an action.
  */

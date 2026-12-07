@@ -83,7 +83,7 @@ public final class IslandPermissionServiceImpl implements IslandPermissionServic
         impl.roleOverrideBitsMap().compute(roleId, (k, cur) -> (cur != null ? cur : TriStateBitSet.EMPTY).with(id, stateVal));
         impl.recompilePermissions(state.templateService::getInternal);
         state.storage.queueRolesWrite(impl);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandPermissionChangeEvent(
                 impl, IslandPermissionChangeEvent.TargetKind.ROLE, roleId, permission, stateVal, PaperRuntime.isCurrentThreadAsync()));
         return CompletableFuture.completedFuture(null);
@@ -96,7 +96,7 @@ public final class IslandPermissionServiceImpl implements IslandPermissionServic
         impl.memberOverrideBitsMap().compute(memberId, (k, cur) -> (cur != null ? cur : TriStateBitSet.EMPTY).with(id, stateVal));
         impl.recompilePermissions(state.templateService::getInternal);
         state.storage.queueFlagWrite(impl);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandPermissionChangeEvent(
                 impl, IslandPermissionChangeEvent.TargetKind.MEMBER, memberId, permission, stateVal, PaperRuntime.isCurrentThreadAsync()));
         return CompletableFuture.completedFuture(null);
@@ -109,7 +109,7 @@ public final class IslandPermissionServiceImpl implements IslandPermissionServic
         impl.setGuestOverrideBits(impl.guestOverrideBits().with(id, stateVal));
         impl.recompilePermissions(state.templateService::getInternal);
         state.storage.queueFlagWrite(impl);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandPermissionChangeEvent(
                 impl, IslandPermissionChangeEvent.TargetKind.GUEST, null, permission, stateVal, PaperRuntime.isCurrentThreadAsync()));
         return CompletableFuture.completedFuture(null);
@@ -123,7 +123,7 @@ public final class IslandPermissionServiceImpl implements IslandPermissionServic
         impl.setSettingOverrideBits(impl.settingOverrideBits().with(id, TriState.fromBoolean(value)));
         impl.recompilePermissions(state.templateService::getInternal);
         state.storage.queueFlagWrite(impl);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandSettingChangeEvent(
                 impl, setting, oldValue, value, PaperRuntime.isCurrentThreadAsync()));
         if (BuiltInSettings.VISITOR_ALLOW.equals(setting) && !value) {

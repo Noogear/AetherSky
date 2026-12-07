@@ -16,13 +16,13 @@ import org.bukkit.World;
 public final class BiomesFlags {
 
     public static final String ADMIN_BYPASS = SkyPermissions.BYPASS_PROTECTION;
-    public static final String PERM_USE = SkyPermissions.PERK_BIOME;
-    public static final String PERM_SCOPE_ISLAND = SkyPermissions.PERK_BIOME_SCOPE_ISLAND;
-    public static final String PERM_SCOPE_CHUNK = SkyPermissions.PERK_BIOME_SCOPE_CHUNK;
-    public static final String PERM_SCOPE_RANGE = SkyPermissions.PERK_BIOME_SCOPE_RANGE;
+    public static final String PERM_USE = BiomesPermissions.USE;
+    public static final String PERM_SCOPE_ISLAND = BiomesPermissions.SCOPE_ISLAND;
+    public static final String PERM_SCOPE_CHUNK = BiomesPermissions.SCOPE_CHUNK;
+    public static final String PERM_SCOPE_RANGE = BiomesPermissions.SCOPE_RANGE;
     public static final String PERM_BYPASS_COST = SkyPermissions.BYPASS_COST;
     public static final String PERM_BYPASS_COOLDOWN = SkyPermissions.BYPASS_COOLDOWN;
-    public static final String PERM_ADMIN = SkyPermissions.ADMIN_BIOME;
+    public static final String PERM_ADMIN = BiomesPermissions.ADMIN;
 
     public static final NamespacedKey AUDIT_BIOME_CHANGE = new NamespacedKey("as_biomes", "change");
 

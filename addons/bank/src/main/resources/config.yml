@@ -33,7 +33,7 @@ treasury:
   stale-pending-minutes: 10
   # 是否启用岛屿金库功能
   enabled: true
-  # 初始默认金库容量上限（与 1 级容量阶梯保持一致；可被 aethersky.limit.bank_cap.<数值> 权限或容量升级覆盖，0 = 无限制）
+  # 初始默认金库容量上限（与 1 级容量阶梯保持一致；可被 aethersky.bank.limit.capacity.<数值> 权限或容量升级覆盖，0 = 无限制）
   default-capacity: 100000.0
   # 单笔存款或取款的最小允许金额
   min-transaction: 0.01
@@ -66,8 +66,6 @@ external-shop-bridge:
   expose-vault-bank-api: true
   # 调试日志：开启后打印每次拦截识别到的调用方插件名，方便服主准确填写黑白名单
   debug-caller-trace: false
-  # 离线玩家（无在线位置）查岛时使用的默认玩法 ID（留空则使用核心默认玩法）
-  default-gamemode: ""
 
   # 异步经济调用安全调度（防止不支持异步的经济插件报错，一般保持默认 AUTO 即可）
   async-wallet-marshalling:
@@ -80,21 +78,12 @@ external-shop-bridge:
     # 已知支持异步写入的经济插件白名单（如某个插件版本不稳定，可将其从此列表移除）
     thread-safe-providers: [XConomy, CoinsEngine, EcoBits, UltraEconomy, TheNewEconomy, PlayerPoints]
 
-  # ==================== 多岛 / 多身份 / 协作者归属仲裁策略 ====================
-  multi-island:
+  # ==================== 协作者与箱子商店归属路由策略 ====================
+  routing:
     # 是否允许 Coop 协作者（非正式成员）站在别人岛上时走该岛金库（强烈建议 false 防混账）
     allow-coop-routing: false
-    # 当玩家离线或不在所属空岛，且同时关联多个岛屿（如多玩法、或同玩法多岛、岛主+多成员）时：
-    # 1. 是否优先选择玩家显式绑定的默认结算岛（/is bank primary）
-    prefer-explicit-primary: true
-    # 2. 未显式绑定时，是否优先选择玩家担任“岛主（OWNER）”的岛，而非仅作为“成员（MEMBER）”的岛
-    prefer-owner-over-member: true
-    # 3. 仍存在多岛并列歧义时（例如同时是 2 个岛的普通成员、且无坐标/未指定主岛）的终极兜底：
-    #    - FALLBACK_PERSONAL（强烈推荐）：拒绝猜测，安全回退到个人 Vault 钱包，绝不出错账
-    #    - MOST_RECENT_VISITED：使用玩家最近停留过的所属空岛
-    ambiguous-fallback: FALLBACK_PERSONAL
     # 启用箱子商店坐标归属识别（支持 QuickShop-Hikari / ChestShop）：
-    # 交易时根据箱子商店坐标自动识别归属岛屿，即使岛主离线或在多岛环境下也能准确入账对应岛屿金库
+    # 交易时根据箱子商店坐标自动识别归属岛屿，即使岛主离线也能准确入账对应岛屿金库
     shop-location-context-hooks: true
 
   # ==================== 1. 收入通道（收入自动路由）====================

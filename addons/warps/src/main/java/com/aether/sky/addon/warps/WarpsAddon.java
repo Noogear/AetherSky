@@ -1,5 +1,6 @@
 package com.aether.sky.addon.warps;
 
+import com.aether.text.placeholder.registry.CachePolicy;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
@@ -14,7 +15,6 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
 
 import java.sql.SQLException;
-import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -79,25 +79,23 @@ public final class WarpsAddon extends AetherAddon {
             return new ActionHintRegistry.ActionHint(ctx.description().id(), cost, formatted, null, status, !preview.isOk());
         });
 
-        ctx.registerPlaceholder("warps", (player, island, subKey) -> {
-            if (island == null) {
-                return switch (subKey.toLowerCase(Locale.ROOT)) {
-                    case "count", "public_count" -> "0";
-                    case "max" -> String.valueOf(effectiveConfig().maxWarpsPerIsland());
-                    default -> null;
-                };
-            }
-            return switch (subKey.toLowerCase(Locale.ROOT)) {
-                case "count" -> String.valueOf(warpService.countWarps(island.id()));
-                case "public_count" -> String.valueOf(warpService.countPublicWarps(island.id()));
-                case "max" -> {
-                    var online = player != null ? player.getPlayer() : null;
-                    yield String.valueOf(ctx.api().quotas().resolveQuota(
-                            online, island, "warps", effectiveConfig().maxWarpsPerIsland()));
-                }
-                default -> null;
-            };
-        });
+        var keys = ctx.api().placeholders().contextKeys();
+        ctx.placeholders("warps")
+                .scoped("island_count", keys.ISLAND_ID, CachePolicy.group(1_000), c -> {
+                    var island = c.get(keys.ISLAND_ID);
+                    return island == null ? "0" : String.valueOf(warpService.countWarps(island));
+                })
+                .scoped("island_public_count", keys.ISLAND_ID, CachePolicy.group(1_000), c -> {
+                    var island = c.get(keys.ISLAND_ID);
+                    return island == null ? "0" : String.valueOf(warpService.countPublicWarps(island));
+                })
+                .player("island_max", keys.ISLAND_ID, CachePolicy.player(1_000), c -> {
+                    var island = c.get(keys.ISLAND);
+                    int base = effectiveConfig().maxWarpsPerIsland();
+                    return String.valueOf(island == null ? base
+                            : ctx.api().quotas().resolveQuota(c.onlinePlayer(), island, "warps", "count", base));
+                })
+                .register();
 
         if (ctx.api().addons().getAddon("as_ui").isPresent()) {
             WarpsUiIntegration.register(ctx, messages, warpService);

@@ -106,6 +106,7 @@ admin:
   created: "<green>已为 <white><player></white> 创建 <white><gamemode></white> 空岛。"
   deleted: "<yellow>已强制删除 <white><player></white> 的空岛。"
   reset: "<green>已强制重置 <white><player></white> 的空岛。"
+  resets-updated: "<green>已将玩家 <white><player></white> 在玩法 <aqua><gamemode></aqua> 下的空岛重置次数设置为 <yellow><count></yellow>。"
   owner-transferred: "<green>已将空岛所有权强制转让给 <white><player></white>。"
   member-added: "<green>已将 <white><target></white> 添加至 <white><player></white> 的空岛。"
   member-kicked: "<yellow>已将 <white><target></white> 移出 <white><player></white> 的空岛。"
@@ -377,6 +378,7 @@ error:
   team-full: "<red>你的空岛成员数已达到上限（最多 <yellow><max></yellow> 人）。"
   max-homes-reached: "<red>当前空岛回家点数量已达上限（最多 <yellow><max></yellow> 个）。"
   cooldown-active: "<red>操作冷却中，请等待 <yellow><seconds>秒</yellow> 后再试。"
+  max-resets-exceeded: "<red>你的空岛重置次数已用尽（上限 <yellow><max></yellow> 次）。"
   reset-blueprint-choice-disabled: "<red>当前玩法已禁用重置空岛时切换蓝图。"
 
 player-cmd:
@@ -409,6 +411,8 @@ player-cmd:
   spawn-teleported: "<green>已传送至服务器出生点。"
   reset-owner-only: "<red>只有岛主可以重置空岛。"
   reset-failed: "<red>无法重置空岛。"
+  reset-hint-exhausted: "<red>空岛重置次数已用尽（<used>/<max>）"
+  reset-hint-remaining: "<gray>已用重置次数：<yellow><used>/<max>"
   delete-owner-only: "<red>只有岛主可以删除空岛。"
   delete-failed: "<red>无法删除空岛。"
   deleted: "<yellow>空岛已删除。"
@@ -632,7 +636,6 @@ command:
     blueprints: "蓝图"
     preferences: "偏好"
     admin: "管理"
-    limits: "额度"
     ui: "界面"
 
 economy:

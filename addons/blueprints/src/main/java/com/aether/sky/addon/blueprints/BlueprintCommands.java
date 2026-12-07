@@ -50,17 +50,17 @@ final class BlueprintCommands {
         var commands = registry.commands();
         if (commands != null) {
             commands.registerSuggester(ownerAddonId, "as_blueprints:schem_files", SuggestionSource.direct((ctx, builder) -> {
-                for (Path file : blueprints.listSchematicFiles(null)) {
+                for (Path file : blueprints.listSchematicFiles()) {
                     Suggest.prefix(builder, file.getFileName().toString());
                 }
             }));
             commands.registerSuggester(ownerAddonId, "as_blueprints:rotations",
                     SuggestionSource.staticStrings("0", "90", "180", "270"));
             commands.registerSuggester(ownerAddonId, "as_blueprints:bundles", SuggestionSource.direct((ctx, builder) -> {
-                GameModeAddon gameMode = ctx.requireContext(GameModeAddon.class);
-                var bundles = blueprints.listBundles(gameMode.gameModeId());
+                var bundles = blueprints.listBundles();
                 if (bundles.isEmpty()) {
-                    gameMode.blueprintBundles().keySet().forEach(id -> Suggest.prefix(builder, id));
+                    api.addons().activeGameMode().ifPresent(gm ->
+                            gm.blueprintBundles().keySet().forEach(id -> Suggest.prefix(builder, id)));
                 } else {
                     for (BlueprintBundle bundle : bundles) {
                         Suggest.prefix(builder, bundle.id());
@@ -70,7 +70,7 @@ final class BlueprintCommands {
         }
         registry.attachAdmin(ownerAddonId, new AdminSchemCommands(api, messages, blueprints, capture, configSupplier));
         registry.attachAdmin(ownerAddonId, new AdminBlueprintCommands(api, messages, blueprints));
-        registry.attachGameMode(GameModeAddon::supportsBlueprints, ownerAddonId,
+        registry.attachPlayer(GameModeAddon::supportsBlueprints, ownerAddonId,
                 new PlayerBlueprintCommands(api, messages, blueprints));
     }
 
@@ -81,63 +81,62 @@ final class BlueprintCommands {
             SchematicCaptureService capture,
             Supplier<BlueprintsConfig> cfgSupplier
     ) {
-        @Sub(value = "schem wand", usage = "schem <wand|pos1|pos2|origin|show|save|paste|list|delete|rename|clearcache>", category = "blueprints", desc = "as_blueprints:blueprint.admin-schem-desc")
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem wand", usage = "blueprints schem <wand|pos1|pos2|origin|show|save|paste|list|delete|rename|clearcache>", category = "blueprints", desc = "as_blueprints:blueprint.admin-schem-desc")
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemWandCommand(CommandSender sender) {
             return schemWand(messages, capture, sender);
         }
 
-        @Sub(value = "schem pos1", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem pos1", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemPos1Command(CommandSender sender) {
             return schemPos(messages, capture, sender, true);
         }
 
-        @Sub(value = "schem pos2", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem pos2", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemPos2Command(CommandSender sender) {
             return schemPos(messages, capture, sender, false);
         }
 
-        @Sub(value = "schem origin", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem origin", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemOriginCommand(CommandSender sender) {
             return schemOrigin(messages, capture, sender);
         }
 
-        @Sub(value = "schem show", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem show", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemShowCommand(CommandSender sender) {
             return schemShow(messages, capture, sender);
         }
 
-        @Sub(value = "schem clearcache", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem clearcache", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemClearcacheCommand(CommandSender sender) {
             api.worldEdit().invalidateCache();
             messages.send(sender, localeOf(sender), "admin.schem-cache-cleared");
             return 1;
         }
 
-        @Sub(value = "schem list [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
-        private int schemListCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") @Nullable String gameMode) {
-            return schemList(messages, blueprints, sender, gameMode);
+        @Sub(value = "blueprints schem list", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
+        private int schemListCommand(CommandSender sender) {
+            return schemList(messages, blueprints, sender);
         }
 
-        @Sub(value = "schem save <name> [saveAir] [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem save <name> [saveAir]", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemSaveCommand(
                 CommandSender sender,
                 String name,
-                @Arg(def = "false") boolean saveAir,
-                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+                @Arg(def = "false") boolean saveAir
         ) {
-            return schemSave(api, messages, capture, sender, name, saveAir, gameMode);
+            return schemSave(api, messages, capture, sender, name, saveAir);
         }
 
-        @Sub(value = "schem paste <name> [rotation] [ignoreAir] [copyEntities] [copyBiomes]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem paste <name> [rotation] [ignoreAir] [copyEntities] [copyBiomes]", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemPasteCommand(
                 CommandSender sender,
                 @Arg(suggest = "as_blueprints:schem_files") String name,
@@ -154,25 +153,23 @@ final class BlueprintCommands {
                     copyBiomes != null ? copyBiomes : defaults.defaultCopyBiomes());
         }
 
-        @Sub(value = "schem delete <name> [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem delete <name>", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemDeleteCommand(
                 CommandSender sender,
-                @Arg(suggest = "as_blueprints:schem_files") String name,
-                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+                @Arg(suggest = "as_blueprints:schem_files") String name
         ) {
-            return schemDelete(messages, blueprints, sender, name, gameMode);
+            return schemDelete(messages, blueprints, sender, name);
         }
 
-        @Sub(value = "schem rename <oldName> <newName> [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_SCHEM)
+        @Sub(value = "blueprints schem rename <oldName> <newName>", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_SCHEM)
         private int schemRenameCommand(
                 CommandSender sender,
                 @Arg(suggest = "as_blueprints:schem_files") String oldName,
-                String newName,
-                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
+                String newName
         ) {
-            return schemRename(messages, blueprints, sender, oldName, newName, gameMode);
+            return schemRename(messages, blueprints, sender, oldName, newName);
         }
     }
 
@@ -181,38 +178,31 @@ final class BlueprintCommands {
             MessageBundle messages,
             BlueprintServiceImpl blueprints
     ) {
-        @Sub(value = "blueprint reload", usage = "blueprint <list|info|manage|reload>", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
-        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
+        @Sub(value = "blueprints reload", usage = "blueprints <list|info|manage|reload|schem>", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
+        @Perm(BlueprintsPermissions.ADMIN_MANAGE)
         private int blueprintReloadCommand(CommandSender sender) {
             return blueprintReload(api, messages, blueprints, sender);
         }
 
-        @Sub(value = "blueprint manage [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
-        private int blueprintManageCommand(
-                CommandSender sender,
-                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
-        ) {
-            return blueprintManage(api, messages, sender, gameMode);
+        @Sub(value = "blueprints manage", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_MANAGE)
+        private int blueprintManageCommand(CommandSender sender) {
+            return blueprintManage(api, messages, sender);
         }
 
-        @Sub(value = "blueprint list [gameMode]", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
-        private int blueprintListCommand(
-                CommandSender sender,
-                @Arg(suggest = "sky:gamemodes") @Nullable String gameMode
-        ) {
-            return blueprintList(api, messages, blueprints, sender, gameMode);
+        @Sub(value = "blueprints list", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_MANAGE)
+        private int blueprintListCommand(CommandSender sender) {
+            return blueprintList(api, messages, blueprints, sender);
         }
 
-        @Sub(value = "blueprint info <gameMode> <id>", hidden = true)
-        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
+        @Sub(value = "blueprints info <id>", hidden = true)
+        @Perm(BlueprintsPermissions.ADMIN_MANAGE)
         private int blueprintInfoCommand(
                 CommandSender sender,
-                @Arg(suggest = "sky:gamemodes") String gameMode,
-                String id
+                @Arg(suggest = "as_blueprints:bundles") String id
         ) {
-            return blueprintInfo(api, messages, blueprints, sender, gameMode, id);
+            return blueprintInfo(api, messages, blueprints, sender, id);
         }
     }
 
@@ -222,16 +212,16 @@ final class BlueprintCommands {
             BlueprintServiceImpl blueprints
     ) {
         @Sub(value = "island preview stop", usage = "island preview <blueprint|stop>", category = "blueprints", desc = "as_blueprints:blueprint.preview-cmd-desc")
-        @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BlueprintsPermissions.PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewStopCommand(Player actor) {
-                                if (blueprints.stopPreview(actor)) {
+            if (blueprints.stopPreview(actor)) {
                 messages.send(actor, "blueprint.preview-stopped");
             }
             return 1;
         }
 
         @Sub(value = "island preview <blueprint>", hidden = true)
-        @Perm(value = SkyPermissions.PLAYER_PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BlueprintsPermissions.PREVIEW, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         private int previewCommand(
                 Player actor,
                 GameModeAddon gm,
@@ -241,9 +231,9 @@ final class BlueprintCommands {
         }
 
         @Sub(value = "island blueprint", category = "blueprints", desc = "as_blueprints:blueprint.admin-blueprint-desc")
-        @Perm(SkyPermissions.ADMIN_BLUEPRINT)
+        @Perm(BlueprintsPermissions.ADMIN_MANAGE)
         private int blueprintCommand(Player actor, GameModeAddon gm) {
-                                        if (!gm.openBlueprintManager(actor)) {
+            if (!gm.openBlueprintManager(actor)) {
                 messages.send(actor, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
                 return 0;
             }
@@ -259,14 +249,14 @@ final class BlueprintCommands {
             Player p,
             String bundleId
     ) {
-        Optional<BlueprintBundle> bundle = blueprints.getBundle(gm.gameModeId(), bundleId)
+        Optional<BlueprintBundle> bundle = blueprints.getBundle(bundleId)
                 .or(() -> gm.blueprintBundle(bundleId));
         if (bundle.isEmpty()) {
             messages.send(p, "blueprint.not-found", Placeholder.unparsed("id", bundleId));
             return 1;
         }
         BlueprintBundle resolved = bundle.get();
-        blueprints.startPreviewDetailed(p, gm, resolved).thenAccept(res -> {
+        blueprints.startPreviewDetailed(p, resolved).thenAccept(res -> {
             if (res == PreviewResult.STARTED || res == PreviewResult.PLAYER_UNAVAILABLE) {
                 return;
             }
@@ -354,9 +344,9 @@ final class BlueprintCommands {
         return 1;
     }
 
-    private static int schemList(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, @Nullable String gmId) {
+    private static int schemList(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender) {
         Locale loc = localeOf(sender);
-        List<Path> files = blueprints.listSchematicFiles(gmId);
+        List<Path> files = blueprints.listSchematicFiles();
         messages.send(sender, loc, "admin.schem-list-header", Placeholder.unparsed("count", String.valueOf(files.size())));
         for (Path p : files) {
             long kb = 0L;
@@ -377,20 +367,13 @@ final class BlueprintCommands {
             SchematicCaptureService capture,
             CommandSender sender,
             String name,
-            boolean saveAir,
-            @Nullable String gmId
+            boolean saveAir
     ) {
         Player p = requirePlayer(messages, sender);
         if (p == null) {
             return 1;
         }
-        GameModeAddon gm = (gmId != null && !gmId.isBlank())
-                ? api.addons().getGameMode(gmId).orElse(null)
-                : null;
-        if (gmId != null && !gmId.isBlank() && gm == null) {
-            messages.send(p, "admin.unknown-gamemode", Placeholder.unparsed("gamemode", gmId));
-            return 1;
-        }
+        GameModeAddon gm = api.addons().activeGameMode().orElse(null);
         capture.capture(p.getUniqueId(), name, saveAir, gm).whenComplete((path, err) -> {
             if (err != null) {
                 if (String.valueOf(err.getMessage()).contains("NEED_BOTH_POSITIONS")) {
@@ -420,7 +403,7 @@ final class BlueprintCommands {
         if (p == null) {
             return 1;
         }
-        Optional<Path> file = blueprints.resolveSchematicFile(null, name);
+        Optional<Path> file = blueprints.resolveSchematicFile(name);
         if (file.isEmpty()) {
             messages.send(p, "admin.schem-not-found", Placeholder.unparsed("file", name));
             return 1;
@@ -439,9 +422,9 @@ final class BlueprintCommands {
         return 1;
     }
 
-    private static int schemDelete(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String name, @Nullable String gmId) {
+    private static int schemDelete(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String name) {
         Locale loc = localeOf(sender);
-        if (blueprints.deleteSchematicFile(gmId, name)) {
+        if (blueprints.deleteSchematicFile(name)) {
             messages.send(sender, loc, "admin.schem-deleted", Placeholder.unparsed("file", name));
         } else {
             messages.send(sender, loc, "admin.schem-not-found", Placeholder.unparsed("file", name));
@@ -449,9 +432,9 @@ final class BlueprintCommands {
         return 1;
     }
 
-    private static int schemRename(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String oldName, String newName, @Nullable String gmId) {
+    private static int schemRename(MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String oldName, String newName) {
         Locale loc = localeOf(sender);
-        if (blueprints.renameSchematicFile(gmId, oldName, newName)) {
+        if (blueprints.renameSchematicFile(oldName, newName)) {
             messages.send(sender, loc, "admin.schem-renamed",
                     Placeholder.unparsed("old", oldName), Placeholder.unparsed("file", newName));
         } else {
@@ -476,29 +459,15 @@ final class BlueprintCommands {
         return 1;
     }
 
-    private static int blueprintManage(AetherSkyProvider api, MessageBundle messages, CommandSender sender, @Nullable String gmId) {
+    private static int blueprintManage(AetherSkyProvider api, MessageBundle messages, CommandSender sender) {
         Player p = requirePlayer(messages, sender);
         if (p == null) {
             return 1;
         }
-        GameModeAddon gm = null;
-        if (gmId != null && !gmId.isBlank()) {
-            gm = api.addons().getGameMode(gmId).orElse(null);
-            if (gm == null) {
-                messages.send(p, "admin.unknown-gamemode", Placeholder.unparsed("gamemode", gmId));
-                return 1;
-            }
-        } else {
-            for (GameModeAddon candidate : api.addons().gameModes()) {
-                if (candidate.supportsBlueprints()) {
-                    gm = candidate;
-                    break;
-                }
-            }
-            if (gm == null) {
-                messages.send(p, "admin.no-gamemodes");
-                return 1;
-            }
+        GameModeAddon gm = api.addons().activeGameMode().orElse(null);
+        if (gm == null) {
+            messages.send(p, "admin.no-gamemodes");
+            return 1;
         }
         if (!gm.supportsBlueprints() || !gm.openBlueprintManager(p)) {
             messages.send(p, "admin.blueprint-manage-unsupported", Placeholder.unparsed("gamemode", gm.gameModeId()));
@@ -506,36 +475,31 @@ final class BlueprintCommands {
         return 1;
     }
 
-    private static int blueprintList(AetherSkyProvider api, MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, @Nullable String gmId) {
+    private static int blueprintList(AetherSkyProvider api, MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender) {
         Locale loc = localeOf(sender);
-        Collection<GameModeAddon> gms = gmId != null && !gmId.isBlank()
-                ? api.addons().getGameMode(gmId).map(List::of).orElse(List.of())
-                : api.addons().gameModes();
-        if (gms.isEmpty()) {
-            messages.send(sender, loc, gmId != null ? "admin.unknown-gamemode" : "admin.no-gamemodes",
-                    Placeholder.unparsed("gamemode", String.valueOf(gmId)));
+        GameModeAddon gm = api.addons().activeGameMode().orElse(null);
+        if (gm == null) {
+            messages.send(sender, loc, "admin.no-gamemodes");
             return 1;
         }
-        for (GameModeAddon gm : gms) {
-            Collection<BlueprintBundle> bundles = blueprints.listBundles(gm.gameModeId());
-            messages.send(sender, loc, "admin.blueprint-list-header",
-                    Placeholder.unparsed("gamemode", gm.gameModeId()),
-                    Placeholder.unparsed("count", String.valueOf(bundles.size())));
-            for (BlueprintBundle b : bundles) {
-                String ov = b.schematicFor(World.Environment.NORMAL);
-                messages.send(sender, loc, "admin.blueprint-list-entry",
-                        Placeholder.unparsed("id", b.id()),
-                        Placeholder.unparsed("name", b.displayName()),
-                        Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().formatScaled(com.aether.sky.api.economy.MoneyMath.toScaled(b.cost())) : String.valueOf(b.cost())),
-                        Placeholder.unparsed("overworld", ov != null ? ov : "-"));
-            }
+        Collection<BlueprintBundle> bundles = blueprints.listBundles();
+        messages.send(sender, loc, "admin.blueprint-list-header",
+                Placeholder.unparsed("gamemode", gm.gameModeId()),
+                Placeholder.unparsed("count", String.valueOf(bundles.size())));
+        for (BlueprintBundle b : bundles) {
+            String ov = b.schematicFor(World.Environment.NORMAL);
+            messages.send(sender, loc, "admin.blueprint-list-entry",
+                    Placeholder.unparsed("id", b.id()),
+                    Placeholder.unparsed("name", b.displayName()),
+                    Placeholder.unparsed("cost", api.economy().isAvailable() ? api.economy().formatScaled(com.aether.sky.api.economy.MoneyMath.toScaled(b.cost())) : String.valueOf(b.cost())),
+                    Placeholder.unparsed("overworld", ov != null ? ov : "-"));
         }
         return 1;
     }
 
-    private static int blueprintInfo(AetherSkyProvider api, MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String gmId, String id) {
+    private static int blueprintInfo(AetherSkyProvider api, MessageBundle messages, BlueprintServiceImpl blueprints, CommandSender sender, String id) {
         Locale loc = localeOf(sender);
-        Optional<BlueprintBundle> opt = blueprints.getBundle(gmId, id);
+        Optional<BlueprintBundle> opt = blueprints.getBundle(id);
         if (opt.isEmpty()) {
             messages.send(sender, loc, "admin.blueprint-not-found", Placeholder.unparsed("id", id));
             return 1;

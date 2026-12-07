@@ -1,6 +1,5 @@
 package com.aether.sky.addon.perks;
 
-import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
@@ -25,13 +24,13 @@ public record PerksConfig(
         @Default("18000") long timeLockNightTicks,
 
         @Comment({"拥有该权限节点的玩家可在任意空岛内开启飞行，无视岛屿自身飞行权限设置。"})
-        @Default(SkyPermissions.BYPASS_FLY) String flyBypassPermission
+        @Default(PerksPermissions.FLY_BYPASS) String flyBypassPermission
 ) {
-    public static final PerksConfig DEFAULTS = new PerksConfig(6000L, 18000L, SkyPermissions.BYPASS_FLY);
+    public static final PerksConfig DEFAULTS = new PerksConfig(6000L, 18000L, PerksPermissions.FLY_BYPASS);
 
     public String effectiveFlyBypassPermission() {
         return flyBypassPermission != null && !flyBypassPermission.isBlank()
                 ? flyBypassPermission.trim()
-                : SkyPermissions.BYPASS_FLY;
+                : PerksPermissions.FLY_BYPASS;
     }
 }

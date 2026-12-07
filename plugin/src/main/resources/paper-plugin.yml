@@ -14,10 +14,6 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
-    PlaceholderAPI:
-      load: BEFORE
-      required: false
-      join-classpath: true
     Vault:
       load: BEFORE
       required: false
@@ -43,10 +39,6 @@ dependencies:
       required: false
       join-classpath: true
     Oraxen:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    RoseStacker:
       load: BEFORE
       required: false
       join-classpath: true

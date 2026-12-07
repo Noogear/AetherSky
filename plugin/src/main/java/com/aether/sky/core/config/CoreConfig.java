@@ -149,9 +149,6 @@ public record CoreConfig(
             @Default("true") boolean placeholderApiEnabled,
             @Comment({"在消息、菜单与全息文字中解析第三方 PlaceholderAPI 变量（支持 %...% 与 <papi:...>）。"})
             @Default("true") boolean parseExternalPlaceholders,
-            @Comment({"%aethersky_*% 变量结果的短时缓存时长（毫秒，数据变更时自动刷新；设为 0 关闭缓存）。"})
-            @Range(min = 0, max = 30000, clamp = true)
-            @Default("3000") long placeholderCacheTtlMs,
             @Comment({"启用 CraftEngine / ItemsAdder / Oraxen / Nexo 自定义方块与家具保护联动。"})
             @Default("true") boolean customItemProtectionEnabled,
             @Comment({"启用 Vault 经济插件联动（关闭后所有经济收费与金库代理将停用）。"})
@@ -159,7 +156,7 @@ public record CoreConfig(
             @Comment({"当 Vault 经济插件不可用或未加载时，是否直接拒绝需要付费的操作（false = 降级放行/免费；true = 严格拒绝）。"})
             @Default("false") boolean economyFailClosed
     ) {
-        public static final HooksSection DEFAULTS = new HooksSection(true, true, 3000L, true, true, false);
+        public static final HooksSection DEFAULTS = new HooksSection(true, true, true, true, false);
     }
 
 
@@ -337,12 +334,12 @@ public record CoreConfig(
     }
 
     public record IslandDefaultsSection(
-            @Comment({"当玩法模式（如 classic）未单独指定高度时，新建空岛的默认中心 Y 坐标。"})
+            @Comment({"当玩法模式（如 skyblock）未单独指定高度时，新建空岛的默认中心 Y 坐标。"})
             @Range(min = -32, max = 280)
             @Default("100") int defaultCenterY,
-            @Comment({"每个玩法模式允许存在的活跃空岛总数上限（0 表示不限制）。"})
+            @Comment({"活跃空岛总数上限（0 表示不限制）。"})
             @Range(min = 0, max = 10000000)
-            @Default("0") int maxIslandsPerGameMode,
+            @Default("0") int maxIslands,
             @Comment({"空岛仍有其他团队成员时，是否禁止岛主直接删除空岛。"})
             @Default("false") boolean preventDeletionWithMembers,
             @Comment({"新创建空岛时默认生成的普通成员身份组名称。"})
@@ -363,8 +360,6 @@ public record CoreConfig(
             @Default("false") boolean overrideSpacingSafetyCheck,
             @Comment({"延迟粘贴额外维度结构：仅在玩家首次通过传送门进入地狱或末地时才粘贴对应岛屿结构。"})
             @Default("true") boolean lazyPasteExtraDimensions,
-            @Comment({"存在多个玩法模式且玩家不在空岛世界内时，解析指令上下文所用的默认玩法模式 ID（如 classic；留空自动选择）。"})
-            @Default("") String defaultGameMode,
             @Comment({"自动创建的空岛世界默认难度（PEACEFUL / EASY / NORMAL / HARD；留空沿用服务端默认设置）。"})
             @Default("") String defaultWorldDifficulty,
             @Comment({"自动创建的空岛世界默认应用的游戏规则（Paper 26.3 snake_case 键名，例如 fire_spread_radius_around_player: '0'、spawn_phantoms: 'false'）。"})
@@ -375,7 +370,7 @@ public record CoreConfig(
                 "member", "roles/member",
                 "co-owner", "roles/co-owner",
                 "roles/guest", "settings/default", Map.of(),
-                false, true, "", "", Map.of()
+                false, true, "", Map.of()
         );
 
         public Map<String, String> effectiveWorldGameRules() {
@@ -487,15 +482,13 @@ public record CoreConfig(
             @Default("true") boolean cancelWarmupOnDamage,
             @Comment({"在空岛世界中触发防坠落传送与指令拦截所需的最小坠落高度（格）。"})
             @Range(min = 0.1, max = 64.0)
-            @Default("2.5") float fallingThreshold,
-            @Comment({"触发 create-island-on-first-login 自动建岛时使用的玩法模式 ID（如 classic；留空则使用默认玩法模式）。"})
-            @Default("") String firstLoginGameMode
+            @Default("2.5") float fallingThreshold
     ) {
         public static final PlayerLifecycleSection DEFAULTS = new PlayerLifecycleSection(
                 ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE, ClearPolicy.NONE,
                 false, true, 8, true, 4, false, 0, true, false, "ACTION_BAR", List.of(), List.of(),
                 200, 1800, 400, List.of(), List.of(), "COBBLESTONE",
-                true, true, 2.5f, ""
+                true, true, 2.5f
         );
     }
 

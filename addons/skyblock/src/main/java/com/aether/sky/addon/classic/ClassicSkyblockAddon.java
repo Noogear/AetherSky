@@ -1,8 +1,13 @@
 package com.aether.sky.addon.classic;
 
+import com.aether.text.placeholder.registry.CachePolicy;
+import com.aether.command.annotation.Arg;
+import com.aether.command.annotation.Perm;
+import com.aether.command.annotation.Sub;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.text.CompiledMessage;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -12,10 +17,14 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.SizeBounds;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.world.WorldSpec;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.NamespacedKey;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -27,8 +36,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -116,6 +127,65 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
             }
         });
         ensureBlueprintUiMounted(ctx);
+        registerPlaceholders(ctx);
+        if (ctx.commandRegistry() != null) {
+            String ownerId = ctx.description() != null ? ctx.description().id() : "as_skyblock";
+            ctx.onCleanup(ctx.commandRegistry().attachAdmin(ownerId, new SkyblockAdminCommands(ctx, this)));
+        }
+    }
+
+    private record SkyblockAdminCommands(AddonContext ctx, ClassicSkyblockAddon addon) {
+        @Sub(value = "skyblock resets <player> <count>", category = "admin", desc = "as_skyblock:skyblock.admin-resets-desc")
+        @Perm(SkyPermissions.ADMIN_PLAYER)
+        private int resetsCommand(
+                CommandSender sender,
+                @Arg(suggest = "online_players") String player,
+                @Arg(min = 0, max = 10000) int count
+        ) {
+            Locale loc = sender instanceof Player p ? p.locale() : null;
+            Optional<UUID> pidOpt = ctx.api().players().resolveUuid(player);
+            if (pidOpt.isEmpty()) {
+                ctx.api().messages().send(sender, loc, "admin.unknown-player", Placeholder.unparsed("player", player));
+                return 0;
+            }
+            UUID pid = pidOpt.get();
+            int clamped = Math.max(0, count);
+            ctx.api().players().meta(pid).set(PlayerMetaKeys.resetCount(addon.gameModeId()), clamped);
+            ctx.api().placeholders().invalidatePlayer(pid, "skyblock");
+            ctx.api().messages().send(sender, loc, "admin.resets-updated",
+                    Placeholder.unparsed("player", ctx.api().players().resolveName(pid)),
+                    Placeholder.unparsed("gamemode", addon.gameModeId()),
+                    Placeholder.unparsed("count", String.valueOf(clamped)));
+            return 1;
+        }
+    }
+
+    private void registerPlaceholders(AddonContext ctx) {
+        var keys = ctx.api().placeholders().contextKeys();
+        ctx.placeholders("skyblock")
+                .player("player_resets", CachePolicy.none(), c -> c.player() == null ? "" : String.valueOf(
+                        ctx.api().players().meta(c.player().getUniqueId()).getOrDefault(PlayerMetaKeys.resetCount(gameModeId()), 0)))
+                .player("player_max_resets", keys.ISLAND_ID, CachePolicy.player(1_000), c -> c.player() == null ? ""
+                        : String.valueOf(resolveMaxResets(ctx, c.player(), c.get(keys.ISLAND))))
+                .player("player_resets_remaining", keys.ISLAND_ID, CachePolicy.player(1_000), c -> {
+                    if (c.player() == null) return "";
+                    int max = resolveMaxResets(ctx, c.player(), c.get(keys.ISLAND));
+                    if (max <= 0) return "∞";
+                    int used = ctx.api().players().meta(c.player().getUniqueId()).getOrDefault(PlayerMetaKeys.resetCount(gameModeId()), 0);
+                    return String.valueOf(Math.max(0, max - used));
+                })
+                .register();
+    }
+
+    private int resolveMaxResets(AddonContext ctx, OfflinePlayer offlinePlayer, @Nullable Island island) {
+        int baseMax = config().maxResets();
+        if (baseMax <= 0) {
+            return 0;
+        }
+        Island targetIsland = island != null
+                ? island
+                : ctx.api().spatial().getIslandByMember(offlinePlayer.getUniqueId()).orElse(null);
+        return ctx.api().quotas().resolveQuota(offlinePlayer.getPlayer(), targetIsland, gameModeId(), "resets", baseMax);
     }
 
     @Override
@@ -244,7 +314,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
 
     @Override
     public String gameModeId() {
-        return "classic";
+        return "skyblock";
     }
 
     @Override
@@ -285,6 +355,11 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public int resetCooldownSeconds() {
         return configHandle != null ? configHandle.get().resetCooldownSeconds() : 300;
+    }
+
+    @Override
+    public int maxResets() {
+        return configHandle != null ? configHandle.get().maxResets() : 0;
     }
 
     @Override

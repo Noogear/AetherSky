@@ -267,7 +267,7 @@ public final class IslandCoreState {
         this.defaultMaxMembers = Math.max(0, maxMembers);
     }
 
-    public void loadHydrated(HikariStorageEngine.HydratedData data, Collection<GameModeAddon> gameModes) {
+    public void loadHydrated(HikariStorageEngine.HydratedData data, @Nullable GameModeAddon activeGameMode) {
         softDeletedIslands.clear();
         data.systemMeta().forEach((key, owner) -> {
             if (key.startsWith("slot-drain:") && syncBus.nodeId().equals(owner)) {
@@ -275,8 +275,22 @@ public final class IslandCoreState {
             }
         });
         boolean overrideSpacing = islandDefaults.get().overrideSpacingSafetyCheck();
-        for (GameModeAddon gm : gameModes) {
-            String metaKey = "spacingChunks:" + gm.gameModeId();
+        if (activeGameMode != null) {
+            String activeId = activeGameMode.gameModeId();
+            for (IslandImpl isl : data.islands()) {
+                if (isl.identity().status() != IslandStatus.DELETED && !activeId.equals(isl.gameModeId())) {
+                    throw new IllegalStateException("Persisted island gameMode mismatch: database contains islands for '"
+                            + isl.gameModeId() + "', but the active GameModeAddon is '" + activeId
+                            + "'. AetherSky runs in single-gamemode mode; restore the matching GameModeAddon or use a fresh database.");
+                }
+            }
+            for (IslandImpl isl : data.softDeletedIslands()) {
+                if (!activeId.equals(isl.gameModeId())) {
+                    throw new IllegalStateException("Persisted soft-deleted island gameMode mismatch: database contains '"
+                            + isl.gameModeId() + "', but the active GameModeAddon is '" + activeId + "'.");
+                }
+            }
+            String metaKey = "spacingChunks:" + activeId;
             String savedRaw = data.systemMeta().get(metaKey);
             Integer expectedSpacing = null;
             if (savedRaw != null && !savedRaw.isBlank()) {
@@ -287,20 +301,20 @@ public final class IslandCoreState {
             }
             if (expectedSpacing == null) {
                 for (IslandImpl isl : data.islands()) {
-                    if (isl.gameModeId().equals(gm.gameModeId())) {
+                    if (isl.gameModeId().equals(activeId)) {
                         expectedSpacing = isl.geometry().spacingChunks();
                         break;
                     }
                 }
             }
-            if (expectedSpacing != null && expectedSpacing != gm.spacingChunks() && !overrideSpacing) {
-                throw new IllegalStateException("Grid spacingChunks mismatch for gameMode '" + gm.gameModeId()
-                        + "': persisted spacingChunks is " + expectedSpacing + ", configured is " + gm.spacingChunks()
+            if (expectedSpacing != null && expectedSpacing != activeGameMode.spacingChunks() && !overrideSpacing) {
+                throw new IllegalStateException("Grid spacingChunks mismatch for gameMode '" + activeId
+                        + "': persisted spacingChunks is " + expectedSpacing + ", configured is " + activeGameMode.spacingChunks()
                         + ". Refusing startup to prevent island grid corruption. "
                         + "Set island-defaults.override-spacing-safety-check: true to override.");
             }
-            if (expectedSpacing == null || expectedSpacing != gm.spacingChunks()) {
-                storage.setSystemMeta(metaKey, String.valueOf(gm.spacingChunks()));
+            if (expectedSpacing == null || expectedSpacing != activeGameMode.spacingChunks()) {
+                storage.setSystemMeta(metaKey, String.valueOf(activeGameMode.spacingChunks()));
             }
         }
 
@@ -318,12 +332,12 @@ public final class IslandCoreState {
             bindIslandWrites(softDeleted);
             softDeletedIslands.put(softDeleted.id(), softDeleted);
         }
-        for (GameModeAddon gm : gameModes) {
-            SpiralSlotAllocator alloc = allocatorFor(gm.gameModeId());
+        if (activeGameMode != null) {
+            SpiralSlotAllocator alloc = allocatorFor(activeGameMode.gameModeId());
             try {
-                refreshAllocator(gm.gameModeId(), alloc);
+                refreshAllocator(activeGameMode.gameModeId(), alloc);
             } catch (java.sql.SQLException ex) {
-                throw new IllegalStateException("Failed to load slots for " + gm.gameModeId(), ex);
+                throw new IllegalStateException("Failed to load slots for " + activeGameMode.gameModeId(), ex);
             }
         }
     }
@@ -334,7 +348,10 @@ public final class IslandCoreState {
     }
 
     void bindIslandWrites(IslandImpl island) {
-        island.setMetaChangeHook(storage::queueMetaChange);
+        island.setMetaChangeHook(change -> {
+            storage.queueMetaChange(change);
+            placeholders.invalidateIsland(change.islandId(), null);
+        });
         island.dirtyChunks().setChangeHook(() -> {
             if (island.identity().status() == IslandStatus.ACTIVE
                     || island.identity().status() == IslandStatus.SOFT_DELETED) {
@@ -382,6 +399,28 @@ public final class IslandCoreState {
         island.dirtyChunks().markBiomeDirty(worldName);
     }
 
+    private com.aether.sky.api.placeholder.PlaceholderRegistry placeholders =
+            com.aether.sky.api.placeholder.PlaceholderRegistry.NOOP;
+
+    public void setPlaceholderRegistry(com.aether.sky.api.placeholder.PlaceholderRegistry placeholders) {
+        this.placeholders = placeholders;
+    }
+
+    void publishIslandUpdate(UUID islandId) {
+        placeholders.invalidateIsland(islandId, null);
+        syncBus.publishIslandUpdate(islandId);
+    }
+
+    void publishIslandDelete(UUID islandId) {
+        placeholders.invalidateIsland(islandId, null);
+        syncBus.publishIslandDelete(islandId);
+    }
+
+    void publishPermissionChange(UUID islandId) {
+        placeholders.invalidateIsland(islandId, null);
+        syncBus.publishPermissionChange(islandId);
+    }
+
     public CompletableFuture<Boolean> reloadIslandFromStorage(UUID islandId) {
         return storage.queryAsync(conn -> storage.loadSingleIslandSync(islandId, permissionRegistry))
                 .thenApply(loaded -> {
@@ -390,6 +429,7 @@ public final class IslandCoreState {
                             spatialIndex.unindex(existingImpl);
                         }
                         softDeletedIslands.remove(islandId);
+                        placeholders.invalidateIsland(islandId, null);
                         return false;
                     }
                     if (loaded.identity().status() == IslandStatus.SOFT_DELETED) {
@@ -397,6 +437,7 @@ public final class IslandCoreState {
                             spatialIndex.unindex(existingImpl);
                         }
                         softDeletedIslands.put(islandId, loaded);
+                        placeholders.invalidateIsland(islandId, null);
                         return true;
                     }
                     bindIslandWrites(loaded);
@@ -404,6 +445,7 @@ public final class IslandCoreState {
                     loaded.recompilePermissions(templateService::getInternal);
                     spatialIndex.index(loaded);
                     softDeletedIslands.remove(islandId);
+                    placeholders.invalidateIsland(islandId, null);
                     return true;
                 });
     }

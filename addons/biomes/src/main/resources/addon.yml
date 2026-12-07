@@ -11,27 +11,27 @@ soft-depend:
 authors:
   - AetherSky
 permissions:
-  aethersky.perk.biome:
+  aethersky.biomes.use:
     default: false
     description: Open and use island biome changes
     bundles:
       - aethersky.bundle.perks
-  aethersky.perk.biome.scope.chunk:
+  aethersky.biomes.scope.chunk:
     default: false
     description: Apply biome changes to a chunk
     bundles:
       - aethersky.bundle.perks
-  aethersky.perk.biome.scope.range:
+  aethersky.biomes.scope.range:
     default: false
     description: Apply biome changes to a custom range
     bundles:
       - aethersky.bundle.perks
-  aethersky.perk.biome.scope.island:
+  aethersky.biomes.scope.island:
     default: false
     description: Apply biome changes to the entire island
     bundles:
       - aethersky.bundle.perks
-  aethersky.admin.biome:
+  aethersky.biomes.admin:
     default: op
     description: Manage island biomes as an administrator
     bundles:

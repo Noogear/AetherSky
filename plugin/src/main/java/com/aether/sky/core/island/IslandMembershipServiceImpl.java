@@ -58,7 +58,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         state.spatialIndex.indexMember(playerId, impl.id());
         state.templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(state.templateService::getInternal);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         PaperRuntime.callEvent(new IslandMemberJoinEvent(impl, playerId, PaperRuntime.isCurrentThreadAsync()));
         state.recordAudit(impl.id(), AuditAction.MEMBER_JOIN, impl.owner(), playerId,
                 roleId != null ? "role=" + roleId : "default");
@@ -75,7 +75,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         CoreConfig.PlayerLifecycleSection lifecycle = state.lifecycleConfig.get();
         state.applyClearPolicy(playerId, kicked ? lifecycle.onKicked() : lifecycle.onLeave());
         state.evacuateOrQueuePlayer(impl, playerId);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         state.syncBus.publishPlayerEvacuate(impl.id(), playerId);
         PaperRuntime.callEvent(new IslandMemberLeaveEvent(impl, playerId, kicked, PaperRuntime.isCurrentThreadAsync()));
         state.recordAudit(impl.id(), kicked ? AuditAction.MEMBER_KICK : AuditAction.MEMBER_LEAVE,
@@ -113,7 +113,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         state.spatialIndex.indexMember(oldOwner, impl.id());
         state.templateService.rebuildReverseLinks(impl);
         impl.recompilePermissions(state.templateService::getInternal);
-        state.syncBus.publishIslandUpdate(impl.id());
+        state.publishIslandUpdate(impl.id());
         state.recordAudit(impl.id(), AuditAction.OWNER_TRANSFER, oldOwner, newOwnerId, "owner_transferred");
         return state.storage.updateOwner(impl.id(), newOwnerId)
                 .thenCompose(v -> state.storage.deleteMember(impl.id(), newOwnerId))
@@ -143,7 +143,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
             impl.recompilePermissions(state.templateService::getInternal);
         }
         state.evacuateOrQueuePlayer(impl, targetId);
-        state.syncBus.publishPermissionChange(impl.id());
+        state.publishPermissionChange(impl.id());
         state.syncBus.publishPlayerEvacuate(impl.id(), targetId);
         state.recordAudit(impl.id(), AuditAction.BAN, impl.owner(), targetId, "banned");
         return kickStep.thenCompose(v -> state.storage.addBan(impl.id(), targetId));

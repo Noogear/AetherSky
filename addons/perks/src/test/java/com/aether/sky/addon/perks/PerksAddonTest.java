@@ -46,7 +46,7 @@ class PerksAddonTest {
         when(player.getGameMode()).thenReturn(GameMode.SURVIVAL);
         when(player.getWorld()).thenReturn(world);
         when(player.getAllowFlight()).thenReturn(false);
-        when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.PERK_FLY)).thenReturn(true);
+        when(player.hasPermission(PerksPermissions.FLY)).thenReturn(true);
 
         PlayerMetaContainer meta = mock(PlayerMetaContainer.class);
         when(meta.getOrDefault(PerksFlags.FLY_ENABLED, false)).thenReturn(true);

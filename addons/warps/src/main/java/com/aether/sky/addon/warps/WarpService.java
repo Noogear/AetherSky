@@ -218,7 +218,7 @@ public final class WarpService implements Listener {
         boolean bypassLimits = adminBypass || actor.hasPermission(SkyPermissions.BYPASS_LIMITS);
         int maxAllowed = bypassLimits
                 ? Integer.MAX_VALUE
-                : api.quotas().resolveQuota(actor, island, "warps", cfg.maxWarpsPerIsland());
+                : api.quotas().resolveQuota(actor, island, "warps", "count", cfg.maxWarpsPerIsland());
         if (isNew && maxAllowed > 0 && existing.size() >= maxAllowed) {
             return CompletableFuture.completedFuture(
                     new SetWarpOutcome(SetWarpStatus.MAX_WARPS_REACHED, null, String.valueOf(maxAllowed)));
@@ -266,6 +266,7 @@ public final class WarpService implements Listener {
                 return new SetWarpOutcome(SetWarpStatus.ERROR, null, err.getMessage());
             }
             byIsland.computeIfAbsent(island.id(), id -> new ConcurrentHashMap<>()).put(key, record);
+            invalidatePlaceholders(island.id());
             return new SetWarpOutcome(SetWarpStatus.SUCCESS, record, null);
         });
     }
@@ -282,6 +283,7 @@ public final class WarpService implements Listener {
         return upsertSyncAsync(updated).thenApply(v -> {
             byIsland.computeIfAbsent(islandId, id -> new ConcurrentHashMap<>())
                     .put(norm(updated.name()), updated);
+            invalidatePlaceholders(islandId);
             return true;
         });
     }
@@ -307,8 +309,14 @@ public final class WarpService implements Listener {
             if (cur != null) {
                 cur.remove(key);
             }
+            invalidatePlaceholders(islandId);
             return true;
         });
+    }
+
+    private void invalidatePlaceholders(UUID islandId) {
+        var placeholders = api.placeholders();
+        if (placeholders != null) placeholders.invalidateIsland(islandId, "warps");
     }
 
     public CompletableFuture<Void> deleteAllForIsland(UUID islandId) {
@@ -320,7 +328,10 @@ public final class WarpService implements Listener {
                 ps.setString(1, islandId.toString());
                 ps.executeUpdate();
             }
-        }).thenRun(() -> byIsland.remove(islandId));
+        }).thenRun(() -> {
+            byIsland.remove(islandId);
+            invalidatePlaceholders(islandId);
+        });
     }
 
     public CompletableFuture<Boolean> teleportToWarp(Player player, WarpRecord warp) {

@@ -44,8 +44,7 @@ class BlueprintsAddonTest {
         assertTrue(cfg.previewModelRotate());
 
         AddonManager addonMgr = mock(AddonManager.class);
-        when(addonMgr.gameModes()).thenReturn(List.of());
-        when(addonMgr.getGameMode("classic")).thenReturn(Optional.empty());
+        when(addonMgr.activeGameMode()).thenReturn(Optional.empty());
 
         WorldEditEngine engine = mock(WorldEditEngine.class);
         AetherSkyProvider api = mock(AetherSkyProvider.class);
@@ -55,19 +54,19 @@ class BlueprintsAddonTest {
         BlueprintServiceImpl service = new BlueprintServiceImpl(api, tempDir, () -> cfg, null);
 
         BlueprintBundle custom = BlueprintBundle.simple("sky_oak", "sky_oak.schem");
-        service.registerBundle("classic", custom);
-        assertEquals(1, service.listBundles("classic").size());
-        assertTrue(service.getBundle("classic", "sky_oak").isPresent());
+        service.registerBundle(custom);
+        assertEquals(1, service.listBundles().size());
+        assertTrue(service.getBundle("sky_oak").isPresent());
 
         Path schemDir = tempDir.resolve("schematics");
         Files.createDirectories(schemDir);
         Files.writeString(schemDir.resolve("one.schem"), "dummy");
-        assertTrue(service.resolveSchematicFile(null, "one").isPresent());
-        assertEquals(1, service.listSchematicFiles(null).size());
-        assertTrue(service.renameSchematicFile(null, "one.schem", "two.schem"));
-        assertTrue(service.resolveSchematicFile(null, "two").isPresent());
-        assertTrue(service.deleteSchematicFile(null, "two"));
-        assertEquals(0, service.listSchematicFiles(null).size());
+        assertTrue(service.resolveSchematicFile("one").isPresent());
+        assertEquals(1, service.listSchematicFiles().size());
+        assertTrue(service.renameSchematicFile("one.schem", "two.schem"));
+        assertTrue(service.resolveSchematicFile("two").isPresent());
+        assertTrue(service.deleteSchematicFile("two"));
+        assertEquals(0, service.listSchematicFiles().size());
 
         SchematicParser parser = new SchematicParser() {
             @Override
@@ -89,14 +88,13 @@ class BlueprintsAddonTest {
         };
         service.registerParser(parser);
         assertTrue(service.findParser(Path.of("island.custom")).isPresent());
-        service.unregisterBundle("classic", "sky_oak");
-        assertTrue(service.getBundle("classic", "sky_oak").isEmpty());
+        service.unregisterBundle("sky_oak");
+        assertTrue(service.getBundle("sky_oak").isEmpty());
     }
 
     @Test
     void startPreviewDetailedEnforcesPermissionsAndReportsDistinctReasons(@TempDir Path tempDir) {
         AddonManager addonMgr = mock(AddonManager.class);
-        when(addonMgr.gameModes()).thenReturn(List.of());
         WorldEditEngine engine = mock(WorldEditEngine.class);
         AetherSkyProvider api = mock(AetherSkyProvider.class);
         when(api.addons()).thenReturn(addonMgr);
@@ -104,9 +102,10 @@ class BlueprintsAddonTest {
 
         BlueprintServiceImpl service = new BlueprintServiceImpl(api, tempDir, () -> BlueprintsConfig.DEFAULTS, null);
         com.aether.sky.api.addon.GameModeAddon gm = mock(com.aether.sky.api.addon.GameModeAddon.class);
-        when(gm.gameModeId()).thenReturn("classic");
+        when(gm.gameModeId()).thenReturn("skyblock");
         when(gm.supportsBlueprints()).thenReturn(true);
         when(gm.resolveSchematic("vip", World.Environment.NORMAL)).thenReturn(tempDir.resolve("nonexistent.schem"));
+        when(addonMgr.activeGameMode()).thenReturn(Optional.of(gm));
 
         BlueprintBundle vip = new BlueprintBundle(
                 "vip", "VIP", List.of(), "DIAMOND_BLOCK", 0,
@@ -116,16 +115,16 @@ class BlueprintsAddonTest {
                 SchematicPasteOptions.DEFAULT, List.of(), 0, 0, java.util.Map.of()
         );
         org.bukkit.entity.Player player = mock(org.bukkit.entity.Player.class);
-        when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_BLUEPRINTS)).thenReturn(false);
+        when(player.hasPermission(BlueprintsPermissions.BYPASS)).thenReturn(false);
         when(player.hasPermission("aethersky.admin")).thenReturn(false);
         when(player.hasPermission("aethersky.bp.vip")).thenReturn(false);
 
         assertEquals(com.aether.sky.api.blueprint.PreviewResult.NO_PERMISSION,
-                service.startPreviewDetailed(player, gm, vip).join());
+                service.startPreviewDetailed(player, vip).join());
 
         when(player.hasPermission("aethersky.bp.vip")).thenReturn(true);
         assertEquals(com.aether.sky.api.blueprint.PreviewResult.SCHEMATIC_MISSING,
-                service.startPreviewDetailed(player, gm, vip).join());
+                service.startPreviewDetailed(player, vip).join());
 
         BlueprintBundle noPreview = new BlueprintBundle(
                 "noprev", "NoPrev", List.of(), "STONE", 0,
@@ -135,7 +134,7 @@ class BlueprintsAddonTest {
                 SchematicPasteOptions.DEFAULT, List.of(), 0, 0, java.util.Map.of()
         );
         assertEquals(com.aether.sky.api.blueprint.PreviewResult.DISABLED,
-                service.startPreviewDetailed(player, gm, noPreview).join());
+                service.startPreviewDetailed(player, noPreview).join());
     }
 
     @Test

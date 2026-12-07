@@ -67,8 +67,8 @@ public final class CoreIslandPlayerCommands {
     }
 
     public static RegistrationHandle installBaselineSubcommands(IslandCommandRegistry registry, AetherSkyProvider api) {
-        return registry.attachGameMode(null, "core", new CoreIslandPlayerCommands(api))
-                .and(registry.attachGameMode(null, "core", new CoreIslandPermissionCommands(api)));
+        return registry.attachPlayer("core", new CoreIslandPlayerCommands(api))
+                .and(registry.attachPlayer("core", new CoreIslandPermissionCommands(api)));
     }
 
     private record RootHandler(AetherSkyProvider api) {
@@ -397,7 +397,7 @@ public final class CoreIslandPlayerCommands {
         if (desc == null || desc.isBlank()) {
             desc = "AetherSky " + gameMode.gameModeId() + " island command";
         }
-        return registry.defineGameModeRoot(
+        return registry.definePlayerRoot(
                 gameMode,
                 new RootHandler(api),
                 desc,
@@ -413,7 +413,7 @@ public final class CoreIslandPlayerCommands {
             @Nullable String category
     ) {
         api.commandRegistry().commands().renderHelp(
-                IslandCommandRegistryImpl.gameModeSlot(gameMode.gameModeId()), gameMode.primaryCommand(),
+                IslandCommandRegistryImpl.PLAYER_SLOT, gameMode.primaryCommand(),
                 sender, page, DEFAULT_HELP_PAGE_SIZE, category);
         return 1;
     }
@@ -422,7 +422,7 @@ public final class CoreIslandPlayerCommands {
         if (!(sender instanceof Player p)) {
             return renderHelp(api, gm, sender, 1, null);
         }
-        Optional<Island> own = api.contextResolver().resolveForPlayer(p, gm.gameModeId());
+        Optional<Island> own = api.contextResolver().resolveForPlayer(p);
         boolean uiAvailable = api.ui() != null && api.ui().isAvailable();
         if (own.isPresent()) {
             var meta = api.players().meta(p.getUniqueId());
@@ -454,7 +454,7 @@ public final class CoreIslandPlayerCommands {
     }
 
     private static int openCreateMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        if (api.spatial().getIslandByMember(p.getUniqueId(), gm.gameModeId()).isPresent()) {
+        if (api.spatial().getIslandByMember(p.getUniqueId()).isPresent()) {
             send(api, p, "island.already-has-island");
             return 0;
         }
@@ -754,7 +754,7 @@ public final class CoreIslandPlayerCommands {
     }
 
     private static int acceptInvite(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        api.invites().acceptInvite(p.getUniqueId(), gm.gameModeId()).whenComplete((res, err) -> {
+        api.invites().acceptInvite(p.getUniqueId()).whenComplete((res, err) -> {
             if (err != null) {
                 sendOperationFailure(api, p, "player-cmd.invite-accept-failed", err);
             } else if (res.isFailure()) {
@@ -770,7 +770,7 @@ public final class CoreIslandPlayerCommands {
     }
 
     private static int declineInvite(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        boolean ok = api.invites().declineInvite(p.getUniqueId(), gm.gameModeId());
+        boolean ok = api.invites().declineInvite(p.getUniqueId());
         send(api, p, (ok ? "player-cmd.invite-declined" : "player-cmd.invite-none"));
         return ok ? 1 : 0;
     }
@@ -897,7 +897,7 @@ public final class CoreIslandPlayerCommands {
             api.messages().send(p, "error.player-not-found", Placeholder.unparsed("player", ownerName));
             return 0;
         }
-        Optional<Island> target = api.spatial().getIslandByMember(tid.get(), gm.gameModeId());
+        Optional<Island> target = api.spatial().getIslandByMember(tid.get());
         if (target.isEmpty()) {
             send(api, p, "player-cmd.visit-island-missing", "player", ownerName);
             return 0;
@@ -982,7 +982,7 @@ public final class CoreIslandPlayerCommands {
 
     private static int showInfo(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = api.spatial().getIslandAt(p.getLocation())
-                .or(() -> api.contextResolver().resolveForPlayer(p, gm.gameModeId()));
+                .or(() -> api.contextResolver().resolveForPlayer(p));
         if (own.isEmpty()) {
             api.messages().send(p, "island.no-island");
             return 0;
@@ -993,7 +993,7 @@ public final class CoreIslandPlayerCommands {
     }
 
     static Optional<Island> resolveMemberIsland(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        Optional<Island> own = api.contextResolver().resolveForPlayer(p, gm.gameModeId());
+        Optional<Island> own = api.contextResolver().resolveForPlayer(p);
         if (own.isEmpty()) {
             api.messages().send(p, "island.no-island");
         }

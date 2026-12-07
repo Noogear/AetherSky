@@ -52,7 +52,7 @@ public final class PerksListener implements Listener {
             return false;
         }
         return player.hasPermission(configSupplier.get().effectiveFlyBypassPermission())
-                || player.hasPermission(SkyPermissions.PERK_FLY)
+                || player.hasPermission(PerksPermissions.FLY)
                 && island.permissions().hasPermission(player.getUniqueId(), PerksFlags.ISLAND_FLY);
     }
 

@@ -78,10 +78,10 @@ public final class CoreAdminCommands {
         return runHousekeeping(core, sender);
     }
 
-    @Sub(value = "slots status <gameMode>", usage = "slots <status|drain|stop> ...", category = "admin", desc = "cmd.admin.slots")
+    @Sub(value = "slots status", usage = "slots <status|drain|stop>", category = "admin", desc = "cmd.admin.slots")
     @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-    private int slotStatusCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") String gameMode) {
-        return withSlotGameMode(sender, gameMode, mode -> core.slotDrain().status(mode).whenComplete((status, error) -> {
+    private int slotStatusCommand(CommandSender sender) {
+        return withActiveGameMode(sender, mode -> core.slotDrain().status(mode).whenComplete((status, error) -> {
             if (error != null) {
                 sendSlotFailure(sender, error);
                 return;
@@ -97,11 +97,10 @@ public final class CoreAdminCommands {
         }));
     }
 
-    @Sub(value = "slots drain <gameMode> [maxSlots]", hidden = true)
+    @Sub(value = "slots drain [maxSlots]", hidden = true)
     @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-    private int slotDrainCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") String gameMode,
-                                 @Arg(min = 1, max = 500) @Nullable Integer maxSlots) {
-        return withSlotGameMode(sender, gameMode, mode -> core.slotDrain().drain(mode, maxSlots == null ? 10 : maxSlots)
+    private int slotDrainCommand(CommandSender sender, @Arg(min = 1, max = 500) @Nullable Integer maxSlots) {
+        return withActiveGameMode(sender, mode -> core.slotDrain().drain(mode, maxSlots == null ? 10 : maxSlots)
                 .whenComplete((count, error) -> {
                     if (error != null) {
                         sendSlotFailure(sender, error);
@@ -120,12 +119,10 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    private int withSlotGameMode(CommandSender sender, String id, java.util.function.Consumer<GameModeAddon> task) {
-        var mode = core.addons().getGameMode(id);
-        if (mode.isPresent()) {
-            task.accept(mode.get());
-        } else {
-            core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", id));
+    private int withActiveGameMode(CommandSender sender, java.util.function.Consumer<GameModeAddon> task) {
+        GameModeAddon mode = resolveGameMode(core, sender);
+        if (mode != null) {
+            task.accept(mode);
         }
         return 1;
     }
@@ -147,14 +144,13 @@ public final class CoreAdminCommands {
         return pregenStop(core, sender);
     }
 
-    @Sub(value = "pregen start <gamemode> <slots>", hidden = true)
+    @Sub(value = "pregen start <slots>", hidden = true)
     @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
     private int pregenStartCommand(
             CommandSender sender,
-            @Arg(suggest = "sky:gamemodes") String gamemode,
             @Arg(min = 1, max = 500) int slots
     ) {
-        return pregenStart(core, sender, gamemode, slots, 2);
+        return pregenStart(core, sender, slots, 2);
     }
 
     @Sub(value = "snapshot create <player> [label]", usage = "snapshot <create|list|restore|delete> <player> ...", category = "admin", desc = "cmd.admin.snapshot")
@@ -303,15 +299,14 @@ public final class CoreAdminCommands {
         return adminTp(core, sender, player, dimension);
     }
 
-    @Sub(value = "create <player> [gameMode] [schematic]", category = "admin", desc = "cmd.admin.create")
+    @Sub(value = "create <player> [schematic]", category = "admin", desc = "cmd.admin.create")
     @Perm(SkyPermissions.ADMIN_ISLAND_LIFECYCLE)
     private int createCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
-            @Arg(suggest = "sky:gamemodes") @Nullable String gameMode,
             @Nullable String schematic
     ) {
-        return adminCreate(core, sender, player, gameMode, schematic);
+        return adminCreate(core, sender, player, schematic);
     }
 
     @Sub(value = "delete <player>", usage = "delete <player> [hard]", category = "admin", desc = "cmd.admin.delete")
@@ -639,16 +634,16 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkSize) {
-        Optional<GameModeAddon> gm = core.addons().getGameMode(gmId);
-        if (gm.isEmpty()) {
-            core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", gmId));
+    static int pregenStart(AetherSkyCore core, CommandSender sender, int slots, int chunkSize) {
+        GameModeAddon gm = resolveGameMode(core, sender);
+        if (gm == null) {
             return 1;
         }
+        String gmId = gm.gameModeId();
         core.messages().send(sender, localeOf(sender), "admin.pregen-started",
                 Placeholder.unparsed("gamemode", gmId),
                 Placeholder.unparsed("slots", String.valueOf(slots)));
-        core.chunkPregen().pregenUpcomingSlots(gm.get(), core.islandState().allocatorFor(gmId), slots, chunkSize)
+        core.chunkPregen().pregenUpcomingSlots(gm, core.islandState().allocatorFor(gmId), slots, chunkSize)
                 .whenComplete((st, err) -> {
                     if (err != null) {
                         core.messages().send(sender, localeOf(sender), "admin.pregen-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
@@ -864,10 +859,9 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    static int adminCreate(AetherSkyCore core, CommandSender sender, String playerName,
-                                   @Nullable String gameModeId, @Nullable String schematic) {
+    static int adminCreate(AetherSkyCore core, CommandSender sender, String playerName, @Nullable String schematic) {
         UUID targetId = resolvePlayerUuid(core, sender, playerName);
-        GameModeAddon gm = targetId != null ? resolveGameMode(core, sender, gameModeId) : null;
+        GameModeAddon gm = targetId != null ? resolveGameMode(core, sender) : null;
         if (targetId != null && gm != null) {
             runAsync(core, sender, localeOf(sender), core.lifecycle().createIsland(targetId, gm, schematic, true),
                     "admin.created", Placeholder.unparsed("player", playerName), Placeholder.unparsed("gamemode", gm.gameModeId()));
@@ -987,34 +981,13 @@ public final class CoreAdminCommands {
         });
     }
 
-    static @Nullable GameModeAddon resolveGameMode(AetherSkyCore core, CommandSender sender, @Nullable String gameModeId) {
-        Collection<GameModeAddon> gms = core.addons().gameModes();
-        if (gms.isEmpty()) {
+    static @Nullable GameModeAddon resolveGameMode(AetherSkyCore core, CommandSender sender) {
+        Optional<GameModeAddon> gm = core.addons().activeGameMode();
+        if (gm.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.no-gamemodes");
             return null;
         }
-        if (gameModeId != null && !gameModeId.isBlank()) {
-            Optional<GameModeAddon> found = core.addons().getGameMode(gameModeId);
-            if (found.isEmpty()) {
-                core.messages().send(sender, localeOf(sender), "admin.unknown-gamemode", Placeholder.unparsed("gamemode", gameModeId));
-                return null;
-            }
-            return found.get();
-        }
-        if (sender instanceof Player p) {
-            Optional<GameModeAddon> resolved = core.contextResolver().resolveGameMode(p);
-            if (resolved.isPresent()) {
-                return resolved.get();
-            }
-        }
-        String def = core.config().islandDefaults().defaultGameMode();
-        if (def != null && !def.isBlank()) {
-            Optional<GameModeAddon> byDef = core.addons().getGameMode(def.trim());
-            if (byDef.isPresent()) {
-                return byDef.get();
-            }
-        }
-        return gms.size() == 1 ? gms.iterator().next() : null;
+        return gm.get();
     }
 
     static Optional<Island> resolveIslandByPlayer(AetherSkyCore core, CommandSender sender, String playerName) {
@@ -1022,10 +995,7 @@ public final class CoreAdminCommands {
         if (pid == null) {
             return Optional.empty();
         }
-        Player online = Bukkit.getServer() != null ? Bukkit.getPlayer(pid) : null;
-        Optional<Island> resolved = online != null
-                ? core.contextResolver().resolveForPlayer(online)
-                : core.contextResolver().resolveForOffline(pid);
+        Optional<Island> resolved = core.spatial().getIslandByMember(pid);
         if (resolved.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.player-no-island", Placeholder.unparsed("player", playerName));
         }

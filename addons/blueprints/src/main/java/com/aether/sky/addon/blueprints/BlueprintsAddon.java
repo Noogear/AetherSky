@@ -1,6 +1,5 @@
 package com.aether.sky.addon.blueprints;
 
-import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
@@ -131,21 +130,20 @@ public final class BlueprintsAddon extends AetherAddon {
             ActionHintRegistry.ActionContext ac
     ) {
         GameModeAddon gm = ac.gameMode();
-        Island island = ac.island();
-        if (gm == null && island != null) {
-            gm = ctx.api().addons().getGameMode(island.gameModeId()).orElse(null);
+        if (gm == null) {
+            gm = ctx.api().addons().activeGameMode().orElse(null);
         }
         if (gm == null || !gm.supportsBlueprints()) {
             return null;
         }
         Object rawId = ac.params().get("blueprint");
         String bpId = rawId != null ? String.valueOf(rawId) : null;
-        Optional<BlueprintBundle> bundleOpt = blueprintService.getBundle(gm.gameModeId(), bpId);
+        Optional<BlueprintBundle> bundleOpt = blueprintService.getBundle(bpId);
         if (bundleOpt.isEmpty()) {
             return null;
         }
         BlueprintBundle b = bundleOpt.get();
-        if (b.maxUses() > 0 && ac.player() != null && !ac.player().hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)) {
+        if (b.maxUses() > 0 && ac.player() != null && !ac.player().hasPermission(BlueprintsPermissions.BYPASS)) {
             int used = ctx.api().players().meta(ac.player().getUniqueId())
                     .getOrDefault(BlueprintBridgeListener.usageMetaKey(gm.gameModeId(), b.id()), 0);
             boolean exhausted = used >= b.maxUses();

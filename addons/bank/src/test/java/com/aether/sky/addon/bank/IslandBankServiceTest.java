@@ -168,7 +168,7 @@ public class IslandBankServiceTest {
             when(api.plugin()).thenReturn(mock(Plugin.class));
             var spatial = api.spatial();
             when(spatial.getIslandById(host.id())).thenReturn(Optional.of(host));
-            when(spatial.getIslandByMember(tenant.owner(), "classic")).thenReturn(Optional.of(tenant));
+            when(spatial.getIslandByMember(tenant.owner())).thenReturn(Optional.of(tenant));
             when(spatial.getIslandAt("world", 15, 32)).thenReturn(Optional.of(host));
             try (var bukkit = mockStatic(Bukkit.class); var bank = fixture.open();
                  var economy = new BankMachineEconomy(api, EconomyService.NOOP, bank, fixture::config)) {
@@ -365,39 +365,35 @@ public class IslandBankServiceTest {
         assertNull(resolver.match("", true));
     }
 
-    @Test void targetUsesPhysicalIslandThenCurrentThenUniqueOwner() throws Exception {
+    @Test void targetUsesPhysicalIslandThenCurrentThenUniqueMember() throws Exception {
         Fixture fixture = fixture(false);
         var api = fixture.api();
         var spatial = api.spatial();
         UUID actor = fixture.island().owner();
-        Island memberOf = island(UUID.randomUUID());
-        when(memberOf.membership().isMember(actor)).thenReturn(true);
-        when(memberOf.permissions().getSetting(BankFlags.ROUTING)).thenReturn(true);
-        when(spatial.getIslandById(memberOf.id())).thenReturn(Optional.of(memberOf));
-        when(spatial.getIslandsByMember(actor)).thenReturn(List.of(fixture.island(), memberOf));
-        when(spatial.getCurrentIslandOf(actor)).thenReturn(Optional.of(memberOf));
+        Island coopIsland = island(UUID.randomUUID());
+        when(coopIsland.membership().isActiveCoop(actor)).thenReturn(true);
+        when(coopIsland.permissions().getSetting(BankFlags.COOP)).thenReturn(true);
+        when(coopIsland.permissions().getSetting(BankFlags.ROUTING)).thenReturn(true);
+        when(spatial.getIslandById(coopIsland.id())).thenReturn(Optional.of(coopIsland));
+        when(spatial.getIslandByMember(actor)).thenReturn(Optional.of(fixture.island()));
+        when(spatial.getCurrentIslandOf(actor)).thenReturn(Optional.of(coopIsland));
         var router = new TargetIslandResolver(api, fixture::config);
         var rule = new CallerPolicyResolver(fixture.config()).match("QuickShop", true);
-        assertSame(memberOf, router.resolve(actor, false, memberOf.id(), rule));
-        assertSame(memberOf, router.resolve(actor, true, null, rule));
+        // Coop routing disabled by default -> falls back to player's own island
+        assertNull(router.resolve(actor, false, coopIsland.id(), rule));
         assertSame(fixture.island(), router.resolve(actor, false, null, rule));
-        UUID onlyMember = UUID.randomUUID();
-        when(memberOf.membership().isMember(onlyMember)).thenReturn(true);
-        when(fixture.island().membership().isMember(onlyMember)).thenReturn(true);
-        when(spatial.getIslandsByMember(onlyMember)).thenReturn(List.of(fixture.island(), memberOf));
-        assertNull(router.resolve(onlyMember, false, null, rule));
+        assertSame(fixture.island(), router.resolve(actor, false, fixture.island().id(), rule));
+        // Enabling coop routing allows routing to stood-on / anchored coop island
+        fixture.configure("external-shop-bridge.routing.allow-coop-routing", true);
+        assertSame(coopIsland, router.resolve(actor, false, coopIsland.id(), rule));
+        assertSame(coopIsland, router.resolve(actor, true, null, rule));
+        // PERSONAL mode bypasses island bank routing when rule respects player mode (expense), not when forced (income)
         var meta = mock(PlayerMetaContainer.class);
-        String memberIslandId = memberOf.id().toString();
         when(api.players().meta(actor)).thenReturn(meta);
-        when(meta.get(TargetIslandResolver.PRIMARY)).thenReturn(Optional.of(memberIslandId));
-        assertSame(memberOf, router.resolve(actor, false, null, rule));
-        fixture.configure("external-shop-bridge.multi-island.prefer-explicit-primary", false);
+        when(meta.get(TargetIslandResolver.MODE)).thenReturn(Optional.of(TargetIslandResolver.Mode.PERSONAL.name()));
         assertSame(fixture.island(), router.resolve(actor, false, null, rule));
-        fixture.configure("external-shop-bridge.multi-island.prefer-owner-over-member", false);
-        assertNull(router.resolve(actor, false, null, rule));
-        fixture.configure("external-shop-bridge.multi-island.ambiguous-fallback", "MOST_RECENT_VISITED");
-        when(meta.get(TargetIslandResolver.LAST_VISITED)).thenReturn(Optional.of(memberIslandId));
-        assertSame(memberOf, router.resolve(actor, false, null, rule));
+        var expenseRule = new CallerPolicyResolver(fixture.config()).match("QuickShop-Hikari", false);
+        assertNull(router.resolve(actor, false, null, expenseRule));
     }
 
     @Test void vaultRegistersHighestAndKeepsCachedProxyReferencesAcrossProviderChanges() throws Throwable {
@@ -872,7 +868,8 @@ public class IslandBankServiceTest {
         bank.refreshRanking();
         assertEquals(1020L, bank.topBalancesSnapshot().getFirst().balanceScaled());
         verify(placeholders).invalidatePlayer(island.owner(), "bank");
-        verify(placeholders).invalidateGlobal("bank");
+        verify(placeholders).invalidateIsland(id, "bank");
+        verify(placeholders).invalidateGlobal("bank_top");
 
         UUID txId = UUID.randomUUID();
         assertTrue(bank.reserveMachineCredit(id, txId, null, 50, 2000, false, "test").success());
@@ -889,7 +886,7 @@ public class IslandBankServiceTest {
         UUID actor = island.owner();
         var player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(actor);
-        when(player.hasPermission(SkyPermissions.PLAYER_BANK_USE)).thenReturn(true);
+        when(player.hasPermission(BankPermissions.USE)).thenReturn(true);
         when(island.permissions().hasPermission(actor, BankFlags.DEPOSIT)).thenReturn(true);
         when(island.permissions().hasPermission(actor, BankFlags.WITHDRAW)).thenReturn(true);
         var messages = com.aether.config.paper.MessageBundle.inMemory(java.util.Map.of(
@@ -938,19 +935,13 @@ public class IslandBankServiceTest {
         Fixture fixture = fixture(false);
         var api = fixture.api();
         Island preferred = fixture.island();
-        Island other = island(UUID.randomUUID());
         UUID viewerId = preferred.owner();
-        when(other.membership().isMember(viewerId)).thenReturn(true);
         when(preferred.gameModeId()).thenReturn("sky");
-        when(other.gameModeId()).thenReturn("sky");
-        when(api.spatial().getIslandsByMember(viewerId)).thenReturn(List.of(preferred, other));
-        var meta = mock(PlayerMetaContainer.class);
+        when(api.spatial().getIslandByMember(viewerId)).thenReturn(Optional.of(preferred));
         UUID preferredId = preferred.id();
-        when(meta.get(TargetIslandResolver.PRIMARY)).thenReturn(Optional.of(preferredId.toString()));
-        when(api.players().meta(viewerId)).thenReturn(meta);
         var player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(viewerId);
-        when(player.hasPermission(SkyPermissions.PLAYER_BANK_USE)).thenReturn(true);
+        when(player.hasPermission(BankPermissions.USE)).thenReturn(true);
         var mode = mock(com.aether.sky.api.addon.GameModeAddon.class);
         when(mode.gameModeId()).thenReturn("sky");
 

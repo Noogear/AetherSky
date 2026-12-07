@@ -71,7 +71,9 @@ import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.island.TeleportService;
 import com.aether.sky.api.permission.PermissionRegistry;
 import com.aether.sky.api.permission.PermissionTemplateService;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.protection.ProtectionRuleRegistry;
 import com.aether.sky.api.sync.ClusterSyncBus;
 import com.aether.sky.api.ui.UiService;
@@ -165,6 +167,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final ActionHintRegistryImpl actionHintRegistry;
     private final AddonManagerImpl addonManager;
     private final IslandContextResolverImpl contextResolver;
+    private final com.aether.text.placeholder.registry.CompiledExpansion placeholderExpansion;
+    private final CoreRootPlaceholders corePlaceholders;
     private final PlaceholderRegistryImpl placeholderRegistry;
     private final IslandCommandRegistryImpl islandCommandRegistry;
     private final IslandCoreState islandState;
@@ -308,19 +312,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 plugin.getComponentLogger(),
                 () -> configHandle.get().effectiveAddons().logConfigDiagnostics()
         );
-        this.contextResolver = new IslandContextResolverImpl(
-                spatialIndex,
-                worldManager,
-                addonManager,
-                () -> {
-                    String def = configHandle.get().islandDefaults().defaultGameMode();
-                    return (def != null && !def.isBlank()) ? def : configHandle.get().playerLifecycle().firstLoginGameMode();
-                }
-        );
-        this.placeholderRegistry = new PlaceholderRegistryImpl(
-                plugin.getPluginMeta().getVersion(),
-                contextResolver
-        );
+        this.contextResolver = new IslandContextResolverImpl(spatialIndex, addonManager);
+        this.placeholderExpansion = com.aether.hook.placeholder.AetherPlaceholders.register(
+                plugin, "aethersky", cfg.effectiveHooks().placeholderApiEnabled());
+        this.placeholderRegistry = new PlaceholderRegistryImpl(placeholderExpansion,
+                new com.aether.sky.api.placeholder.SkyContextKeys(contextResolver, spatialIndex, this::placeholderLocale));
+        applyPlaceholderHooks(cfg.effectiveHooks());
         this.islandCommandRegistry = new IslandCommandRegistryImpl(addonManager, plugin, messageBundle);
         this.islandCommandRegistry.registerSharedSuggestions(this);
         this.worldEditEngine = Objects.requireNonNull(engineFactory.apply(this), "worldEditEngine");
@@ -333,13 +330,14 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 permissionRegistry,
                 templateService,
                 this::worldEdit,
-                id -> addonManager.getGameMode(id).orElse(null),
+                id -> addonManager.activeGameMode().filter(gm -> gm.gameModeId().equals(id)).orElse(null),
                 syncBus,
                 cfg.performance().maxConcurrentCreations(),
                 messageBundle,
                 worldManager,
                 teleportService
         );
+        this.islandState.setPlaceholderRegistry(placeholderRegistry);
         this.islandState.setIslandDefaults(() -> configHandle.get().islandDefaults());
         this.islandState.setLifecycleConfig(() -> configHandle.get().playerLifecycle());
         this.islandState.setCoopConfig(() -> configHandle.get().coop());
@@ -372,10 +370,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
         );
         this.islandState.setOperationDeniedTracer(protectionHelper::emitOperationDeniedTrace);
         this.playerDataService = new PlayerDataServiceImpl(storage);
+        this.playerDataService.setLocaleChangeListener(id -> placeholderRegistry.invalidatePlayer(id, "core"));
         this.messageBundle.setLocaleResolver(player -> playerDataService.findById(player.getUniqueId())
-                .map(profile -> profile.preferredLocale())
-                .map(tag -> Locale.forLanguageTag(tag.replace('_', '-')))
-                .filter(locale -> !locale.getLanguage().isEmpty())
+                .map(com.aether.sky.api.player.PlayerProfile::parsedPreferredLocale)
                 .orElse(null));
         this.teleportService.setWarmupDependencies(messageBundle, worldManager);
         this.teleportService.setFeedbackConfig(() -> configHandle.get().effectiveFeedback());
@@ -410,11 +407,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.clusterPresenceService = new ClusterPresenceService(syncBus);
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
         this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
-        this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex, this::quotas);
-        CoreRootPlaceholders corePlaceholders = new CoreRootPlaceholders(this);
-        this.placeholderRegistry.setRootFallback(corePlaceholders);
-        this.placeholderRegistry.setRootRelationalFallback(corePlaceholders);
-        this.placeholderRegistry.registerDocs(CoreRootPlaceholders.documentedPlaceholders());
+        this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex);
+        this.corePlaceholders = new CoreRootPlaceholders(this);
+        corePlaceholders.register(placeholderRegistry);
     }
 
     public void startup() throws Exception {
@@ -445,16 +440,15 @@ public final class AetherSkyCore implements AetherSkyProvider {
         playerDataService.loadHydrated(hydrated.players());
         teleportService.loadServerSpawn(hydrated.systemMeta());
 
-        // 3. Enable addons (GameModeAddons first, then feature addons)
+        // 3. Enable addons (GameModeAddon first, then feature addons)
         CoreIslandPlayerCommands.installBaselineSubcommands(islandCommandRegistry, this);
         addonManager.enableAll();
         customContent = CustomContentReloadBridge.attach(plugin);
-        for (GameModeAddon gm : addonManager.gameModes()) {
-            CoreIslandPlayerCommands.registerGameModeRoot(islandCommandRegistry, this, gm);
-        }
+        addonManager.activeGameMode().ifPresent(gm ->
+                CoreIslandPlayerCommands.registerGameModeRoot(islandCommandRegistry, this, gm));
 
-        // 4. Populate spatial index & spiral slot allocators for all registered game modes
-        islandState.loadHydrated(hydrated, addonManager.gameModes());
+        // 4. Populate spatial index & spiral slot allocator for the active game mode
+        islandState.loadHydrated(hydrated, addonManager.activeGameMode().orElse(null));
         templateService.resyncPresetsIfNeeded();
 
         // 5. Register core listeners & Brigadier commands
@@ -462,6 +456,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         var coreCharges = new CoreEconomyChargeListener(
                 () -> configHandle.get().effectiveEconomy(), this::economy, messageBundle);
         coreCharges.registerHints(actionHintRegistry);
+        registerResetLimitHint();
         pm.registerEvents(coreCharges, plugin);
         pm.registerEvents(worldManager, plugin);
         pm.registerEvents(teleportService, plugin);
@@ -494,11 +489,16 @@ public final class AetherSkyCore implements AetherSkyProvider {
                     coopService.handlePlayerQuitForCoops(pid);
                     protectionHelper.clearPlayerSession(pid);
                     quotaResolver.invalidatePlayer(pid);
-                    placeholderRegistry.bridge().invalidatePlayerCache(pid);
                 });
         lifecycleListener.setExtendedDependencies(playerDataService, lifecycleService, addonManager, contextResolver);
         pm.registerEvents(lifecycleListener, plugin);
         pm.registerEvents(new DirtyChunkListener(spatialIndex), plugin);
+        pm.registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
+            public void onLocaleChange(org.bukkit.event.player.PlayerLocaleChangeEvent event) {
+                placeholderRegistry.invalidatePlayer(event.getPlayer().getUniqueId(), "core");
+            }
+        }, plugin);
 
         CoreAdminCommands.register(this);
         islandCommandRegistry.attachToLifecycle(plugin);
@@ -531,16 +531,44 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
         // 7. Defer world binding & ready callback until Paper/Folia finishes loading bukkit.yml worlds
         scheduler.runGlobal(() -> {
-            for (GameModeAddon gm : addonManager.gameModes()) {
+            addonManager.activeGameMode().ifPresent(gm -> {
                 ensureGameModeWorld(gm.primaryWorldSpec());
                 for (WorldSpec extra : gm.extraWorldSpecs()) {
                     ensureGameModeWorld(extra);
                 }
-            }
+            });
             addonManager.markReadyAll();
             plugin.getLogger().info("Economy provider=" + economy().providerName()
                     + ", vaultProxy=" + economy().isProxyActive() + ", failClosed=" + economy().isFailClosed());
             Bukkit.getPluginManager().callEvent(new AetherSkyReadyEvent());
+        });
+    }
+
+    private void registerResetLimitHint() {
+        actionHintRegistry.register(ActionHintRegistry.RESET_ISLAND, "core", ac -> {
+            Player p = ac.player();
+            if (p == null || p.hasPermission(SkyPermissions.BYPASS_LIMITS)) {
+                return null;
+            }
+            GameModeAddon gm = ac.gameMode();
+            if (gm == null) {
+                gm = addonManager.activeGameMode().orElse(null);
+            }
+            if (gm == null || gm.maxResets() <= 0) {
+                return null;
+            }
+            int maxResets = quotas().resolveQuota(p, ac.island(), gm.gameModeId(), "resets", gm.maxResets());
+            if (maxResets <= 0) {
+                return null;
+            }
+            int used = playerDataService.meta(p.getUniqueId())
+                    .getOrDefault(PlayerMetaKeys.resetCount(gm.gameModeId()), 0);
+            boolean exhausted = used >= maxResets;
+            var line = messageBundle.render(messageBundle.resolveLocale(p),
+                    exhausted ? "player-cmd.reset-hint-exhausted" : "player-cmd.reset-hint-remaining",
+                    net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("used", String.valueOf(used)),
+                    net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("max", String.valueOf(maxResets)));
+            return new ActionHintRegistry.ActionHint("core", null, null, null, line, exhausted);
         });
     }
 
@@ -768,12 +796,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .thenCompose(r -> {
                     worldEditEngine.invalidateCache();
                     quotaResolver.clearCache();
-                    CompatHooksBridge.reconcile(
-                            plugin,
-                            placeholderRegistry,
-                            messageBundle,
-                            configHandle.get().effectiveHooks()
-                    );
+                    applyPlaceholderHooks(configHandle.get().effectiveHooks());
+                    corePlaceholders.clearLabels();
+                    placeholderRegistry.invalidateGlobal(null);
+                    CompatHooksBridge.reconcile(plugin, configHandle.get().effectiveHooks());
                     reschedulePeriodicTasks();
                     int nextMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
                     if (nextMaxConcurrent != prevMaxConcurrent) {
@@ -972,8 +998,20 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return placeholderRegistry;
     }
 
-    public PlaceholderRegistryImpl placeholderRegistryImpl() {
-        return placeholderRegistry;
+    private Locale placeholderLocale(@Nullable org.bukkit.OfflinePlayer player) {
+        if (player == null) return messageBundle.defaultLocale();
+        var preferred = playerDataService.getOrDefault(player.getUniqueId()).parsedPreferredLocale();
+        if (preferred != null) return preferred;
+        var online = player instanceof Player p ? p : player.getPlayer();
+        return online == null ? messageBundle.defaultLocale() : online.locale();
+    }
+
+    private void applyPlaceholderHooks(CoreConfig.HooksSection hooks) {
+        placeholderExpansion.setExportToPapi(hooks.placeholderApiEnabled());
+        var policy = hooks.parseExternalPlaceholders() ? com.aether.text.placeholder.registry.PlaceholderPolicy.ALL
+                : com.aether.text.placeholder.registry.PlaceholderPolicy.LOCAL_ONLY;
+        messageBundle.setPlaceholderPolicy(policy);
+        com.aether.hook.placeholder.AetherPlaceholders.setPolicy(plugin, policy);
     }
 
     @Override

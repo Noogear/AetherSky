@@ -15,7 +15,7 @@ import com.aether.config.annotation.Version;
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record WarpsConfig(
-        @Comment({"每座空岛默认允许创建的最大地标数量（可通过权限节点 aethersky.limit.warps.<数值> 覆写，0 = 无限制）。"})
+        @Comment({"每座空岛默认允许创建的最大地标数量（可通过权限节点 aethersky.warps.limit.count.<数值> 覆写，0 = 无限制）。"})
         @Range(min = 0, max = 100)
         @Default("3") int maxWarpsPerIsland,
 

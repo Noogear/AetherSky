@@ -197,7 +197,7 @@ class IslandLifecycleAndSafetyTest {
                 UUID owner = UUID.randomUUID();
                 OperationResult<Island> failed = lifecycle.createIsland(IslandCreateRequest.of(owner, gm, null)).join();
                 assertTrue(failed.isFailure());
-                assertTrue(spatial.getIslandByMember(owner, "classic").isEmpty());
+                assertTrue(spatial.getIslandByMember(owner).isEmpty());
             }
 
             // Now allow insert to succeed; if permit leaked, this would hang indefinitely.
@@ -290,7 +290,7 @@ class IslandLifecycleAndSafetyTest {
             var state = new IslandCoreState(plugin, directExecutors(), new AetherScheduler(plugin),
                     new SpatialIslandIndex(), storage, registry, mockTemplates(), () -> mock(WorldEditEngine.class),
                     id -> mode, new NoOpClusterSyncBus("test"), 1, null, null, null);
-            state.loadHydrated(storage.hydrateAll(registry), List.of(mode));
+            state.loadHydrated(storage.hydrateAll(registry), mode);
 
             assertTrue(storage.hydrateAll(registry).islands().isEmpty());
             var recycled = state.allocatorFor("classic").recycledSlots().getFirst();
@@ -299,6 +299,32 @@ class IslandLifecycleAndSafetyTest {
             assertEquals(0L, recycled.spiralIndex());
             assertTrue(restored.isDirty("sky", 31, 30));
             assertTrue(restored.isBiomeDirty("sky"));
+        }
+    }
+
+    @Test
+    void startupRejectsPersistedGameModeMismatch(@TempDir Path directory) throws Exception {
+        var registry = new PermissionRegistryImpl();
+        var config = new com.aether.database.DatabaseConfig("SQLITE", "mismatch.db", "", 0, "", "", "",
+                "aethersky_", false, true, 1, 1200);
+        try (var io = java.util.concurrent.Executors.newSingleThreadExecutor();
+             var storage = new HikariStorageEngine(config, directory, io)) {
+            var existing = new IslandImpl(UUID.randomUUID(), "classic", java.time.Instant.now(),
+                    com.aether.sky.api.island.IslandStatus.ACTIVE, 0, "sky", 0, 0, 256, 100, 256,
+                    32, 4, 32, UUID.randomUUID(), registry);
+            storage.insertIsland(existing, 1, false).join();
+
+            Plugin plugin = mock(Plugin.class);
+            GameModeAddon otherMode = mock(GameModeAddon.class);
+            when(otherMode.gameModeId()).thenReturn("oneblock");
+            when(otherMode.spacingChunks()).thenReturn(32);
+            var state = new IslandCoreState(plugin, directExecutors(), new AetherScheduler(plugin),
+                    new SpatialIslandIndex(), storage, registry, mockTemplates(), () -> mock(WorldEditEngine.class),
+                    id -> otherMode, new NoOpClusterSyncBus("test"), 1, null, null, null);
+            IllegalStateException ex = assertThrows(IllegalStateException.class,
+                    () -> state.loadHydrated(storage.hydrateAll(registry), otherMode));
+            assertTrue(ex.getMessage().contains("classic"));
+            assertTrue(ex.getMessage().contains("oneblock"));
         }
     }
 
@@ -576,7 +602,7 @@ class IslandLifecycleAndSafetyTest {
         IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
         IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
         AddonManager addonMgr = mock(AddonManager.class);
-        when(addonMgr.getGameMode("classic")).thenReturn(Optional.of(gm));
+        when(addonMgr.activeGameMode()).thenReturn(Optional.of(gm));
         Listener resetBridgeHook = new Listener() {
             @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
             public void onPreReset(IslandPreResetEvent event) {
@@ -808,14 +834,13 @@ class IslandLifecycleAndSafetyTest {
         when(mockLifecycle.createIsland(eq(newcomerId), eq(gm), eq(null), eq(true)))
                 .thenReturn(CompletableFuture.completedFuture(mock(Island.class)));
         com.aether.sky.api.addon.AddonManager addonMgr = mock(com.aether.sky.api.addon.AddonManager.class);
-        when(addonMgr.gameModes()).thenReturn(List.of(gm));
-        when(addonMgr.getGameMode("classic")).thenReturn(Optional.of(gm));
+        when(addonMgr.activeGameMode()).thenReturn(Optional.of(gm));
 
         CoreConfig.PlayerLifecycleSection firstLoginCfg = new CoreConfig.PlayerLifecycleSection(
                 CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE, CoreConfig.ClearPolicy.NONE,
                 false, true, 8, true, 4, false, 0, true, true, "ACTION_BAR", List.of(), List.of(),
                 200, 1800, 400, List.of(), List.of(), "COBBLESTONE",
-                true, true, 2.5f, "classic");
+                true, true, 2.5f);
         com.aether.sky.core.listener.PlayerLifecycleListener loginListener = new com.aether.sky.core.listener.PlayerLifecycleListener(
                 plugin, loginStorage, mock(com.aether.config.paper.MessageBundle.class),
                 new SpatialIslandIndex(), mock(com.aether.sky.api.world.WorldManager.class),
@@ -871,11 +896,12 @@ class IslandLifecycleAndSafetyTest {
                 spatial, storage, reg, templates, () -> engine, id -> gm,
                 new NoOpClusterSyncBus("test"), 2, null, null, null);
         com.aether.sky.api.limit.QuotaResolver quotaResolver = mock(com.aether.sky.api.limit.QuotaResolver.class);
-        when(quotaResolver.resolveQuota(any(), any(), anyString(), anyInt())).thenAnswer(inv -> {
+        when(quotaResolver.resolveQuota(any(), any(), anyString(), anyString(), anyInt())).thenAnswer(inv -> {
             Player p = inv.getArgument(0);
-            String key = inv.getArgument(2);
-            int def = inv.getArgument(3);
-            return "size-chunks".equals(key) && p != null && ownerId.equals(p.getUniqueId()) ? 40 : def;
+            String addon = inv.getArgument(2);
+            String key = inv.getArgument(3);
+            int def = inv.getArgument(4);
+            return "classic".equals(addon) && "size".equals(key) && p != null && ownerId.equals(p.getUniqueId()) ? 40 : def;
         });
         state.setQuotaResolver(quotaResolver);
         IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
@@ -928,11 +954,18 @@ class IslandLifecycleAndSafetyTest {
         com.aether.sky.api.player.PlayerMetaContainer meta = mock(com.aether.sky.api.player.PlayerMetaContainer.class);
         com.aether.sky.api.island.IslandGeometryService geometry = mock(com.aether.sky.api.island.IslandGeometryService.class);
         com.aether.config.paper.MessageBundle messages = mock(com.aether.config.paper.MessageBundle.class);
+        com.aether.sky.api.addon.AddonManager addons = mock(com.aether.sky.api.addon.AddonManager.class);
+        com.aether.sky.api.addon.GameModeAddon gm = mock(com.aether.sky.api.addon.GameModeAddon.class);
 
         when(api.spatial()).thenReturn(spatial);
         when(api.players()).thenReturn(players);
         when(api.geometry()).thenReturn(geometry);
         when(api.messages()).thenReturn(messages);
+        when(api.addons()).thenReturn(addons);
+        when(api.quotas()).thenReturn(com.aether.sky.api.limit.QuotaResolver.NOOP);
+        when(addons.activeGameMode()).thenReturn(Optional.of(gm));
+        when(gm.gameModeId()).thenReturn("classic");
+        when(gm.maxResets()).thenReturn(3);
         when(players.resolveName(ownerId)).thenReturn("Steve");
         when(players.getOrDefault(ownerId)).thenReturn(com.aether.sky.api.player.PlayerProfile.defaults(ownerId, "Steve"));
         when(players.meta(ownerId)).thenReturn(meta);
@@ -947,18 +980,27 @@ class IslandLifecycleAndSafetyTest {
         when(player.locale()).thenReturn(java.util.Locale.ENGLISH);
         when(player.isOnline()).thenReturn(false);
 
-        var placeholders = new com.aether.sky.hook.compat.CoreRootPlaceholders(api);
+        var hub = com.aether.text.placeholder.registry.AetherPlaceholderHub.createLocal();
+        var expansion = hub.register(this, "aethersky", "Aether", "1", false);
+        var resolver = mock(com.aether.sky.api.island.IslandContextResolver.class);
+        when(resolver.resolveForPlayer(player)).thenReturn(Optional.of(island));
+        var keys = new com.aether.sky.api.placeholder.SkyContextKeys(resolver, spatial, p -> java.util.Locale.ENGLISH);
+        var placeholders = new com.aether.sky.core.platform.PlaceholderRegistryImpl(expansion, keys);
+        new com.aether.sky.hook.compat.CoreRootPlaceholders(api).register(placeholders);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getServer).thenReturn(null);
             bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
-            for (String token : com.aether.sky.hook.compat.CoreRootPlaceholders.documentedPlaceholders()) {
+            for (String token : expansion.documents()) {
                 if (!token.startsWith("%aethersky_") || !token.endsWith("%")) {
                     continue;
                 }
                 String key = token.substring("%aethersky_".length(), token.length() - 1);
-                assertNotNull(placeholders.resolve(player, island, key),
+                assertNotNull(placeholders.resolve(player, key),
                         "Documented placeholder must resolve: " + token);
             }
+            assertNull(placeholders.resolve(player, "resets"));
+            assertNull(placeholders.resolve(player, "max_resets"));
+            assertNull(placeholders.resolve(player, "resets_remaining"));
         }
     }
 }

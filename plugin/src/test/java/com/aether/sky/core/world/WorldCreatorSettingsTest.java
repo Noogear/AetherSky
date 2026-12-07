@@ -48,7 +48,7 @@ class WorldCreatorSettingsTest {
                 "member", "roles/member",
                 "co-owner", "roles/co-owner",
                 "roles/guest", "settings/default", Map.of(),
-                false, true, "", "NOT_A_DIFFICULTY",
+                false, true, "NOT_A_DIFFICULTY",
                 Map.of("doFireTick", "false")
         );
         manager.setIslandDefaults(() -> defaults);

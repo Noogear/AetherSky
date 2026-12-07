@@ -12,9 +12,10 @@ public interface AddonManager {
 
     Optional<AetherAddon> getAddon(String id);
 
-    Optional<GameModeAddon> getGameMode(String gameModeId);
-
-    Collection<GameModeAddon> gameModes();
+    /**
+     * Returns the single active {@link GameModeAddon} loaded on this server instance, if any.
+     */
+    Optional<GameModeAddon> activeGameMode();
 
     void registerExternal(Plugin ownerPlugin, AddonDescription description, AetherAddon addon);
 

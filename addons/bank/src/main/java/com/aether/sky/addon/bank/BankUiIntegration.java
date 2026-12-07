@@ -77,7 +77,7 @@ final class BankUiIntegration {
         onCleanup(ctx, ui.registerAction("bank:tax", action -> integration.rate(action, false)));
         onCleanup(ctx, ui.registerAction("bank:rent", action -> integration.rate(action, true)));
         onCleanup(ctx, ui.registerAction("bank:mode", action -> {
-            if (!action.viewer().hasPermission(SkyPermissions.PLAYER_BANK_ROUTING)) return;
+            if (!action.viewer().hasPermission(BankPermissions.ROUTING)) return;
             commands.cycleRoutingMode(action.viewer());
             integration.openTab(action.viewer(), action.island(), action.gameMode(), "overview");
         }));
@@ -214,7 +214,7 @@ final class BankUiIntegration {
 
     boolean openTab(Player player, Island island, GameModeAddon mode, String initialTab) {
         if (player == null || island == null) return false;
-        if (!player.hasPermission(SkyPermissions.PLAYER_BANK_USE)) return false;
+        if (!player.hasPermission(BankPermissions.USE)) return false;
         var bank = commands.bank();
         var gov = commands.governance();
         var eco = ctx.api().economy();

@@ -134,3 +134,6 @@ blueprint-editor:
   field-max-size: "Maximum Side Length in Chunks (0 = inherit)"
   field-default-biome: "Default Biome (e.g. plains)"
   field-paste-y: "Overworld Paste Y"
+
+skyblock:
+  admin-resets-desc: "Set a player's Skyblock reset count"

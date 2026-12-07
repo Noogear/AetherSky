@@ -344,6 +344,7 @@ public final class BiomeService implements Listener {
 
             if (scope == BiomeScope.ISLAND) {
                 island.meta().set(BiomesFlags.metaKeyFor(env), effectiveKey.asString());
+                invalidateBiomePlaceholders(island.id());
             }
 
             if (cause.enforcesCooldown() && actorPlayer != null && cfg.cooldownSeconds() > 0
@@ -390,6 +391,7 @@ public final class BiomeService implements Listener {
         island.meta().remove(BiomesFlags.BIOME_NORMAL);
         island.meta().remove(BiomesFlags.BIOME_NETHER);
         island.meta().remove(BiomesFlags.BIOME_END);
+        invalidateBiomePlaceholders(island.id());
         applyBlueprintDefaultIfNeeded(island, event.attribute(ATTR_BLUEPRINT_BUNDLE, BlueprintBundle.class).orElse(null), true);
     }
 
@@ -399,6 +401,7 @@ public final class BiomeService implements Listener {
         island.meta().remove(BiomesFlags.BIOME_NORMAL);
         island.meta().remove(BiomesFlags.BIOME_NETHER);
         island.meta().remove(BiomesFlags.BIOME_END);
+        invalidateBiomePlaceholders(island.id());
     }
 
     private void applyBlueprintDefaultIfNeeded(Island island, @Nullable BlueprintBundle bundle, boolean isReset) {
@@ -417,11 +420,12 @@ public final class BiomeService implements Listener {
         // On fresh create, if the world generator already created the world with this exact biome,
         // avoid an unnecessary full-island biome pass (and avoid clobbering schematic-embedded biomes).
         if (!isReset && bundle.pasteOptions() != null && bundle.pasteOptions().copyBiomes()) {
-            var gmOpt = api.addons().getGameMode(island.gameModeId());
+            var gmOpt = api.addons().activeGameMode();
             if (gmOpt.isPresent()) {
                 NamespacedKey worldDefault = BiomeCatalog.parseKey(gmOpt.get().primaryWorldSpec().defaultBiome());
                 if (key.equals(worldDefault)) {
                     island.meta().set(BiomesFlags.BIOME_NORMAL, key.asString());
+                    invalidateBiomePlaceholders(island.id());
                     return;
                 }
             }
@@ -442,6 +446,13 @@ public final class BiomeService implements Listener {
             return worldLookup.apply(island.geometry().primaryWorld());
         }
         return null;
+    }
+
+    private void invalidateBiomePlaceholders(UUID islandId) {
+        var placeholders = api.placeholders();
+        if (placeholders != null) {
+            placeholders.invalidateIsland(islandId, "biomes");
+        }
     }
 
     public @Nullable World resolveDimensionWorld(Island island, World.Environment environment) {

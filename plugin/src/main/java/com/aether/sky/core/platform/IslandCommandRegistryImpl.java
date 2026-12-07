@@ -28,11 +28,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
-/** Binds AetherSky game modes to the shared declarative command engine. */
+/** Binds AetherSky's single active game mode and admin tree to the shared declarative command engine. */
 public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
 
     public static final String ADMIN_SLOT = "admin";
-    public static final String GM_SLOT_PREFIX = "gm:";
+    public static final String PLAYER_SLOT = "player";
 
     private final AetherCommands delegate;
     private final AddonManager addons;
@@ -59,16 +59,10 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
         }
         this.delegate = builder.build();
         this.delegate.resultRenderer(AetherCommandBridge.operationResults());
-        this.delegate.registerContext(GameModeAddon.class, ctx -> {
-            String slotId = ctx.slotId();
-            return slotId.startsWith(GM_SLOT_PREFIX)
-                    ? addons.getGameMode(slotId.substring(GM_SLOT_PREFIX.length())).orElse(null) : null;
-        });
+        this.delegate.registerContext(GameModeAddon.class, ctx -> addons.activeGameMode().orElse(null));
     }
 
     public void registerSharedSuggestions(AetherSkyProvider api) {
-        delegate.registerSuggester("core", "sky:gamemodes", SuggestionSource.direct((ctx, builder) ->
-                addons.gameModes().forEach(mode -> Suggest.prefix(builder, mode.gameModeId()))));
         delegate.registerSuggester("core", "sky:addons", SuggestionSource.direct((ctx, builder) ->
                 addons.addons().forEach(addon -> Suggest.prefix(builder, addon.context().description().id()))));
         delegate.registerSuggester("core", "sky:worlds", SuggestionSource.direct((ctx, builder) -> {
@@ -100,10 +94,6 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
         }));
     }
 
-    public static String gameModeSlot(String gameModeId) {
-        return GM_SLOT_PREFIX + gameModeId.trim().toLowerCase(Locale.ROOT);
-    }
-
     @Override
     public AetherCommands commands() {
         return delegate;
@@ -115,18 +105,17 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
     }
 
     @Override
-    public RegistrationHandle defineGameModeRoot(
+    public RegistrationHandle definePlayerRoot(
             GameModeAddon gameMode, @Nullable Object rootHandler, @Nullable String description, Collection<String> aliases
     ) {
         String owner = gameMode.context() != null ? gameMode.context().description().id() : gameMode.gameModeId();
-        String slot = gameModeSlot(gameMode.gameModeId());
-        RegistrationHandle handle = delegate.defineRootSlot(slot, gameMode.primaryCommand(), aliases,
+        RegistrationHandle handle = delegate.defineRootSlot(PLAYER_SLOT, gameMode.primaryCommand(), aliases,
                 description, null, "prefs help", 8, owner, Map.of(GameModeAddon.class, gameMode));
         if (rootHandler == null) {
             return handle;
         }
         try {
-            return delegate.attachToSlot(slot, owner, rootHandler).and(handle);
+            return delegate.attachToSlot(PLAYER_SLOT, owner, rootHandler).and(handle);
         } catch (RuntimeException ex) {
             handle.close();
             throw ex;
@@ -134,15 +123,15 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
     }
 
     @Override
-    public RegistrationHandle attachGameMode(
+    public RegistrationHandle attachPlayer(
             @Nullable Predicate<GameModeAddon> filter, String ownerAddonId, Object subcommandGroup
     ) {
-        return delegate.attachToSlots(gameModeSlotFilter(filter), ownerAddonId, subcommandGroup);
+        return delegate.attachToSlots(playerSlotFilter(filter), ownerAddonId, subcommandGroup);
     }
 
     @Override
-    public RegistrationHandle attachGameModeSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec) {
-        return delegate.attachSpec(gameModeSlotFilter(filter), spec);
+    public RegistrationHandle attachPlayerSpec(@Nullable Predicate<GameModeAddon> filter, CommandSpec spec) {
+        return delegate.attachSpec(playerSlotFilter(filter), spec);
     }
 
     @Override
@@ -157,9 +146,9 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
 
     @Override
     public HelpRenderer.HelpPage helpPage(
-            String gameModeId, @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
+            @Nullable CommandSender viewer, int page, int pageSize, @Nullable String category
     ) {
-        return delegate.helpPage(gameModeSlot(gameModeId), viewer, page, pageSize, category);
+        return delegate.helpPage(PLAYER_SLOT, viewer, page, pageSize, category);
     }
 
     @Override
@@ -167,8 +156,8 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
         return delegate.unregisterOwner(ownerAddonId);
     }
 
-    public Optional<LiteralCommandNode<CommandSourceStack>> buildGameModeRoot(String gameModeId) {
-        return delegate.buildRootNode(gameModeSlot(gameModeId));
+    public Optional<LiteralCommandNode<CommandSourceStack>> buildPlayerRoot() {
+        return delegate.buildRootNode(PLAYER_SLOT);
     }
 
     public Optional<LiteralCommandNode<CommandSourceStack>> buildAdminRoot() {
@@ -185,23 +174,21 @@ public final class IslandCommandRegistryImpl implements IslandCommandRegistry {
             int subCount = delegate.helpEntries(ADMIN_SLOT, null, null).size();
             parts.add("admin(" + subCount + " ext)");
         }
-        for (GameModeAddon gm : addons.gameModes()) {
-            String slot = gameModeSlot(gm.gameModeId());
-            if (delegate.hasRootSlot(slot)) {
-                int subCount = delegate.helpEntries(slot, null, null).size();
-                parts.add(slot + "[" + gm.primaryCommand() + "](" + subCount + " sub)");
+        addons.activeGameMode().ifPresent(gm -> {
+            if (delegate.hasRootSlot(PLAYER_SLOT)) {
+                int subCount = delegate.helpEntries(PLAYER_SLOT, null, null).size();
+                parts.add(gm.gameModeId() + "[" + gm.primaryCommand() + "](" + subCount + " sub)");
             }
-        }
+        });
         return parts.isEmpty() ? "(none)" : String.join(", ", parts);
     }
 
-    private Predicate<String> gameModeSlotFilter(@Nullable Predicate<GameModeAddon> targetFilter) {
+    private Predicate<String> playerSlotFilter(@Nullable Predicate<GameModeAddon> targetFilter) {
         return slot -> {
-            if (!slot.startsWith(GM_SLOT_PREFIX)) {
+            if (!PLAYER_SLOT.equals(slot)) {
                 return false;
             }
-            String gmId = slot.substring(GM_SLOT_PREFIX.length());
-            Optional<GameModeAddon> gm = addons.getGameMode(gmId);
+            Optional<GameModeAddon> gm = addons.activeGameMode();
             return gm.isPresent() && (targetFilter == null || targetFilter.test(gm.get()));
         };
     }

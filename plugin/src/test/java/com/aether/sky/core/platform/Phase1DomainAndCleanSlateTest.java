@@ -95,11 +95,11 @@ import static org.mockito.Mockito.*;
  * <ol>
  *   <li>Clean-Slate v1 SQL schema ({@code core=v1}, normalized {@code island_coops}, slim {@code players}, no {@code island_warps})</li>
  *   <li>Split 6 domain services &amp; SQL-persisted coops across DB restart</li>
- *   <li>Multi-gamemode {@link IslandInviteServiceImpl} isolation &amp; expiry</li>
+ *   <li>Single-gamemode {@link IslandInviteServiceImpl} &amp; expiry</li>
  *   <li>Decoupled {@code Pre*}/{@code Post*} event cancellation attribution ({@code addonId} + {@code ErrorCode}) + {@code /asky why} trace</li>
  *   <li>{@link CoreIslandPlayerCommands} baseline skeleton + dynamic addon attachment + permission-filtered paginated help</li>
  *   <li>Zero-addon {@code /asky doctor} microkernel diagnostics report</li>
- *   <li>Deterministic multi-gamemode {@link IslandContextResolverImpl} (with {@code defaultGameMode})</li>
+ *   <li>Single-gamemode O(1) {@link IslandContextResolverImpl}</li>
  * </ol>
  */
 class Phase1DomainAndCleanSlateTest {
@@ -275,20 +275,21 @@ class Phase1DomainAndCleanSlateTest {
                 permissions.setSetting(islClassic, BuiltInSettings.VISITOR_ALLOW, false).join();
                 assertFalse(islClassic.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW));
 
-                // 3. Multi-gamemode isolated invites for the exact same target player
+                // 3. Single-gamemode invites for the target player
                 OperationResult<IslandInvite> invClassic = invites.sendInvite(islClassic, ownerA, friend, Duration.ofSeconds(60));
-                OperationResult<IslandInvite> invOneblock = invites.sendInvite(islOneblock, ownerB, friend, Duration.ofSeconds(60));
                 assertTrue(invClassic.success());
-                assertTrue(invOneblock.success());
-                assertEquals(2, invites.pendingInvitesForTarget(friend).size());
-                assertEquals(islClassic.id(), invites.findPendingInvite(friend, "classic").orElseThrow().islandId());
-                assertEquals(islOneblock.id(), invites.findPendingInvite(friend, "oneblock").orElseThrow().islandId());
+                assertEquals(1, invites.pendingInvitesForTarget(friend).size());
+                assertEquals(islClassic.id(), invites.findPendingInvite(friend).orElseThrow().islandId());
+                assertTrue(invites.declineInvite(friend));
+                assertTrue(invites.pendingInvitesForTarget(friend).isEmpty());
 
-                // Accept oneblock invite, decline classic invite
-                OperationResult<Island> joined = invites.acceptInvite(friend, "oneblock").join();
+                // Send a new invite from island B and accept it
+                OperationResult<IslandInvite> invOneblock = invites.sendInvite(islOneblock, ownerB, friend, Duration.ofSeconds(60));
+                assertTrue(invOneblock.success());
+                assertEquals(islOneblock.id(), invites.findPendingInvite(friend).orElseThrow().islandId());
+                OperationResult<Island> joined = invites.acceptInvite(friend).join();
                 assertTrue(joined.success());
                 assertTrue(islOneblock.membership().isMember(friend));
-                assertTrue(invites.declineInvite(friend, "classic"));
                 assertTrue(invites.pendingInvitesForTarget(friend).isEmpty());
 
                 // 4. SQL-persisted Coops
@@ -433,7 +434,7 @@ class Phase1DomainAndCleanSlateTest {
     void coreCommandSkeletonDynamicAttachmentAndPermissionFilteredPaginatedHelp() {
         GameModeAddon gm = mockGameMode("classic", "sky", "island");
         AddonManager addonMgr = mock(AddonManager.class);
-        when(addonMgr.getGameMode("classic")).thenReturn(Optional.of(gm));
+        when(addonMgr.activeGameMode()).thenReturn(Optional.of(gm));
         IslandCommandRegistryImpl registry = new IslandCommandRegistryImpl(addonMgr);
         AetherSkyProvider api = mock(AetherSkyProvider.class);
         MessageBundle messages = mock(MessageBundle.class);
@@ -444,7 +445,7 @@ class Phase1DomainAndCleanSlateTest {
 
         CoreIslandPlayerCommands.installBaselineSubcommands(registry, api);
         CoreIslandPlayerCommands.registerGameModeRoot(registry, api, gm);
-        registry.attachGameModeSpec(candidate -> "classic".equals(candidate.gameModeId()),
+        registry.attachPlayerSpec(
                 CommandSpec.route("shop").desc("cmd.shop").perm("addon.shop.use")
                         .category("economy").owner("as-shop").exec(ctx -> 1));
 
@@ -453,14 +454,14 @@ class Phase1DomainAndCleanSlateTest {
         when(limitedSender.hasPermission(com.aether.sky.api.permission.SkyPermissions.PLAYER_HOME)).thenReturn(true);
         when(limitedSender.hasPermission("addon.shop.use")).thenReturn(true);
 
-        HelpRenderer.HelpPage page = registry.helpPage("classic", limitedSender, 1, 10, null);
+        HelpRenderer.HelpPage page = registry.helpPage(limitedSender, 1, 10, null);
         List<String> visibleLiterals = page.entries().stream().map(CommandMeta::literal).toList();
         assertEquals(Set.of("go", "home list", "prefs entry", "shop"), Set.copyOf(visibleLiterals));
 
         // Admin sender with all permissions sees paginated results across multiple pages
         CommandSender adminSender = mock(CommandSender.class);
         when(adminSender.hasPermission(anyString())).thenReturn(true);
-        HelpRenderer.HelpPage adminPage1 = registry.helpPage("classic", adminSender, 1, 8, null);
+        HelpRenderer.HelpPage adminPage1 = registry.helpPage(adminSender, 1, 8, null);
         assertEquals(45, adminPage1.totalEntries());
         assertEquals(6, adminPage1.totalPages());
         assertEquals(8, adminPage1.entries().size());
@@ -479,10 +480,8 @@ class Phase1DomainAndCleanSlateTest {
             SpatialIslandIndex spatial = new SpatialIslandIndex();
             AddonManager addonManager = mock(AddonManager.class);
             when(addonManager.addons()).thenReturn(List.of());
-            when(addonManager.gameModes()).thenReturn(List.of());
-            WorldManager wm = mock(WorldManager.class);
-            IslandContextResolverImpl initialResolver = new IslandContextResolverImpl(
-                    spatial, wm, addonManager, () -> "");
+            when(addonManager.activeGameMode()).thenReturn(Optional.empty());
+            IslandContextResolverImpl initialResolver = new IslandContextResolverImpl(spatial, addonManager);
             PlaceholderRegistryImpl placeholders = new PlaceholderRegistryImpl("aethersky", initialResolver);
             IslandCommandRegistryImpl cmdRegistry = new IslandCommandRegistryImpl(addonManager);
 
@@ -512,45 +511,30 @@ class Phase1DomainAndCleanSlateTest {
             assertTrue(doctor.contains("EconomyService -> core"), "Doctor must show ServiceRegistry: " + doctor);
             assertTrue(doctor.contains("No GameModeAddon loaded"), "Doctor must emit actionable zero-addon warning: " + doctor);
 
-            // Multi-gamemode deterministic context resolution
+            // Single-gamemode O(1) context resolution
             GameModeAddon classic = mockGameMode("classic", "sky_classic", "island");
-            GameModeAddon oneblock = mockGameMode("oneblock", "sky_oneblock", "ob");
-            when(addonManager.gameModes()).thenReturn(List.of(classic, oneblock));
-            when(addonManager.getGameMode("classic")).thenReturn(Optional.of(classic));
-            when(addonManager.getGameMode("oneblock")).thenReturn(Optional.of(oneblock));
-
-            when(wm.gameModeForWorld("sky_classic")).thenReturn(Optional.of("classic"));
-            when(wm.gameModeForWorld("sky_oneblock")).thenReturn(Optional.of("oneblock"));
-            when(wm.gameModeForWorld("lobby")).thenReturn(Optional.empty());
+            when(addonManager.activeGameMode()).thenReturn(Optional.of(classic));
 
             PermissionRegistryImpl reg = new PermissionRegistryImpl();
             UUID playerId = UUID.randomUUID();
             IslandImpl islClassic = new IslandImpl(
                     UUID.randomUUID(), "classic", java.time.Instant.now(), com.aether.sky.api.island.IslandStatus.ACTIVE,
                     0L, "sky_classic", 0, 0, 256, 100, 256, 32, 8, 24, playerId, reg);
-            IslandImpl islOneblock = new IslandImpl(
-                    UUID.randomUUID(), "oneblock", java.time.Instant.now(), com.aether.sky.api.island.IslandStatus.ACTIVE,
-                    0L, "sky_oneblock", 0, 0, 256, 100, 256, 32, 8, 24, playerId, reg);
             spatial.index(islClassic);
-            spatial.index(islOneblock);
 
-            IslandContextResolverImpl resolver = new IslandContextResolverImpl(
-                    spatial, wm, addonManager, () -> "oneblock");
+            IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, addonManager);
 
             World wClassic = mockWorld("sky_classic");
             World wLobby = mockWorld("lobby");
             Player player = mock(Player.class);
             when(player.getUniqueId()).thenReturn(playerId);
 
-            // In lobby -> deterministic defaultGameMode ("oneblock") wins over classic
+            // Both in lobby and in island world -> direct O(1) island lookup
             when(player.getWorld()).thenReturn(wLobby);
             when(player.getLocation()).thenReturn(new Location(wLobby, 0, 64, 0));
-            assertEquals(islOneblock.id(), resolver.resolveForPlayer(player).orElseThrow().id());
+            assertEquals(islClassic.id(), resolver.resolveForPlayer(player).orElseThrow().id());
+            assertEquals(Optional.of(classic), resolver.resolveGameMode());
 
-            // Explicit gameModeId always overrides defaultGameMode
-            assertEquals(islClassic.id(), resolver.resolveForPlayer(player, "classic").orElseThrow().id());
-
-            // Standing in sky_classic -> current world overrides defaultGameMode
             when(player.getWorld()).thenReturn(wClassic);
             when(player.getLocation()).thenReturn(new Location(wClassic, 0, 100, 0));
             assertEquals(islClassic.id(), resolver.resolveForPlayer(player).orElseThrow().id());

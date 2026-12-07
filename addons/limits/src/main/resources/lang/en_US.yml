@@ -1,9 +1,0 @@
-# AS-Limits Language File (English)
-# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
-limits:
-  reached: "<red>This island has reached the block limit for this material."
-  admin-setresets-desc: "Set a player's used island reset count"
-  admin-player-not-found: "<red>Player not found: <white><player></white>."
-  setresets-done: "<green>Set reset count for <white><player></white> to <yellow><count></yellow>."
-  hint-resets-exhausted: "<red>Reset limit reached (<used>/<max>)"
-  hint-resets-remaining: "<gray>Resets used: <yellow><used>/<max>"

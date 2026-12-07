@@ -7,6 +7,7 @@ import com.aether.extension.ServicePriority;
 import com.aether.extension.ServiceRegistry;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
+import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.database.DatabaseService;
@@ -95,7 +96,7 @@ class Phase0PlatformFoundationTest {
                                     @Override public boolean isAvailable() { return true; }
                                     @Override public long cachedBalanceScaled(UUID id) { return Math.round(AddonAApi.baseBonus() * 100); }
                                 }, ServicePriority.LOW);
-                                ctx.registerPlaceholder("bank", (p, isl, key) -> "base-" + key);
+                                ctx.placeholders("bank").global("bal", com.aether.text.placeholder.registry.CachePolicy.none(), c -> "base-bal").register();
                             }
                         }
                         """
@@ -139,7 +140,7 @@ class Phase0PlatformFoundationTest {
                                 }, ServicePriority.HIGH);
                                 ctx.registerActionHint(ActionHintRegistry.RESET_ISLAND,
                                         ac -> new ActionHintRegistry.ActionHint("addon-b", 50.0, "$50", null, null, false));
-                                ctx.registerPlaceholder("boost", (p, isl, key) -> String.valueOf((int) boosted));
+                                ctx.placeholders("").global("boost", com.aether.text.placeholder.registry.CachePolicy.none(), c -> String.valueOf((int) boosted)).register();
                             }
                         }
                         """
@@ -168,7 +169,7 @@ class Phase0PlatformFoundationTest {
                 hostPlugin, addonsDir, cm, api, ComponentLogger.logger("Test")
         );
         mgrRef[0] = manager;
-        IslandContextResolverImpl ctxResolver = new IslandContextResolverImpl(spatial, worlds, manager, () -> null);
+        IslandContextResolverImpl ctxResolver = new IslandContextResolverImpl(spatial, manager);
         PlaceholderRegistryImpl placeholders = new PlaceholderRegistryImpl("1.0", ctxResolver);
         IslandCommandRegistryImpl cmdReg = new IslandCommandRegistryImpl(manager);
         when(api.placeholders()).thenReturn(placeholders);
@@ -269,50 +270,40 @@ class Phase0PlatformFoundationTest {
     }
 
     @Test
-    void islandContextResolverIsDeterministicAcrossMultipleGameModes() {
+    void islandContextResolverResolvesSingleGameModeDirectly() {
         SpatialIndex spatial = mock(SpatialIndex.class);
-        WorldManager worlds = mock(WorldManager.class);
         AddonManager addons = mock(AddonManager.class);
+        GameModeAddon activeGm = mock(GameModeAddon.class);
+        when(activeGm.gameModeId()).thenReturn("skyblock");
+        when(addons.activeGameMode()).thenReturn(Optional.of(activeGm));
 
         UUID pid = UUID.randomUUID();
-        Island classicIsl = mock(Island.class);
-        Island oneblockIsl = mock(Island.class);
-        when(classicIsl.gameModeId()).thenReturn("classic");
-        when(oneblockIsl.gameModeId()).thenReturn("oneblock");
-        when(spatial.getIslandByMember(pid, "classic")).thenReturn(Optional.of(classicIsl));
-        when(spatial.getIslandByMember(pid, "oneblock")).thenReturn(Optional.of(oneblockIsl));
-        when(spatial.getIslandsByMember(pid)).thenReturn(List.of(classicIsl, oneblockIsl));
-
-        World obWorld = mock(World.class);
-        when(obWorld.getName()).thenReturn("oneblock_world");
-        World lobbyWorld = mock(World.class);
-        when(lobbyWorld.getName()).thenReturn("lobby");
-        when(worlds.gameModeForWorld("oneblock_world")).thenReturn(Optional.of("oneblock"));
-        when(worlds.gameModeForWorld("lobby")).thenReturn(Optional.empty());
+        Island skyblockIsl = mock(Island.class);
+        when(skyblockIsl.gameModeId()).thenReturn("skyblock");
+        when(spatial.getIslandByMember(pid)).thenReturn(Optional.of(skyblockIsl));
 
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(pid);
-        when(player.getWorld()).thenReturn(obWorld);
 
-        IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, worlds, addons, () -> "classic");
+        IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, addons);
 
-        // 1. Explicit gameMode wins over current world
-        assertEquals(Optional.of(classicIsl), resolver.resolveForPlayer(player, "classic"));
-        // 2. Current world gameMode wins when no explicit mode given
-        assertEquals(Optional.of(oneblockIsl), resolver.resolveForPlayer(player, null));
-        // 3. Outside island worlds, configured default gameMode wins (never arbitrary findFirst)
-        when(player.getWorld()).thenReturn(lobbyWorld);
-        assertEquals(Optional.of(classicIsl), resolver.resolveForPlayer(player, null));
+        // 1. Direct O(1) resolution regardless of world
+        assertEquals(Optional.of(skyblockIsl), resolver.resolveForPlayer(player));
+        assertEquals(Optional.of(skyblockIsl), resolver.resolveForOffline(pid));
+        assertEquals(Optional.of(activeGm), resolver.resolveGameMode());
 
-        // 4. PlaceholderRegistry honors gm_<mode>_<ns>_<key>
+        // 2. PlaceholderRegistry resolves direct <addon>_<key> namespaces (no gm_ prefix)
         PlaceholderRegistryImpl placeholders = new PlaceholderRegistryImpl("1.0", resolver);
         OfflinePlayer offline = mock(OfflinePlayer.class);
         when(offline.getPlayer()).thenReturn(player);
         when(offline.getUniqueId()).thenReturn(pid);
-        placeholders.register("modecheck", "test", (op, isl, key) -> isl != null ? isl.gameModeId() + ":" + key : "none");
+        placeholders.module("modecheck", "test").player("val", com.aether.text.placeholder.registry.CachePolicy.none(), c -> {
+            var island = c.get(placeholders.contextKeys().ISLAND);
+            return island != null ? island.gameModeId() + ":val" : "none";
+        }).register();
 
-        assertEquals("classic:val", placeholders.resolve(offline, "modecheck_val"));
-        assertEquals("oneblock:val", placeholders.resolve(offline, "gm_oneblock_modecheck_val"));
+        assertEquals("skyblock:val", placeholders.resolve(offline, "modecheck_val"));
+        assertNull(placeholders.resolve(offline, "gm_skyblock_modecheck_val"));
     }
 
     private static Path buildAddonJar(

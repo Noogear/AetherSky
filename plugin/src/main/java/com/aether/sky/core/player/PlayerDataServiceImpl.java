@@ -149,10 +149,18 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
         return playerId.toString().substring(0, 8);
     }
 
+    private java.util.function.Consumer<UUID> localeChangeListener = ignored -> {};
+
+    public void setLocaleChangeListener(java.util.function.Consumer<UUID> listener) {
+        localeChangeListener = listener;
+    }
+
     @Override
     public CompletableFuture<PlayerProfile> updateLocale(UUID playerId, @Nullable String localeTag) {
-        return mutateAndPersist(playerId, cur -> new PlayerProfile(
+        var persisted = mutateAndPersist(playerId, cur -> new PlayerProfile(
                 cur.playerId(), cur.lastName(), localeTag, cur.lastSeen()));
+        localeChangeListener.accept(playerId);
+        return persisted;
     }
 
     private CompletableFuture<PlayerProfile> mutateAndPersist(UUID playerId, UnaryOperator<PlayerProfile> updater) {
@@ -168,11 +176,9 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
 
     public Locale effectiveLocale(Player player) {
         PlayerProfile profile = profiles.get(player.getUniqueId());
-        if (profile != null && profile.preferredLocale() != null && !profile.preferredLocale().isBlank()) {
-            Locale parsed = Locale.forLanguageTag(profile.preferredLocale().replace('_', '-'));
-            if (!parsed.getLanguage().isEmpty()) {
-                return parsed;
-            }
+        if (profile != null) {
+            Locale parsed = profile.parsedPreferredLocale();
+            if (parsed != null) return parsed;
         }
         return player.locale();
     }

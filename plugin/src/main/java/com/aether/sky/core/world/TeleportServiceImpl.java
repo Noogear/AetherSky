@@ -116,7 +116,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
                 false, true, safeSearchRadiusY.getAsInt(), true, 4, false,
                 0, true, false, "ACTION_BAR", java.util.List.of(), java.util.List.of(),
                 200, 1800, 400, java.util.List.of(), java.util.List.of(), "COBBLESTONE",
-                true, true, 2.5f, ""
+                true, true, 2.5f
         ), null);
     }
 

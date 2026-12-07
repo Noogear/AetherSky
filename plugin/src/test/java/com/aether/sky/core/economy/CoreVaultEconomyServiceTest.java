@@ -49,7 +49,7 @@ class CoreVaultEconomyServiceTest {
         when(api.bank()).thenReturn(bank);
         when(api.permissions()).thenReturn(registry);
         when(config.effectiveEconomy()).thenReturn(CoreConfig.EconomySection.DEFAULTS);
-        when(config.effectiveHooks()).thenReturn(new CoreConfig.HooksSection(true, true, 500, true, true, true));
+        when(config.effectiveHooks()).thenReturn(new CoreConfig.HooksSection(true, true, true, true, true));
         when(island.id()).thenReturn(id);
         when(island.owner()).thenReturn(actor);
         when(island.permissions()).thenReturn(permissions);

@@ -44,12 +44,7 @@ public final class AetherSkyPlugin extends JavaPlugin {
             }
 
             core.startup();
-            CompatHooksBridge.reconcile(
-                    this,
-                    core.placeholderRegistryImpl(),
-                    core.messages(),
-                    core.config().effectiveHooks()
-            );
+            CompatHooksBridge.reconcile(this, core.config().effectiveHooks());
         } catch (Throwable ex) {
             getComponentLogger().error("Failed to enable AetherSky", ex);
             Bukkit.getPluginManager().disablePlugin(this);

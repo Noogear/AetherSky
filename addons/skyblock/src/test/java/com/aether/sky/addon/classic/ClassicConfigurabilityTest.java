@@ -143,7 +143,7 @@ class ClassicConfigurabilityTest {
 
         Island island = mock(Island.class);
         IslandPermissionView perms = mock(IslandPermissionView.class);
-        when(island.gameModeId()).thenReturn("classic");
+        when(island.gameModeId()).thenReturn("skyblock");
         when(island.owner()).thenReturn(ownerId);
         when(island.permissions()).thenReturn(perms);
         when(perms.hasPermission(guestId, BuiltInPermissions.BUCKET_LAVA)).thenReturn(false);
@@ -158,7 +158,7 @@ class ClassicConfigurabilityTest {
 
         ItemStack mockLavaBucket = mock(ItemStack.class);
         when(mockLavaBucket.getType()).thenReturn(Material.LAVA_BUCKET);
-        ClassicMechanicsListener listener = new ClassicMechanicsListener(api, "classic", () -> cfg, () -> mockLavaBucket);
+        ClassicMechanicsListener listener = new ClassicMechanicsListener(api, "skyblock", () -> cfg, () -> mockLavaBucket);
 
         // Unauthorized guest should not convert obsidian
         Player guest = mock(Player.class);
@@ -195,6 +195,8 @@ class ClassicConfigurabilityTest {
 
         AetherSkyProvider api = mock(AetherSkyProvider.class);
         when(api.services()).thenReturn(services);
+        var blueprints = mock(com.aether.sky.api.blueprint.BlueprintService.class);
+        when(api.blueprints()).thenReturn(blueprints);
 
         AddonContext ctx = mock(AddonContext.class);
         when(ctx.api()).thenReturn(api);
@@ -213,7 +215,7 @@ class ClassicConfigurabilityTest {
         verify(mount).registerAction(eq("skyblock:delete-bundle-confirmed"), any());
 
         Player admin = mock(Player.class);
-        when(admin.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_BLUEPRINT)).thenReturn(true);
+        when(blueprints.canManageBlueprints(admin)).thenReturn(true);
         assertTrue(integration.openList(admin));
         verify(mount).openMenu(eq("blueprint-manager"), eq(admin), anyMap(), anyMap());
     }
@@ -233,6 +235,7 @@ class ClassicConfigurabilityTest {
                 invite-expire-seconds: 45
                 create-cooldown-seconds: 120
                 reset-cooldown-seconds: 240
+                max-resets: 3
                 teleport-on-create: false
                 teleport-on-reset: false
                 teleport-on-accept: false
@@ -256,15 +259,51 @@ class ClassicConfigurabilityTest {
         ClassicSkyblockAddon addon = new ClassicSkyblockAddon();
         addon.onLoad(ctx);
 
+        assertEquals("skyblock", addon.gameModeId());
         assertEquals(12, addon.maxMembers());
         assertEquals(9, addon.maxHomes());
         assertEquals(45, addon.inviteExpireSeconds());
         assertEquals(120, addon.createCooldownSeconds());
         assertEquals(240, addon.resetCooldownSeconds());
+        assertEquals(3, addon.maxResets());
         assertFalse(addon.teleportOnCreate());
         assertFalse(addon.teleportOnReset());
         assertFalse(addon.teleportOnAccept());
         assertEquals("Custom Skyblock Help", addon.commandDescription());
         assertFalse(addon.allowBlueprintChoiceOnReset());
+
+        // Verify skyblock namespace registers player_resets / player_max_resets / player_resets_remaining
+        var placeholders = mock(com.aether.sky.api.placeholder.PlaceholderRegistry.class);
+        var expansion = com.aether.text.placeholder.registry.AetherPlaceholderHub.createLocal()
+                .register(this, "aethersky", "Aether", "1", false);
+        when(placeholders.contextKeys()).thenReturn(com.aether.sky.api.placeholder.PlaceholderRegistry.NOOP.contextKeys());
+        when(ctx.placeholders("skyblock")).thenReturn(expansion.module("skyblock", "as_skyblock"));
+        var players = mock(com.aether.sky.api.player.PlayerDataService.class);
+        var meta = mock(com.aether.sky.api.player.PlayerMetaContainer.class);
+        var quotas = mock(com.aether.sky.api.limit.QuotaResolver.class);
+        var spatial = mock(SpatialIndex.class);
+        var addons = mock(com.aether.sky.api.addon.AddonManager.class);
+        var services = ServiceRegistry.create();
+        UUID pid = UUID.randomUUID();
+        Player online = mock(Player.class);
+        when(online.getUniqueId()).thenReturn(pid);
+        when(online.getPlayer()).thenReturn(online);
+        when(api.placeholders()).thenReturn(placeholders);
+        when(api.players()).thenReturn(players);
+        when(api.quotas()).thenReturn(quotas);
+        when(api.spatial()).thenReturn(spatial);
+        when(api.addons()).thenReturn(addons);
+        when(addons.getAddon("as_ui")).thenReturn(Optional.empty());
+        when(api.services()).thenReturn(services);
+        when(players.meta(pid)).thenReturn(meta);
+        when(meta.getOrDefault(com.aether.sky.api.player.PlayerMetaKeys.resetCount("skyblock"), 0)).thenReturn(2);
+        when(spatial.getIslandByMember(pid)).thenReturn(Optional.empty());
+        when(quotas.resolveQuota(eq(online), isNull(), eq("skyblock"), eq("resets"), eq(3))).thenReturn(5);
+
+        addon.onEnable(ctx);
+        assertEquals("2", expansion.resolve(online, "skyblock_player_resets"));
+        assertEquals("5", expansion.resolve(online, "skyblock_player_max_resets"));
+        assertEquals("3", expansion.resolve(online, "skyblock_player_resets_remaining"));
+        assertNull(expansion.resolve(online, "skyblock_unknown"));
     }
 }

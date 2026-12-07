@@ -104,7 +104,7 @@ public record BlueprintBundle(
         if (permission != null && !permission.isBlank()) {
             return permission.trim();
         }
-        return SkyPermissions.BLUEPRINT_PREFIX + gameModeId + "." + id;
+        return SkyPermissions.blueprintPermission(gameModeId, id);
     }
 
     public @Nullable String schematicFor(World.Environment environment) {

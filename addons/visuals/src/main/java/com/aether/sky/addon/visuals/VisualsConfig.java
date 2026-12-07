@@ -22,7 +22,7 @@ public record VisualsConfig(
         @Comment({"是否启用空岛悬浮全息文字功能（需安装 PacketEvents）。"})
         @Default("true") boolean hologramsEnabled,
 
-        @Comment({"每座空岛允许玩家自定义创建的全息文字数量上限。"})
+        @Comment({"每座空岛允许玩家自定义创建的全息文字数量上限（可通过权限节点 aethersky.visuals.limit.holograms.<数值> 覆写）。"})
         @Range(min = 0, max = 100)
         @Default("5") int maxHologramsPerIsland,
 
@@ -40,7 +40,7 @@ public record VisualsConfig(
         @Comment({"是否启用空岛 NPC 功能（需安装 PacketEvents）。"})
         @Default("true") boolean npcsEnabled,
 
-        @Comment({"每座空岛允许玩家自定义创建的 NPC 数量上限。"})
+        @Comment({"每座空岛允许玩家自定义创建的 NPC 数量上限（可通过权限节点 aethersky.visuals.limit.npcs.<数值> 覆写）。"})
         @Range(min = 0, max = 50)
         @Default("3") int maxNpcsPerIsland,
 

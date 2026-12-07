@@ -11,19 +11,16 @@ import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.economy.MoneyMath;
-import com.aether.sky.api.event.IslandBanEvent;
-import com.aether.sky.api.event.IslandEnterEvent;
-import com.aether.sky.api.event.IslandMemberLeaveEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
 import com.aether.sky.api.spi.IslandBankService;
 import com.aether.sky.api.spi.IslandBankService.TxSource;
 import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
+import com.aether.text.placeholder.registry.CachePolicy;
+import org.jetbrains.annotations.Nullable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
-import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -74,58 +71,7 @@ public final class BankAddon extends AetherAddon implements Listener {
         ctx.subscribeSync(IslandBankServiceImpl.SYNC, message -> bank.invalidate(message.islandId()));
         commands = new BankCommands(ctx, bank, governance, islands, proxy, messages, () -> config);
         commands.register();
-        ctx.registerPlaceholder("bank", this::placeholder);
-        ctx.registerPlaceholder("upgrade", this::upgradePlaceholder);
-        ctx.registerPlaceholder("wallet", (player, island, name) ->
-                player != null && "balance".equals(name)
-                        ? MoneyMath.decimal(wallet.balanceScaled(player.getUniqueId())).toPlainString() : null);
-        ctx.registerPlaceholder("spendable", (player, island, name) -> {
-            if (player == null || !"balance".equals(name)) return null;
-            UUID actor = player.getUniqueId();
-            long personal = wallet.balanceScaled(actor);
-            long accessible = island != null && TargetIslandResolver.member(island, actor)
-                    && island.permissions().hasPermission(actor, BankFlags.USE) ? bank.cachedBalanceScaled(island.id()) : 0;
-            return MoneyMath.decimal(MoneyMath.addClamped(personal, accessible)).toPlainString();
-        });
-        ctx.onCleanup(api.placeholders().registerRelational("bank", "as_bank", (viewer, target, targetIsland, subKey) -> {
-            if (targetIsland == null || subKey == null) return null;
-            String k = subKey.toLowerCase(Locale.ROOT);
-            if ("can_spend".equals(k)) {
-                boolean ok = TargetIslandResolver.member(targetIsland, viewer.getUniqueId())
-                        && targetIsland.permissions().hasPermission(viewer.getUniqueId(), BankFlags.USE);
-                return String.valueOf(ok);
-            }
-            return null;
-        }));
-        ctx.onCleanup(api.placeholders().registerRelational("tenant", "as_bank", (viewer, target, targetIsland, subKey) -> {
-            if (targetIsland == null || !"allowed".equalsIgnoreCase(subKey)) return null;
-            var rent = config.settings().machines().tenantRent();
-            double rate = targetIsland.meta().get(BankFlags.TENANT_RENT_RATE).orElse(-1d);
-            boolean ok = rent.enabled() && rate >= rent.minRate() && rate <= rent.maxRate()
-                    && targetIsland.permissions().hasPermission(viewer.getUniqueId(), BankFlags.TENANT_MACHINE);
-            return String.valueOf(ok);
-        }));
-        api.placeholders().registerDocs(java.util.List.of(
-                "%aethersky_bank_wallet%",
-                "%aethersky_bank_balance%",
-                "%aethersky_bank_formatted%",
-                "%aethersky_bank_spendable%",
-                "%aethersky_bank_cap%",
-                "%aethersky_bank_cap_percent%",
-                "%aethersky_bank_tier%",
-                "%aethersky_bank_rank%",
-                "%aethersky_bank_toggle%",
-                "%aethersky_bank_tax_rate%",
-                "%aethersky_bank_tenant_rent_rate%",
-                "%aethersky_bank_daily_budget_left%",
-                "%aethersky_bank_daily_withdraw_left%",
-                "%aethersky_bank_contribution%",
-                "%aethersky_bank_top_<1-10>_name%",
-                "%aethersky_bank_top_<1-10>_balance%",
-                "%aethersky_upgrade_<key>_level%",
-                "%rel_aethersky_bank_can_spend%",
-                "%rel_aethersky_tenant_allowed%"
-        ));
+        registerPlaceholders(ctx);
         if (Bukkit.getServer() == null) return;
         var economySpi = new BankMachineEconomy(api, wallet, bank, () -> config);
         var services = Bukkit.getServicesManager();
@@ -165,7 +111,7 @@ public final class BankAddon extends AetherAddon implements Listener {
         if (bank != null) bank.invalidateAllCapacities();
         messages.reload();
         context.api().placeholders().invalidateGlobal("bank");
-        context.api().placeholders().invalidateGlobal("upgrade");
+        context.api().placeholders().invalidateGlobal("bank_top");
         if (Bukkit.getServer() != null) Bukkit.getGlobalRegionScheduler().run(context.api().plugin(), task -> proxy.refresh());
     }
 
@@ -182,40 +128,8 @@ public final class BankAddon extends AetherAddon implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void joined(org.bukkit.event.player.PlayerJoinEvent event) {
-        var meta = context.api().players().meta(event.getPlayer().getUniqueId());
-        if (meta.getOrDefault(TargetIslandResolver.AMBIGUOUS, false)) {
-            meta.remove(TargetIslandResolver.AMBIGUOUS);
-            messages.send(event.getPlayer(), "bank.choose-primary");
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void entered(IslandEnterEvent event) {
-        UUID player = event.player().getUniqueId();
-        if (TargetIslandResolver.member(event.island(), player)) {
-            context.api().players().meta(player).set(TargetIslandResolver.LAST_VISITED, event.island().id().toString());
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void left(IslandMemberLeaveEvent event) { clearBinding(event.playerId(), event.island().id()); }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void banned(IslandBanEvent event) { clearBinding(event.targetId(), event.island().id()); }
-
-    private void clearBinding(UUID player, UUID island) {
-        var meta = context.api().players().meta(player);
-        String id = island.toString();
-        if (meta.get(TargetIslandResolver.PRIMARY).filter(id::equals).isPresent()) meta.remove(TargetIslandResolver.PRIMARY);
-        if (meta.get(TargetIslandResolver.LAST_VISITED).filter(id::equals).isPresent()) meta.remove(TargetIslandResolver.LAST_VISITED);
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
     public void deleted(IslandPostDeleteEvent event) {
         var island = event.island();
-        clearBinding(island.owner(), island.id());
-        island.membership().members().forEach(member -> clearBinding(member.playerId(), island.id()));
         Runnable liquidation = () -> {
             try {
                 long amount = bank.transactionBalanceScaled(island.id());
@@ -239,81 +153,116 @@ public final class BankAddon extends AetherAddon implements Listener {
         else liquidation.run();
     }
 
-    private String placeholder(org.bukkit.OfflinePlayer player, com.aether.sky.api.island.Island island, String key) {
-        String name = key.toLowerCase(Locale.ROOT);
-        var economy = context.api().economy();
-        if (name.equals("toggle")) return player == null ? "AUTO" : islands.mode(player.getUniqueId()).name();
-        if (name.startsWith("top_")) {
-            String[] parts = name.split("_");
-            if (parts.length != 3) return null;
-            try {
-                int index = Integer.parseInt(parts[1]) - 1;
-                var top = bank.topBalancesSnapshot();
-                if (index < 0 || index >= top.size()) return "";
-                return switch (parts[2]) {
-                    case "name" -> top.get(index).islandName();
-                    case "balance" -> economy.formatScaled(top.get(index).balanceScaled());
-                    default -> null;
-                };
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        long balance = island == null ? 0 : bank.cachedBalanceScaled(island.id());
-        long cap = island == null ? 0 : bank.capacityScaled(island);
-        return switch (name) {
-            case "wallet" -> player == null ? "0" : economy.formatScaled(economy.balanceScaled(player.getUniqueId()));
-            case "balance" -> MoneyMath.decimal(balance).toPlainString();
-            case "formatted" -> economy.formatScaled(balance);
-            case "spendable" -> {
-                if (player == null) yield "0";
-                long personal = economy.balanceScaled(player.getUniqueId());
-                long accessible = island != null && TargetIslandResolver.member(island, player.getUniqueId())
-                        && island.permissions().hasPermission(player.getUniqueId(), BankFlags.USE) ? balance : 0L;
-                yield economy.formatScaled(MoneyMath.addClamped(personal, accessible));
-            }
-            case "cap" -> island == null ? "0" : economy.formatScaled(cap);
-            case "cap_percent" -> {
-                if (island == null || cap <= 0L || cap == Long.MAX_VALUE) yield "0%";
-                int pct = (int) Math.min(100L, Math.round(100.0d * balance / cap));
-                yield pct + "%";
-            }
-            case "tier" -> island == null || governance == null ? "1" : Integer.toString(governance.capacityTier(island.id()));
-            case "rank" -> island == null ? "0" : Integer.toString(bank.rankOf(island.id()));
-            case "tax_rate" -> island == null ? "0%" : String.format(Locale.ROOT, "%.0f%%", config.taxRate(island) * 100.0d);
-            case "tenant_rent_rate" -> {
-                if (island == null) yield "off";
-                double r = island.meta().get(BankFlags.TENANT_RENT_RATE).orElse(-1d);
-                yield r < 0 ? "off" : String.format(Locale.ROOT, "%.0f%%", r * 100.0d);
-            }
-            case "daily_budget_left" -> {
-                if (island == null || player == null || governance == null) yield "0";
-                long rem = governance.remainingDailyBudget(island, player.getUniqueId(), false);
-                yield rem < 0 ? "unlimited" : economy.formatScaled(rem);
-            }
-            case "daily_withdraw_left" -> {
-                if (island == null || player == null || governance == null) yield "0";
-                long rem = governance.remainingDailyBudget(island, player.getUniqueId(), true);
-                yield rem < 0 ? "unlimited" : economy.formatScaled(rem);
-            }
-            case "contribution" -> (island == null || player == null || governance == null)
-                    ? "0"
-                    : economy.formatScaled(governance.memberNetContribution(island.id(), player.getUniqueId()));
-            default -> null;
-        };
+    private void registerPlaceholders(AddonContext ctx) {
+        var keys = ctx.api().placeholders().contextKeys();
+        var group = CachePolicy.group(3_000);
+        var personal = CachePolicy.player(1_000);
+        var ranking = CachePolicy.global(5_000);
+        ctx.placeholders("bank")
+                .player("player_mode", CachePolicy.none(),
+                        c -> c.player() == null ? "AUTO" : islands.mode(c.player().getUniqueId()).name())
+                .player("player_wallet", personal, c -> {
+                    var economy = context.api().economy();
+                    return c.player() == null ? "0" : economy.formatScaled(economy.balanceScaled(c.player().getUniqueId()));
+                })
+                .player("player_spendable", keys.ISLAND_ID, personal, c -> {
+                    if (c.player() == null) return "0";
+                    var economy = context.api().economy();
+                    var player = c.player().getUniqueId();
+                    var island = c.get(keys.ISLAND);
+                    long accessible = island != null && TargetIslandResolver.member(island, player)
+                            && island.permissions().hasPermission(player, BankFlags.USE) ? bank.cachedBalanceScaled(island.id()) : 0L;
+                    return economy.formatScaled(MoneyMath.addClamped(economy.balanceScaled(player), accessible));
+                })
+                .player("player_daily_budget_left", keys.ISLAND_ID, personal,
+                        c -> remainingBudget(c.get(keys.ISLAND), c.player(), false))
+                .player("player_daily_withdraw_left", keys.ISLAND_ID, personal,
+                        c -> remainingBudget(c.get(keys.ISLAND), c.player(), true))
+                .player("player_contribution", keys.ISLAND_ID, personal, c -> {
+                    var id = c.get(keys.ISLAND_ID);
+                    return id == null || c.player() == null ? "0"
+                            : context.api().economy().formatScaled(governance.memberNetContribution(id, c.player().getUniqueId()));
+                })
+                .scoped("island_balance", keys.ISLAND_ID, group,
+                        c -> MoneyMath.decimal(cachedBalance(c.get(keys.ISLAND_ID))).toPlainString())
+                .scoped("island_formatted", keys.ISLAND_ID, group,
+                        c -> context.api().economy().formatScaled(cachedBalance(c.get(keys.ISLAND_ID))))
+                .scoped("island_cap", keys.ISLAND_ID, group, c -> {
+                    var island = c.get(keys.ISLAND);
+                    return island == null ? "0" : context.api().economy().formatScaled(bank.capacityScaled(island));
+                })
+                .scoped("island_cap_percent", keys.ISLAND_ID, group, c -> {
+                    var island = c.get(keys.ISLAND);
+                    if (island == null) return "0%";
+                    long cap = bank.capacityScaled(island);
+                    if (cap <= 0L || cap == Long.MAX_VALUE) return "0%";
+                    return Math.min(100L, Math.round(100.0d * bank.cachedBalanceScaled(island.id()) / cap)) + "%";
+                })
+                .scoped("island_tier", keys.ISLAND_ID, group, c -> {
+                    var id = c.get(keys.ISLAND_ID);
+                    return id == null ? "1" : Integer.toString(governance.capacityTier(id));
+                })
+                .player("island_rank", CachePolicy.none(), c -> {
+                    var id = c.get(keys.ISLAND_ID);
+                    return id == null ? "0" : Integer.toString(bank.rankOf(id));
+                })
+                .scoped("island_tax_rate", keys.ISLAND_ID, group, c -> {
+                    var island = c.get(keys.ISLAND);
+                    return island == null ? "0%" : Math.round(config.taxRate(island) * 100.0d) + "%";
+                })
+                .scoped("island_tenant_rent_rate", keys.ISLAND_ID, group, c -> {
+                    var island = c.get(keys.ISLAND);
+                    double rate = island == null ? -1d : island.meta().get(BankFlags.TENANT_RENT_RATE).orElse(-1d);
+                    return rate < 0 ? "off" : Math.round(rate * 100.0d) + "%";
+                })
+                .pattern("island_upgrade_{key}_level", keys.ISLAND_ID, group, "bank", (c, args) -> {
+                    var id = c.get(keys.ISLAND_ID);
+                    return id == null ? "0" : Integer.toString(governance.upgradeLevel(id, args.stringAt(0)));
+                })
+                .pattern("island_upgrade_{key}_active", keys.ISLAND_ID, group, "bank", (c, args) -> {
+                    var id = c.get(keys.ISLAND_ID);
+                    return String.valueOf(id != null && governance.isUpgradeActive(id, args.stringAt(0)));
+                })
+                .pattern("top_{rank:int}_name", null, ranking, "bank_top", (c, args) -> {
+                    var entry = topEntry(args.intAt(0));
+                    if (entry == null) return "";
+                    return context.api().spatial().getIslandById(entry.islandId())
+                            .map(island -> island.identity().name()).orElse(entry.islandName());
+                })
+                .pattern("top_{rank:int}_balance", null, ranking, "bank_top", (c, args) -> {
+                    var entry = topEntry(args.intAt(0));
+                    return entry == null ? "" : context.api().economy().formatScaled(entry.balanceScaled());
+                })
+                .relational("can_spend", keys.ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    var island = c.get(keys.ISLAND);
+                    if (island == null) return null;
+                    var viewer = c.viewer().getUniqueId();
+                    return String.valueOf(TargetIslandResolver.member(island, viewer)
+                            && island.permissions().hasPermission(viewer, BankFlags.USE));
+                })
+                .relational("tenant_allowed", keys.ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    var island = c.get(keys.ISLAND);
+                    if (island == null) return null;
+                    var rent = config.settings().machines().tenantRent();
+                    double rate = island.meta().get(BankFlags.TENANT_RENT_RATE).orElse(-1d);
+                    return String.valueOf(rent.enabled() && rate >= rent.minRate() && rate <= rent.maxRate()
+                            && island.permissions().hasPermission(c.viewer().getUniqueId(), BankFlags.TENANT_MACHINE));
+                })
+                .register();
     }
 
-    private String upgradePlaceholder(org.bukkit.OfflinePlayer player, com.aether.sky.api.island.Island island, String key) {
-        if (island == null || governance == null || key == null) return null;
-        String lower = key.toLowerCase(Locale.ROOT);
-        if (lower.endsWith("_level")) {
-            String upKey = lower.substring(0, lower.length() - 6);
-            return Integer.toString(governance.upgradeLevel(island.id(), upKey));
-        }
-        if (lower.endsWith("_active")) {
-            String upKey = lower.substring(0, lower.length() - 7);
-            return String.valueOf(governance.isUpgradeActive(island.id(), upKey));
-        }
-        return null;
+    private long cachedBalance(@Nullable java.util.UUID id) {
+        return id == null ? 0L : bank.cachedBalanceScaled(id);
+    }
+
+    private String remainingBudget(com.aether.sky.api.island.Island island, org.bukkit.OfflinePlayer player, boolean withdrawal) {
+        if (island == null || player == null) return "0";
+        long remaining = governance.remainingDailyBudget(island, player.getUniqueId(), withdrawal);
+        return remaining < 0 ? "unlimited" : context.api().economy().formatScaled(remaining);
+    }
+
+    private @Nullable com.aether.sky.api.spi.IslandBankService.TopBankEntry topEntry(int rank) {
+        var top = bank.topBalancesSnapshot();
+        return rank < 1 || rank > top.size() ? null : top.get(rank - 1);
     }
 }

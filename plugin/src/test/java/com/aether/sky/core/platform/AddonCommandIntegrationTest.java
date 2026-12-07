@@ -2,7 +2,6 @@ package com.aether.sky.core.platform;
 
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.addon.chat.TeamChatService;
-import com.aether.sky.addon.limits.LimitsAddon;
 import com.aether.sky.addon.perks.PerksFlags;
 import com.aether.sky.addon.perks.PerksListener;
 import com.aether.sky.addon.ui.UiAddon;
@@ -36,8 +35,8 @@ class AddonCommandIntegrationTest {
 
     AddonCommandIntegrationTest() {
         var manager = mock(AddonManager.class);
-        when(manager.getGameMode("classic")).thenReturn(Optional.of(gameMode));
-        when(gameMode.gameModeId()).thenReturn("classic");
+        when(manager.activeGameMode()).thenReturn(Optional.of(gameMode));
+        when(gameMode.gameModeId()).thenReturn("skyblock");
         when(gameMode.primaryCommand()).thenReturn("is");
         when(gameMode.supportsBlueprints()).thenReturn(true);
         when(player.hasPermission(anyString())).thenReturn(true);
@@ -46,7 +45,7 @@ class AddonCommandIntegrationTest {
         registry = new IslandCommandRegistryImpl(manager);
         when(api.commandRegistry()).thenReturn(registry);
         registry.registerSharedSuggestions(api);
-        registry.defineGameModeRoot(gameMode, null, null, List.of());
+        registry.definePlayerRoot(gameMode, null, null, List.of());
         registry.defineAdminRoot("asky", null, List.of());
     }
 
@@ -58,20 +57,30 @@ class AddonCommandIntegrationTest {
         register("warps", "WarpsCommands");
         register("chat", "ChatCommands");
         register("perks", "PerksCommands");
-        registerAddon(new LimitsAddon(), "limits", "registerAdminCommand");
         registerAddon(new UiAddon(), "ui", "registerCommands");
         var dispatcher = dispatcher();
 
+        // Enforce /asky <addon> ... admin prefix across all registered addon admin commands
+        for (var entry : registry.commands().helpEntries(IslandCommandRegistryImpl.ADMIN_SLOT, null, null)) {
+            if (!"core".equals(entry.ownerId())) {
+                String owner = entry.ownerId();
+                String literal = entry.literal();
+                assertTrue(literal.equals(owner) || literal.startsWith(owner + " "),
+                        () -> "Admin command for addon '" + owner + "' must start with '" + owner + "': " + literal);
+            }
+        }
+
         for (String command : List.of(
-                "is island biome range 3 minecraft:plains", "asky biome set Player minecraft:plains",
+                "is island biome range 3 minecraft:plains", "asky biomes set Player minecraft:plains",
                 "is island preview stop", "is island preview castle",
-                "asky schem paste house", "asky schem paste house 90 true false true",
-                "asky blueprint manage", "asky blueprint manage classic",
+                "asky blueprints schem paste house", "asky blueprints schem paste house 90 true false true",
+                "asky blueprints manage", "asky blueprints list", "asky blueprints info default",
                 "is island hologram add a hello message", "is island npc spawn Shop keeper",
-                "asky npc spawn Player Guide", "asky npc spawn Player Guide Skin say hi",
+                "asky visuals npc spawn Player Guide", "asky visuals npc spawn Player Guide Skin say hi",
                 "is warp", "is warp spawn", "is warp spawn Player", "is warp set spawn public",
+                "asky warps delete Player spawn",
                 "is chat", "is chat hello team", "is fly", "is fly off",
-                "asky spy", "asky fly Player true", "asky setresets Player 2", "asky ui Player panel"
+                "asky chat spy", "asky perks fly Player true", "asky ui Player panel"
         )) {
             var result = dispatcher.parse(command, source);
             assertFalse(result.getReader().canRead(), command);
@@ -85,7 +94,7 @@ class AddonCommandIntegrationTest {
         var perks = mock(PerksListener.class);
         var island = mock(Island.class);
         var meta = mock(PlayerMetaContainer.class);
-        when(api.spatial().getIslandByMember(player.getUniqueId(), "classic")).thenReturn(Optional.of(island));
+        when(api.spatial().getIslandByMember(player.getUniqueId())).thenReturn(Optional.of(island));
         when(api.spatial().getIslandAt(player.getLocation())).thenReturn(Optional.of(island));
         when(api.players().meta(player.getUniqueId())).thenReturn(meta);
         when(meta.getOrDefault(PerksFlags.FLY_ENABLED, false)).thenReturn(false);
@@ -113,11 +122,11 @@ class AddonCommandIntegrationTest {
         register("visuals", "VisualCommands");
         register("warps", "WarpsCommands");
         var dispatcher = dispatcher();
-        assertEquals(1, dispatcher.execute("asky biome reload", source));
+        assertEquals(1, dispatcher.execute("asky biomes reload", source));
         verify(reload).run();
 
         for (var addon : List.of(
-                new AddonRoute("biomes", "biome", "asky biome reload", "as_biomes:admin"),
+                new AddonRoute("biomes", "biome", "asky biomes reload", "as_biomes:admin"),
                 new AddonRoute("blueprints", "preview", "is island preview stop", "as_blueprints:bundles"),
                 new AddonRoute("visuals", "hologram", "is island hologram list", null),
                 new AddonRoute("warps", "warp", "is warp", "as_warps:own_warps")
@@ -137,14 +146,14 @@ class AddonCommandIntegrationTest {
         var replacement = mock(Runnable.class);
         register("biomes", "BiomesCommands", replacement);
         assertTrue(completions(dispatcher, "is island ").contains("biome"));
-        assertEquals(1, dispatcher.execute("asky biome reload", source));
+        assertEquals(1, dispatcher.execute("asky biomes reload", source));
         verify(replacement).run();
         verifyNoMoreInteractions(reload);
     }
 
     private CommandDispatcher<CommandSourceStack> dispatcher() {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
-        dispatcher.getRoot().addChild(registry.buildGameModeRoot("classic").orElseThrow());
+        dispatcher.getRoot().addChild(registry.buildPlayerRoot().orElseThrow());
         dispatcher.getRoot().addChild(registry.buildAdminRoot().orElseThrow());
         return dispatcher;
     }

@@ -26,7 +26,7 @@ dependencies {
     testImplementation(libs.paper.api)
     testImplementation(libs.hikaricp)
     testImplementation(libs.sqlite.jdbc)
-    listOf("bank", "biomes", "blueprints", "chat", "limits", "perks", "ui", "visuals", "warps").forEach {
+    listOf("bank", "biomes", "blueprints", "chat", "perks", "ui", "visuals", "warps").forEach {
         testImplementation(project(":addons:$it"))
     }
 }

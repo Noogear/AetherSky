@@ -1,7 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
 import com.aether.runtime.PaperMaterials;
-import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperCodecs;
 import com.aether.sky.api.AetherSkyProvider;
@@ -129,7 +128,7 @@ final class SchematicCaptureService implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (!player.hasPermission(SkyPermissions.ADMIN_SCHEM)) {
+        if (!player.hasPermission(BlueprintsPermissions.ADMIN_SCHEM)) {
             return;
         }
         Block clicked = event.getClickedBlock();

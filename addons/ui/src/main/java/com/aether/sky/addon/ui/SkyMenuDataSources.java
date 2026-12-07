@@ -128,7 +128,7 @@ final class SkyMenuDataSources implements MenuModule {
             return List.of();
         }
         UiConfig cfg = ui.uiConfig();
-        Collection<BlueprintBundle> rawBundles = ui.provider.blueprints().listBundles(gameMode.gameModeId());
+        Collection<BlueprintBundle> rawBundles = ui.provider.blueprints().listBundles();
         List<BundleOption> out = new ArrayList<>();
         if (!rawBundles.isEmpty()) {
             List<BlueprintBundle> sorted = new ArrayList<>(rawBundles);
@@ -164,7 +164,7 @@ final class SkyMenuDataSources implements MenuModule {
             return List.of();
         }
         UiConfig cfg = ui.uiConfig();
-        List<BlueprintBundle> sorted = new ArrayList<>(ui.provider.blueprints().listBundles(gameMode.gameModeId()));
+        List<BlueprintBundle> sorted = new ArrayList<>(ui.provider.blueprints().listBundles());
         sorted.sort(Comparator.comparingInt((BlueprintBundle b) -> b.slot() >= 0 ? b.slot() : Integer.MAX_VALUE)
                 .thenComparing(BlueprintBundle::id));
         List<BundleOption> out = new ArrayList<>(sorted.size());
@@ -219,7 +219,7 @@ final class SkyMenuDataSources implements MenuModule {
             }
         }
         boolean hasPerm = !bundle.requirePermission()
-                || viewer.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
+                || ui.provider.blueprints().canBypassBundlePermission(viewer)
                 || viewer.hasPermission(bundle.effectivePermission(gameMode.gameModeId()));
         if (!hasPerm) {
             metaLore.add("<lang:ui.lore-blueprint-no-perm>");

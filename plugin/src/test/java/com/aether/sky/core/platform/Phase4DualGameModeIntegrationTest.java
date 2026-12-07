@@ -91,9 +91,9 @@ import static org.mockito.Mockito.*;
 /**
  * End-to-end Phase 4 verification validating:
  * <ol>
- *   <li>Dual {@link GameModeAddon} coexistence ({@code classic} {@code /is} + compact &lt;100-line {@code oneblock} {@code /ob})</li>
+ *   <li>Single-active {@link GameModeAddon} enforcement (compact &lt;100-line {@code oneblock} {@code /ob} loads; second {@code GameModeAddon} is strictly rejected)</li>
  *   <li>Cross-addon DAG classloading ({@code as_demo_level} depends on {@code as_oneblock}'s public API with zero relocation hacks)</li>
- *   <li>Deterministic multi-mode {@link IslandContextResolverImpl} &amp; {@link PlaceholderRegistryImpl}</li>
+ *   <li>Single-mode O(1) {@link IslandContextResolverImpl} &amp; {@link PlaceholderRegistryImpl}</li>
  *   <li>Full-chain {@code /asky why} denial attribution ({@code Source=as_demo_level Code=as_demo_level:tier_locked})</li>
  *   <li>Full {@code /asky doctor} platform report across all addons, services, placeholders, and command slots</li>
  *   <li>Zero-leak hot-unload of {@code as_demo_level} (service, command, placeholder, action hint, and listener teardown)</li>
@@ -194,19 +194,17 @@ class Phase4DualGameModeIntegrationTest {
                         }
                     }, ServicePriority.HIGH);
 
-                    ctx.registerPlaceholder("level", (op, island, subKey) -> {
-                        if (island == null) return "0";
-                        if ("score".equalsIgnoreCase(subKey)) {
-                            return String.valueOf("oneblock".equals(island.gameModeId()) ? 100 + bonus : 100);
-                        }
-                        return null;
-                    });
+                    var keys = ctx.api().placeholders().contextKeys();
+                    ctx.placeholders("level").player("score", com.aether.text.placeholder.registry.CachePolicy.none(), c -> {
+                        var island = c.get(keys.ISLAND);
+                        return island == null ? "0" : String.valueOf("oneblock".equals(island.gameModeId()) ? 100 + bonus : 100);
+                    }).register();
 
                     ctx.registerActionHint(ActionHintRegistry.RESET_ISLAND, ac ->
                             new ActionHintRegistry.ActionHint(ctx.description().id(), null, null, null,
                                     Component.text("Tier lock active (bonus=" + bonus + ")"), true));
 
-                    ctx.commandRegistry().attachGameModeSpec(null, com.aether.command.dsl.CommandSpec.route("level")
+                    ctx.commandRegistry().attachPlayerSpec(com.aether.command.dsl.CommandSpec.route("level")
                             .desc("demo.level.desc").category("progression").owner(ctx.description().id())
                             .exec(command -> 1));
 
@@ -235,9 +233,9 @@ class Phase4DualGameModeIntegrationTest {
         Path addonsDir = tempDir.resolve("addons");
         Files.createDirectories(addonsDir);
 
-        Path classicJar = buildAddonJar(tempDir, "as_classic",
+        Path secondGmJar = buildAddonJar(tempDir, "as_z_classic",
                 """
-                id: as_classic
+                id: as_z_classic
                 name: AS-ClassicDemo
                 version: 1.0.0
                 api-version: "1.0"
@@ -279,7 +277,7 @@ class Phase4DualGameModeIntegrationTest {
                 Map.of("demo/level/DemoLevelAddon.java", DEMO_LEVEL_ADDON_SOURCE),
                 List.of(oneBlockJar));
 
-        Files.copy(classicJar, addonsDir.resolve("as_classic.jar"));
+        Files.copy(secondGmJar, addonsDir.resolve("as_z_classic.jar"));
         Files.copy(oneBlockJar, addonsDir.resolve("as_oneblock.jar"));
         Files.copy(levelJar, addonsDir.resolve("as_demo_level.jar"));
 
@@ -369,7 +367,7 @@ class Phase4DualGameModeIntegrationTest {
                 ConfigManager cm = ConfigManager.builder().format(YamlFormat.create()).build();
                 AddonManagerImpl manager = new AddonManagerImpl(
                         hostPlugin, addonsDir, cm, api, ComponentLogger.logger("Phase4Test"));
-                IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, worlds, manager, () -> "oneblock");
+                IslandContextResolverImpl resolver = new IslandContextResolverImpl(spatial, manager);
                 PlaceholderRegistryImpl placeholders = new PlaceholderRegistryImpl("1.0", resolver);
                 IslandCommandRegistryImpl cmdReg = new IslandCommandRegistryImpl(manager);
 
@@ -378,20 +376,19 @@ class Phase4DualGameModeIntegrationTest {
                 when(api.placeholders()).thenReturn(placeholders);
                 when(api.commandRegistry()).thenReturn(cmdReg);
 
-                // Discover, load, enable, attach baseline command skeleton + dual GameMode roots
+                // Discover, load, enable: as_oneblock loads as sole GameModeAddon, as_z_classic is strictly rejected
                 manager.discoverAndLoadAll();
                 try {
                 CoreIslandPlayerCommands.installBaselineSubcommands(cmdReg, api);
                 manager.enableAll();
-                for (GameModeAddon gm : manager.gameModes()) {
-                    CoreIslandPlayerCommands.registerGameModeRoot(cmdReg, api, gm);
-                }
+                GameModeAddon oneBlockGm = manager.activeGameMode().orElseThrow();
+                CoreIslandPlayerCommands.registerGameModeRoot(cmdReg, api, oneBlockGm);
                 manager.markReadyAll();
 
-                assertEquals(3, manager.addons().size());
-                assertEquals(2, manager.gameModes().size());
-                GameModeAddon classicGm = manager.getGameMode("classic").orElseThrow();
-                GameModeAddon oneBlockGm = manager.getGameMode("oneblock").orElseThrow();
+                assertEquals(2, manager.addons().size());
+                assertEquals("oneblock", oneBlockGm.gameModeId());
+                assertTrue(manager.getAddon("as_z_classic").isEmpty(),
+                        "Second GameModeAddon must be strictly rejected by single-gamemode architecture");
 
                 // Verify cross-addon DAG classloading & HIGH priority service override
                 IslandScannerService activeScanner = services.find(IslandScannerService.class).orElseThrow();
@@ -401,7 +398,7 @@ class Phase4DualGameModeIntegrationTest {
                 IslandCoreState state = new IslandCoreState(
                         hostPlugin, directExec, new AetherScheduler(hostPlugin),
                         spatial, storage, permReg, tplSvc, () -> worldEdit,
-                        id -> manager.getGameMode(id).orElse(null),
+                        id -> manager.activeGameMode().filter(g -> g.gameModeId().equalsIgnoreCase(id)).orElse(null),
                         new NoOpClusterSyncBus("local"), 4, messages, worlds, null
                 );
                 state.setPlayerDataService(playerData);
@@ -413,26 +410,21 @@ class Phase4DualGameModeIntegrationTest {
                 UUID playerId = UUID.randomUUID();
                 Player player = mock(Player.class);
                 when(player.getUniqueId()).thenReturn(playerId);
-                when(player.getName()).thenReturn("DualPlayer");
+                when(player.getName()).thenReturn("SingleModePlayer");
                 when(player.isOnline()).thenReturn(true);
                 when(player.getScheduler()).thenReturn(mock(io.papermc.paper.threadedregions.scheduler.EntityScheduler.class));
                 when(player.hasPermission(anyString())).thenReturn(true);
                 when(server.getPlayer(playerId)).thenReturn(player);
                 bukkit.when(() -> Bukkit.getPlayer(playerId)).thenReturn(player);
 
-                // Create BOTH islands for the same player across both GameModes
-                OperationResult<Island> classicRes = lifecycle.createIsland(IslandCreateRequest.of(playerId, classicGm)).join();
-                assertTrue(classicRes.success());
-                Island classicIsland = classicRes.value();
+                // Create island in the active GameMode
                 OperationResult<Island> oneBlockRes = lifecycle.createIsland(IslandCreateRequest.of(playerId, oneBlockGm)).join();
                 assertTrue(oneBlockRes.success());
                 Island oneBlockIsland = oneBlockRes.value();
-                assertEquals("classic", classicIsland.gameModeId());
                 assertEquals("oneblock", oneBlockIsland.gameModeId());
                 assertEquals(142L, activeScanner.scanIsland(oneBlockIsland).join().computedLevel());
-                assertEquals(100L, activeScanner.scanIsland(classicIsland).join().computedLevel());
 
-                // Deterministic context resolution + multi-mode placeholders
+                // Single-gamemode O(1) context resolution + placeholders
                 OfflinePlayer offline = mock(OfflinePlayer.class);
                 when(offline.getPlayer()).thenReturn(player);
                 when(offline.getUniqueId()).thenReturn(playerId);
@@ -442,32 +434,21 @@ class Phase4DualGameModeIntegrationTest {
                 assertEquals(oneBlockIsland.id(), resolver.resolveForPlayer(player).orElseThrow().id());
                 assertEquals("142", placeholders.resolve(offline, "level_score"));
 
-                when(player.getWorld()).thenReturn(wClassic);
-                when(player.getLocation()).thenReturn(new Location(wClassic, 0, 100, 0));
-                assertEquals(classicIsland.id(), resolver.resolveForPlayer(player).orElseThrow().id());
-                assertEquals("100", placeholders.resolve(offline, "level_score"));
-
-                // In lobby, configured defaultGameMode ("oneblock") wins deterministically
                 when(player.getWorld()).thenReturn(wLobby);
                 when(player.getLocation()).thenReturn(new Location(wLobby, 0, 64, 0));
                 assertEquals(oneBlockIsland.id(), resolver.resolveForPlayer(player).orElseThrow().id());
-                assertEquals("100", placeholders.resolve(offline, "gm_classic_level_score"));
-                assertEquals("142", placeholders.resolve(offline, "gm_oneblock_level_score"));
+                assertEquals("142", placeholders.resolve(offline, "level_score"));
 
-                // Both /is and /ob command trees include dynamically attached `level` subcommand
+                // /ob command tree includes dynamically attached `level` subcommand
                 CommandSender adminSender = mock(CommandSender.class);
                 when(adminSender.hasPermission(anyString())).thenReturn(true);
-                assertTrue(cmdReg.helpPage("classic", adminSender, 1, 100, null).entries().stream()
-                        .anyMatch(e -> "level".equals(e.literal())));
-                assertTrue(cmdReg.helpPage("oneblock", adminSender, 1, 100, null).entries().stream()
+                assertTrue(cmdReg.helpPage(adminSender, 1, 100, null).entries().stream()
                         .anyMatch(e -> "level".equals(e.literal())));
 
                 var commandSource = mock(CommandSourceStack.class);
                 when(commandSource.getSender()).thenReturn(adminSender);
                 var dispatcher = new CommandDispatcher<CommandSourceStack>();
-                dispatcher.getRoot().addChild(cmdReg.buildGameModeRoot("classic").orElseThrow());
-                dispatcher.getRoot().addChild(cmdReg.buildGameModeRoot("oneblock").orElseThrow());
-                assertEquals(1, dispatcher.execute("is level", commandSource));
+                dispatcher.getRoot().addChild(cmdReg.buildPlayerRoot().orElseThrow());
                 assertEquals(1, dispatcher.execute("ob level", commandSource));
                 var parsedBeforeUnload = dispatcher.parse("ob level", commandSource);
 
@@ -488,7 +469,7 @@ class Phase4DualGameModeIntegrationTest {
                 assertTrue(whyPlain.contains("Source=as_demo_level"), "Expected addonId in /asky why: " + whyPlain);
                 assertTrue(whyPlain.contains("Code=as_demo_level:tier_locked"), "Expected ErrorCode in /asky why: " + whyPlain);
 
-                // /asky doctor report shows both GameModes, cross-addon dependency, HIGH scanner, and placeholder namespace
+                // /asky doctor report shows single active GameMode, cross-addon dependency, HIGH scanner, and placeholder namespace
                 AetherSkyCore coreMock = mock(AetherSkyCore.class);
                 when(coreMock.worldEdit()).thenReturn(worldEdit);
                 when(coreMock.database()).thenReturn(storage);
@@ -504,17 +485,16 @@ class Phase4DualGameModeIntegrationTest {
                 when(coreMock.ui()).thenReturn(UiService.NOOP);
 
                 String doctor = new DiagnosticsService(coreMock, tempDir).buildDoctorReport();
-                assertTrue(doctor.contains("as_classic"), doctor);
+                assertFalse(doctor.contains("as_z_classic"), doctor);
                 assertTrue(doctor.contains("as_oneblock"), doctor);
                 assertTrue(doctor.contains("as_demo_level"), doctor);
-                assertTrue(doctor.contains("GameMode=classic, cmd=/is"), doctor);
                 assertTrue(doctor.contains("GameMode=oneblock, cmd=/ob"), doctor);
                 assertTrue(doctor.contains("IslandScannerService -> as_demo_level [HIGH]"), doctor);
                 assertTrue(doctor.contains("level"), doctor);
 
                 // Hot-unload as_demo_level -> service, command, placeholder, action hint, and listener all disappear cleanly
                 assertTrue(manager.unloadAddon("as_demo_level"));
-                assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("is level", commandSource));
+                assertThrows(CommandSyntaxException.class, () -> dispatcher.execute("ob level", commandSource));
                 assertEquals(0, dispatcher.execute(parsedBeforeUnload));
                 assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("ob ", commandSource)).join()
                         .getList().stream().noneMatch(suggestion -> "level".equals(suggestion.getText())));
@@ -522,7 +502,7 @@ class Phase4DualGameModeIntegrationTest {
                 assertNull(placeholders.resolve(offline, "level_score"));
                 assertTrue(hints.collect(ActionHintRegistry.ActionContext.of(
                         ActionHintRegistry.RESET_ISLAND, player, oneBlockIsland, oneBlockGm)).isEmpty());
-                assertTrue(cmdReg.helpPage("oneblock", adminSender, 1, 100, null).entries().stream()
+                assertTrue(cmdReg.helpPage(adminSender, 1, 100, null).entries().stream()
                         .noneMatch(e -> "level".equals(e.literal())));
 
                 // Reset now succeeds cleanly after unloading the blocking addon

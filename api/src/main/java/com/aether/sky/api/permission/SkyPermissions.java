@@ -1,10 +1,17 @@
 package com.aether.sky.api.permission;
 
-/** Server-wide permission nodes shared by core and addons. */
+import java.util.Locale;
+
+/**
+ * Core server-wide permission nodes and shared permission bundles/roles.
+ * Addon-specific permission nodes live inside each addon module and strictly follow
+ * {@code aethersky.<addon>.*} (and numeric quotas {@code aethersky.<addon>.limit.<key>.<N>}).
+ */
 public final class SkyPermissions {
     private SkyPermissions() {
     }
 
+    // Core player permissions
     public static final String PLAYER_PANEL = "aethersky.player.panel";
     public static final String PLAYER_CREATE = "aethersky.player.create";
     public static final String PLAYER_HOME = "aethersky.player.home";
@@ -25,52 +32,34 @@ public final class SkyPermissions {
     public static final String PLAYER_BAN = "aethersky.player.ban";
     public static final String PLAYER_SETTINGS = "aethersky.player.settings";
     public static final String PLAYER_ROLE = "aethersky.player.role";
-    public static final String PLAYER_UI = "aethersky.player.ui";
-    public static final String PLAYER_CHAT = "aethersky.player.chat";
-    public static final String PLAYER_PREVIEW = "aethersky.player.preview";
-    public static final String PLAYER_WARP_USE = "aethersky.player.warp.use";
-    public static final String PLAYER_WARP_MANAGE = "aethersky.player.warp.manage";
-    public static final String PLAYER_BANK_USE = "aethersky.player.bank.use";
-    public static final String PLAYER_BANK_ROUTING = "aethersky.player.bank.routing";
+
+    // Core perk & bypass permissions
     public static final String PERK_RENAME = "aethersky.perk.rename";
     public static final String PERK_BORDER = "aethersky.perk.border";
     public static final String PERK_SIZE_CHUNKS = "aethersky.perk.size-chunks";
     public static final String PERK_TEMPLATE = "aethersky.perk.template";
-    public static final String PERK_FLY = "aethersky.perk.fly";
-    public static final String PERK_WARP_PUBLIC = "aethersky.perk.warp.public";
-    public static final String PERK_HOLOGRAM = "aethersky.perk.hologram";
-    public static final String PERK_NPC = "aethersky.perk.npc";
-    public static final String PERK_BIOME = "aethersky.perk.biome";
-    public static final String PERK_BIOME_SCOPE_CHUNK = "aethersky.perk.biome.scope.chunk";
-    public static final String PERK_BIOME_SCOPE_RANGE = "aethersky.perk.biome.scope.range";
-    public static final String PERK_BIOME_SCOPE_ISLAND = "aethersky.perk.biome.scope.island";
     public static final String BYPASS_PROTECTION = "aethersky.bypass.protection";
-    public static final String BYPASS_FLY = "aethersky.bypass.fly";
     public static final String BYPASS_WARMUP = "aethersky.bypass.warmup";
     public static final String BYPASS_COOLDOWN = "aethersky.bypass.cooldown";
     public static final String BYPASS_COST = "aethersky.bypass.cost";
     public static final String BYPASS_LIMITS = "aethersky.bypass.limits";
-    public static final String BYPASS_BLUEPRINTS = "aethersky.bypass.blueprints";
+
+    // Core admin permissions
     public static final String ADMIN_INFO = "aethersky.admin.info";
     public static final String ADMIN_TP = "aethersky.admin.tp";
     public static final String ADMIN_AUDIT = "aethersky.admin.audit";
-    public static final String ADMIN_SPY = "aethersky.admin.spy";
     public static final String ADMIN_MODERATE = "aethersky.admin.moderate";
-    public static final String ADMIN_BANK_VIEW = "aethersky.admin.bank.view";
-    public static final String ADMIN_SCHEM = "aethersky.admin.schem";
-    public static final String ADMIN_BLUEPRINT = "aethersky.admin.blueprint";
-    public static final String ADMIN_BIOME = "aethersky.admin.biome";
     public static final String ADMIN_BYPASS_TOGGLE = "aethersky.admin.bypass.toggle";
     public static final String ADMIN_ISLAND_LIFECYCLE = "aethersky.admin.island.lifecycle";
     public static final String ADMIN_ISLAND_EDIT = "aethersky.admin.island.edit";
     public static final String ADMIN_SNAPSHOT = "aethersky.admin.snapshot";
     public static final String ADMIN_PLAYER = "aethersky.admin.player";
-    public static final String ADMIN_VISUALS = "aethersky.admin.visuals";
-    public static final String ADMIN_BANK_EDIT = "aethersky.admin.bank.edit";
     public static final String ADMIN_SPAWN = "aethersky.admin.spawn";
     public static final String ADMIN_SYSTEM_RELOAD = "aethersky.admin.system.reload";
     public static final String ADMIN_SYSTEM_DIAGNOSTICS = "aethersky.admin.system.diagnostics";
     public static final String ADMIN_SYSTEM_MAINTENANCE = "aethersky.admin.system.maintenance";
+
+    // Shared permission bundles & staff roles
     public static final String BUNDLE_PLAYER = "aethersky.bundle.player";
     public static final String BUNDLE_PERKS = "aethersky.bundle.perks";
     public static final String BUNDLE_BYPASS = "aethersky.bundle.bypass";
@@ -80,7 +69,19 @@ public final class SkyPermissions {
     public static final String ROLE_OPS = "aethersky.role.ops";
     public static final String ADMIN = "aethersky.admin";
     public static final String ALL_PLAYER = "aethersky.player.*";
-    public static final String LIMIT_PREFIX = "aethersky.limit.";
-    public static final String BLUEPRINT_PREFIX = "aethersky.blueprint.";
-    public static final String BIOME_PREFIX = "aethersky.biome.";
+
+    /**
+     * Formats a dynamic numeric quota permission prefix: {@code aethersky.<addon>.limit.<quotaKey>.}.
+     */
+    public static String addonLimitPrefix(String addon, String quotaKey) {
+        return "aethersky." + addon.trim().toLowerCase(Locale.ROOT)
+                + ".limit." + quotaKey.trim().toLowerCase(Locale.ROOT) + ".";
+    }
+
+    /**
+     * Formats the default blueprint unlock permission for a gameplay addon: {@code aethersky.<addon>.blueprint.<id>}.
+     */
+    public static String blueprintPermission(String addon, String bundleId) {
+        return "aethersky." + addon.trim().toLowerCase(Locale.ROOT) + ".blueprint." + bundleId.trim();
+    }
 }

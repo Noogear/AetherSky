@@ -186,6 +186,7 @@ class BiomesAddonTest {
         assertTrue(adminRes.isSuccess());
         verify(h.economy, never()).charge(any());
         verify(h.auditLog, times(1)).recordCustom(eq(h.island.id()), eq(BiomesFlags.AUDIT_BIOME_CHANGE), isNull(), isNull(), contains("deep_dark"));
+        verify(h.placeholders, times(2)).invalidateIsland(h.island.id(), "biomes");
     }
 
     @Test
@@ -429,6 +430,7 @@ class BiomesAddonTest {
         final EconomyService economy = mock(EconomyService.class);
         final CooldownService cooldowns = mock(CooldownService.class);
         final AuditLogService auditLog = mock(AuditLogService.class);
+        final com.aether.sky.api.placeholder.PlaceholderRegistry placeholders = mock(com.aether.sky.api.placeholder.PlaceholderRegistry.class);
         final WorldManager worlds = mock(WorldManager.class);
         final AddonManager addons = mock(AddonManager.class);
         final GameModeAddon gameMode = mock(GameModeAddon.class);
@@ -452,6 +454,7 @@ class BiomesAddonTest {
             when(api.economy()).thenReturn(economy);
             when(api.cooldowns()).thenReturn(cooldowns);
             when(api.auditLog()).thenReturn(auditLog);
+            when(api.placeholders()).thenReturn(placeholders);
             when(api.worlds()).thenReturn(worlds);
             when(api.addons()).thenReturn(addons);
             when(api.isFolia()).thenReturn(false);
@@ -471,7 +474,7 @@ class BiomesAddonTest {
             when(cooldowns.remainingSeconds(any(), any())).thenReturn(0L);
             when(worlds.worldsForGameMode(anyString())).thenReturn(Set.of("skyblock_world"));
 
-            when(addons.getGameMode("skyblock")).thenReturn(Optional.of(gameMode));
+            when(addons.activeGameMode()).thenReturn(Optional.of(gameMode));
             when(gameMode.primaryWorldSpec()).thenReturn(
                     WorldSpec.voidWorld("skyblock_world", World.Environment.NORMAL, "plains"));
 

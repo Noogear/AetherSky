@@ -5,353 +5,340 @@ import com.aether.common.format.NumberFormatUtil;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMember;
-import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.placeholder.PlaceholderRegistry;
 import com.aether.sky.api.player.PlayerMetaKeys;
-import com.aether.sky.api.player.PlayerProfile;
 import com.aether.sky.api.visual.BorderColor;
+import com.aether.text.placeholder.registry.CachePolicy;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Lock-free core {@code %aethersky_*%} and relational {@code %rel_aethersky_*%} placeholder resolver
- * backed exclusively by AetherSky's in-memory caches and routed through {@code ModularPlaceholderBridge}.
- */
-public final class CoreRootPlaceholders
-        implements PlaceholderRegistry.PlaceholderResolver, PlaceholderRegistry.RelationalPlaceholderResolver {
-
-    private static final List<String> DOCUMENTED_PLACEHOLDERS = List.of(
-            "%aethersky_has_island%",
-            "%aethersky_island_id%",
-            "%aethersky_island_name%",
-            "%aethersky_island_description%",
-            "%aethersky_island_owner%",
-            "%aethersky_island_gamemode%",
-            "%aethersky_island_members%",
-            "%aethersky_island_members_formatted%",
-            "%aethersky_island_online_members%",
-            "%aethersky_island_coops_count%",
-            "%aethersky_island_bans_count%",
-            "%aethersky_island_size%",
-            "%aethersky_island_size_formatted%",
-            "%aethersky_island_min_size_chunks%",
-            "%aethersky_island_size_chunks%",
-            "%aethersky_island_max_size_chunks%",
-            "%aethersky_island_chunks_area%",
-            "%aethersky_island_max_size%",
-            "%aethersky_island_center_x%",
-            "%aethersky_island_center_y%",
-            "%aethersky_island_center_z%",
-            "%aethersky_island_locked%",
-            "%aethersky_island_visitors_count%",
-            "%aethersky_island_role%",
-            "%aethersky_current_island_owner%",
-            "%aethersky_current_island_name%",
-            "%aethersky_island_total_count%",
-            "%aethersky_island_total_count_formatted%",
-            "%aethersky_player_border_color%",
-            "%aethersky_player_border_enabled%",
-            "%rel_aethersky_same_island%",
-            "%rel_aethersky_relation%",
-            "%rel_aethersky_relation_color%",
-            "%rel_aethersky_role%",
-            "%rel_aethersky_can_pvp%"
-    );
-
-    public static List<String> documentedPlaceholders() {
-        return DOCUMENTED_PLACEHOLDERS;
-    }
-
+public final class CoreRootPlaceholders {
     private final AetherSkyProvider api;
+    private final ConcurrentHashMap<Locale, LocalizedLabels> localizations = new ConcurrentHashMap<>();
 
     public CoreRootPlaceholders(AetherSkyProvider api) {
-        this.api = Objects.requireNonNull(api, "api");
+        this.api = Objects.requireNonNull(api);
     }
 
-    @Override
-    public @Nullable String resolve(@Nullable OfflinePlayer player, @Nullable Island island, String params) {
-        if (params == null || params.isEmpty()) {
-            return null;
-        }
-        String key = normalizeKey(params);
-        if (key.isEmpty()) {
-            return null;
-        }
-        SpatialIndex spatial = api.spatial();
-        if ("island_total_count".equals(key)) {
-            return String.valueOf(spatial.activeIslandCount());
-        }
-        if ("island_total_count_formatted".equals(key)) {
-            return formatInt(spatial.activeIslandCount());
-        }
-        if (player == null) {
-            return "";
-        }
-
-        UUID playerId = player.getUniqueId();
-        Player online = player.getPlayer();
-
-        return switch (key) {
-            case "has_island" -> boolLabel(resolveLocale(online, playerId), island != null);
-            case "island_id" -> island != null ? island.id().toString() : noneLabel(online, playerId);
-            case "island_name" -> {
-                if (island == null) {
-                    yield noneLabel(online, playerId);
-                }
-                String n = island.identity().name();
-                yield (n != null && !n.isBlank()) ? n : api.players().resolveName(island.owner());
-            }
-            case "island_description" -> {
-                if (island == null) {
-                    yield noneLabel(online, playerId);
-                }
-                String d = island.identity().description();
-                yield (d != null && !d.isBlank()) ? d : noneLabel(online, playerId);
-            }
-            case "island_owner" -> island != null ? api.players().resolveName(island.owner()) : noneLabel(online, playerId);
-            case "island_gamemode" -> island != null ? island.gameModeId() : noneLabel(online, playerId);
-            case "island_members", "island_members_count" ->
-                    island != null ? String.valueOf(island.membership().members().size() + 1) : "0";
-            case "island_members_formatted" ->
-                    formatInt(island != null ? island.membership().members().size() + 1 : 0);
-            case "island_online_members" -> island != null ? String.valueOf(countOnlineMembers(island)) : "0";
-            case "island_coops_count" -> island != null ? String.valueOf(island.membership().coops().size()) : "0";
-            case "island_bans_count" -> island != null ? String.valueOf(island.membership().banned().size()) : "0";
-            case "island_chunks_area" -> island != null ? String.valueOf((long) island.geometry().sizeChunks() * island.geometry().sizeChunks()) : "0";
-            case "island_size_chunks" -> island != null ? String.valueOf(island.geometry().sizeChunks()) : "0";
-            case "island_min_size_chunks" ->
-                    island != null ? String.valueOf(api.geometry().sizeBounds(island).minChunks()) : "0";
-            case "island_max_size_chunks" -> island != null ? String.valueOf(island.geometry().maxSizeChunks()) : "0";
-            case "island_size" ->
-                    island != null ? String.valueOf(island.geometry().sizeBlocks()) : "0";
-            case "island_size_formatted" ->
-                    formatInt(island != null ? island.geometry().sizeBlocks() : 0);
-            case "island_max_size" ->
-                    island != null ? String.valueOf(island.geometry().maxSizeBlocks()) : "0";
-            case "island_center_x" -> island != null ? String.valueOf(island.geometry().centerX()) : "0";
-            case "island_center_y" -> island != null ? String.valueOf(island.geometry().centerY()) : "0";
-            case "island_center_z" -> island != null ? String.valueOf(island.geometry().centerZ()) : "0";
-            case "island_locked" -> boolLabel(
-                    resolveLocale(online, playerId),
-                    island != null && !island.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW)
-            );
-            case "island_visitors_count" ->
-                    island != null ? String.valueOf(spatial.countVisitorsOnIsland(island)) : "0";
-            case "island_role" -> {
-                Locale loc = resolveLocale(online, playerId);
-                if (island == null) {
-                    yield label(loc, "papi.none", "");
-                }
-                if (island.owner().equals(playerId)) {
-                    yield label(loc, "papi.role-owner", "Owner");
-                }
-                yield island.membership().member(playerId)
-                        .flatMap(m -> m.roleId() != null ? island.membership().role(m.roleId()) : Optional.empty())
-                        .map(r -> r.name())
-                        .orElseGet(() -> label(loc, "papi.role-member", "Member"));
-            }
-            case "location_owner", "current_island_owner" -> {
-                Island here = resolveStandingIsland(spatial, online, playerId);
-                yield here != null ? api.players().resolveName(here.owner()) : noneLabel(online, playerId);
-            }
-            case "current_island_name" -> {
-                Island here = resolveStandingIsland(spatial, online, playerId);
-                if (here == null) {
-                    yield noneLabel(online, playerId);
-                }
-                String n = here.identity().name();
-                yield (n != null && !n.isBlank()) ? n : api.players().resolveName(here.owner());
-            }
-            case "player_border_color" -> {
-                var meta = api.players().meta(playerId);
-                boolean borderEnabled = meta.getOrDefault(PlayerMetaKeys.BORDER_ENABLED, true);
-                BorderColor borderColor = borderEnabled
-                        ? meta.getOrDefault(PlayerMetaKeys.BORDER_COLOR, BorderColor.BLUE)
-                        : BorderColor.OFF;
-                yield borderColor.name();
-            }
-            case "player_border_enabled" -> {
-                boolean borderEnabled = api.players().meta(playerId)
-                        .getOrDefault(PlayerMetaKeys.BORDER_ENABLED, true);
-                yield boolLabel(resolveLocale(online, playerId), borderEnabled);
-            }
-            default -> null;
-        };
+    public void register(PlaceholderRegistry registry) {
+        var keys = registry.contextKeys();
+        registry.module("", "core")
+                .defaultTag("core")
+                .global("island_total_count", CachePolicy.none(), c -> String.valueOf(api.spatial().activeIslandCount()))
+                .global("island_total_count_formatted", CachePolicy.global(1_000), c -> formatInt(api.spatial().activeIslandCount()))
+                .player("has_island", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return boolLabel(c.get(keys.LOCALE), island != null);
+                })
+                .player("island_id", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? island.id().toString() : noneLabel(c.get(keys.LOCALE));
+                })
+                .scoped("island_name", keys.ISLAND_ID, CachePolicy.group(3_000), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    if (island == null) {
+                        return noneLabel(c.get(keys.LOCALE));
+                    }
+                    String n = island.identity().name();
+                    return (n != null && !n.isBlank()) ? n : api.players().resolveName(island.owner());
+                })
+                .player("island_description", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    if (island == null) {
+                        return noneLabel(c.get(keys.LOCALE));
+                    }
+                    String d = island.identity().description();
+                    return (d != null && !d.isBlank()) ? d : noneLabel(c.get(keys.LOCALE));
+                })
+                .player("island_owner", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? api.players().resolveName(island.owner()) : noneLabel(c.get(keys.LOCALE));
+                })
+                .player("island_gamemode", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? island.gameModeId() : noneLabel(c.get(keys.LOCALE));
+                })
+                .player("island_members", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.membership().members().size() + 1) : "0";
+                })
+                .player("island_members_count", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.membership().members().size() + 1) : "0";
+                })
+                .scoped("island_members_formatted", keys.ISLAND_ID, CachePolicy.group(3_000), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return formatInt(island != null ? island.membership().members().size() + 1 : 0);
+                })
+                .player("island_online_members", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(countOnlineMembers(island)) : "0";
+                })
+                .player("island_coops_count", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.membership().coops().size()) : "0";
+                })
+                .player("island_bans_count", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.membership().banned().size()) : "0";
+                })
+                .player("island_chunks_area", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf((long) island.geometry().sizeChunks() * island.geometry().sizeChunks()) : "0";
+                })
+                .player("island_size_chunks", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().sizeChunks()) : "0";
+                })
+                .player("island_min_size_chunks", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(api.geometry().sizeBounds(island).minChunks()) : "0";
+                })
+                .player("island_max_size_chunks", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().maxSizeChunks()) : "0";
+                })
+                .player("island_size", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().sizeBlocks()) : "0";
+                })
+                .scoped("island_size_formatted", keys.ISLAND_ID, CachePolicy.group(3_000), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return formatInt(island != null ? island.geometry().sizeBlocks() : 0);
+                })
+                .player("island_max_size", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().maxSizeBlocks()) : "0";
+                })
+                .player("island_center_x", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().centerX()) : "0";
+                })
+                .player("island_center_y", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().centerY()) : "0";
+                })
+                .player("island_center_z", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(island.geometry().centerZ()) : "0";
+                })
+                .player("island_locked", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return boolLabel(
+                                        c.get(keys.LOCALE),
+                                        island != null && !island.permissions().getSetting(BuiltInSettings.VISITOR_ALLOW)
+                                );
+                })
+                .player("island_visitors_count", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    return island != null ? String.valueOf(api.spatial().countVisitorsOnIsland(island)) : "0";
+                })
+                .player("island_role", keys.ISLAND_ID, CachePolicy.player(1_000), c -> {
+                    if (c.player() == null) return "";
+                    Island island = c.get(keys.ISLAND);
+                    UUID playerId = c.player().getUniqueId();
+                    Locale loc = c.get(keys.LOCALE);
+                    if (island == null) {
+                        return Objects.requireNonNullElse(labels(loc).none(), "");
+                    }
+                    if (island.owner().equals(playerId)) {
+                        return Objects.requireNonNullElse(labels(loc).roleOwner(), "Owner");
+                    }
+                    return island.membership().member(playerId)
+                            .flatMap(m -> m.roleId() != null ? island.membership().role(m.roleId()) : Optional.empty())
+                            .map(r -> r.name())
+                            .orElseGet(() -> Objects.requireNonNullElse(labels(loc).roleMember(), "Member"));
+                })
+                .player("location_owner", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island here = c.get(keys.STANDING_ISLAND);
+                    return here != null ? api.players().resolveName(here.owner()) : noneLabel(c.get(keys.LOCALE));
+                })
+                .player("current_island_owner", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island here = c.get(keys.STANDING_ISLAND);
+                    return here != null ? api.players().resolveName(here.owner()) : noneLabel(c.get(keys.LOCALE));
+                })
+                .player("current_island_name", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    Island here = c.get(keys.STANDING_ISLAND);
+                    if (here == null) {
+                        return noneLabel(c.get(keys.LOCALE));
+                    }
+                    String n = here.identity().name();
+                    return (n != null && !n.isBlank()) ? n : api.players().resolveName(here.owner());
+                })
+                .player("player_border_color", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    UUID playerId = c.player().getUniqueId();
+                    var meta = api.players().meta(playerId);
+                    boolean borderEnabled = meta.getOrDefault(PlayerMetaKeys.BORDER_ENABLED, true);
+                    BorderColor borderColor = borderEnabled
+                            ? meta.getOrDefault(PlayerMetaKeys.BORDER_COLOR, BorderColor.BLUE)
+                            : BorderColor.OFF;
+                    return borderColor.name();
+                })
+                .player("player_border_enabled", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    UUID playerId = c.player().getUniqueId();
+                    boolean borderEnabled = api.players().meta(playerId)
+                            .getOrDefault(PlayerMetaKeys.BORDER_ENABLED, true);
+                    return boolLabel(c.get(keys.LOCALE), borderEnabled);
+                })
+                .relational("same_island", keys.RELATION_ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    Island effectiveIsland = c.get(keys.RELATION_ISLAND);
+                    UUID viewerId = c.viewer().getUniqueId();
+                    boolean self = viewerId.equals(c.player().getUniqueId());
+                    boolean sameIsland = self || effectiveIsland != null && (effectiveIsland.owner().equals(viewerId)
+                            || effectiveIsland.membership().member(viewerId).isPresent());
+                    return boolLabel(c.get(keys.VIEWER_LOCALE), sameIsland);
+                })
+                .relational("relation", keys.RELATION_ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    Island effectiveIsland = c.get(keys.RELATION_ISLAND);
+                    UUID viewerId = c.viewer().getUniqueId();
+                    boolean self = viewerId.equals(c.player().getUniqueId());
+                    boolean sameIsland = self || effectiveIsland != null && (effectiveIsland.owner().equals(viewerId)
+                            || effectiveIsland.membership().member(viewerId).isPresent());
+                    Locale loc = c.get(keys.VIEWER_LOCALE);
+                    if (self) return Objects.requireNonNullElse(labels(loc).relSelf(), "self");
+                    if (effectiveIsland == null) return Objects.requireNonNullElse(labels(loc).relVisitor(), "visitor");
+                    if (effectiveIsland.membership().isBanned(viewerId)) return Objects.requireNonNullElse(labels(loc).relBanned(), "banned");
+                    if (sameIsland) return Objects.requireNonNullElse(labels(loc).relMember(), "member");
+                    if (effectiveIsland.membership().isActiveCoop(viewerId)) return Objects.requireNonNullElse(labels(loc).relCoop(), "coop");
+                    return Objects.requireNonNullElse(labels(loc).relVisitor(), "visitor");
+                })
+                .relational("relation_color", keys.RELATION_ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    Island effectiveIsland = c.get(keys.RELATION_ISLAND);
+                    UUID viewerId = c.viewer().getUniqueId();
+                    boolean self = viewerId.equals(c.player().getUniqueId());
+                    boolean sameIsland = self || effectiveIsland != null && (effectiveIsland.owner().equals(viewerId)
+                            || effectiveIsland.membership().member(viewerId).isPresent());
+                    Locale loc = c.get(keys.VIEWER_LOCALE);
+                    if (self || sameIsland) return Objects.requireNonNullElse(labels(loc).relColorMember(), "&a");
+                    if (effectiveIsland != null && effectiveIsland.membership().isBanned(viewerId)) {
+                        return Objects.requireNonNullElse(labels(loc).relColorBanned(), "&c");
+                    }
+                    if (effectiveIsland != null && effectiveIsland.membership().isActiveCoop(viewerId)) {
+                        return Objects.requireNonNullElse(labels(loc).relColorCoop(), "&b");
+                    }
+                    return Objects.requireNonNullElse(labels(loc).relColorVisitor(), "&7");
+                })
+                .relational("role", keys.RELATION_ISLAND_ID, CachePolicy.relational(3_000), c -> {
+                    Island effectiveIsland = c.get(keys.RELATION_ISLAND);
+                    UUID viewerId = c.viewer().getUniqueId();
+                    Locale loc = c.get(keys.VIEWER_LOCALE);
+                    if (effectiveIsland == null) return Objects.requireNonNullElse(labels(loc).none(), "");
+                    if (effectiveIsland.owner().equals(viewerId)) return Objects.requireNonNullElse(labels(loc).roleOwner(), "Owner");
+                    if (effectiveIsland.membership().isBanned(viewerId)) return Objects.requireNonNullElse(labels(loc).relBanned(), "Banned");
+                    var mem = effectiveIsland.membership().member(viewerId);
+                    if (mem.isPresent()) {
+                        return mem.get().roleId() != null
+                                ? effectiveIsland.membership().role(mem.get().roleId()).map(r -> r.name()).orElse(Objects.requireNonNullElse(labels(loc).roleMember(), "Member"))
+                                : Objects.requireNonNullElse(labels(loc).roleMember(), "Member");
+                    }
+                    if (effectiveIsland.membership().isActiveCoop(viewerId)) return Objects.requireNonNullElse(labels(loc).relCoop(), "Coop");
+                    return Objects.requireNonNullElse(labels(loc).relVisitor(), "Visitor");
+                })
+                .relational("can_pvp", CachePolicy.none(), c -> {
+                    Island effectiveIsland = c.get(keys.RELATION_ISLAND);
+                    Island standing = c.get(keys.STANDING_ISLAND);
+                    if (standing == null) {
+                        standing = effectiveIsland;
+                    }
+                    boolean allowed = standing != null && standing.permissions().getSetting(BuiltInSettings.PVP);
+                    return boolLabel(c.get(keys.VIEWER_LOCALE), allowed);
+                })
+                .register();
     }
 
-    @Override
-    public @Nullable String resolve(
-            Player viewer,
-            Player target,
-            @Nullable Island targetIsland,
-            String params
-    ) {
-        if (viewer == null || target == null || params == null || params.isEmpty()) {
-            return null;
-        }
-        String key = normalizeKey(params);
-        if (key.isEmpty()) {
-            return null;
-        }
-        UUID viewerId = viewer.getUniqueId();
-        UUID targetId = target.getUniqueId();
-        SpatialIndex spatial = api.spatial();
-        Island effectiveIsland = targetIsland != null
-                ? targetIsland
-                : resolveStandingIsland(spatial, target, targetId);
-        boolean self = viewerId.equals(targetId);
-        boolean sameIsland = self || (effectiveIsland != null
-                && (effectiveIsland.owner().equals(viewerId)
-                || effectiveIsland.membership().member(viewerId).isPresent()));
-
-        return switch (key) {
-            case "same_island" -> boolLabel(resolveLocale(viewer, viewerId), sameIsland);
-            case "relation" -> {
-                Locale loc = resolveLocale(viewer, viewerId);
-                if (self) yield label(loc, "papi.rel-self", "self");
-                if (effectiveIsland == null) yield label(loc, "papi.rel-visitor", "visitor");
-                if (effectiveIsland.membership().isBanned(viewerId)) yield label(loc, "papi.rel-banned", "banned");
-                if (sameIsland) yield label(loc, "papi.rel-member", "member");
-                if (effectiveIsland.membership().isActiveCoop(viewerId)) yield label(loc, "papi.rel-coop", "coop");
-                yield label(loc, "papi.rel-visitor", "visitor");
-            }
-            case "relation_color" -> {
-                Locale loc = resolveLocale(viewer, viewerId);
-                if (self || sameIsland) yield label(loc, "papi.rel-color-member", "&a");
-                if (effectiveIsland != null && effectiveIsland.membership().isBanned(viewerId)) {
-                    yield label(loc, "papi.rel-color-banned", "&c");
-                }
-                if (effectiveIsland != null && effectiveIsland.membership().isActiveCoop(viewerId)) {
-                    yield label(loc, "papi.rel-color-coop", "&b");
-                }
-                yield label(loc, "papi.rel-color-visitor", "&7");
-            }
-            case "role" -> {
-                Locale loc = resolveLocale(viewer, viewerId);
-                if (effectiveIsland == null) yield label(loc, "papi.none", "");
-                if (effectiveIsland.owner().equals(viewerId)) yield label(loc, "papi.role-owner", "Owner");
-                if (effectiveIsland.membership().isBanned(viewerId)) yield label(loc, "papi.rel-banned", "Banned");
-                var mem = effectiveIsland.membership().member(viewerId);
-                if (mem.isPresent()) {
-                    yield mem.get().roleId() != null
-                            ? effectiveIsland.membership().role(mem.get().roleId()).map(r -> r.name()).orElse(label(loc, "papi.role-member", "Member"))
-                            : label(loc, "papi.role-member", "Member");
-                }
-                if (effectiveIsland.membership().isActiveCoop(viewerId)) yield label(loc, "papi.rel-coop", "Coop");
-                yield label(loc, "papi.rel-visitor", "Visitor");
-            }
-            case "can_pvp" -> {
-                Island standing = resolveStandingIsland(spatial, target, targetId);
-                if (standing == null) {
-                    standing = effectiveIsland;
-                }
-                boolean allowed = standing != null && standing.permissions().getSetting(BuiltInSettings.PVP);
-                yield boolLabel(resolveLocale(viewer, viewerId), allowed);
-            }
-            default -> null;
-        };
+    public void clearLabels() {
+        localizations.clear();
     }
 
-    private static @Nullable Island resolveStandingIsland(
-            SpatialIndex spatial,
-            @Nullable Player online,
-            UUID playerId
-    ) {
-        Optional<Island> tracked = spatial.getCurrentIslandOf(playerId);
-        if (tracked.isPresent()) {
-            return tracked.get();
-        }
-        if (online != null && isSafeToReadLocation(online)) {
-            return spatial.getIslandAt(online.getLocation()).orElse(null);
-        }
-        return null;
-    }
-
-    private static boolean isSafeToReadLocation(Player player) {
-        if (Bukkit.getServer() == null) {
-            return true;
-        }
-        try {
-            return Bukkit.isOwnedByCurrentRegion(player);
-        } catch (Throwable ignored) {
-            return Bukkit.isPrimaryThread();
-        }
-    }
-
-    private static String normalizeKey(String raw) {
-        int len = raw.length();
-        int start = 0;
-        int end = len;
-        while (start < end && raw.charAt(start) <= ' ') {
-            start++;
-        }
-        while (end > start && raw.charAt(end - 1) <= ' ') {
-            end--;
-        }
-        if (start == end) {
-            return "";
-        }
-        boolean needsLower = false;
-        for (int i = start; i < end; i++) {
-            char c = raw.charAt(i);
-            if ((c >= 'A' && c <= 'Z') || c > 127) {
-                needsLower = true;
-                break;
-            }
-        }
-        if (!needsLower) {
-            return (start == 0 && end == len) ? raw : raw.substring(start, end);
-        }
-        String trimmed = (start == 0 && end == len) ? raw : raw.substring(start, end);
-        return trimmed.toLowerCase(Locale.ROOT);
-    }
-
-    private String formatInt(double value) {
+    private static String formatInt(double value) {
         return NumberFormatUtil.format(value, NumberFormatConfig.DEFAULT);
     }
 
-    private Locale resolveLocale(@Nullable Player online, UUID playerId) {
-        return resolveLocale(online, api.players().getOrDefault(playerId));
+    private String noneLabel(Locale locale) {
+        return Objects.requireNonNullElse(labels(locale).none(), "");
     }
 
-    private String noneLabel(@Nullable Player online, UUID playerId) {
-        return label(resolveLocale(online, playerId), "papi.none", "");
+    private String boolLabel(Locale locale, boolean value) {
+        var labels = labels(locale);
+        return value ? Objects.requireNonNullElse(labels.boolTrue(), "true")
+                : Objects.requireNonNullElse(labels.boolFalse(), "false");
     }
 
-    private Locale resolveLocale(@Nullable Player online, PlayerProfile profile) {
-        String custom = profile.preferredLocale();
-        if (custom != null && !custom.isBlank()) {
-            Locale parsed = Locale.forLanguageTag(custom.replace('_', '-'));
-            if (!parsed.getLanguage().isEmpty()) {
-                return parsed;
-            }
-        }
-        return online != null ? online.locale() : api.messages().defaultLocale();
+    private LocalizedLabels labels(@Nullable Locale locale) {
+        Locale effective = locale != null ? locale : Locale.US;
+        return localizations.computeIfAbsent(effective, key -> {
+            var messages = api.messages();
+            return new LocalizedLabels(
+                    messages == null ? null : messages.rawOrNull(key, "papi.none"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.role-owner"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.role-member"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-self"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-visitor"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-banned"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-member"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-coop"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-color-member"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-color-banned"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-color-coop"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.rel-color-visitor"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.bool-true"),
+                    messages == null ? null : messages.rawOrNull(key, "papi.bool-false")
+            );
+        });
     }
 
-    private String boolLabel(Locale loc, boolean value) {
-        return label(loc, value ? "papi.bool-true" : "papi.bool-false", String.valueOf(value));
-    }
-
-    private String label(Locale loc, String key, String fallback) {
-        var msgs = api.messages();
-        if (msgs != null && msgs.hasKey(loc, key)) {
-            String raw = msgs.raw(loc, key);
-            if (raw != null) {
-                return raw;
-            }
-        }
-        return fallback;
-    }
+    private record LocalizedLabels(
+            @Nullable String none,
+            @Nullable String roleOwner,
+            @Nullable String roleMember,
+            @Nullable String relSelf,
+            @Nullable String relVisitor,
+            @Nullable String relBanned,
+            @Nullable String relMember,
+            @Nullable String relCoop,
+            @Nullable String relColorMember,
+            @Nullable String relColorBanned,
+            @Nullable String relColorCoop,
+            @Nullable String relColorVisitor,
+            @Nullable String boolTrue,
+            @Nullable String boolFalse
+    ) { }
 
     private static int countOnlineMembers(Island island) {
         int count = Bukkit.getPlayer(island.owner()) != null ? 1 : 0;

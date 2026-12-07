@@ -1,6 +1,5 @@
 package com.aether.sky.api.blueprint;
 
-import com.aether.sky.api.addon.GameModeAddon;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -12,27 +11,28 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Central blueprint bundle registry, schematic file manager, custom parser SPI, and ghost-block preview service.
+ * Central blueprint bundle registry, schematic file manager, custom parser SPI, and ghost-block preview service
+ * for the server's active game mode.
  */
 public interface BlueprintService {
 
     BlueprintService NOOP = new BlueprintService() {
         @Override
-        public Collection<BlueprintBundle> listBundles(String gameModeId) {
+        public Collection<BlueprintBundle> listBundles() {
             return List.of();
         }
 
         @Override
-        public Optional<BlueprintBundle> getBundle(String gameModeId, String bundleId) {
+        public Optional<BlueprintBundle> getBundle(String bundleId) {
             return Optional.empty();
         }
 
         @Override
-        public void registerBundle(String gameModeId, BlueprintBundle bundle) {
+        public void registerBundle(BlueprintBundle bundle) {
         }
 
         @Override
-        public void unregisterBundle(String gameModeId, String bundleId) {
+        public void unregisterBundle(String bundleId) {
         }
 
         @Override
@@ -41,22 +41,22 @@ public interface BlueprintService {
         }
 
         @Override
-        public List<Path> listSchematicFiles(@Nullable String gameModeId) {
+        public List<Path> listSchematicFiles() {
             return List.of();
         }
 
         @Override
-        public Optional<Path> resolveSchematicFile(@Nullable String gameModeId, String nameOrFile) {
+        public Optional<Path> resolveSchematicFile(String nameOrFile) {
             return Optional.empty();
         }
 
         @Override
-        public boolean deleteSchematicFile(@Nullable String gameModeId, String name) {
+        public boolean deleteSchematicFile(String name) {
             return false;
         }
 
         @Override
-        public boolean renameSchematicFile(@Nullable String gameModeId, String oldName, String newName) {
+        public boolean renameSchematicFile(String oldName, String newName) {
             return false;
         }
 
@@ -70,12 +70,12 @@ public interface BlueprintService {
         }
 
         @Override
-        public CompletableFuture<Boolean> startPreview(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {
+        public CompletableFuture<Boolean> startPreview(Player player, BlueprintBundle bundle) {
             return CompletableFuture.completedFuture(false);
         }
 
         @Override
-        public CompletableFuture<PreviewResult> startPreviewDetailed(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {
+        public CompletableFuture<PreviewResult> startPreviewDetailed(Player player, BlueprintBundle bundle) {
             return CompletableFuture.completedFuture(PreviewResult.DISABLED);
         }
 
@@ -90,23 +90,23 @@ public interface BlueprintService {
         }
     };
 
-    Collection<BlueprintBundle> listBundles(String gameModeId);
+    Collection<BlueprintBundle> listBundles();
 
-    Optional<BlueprintBundle> getBundle(String gameModeId, String bundleId);
+    Optional<BlueprintBundle> getBundle(String bundleId);
 
-    void registerBundle(String gameModeId, BlueprintBundle bundle);
+    void registerBundle(BlueprintBundle bundle);
 
-    void unregisterBundle(String gameModeId, String bundleId);
+    void unregisterBundle(String bundleId);
 
     CompletableFuture<Integer> reloadBundles();
 
-    List<Path> listSchematicFiles(@Nullable String gameModeId);
+    List<Path> listSchematicFiles();
 
-    Optional<Path> resolveSchematicFile(@Nullable String gameModeId, String nameOrFile);
+    Optional<Path> resolveSchematicFile(String nameOrFile);
 
-    boolean deleteSchematicFile(@Nullable String gameModeId, String name);
+    boolean deleteSchematicFile(String name);
 
-    boolean renameSchematicFile(@Nullable String gameModeId, String oldName, String newName);
+    boolean renameSchematicFile(String oldName, String newName);
 
     void registerParser(SchematicParser parser);
 
@@ -124,10 +124,30 @@ public interface BlueprintService {
         return Optional.empty();
     }
 
-    CompletableFuture<Boolean> startPreview(Player player, GameModeAddon gameMode, BlueprintBundle bundle);
+    default boolean canPreview(@Nullable Player player) {
+        return false;
+    }
 
-    default CompletableFuture<PreviewResult> startPreviewDetailed(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {
-        return startPreview(player, gameMode, bundle)
+    default @Nullable String previewPermission() {
+        return null;
+    }
+
+    default boolean canBypassBundlePermission(@Nullable Player player) {
+        return false;
+    }
+
+    default boolean canUseBundle(@Nullable Player player, @Nullable BlueprintBundle bundle) {
+        return false;
+    }
+
+    default boolean canManageBlueprints(@Nullable Player player) {
+        return player != null && player.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN);
+    }
+
+    CompletableFuture<Boolean> startPreview(Player player, BlueprintBundle bundle);
+
+    default CompletableFuture<PreviewResult> startPreviewDetailed(Player player, BlueprintBundle bundle) {
+        return startPreview(player, bundle)
                 .thenApply(ok -> Boolean.TRUE.equals(ok) ? PreviewResult.STARTED : PreviewResult.DISABLED);
     }
 

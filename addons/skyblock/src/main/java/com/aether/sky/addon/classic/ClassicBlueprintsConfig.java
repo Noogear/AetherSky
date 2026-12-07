@@ -5,6 +5,7 @@ import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
 import com.aether.config.annotation.Version;
 import com.aether.sky.api.blueprint.BlueprintBundle;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import org.bukkit.World;
 import org.jetbrains.annotations.Nullable;
@@ -354,7 +355,7 @@ public record ClassicBlueprintsConfig(
                 cfg.netherEnabled() ? cfg.netherSchematic() : null,
                 cfg.endEnabled() ? cfg.endSchematic() : null,
                 false,
-                "aethersky.blueprint.skyblock." + id,
+                SkyPermissions.blueprintPermission("skyblock", id),
                 0.0,
                 0,
                 true,

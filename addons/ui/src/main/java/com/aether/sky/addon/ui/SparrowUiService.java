@@ -81,7 +81,6 @@ final class SparrowUiService implements UiService {
         this.messages = messages;
         this.uiConfig = uiConfig != null ? uiConfig : () -> UiConfig.DEFAULTS;
         this.secondaryMenus = new SparrowSecondaryMenus(this);
-        GuiItems.setExternalPlaceholderBackend(plugin, messages.externalPlaceholderBackend());
 
         DeclarativeMenuHost.Builder hostBuilder = DeclarativeMenuHost.builder(plugin)
                 .setupSparrowUi()
@@ -121,7 +120,9 @@ final class SparrowUiService implements UiService {
         if (provider.addons().getAddon(norm).isPresent()) {
             return true;
         }
-        return provider.addons().getGameMode(norm).isPresent();
+        return provider.addons().activeGameMode()
+                .filter(gm -> gm.gameModeId().equalsIgnoreCase(norm))
+                .isPresent();
     }
 
     private boolean isServiceRegistered(@Nullable String className) {
@@ -152,7 +153,6 @@ final class SparrowUiService implements UiService {
     }
 
     void shutdown() {
-        GuiItems.setExternalPlaceholderBackend(plugin, null);
         try {
             menuHost.registry().clearMenus();
         } catch (Throwable ignored) {
@@ -161,7 +161,6 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void reload() {
-        GuiItems.setExternalPlaceholderBackend(plugin, messages.externalPlaceholderBackend());
         try {
             menuHost.reload();
         } catch (Throwable ex) {
@@ -182,14 +181,8 @@ final class SparrowUiService implements UiService {
     }
 
     Locale locale(Player player) {
-        String custom = provider.players().getOrDefault(player.getUniqueId()).preferredLocale();
-        if (custom != null && !custom.isBlank()) {
-            Locale parsed = Locale.forLanguageTag(custom.replace('_', '-'));
-            if (!parsed.getLanguage().isEmpty()) {
-                return parsed;
-            }
-        }
-        return player.locale();
+        Locale preferred = provider.players().getOrDefault(player.getUniqueId()).parsedPreferredLocale();
+        return preferred != null ? preferred : player.locale();
     }
 
     Component msg(Player player, String key, TagResolver... placeholders) {
@@ -204,12 +197,7 @@ final class SparrowUiService implements UiService {
     }
 
     @Nullable GameModeAddon resolveGameMode(@Nullable Island island) {
-        if (island == null) {
-            var all = provider.addons().gameModes();
-            return all.isEmpty() ? null : all.iterator().next();
-        }
-        return provider.addons().getGameMode(island.gameModeId())
-                .orElseGet(() -> provider.addons().gameModes().isEmpty() ? null : provider.addons().gameModes().iterator().next());
+        return provider.addons().activeGameMode().orElse(null);
     }
 
     BorderColor effectiveBorderColor(Player player) {
@@ -354,8 +342,10 @@ final class SparrowUiService implements UiService {
         if (!requirePermission(player, SkyPermissions.PLAYER_CREATE)) return;
         var dialog = menuHost.dialogAdapter();
         if (dialog != null && gameMode != null) {
-            var choices = provider.blueprints().listBundles(gameMode.gameModeId()).stream()
-                    .filter(bundle -> !bundle.requirePermission() || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId())))
+            var choices = provider.blueprints().listBundles().stream()
+                    .filter(bundle -> !bundle.requirePermission()
+                            || provider.blueprints().canBypassBundlePermission(player)
+                            || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId())))
                     .map(bundle -> new com.aether.prompt.DialogAdapter.ChoiceOption(bundle.id(),
                             messages.deserialize(bundle.displayName()))).toList();
             Component title = msg(player, "ui.create-title");
@@ -408,7 +398,7 @@ final class SparrowUiService implements UiService {
         GameModeAddon gm = gameMode != null ? gameMode : resolveGameMode(island);
         boolean allowChoice = gm == null || gm.allowBlueprintChoiceOnReset();
         Collection<BlueprintBundle> rawBundles = (gm != null && gm.supportsBlueprints() && allowChoice)
-                ? provider.blueprints().listBundles(gm.gameModeId())
+                ? provider.blueprints().listBundles()
                 : List.of();
         if (rawBundles.size() <= 1) {
             String blueprintId = (!allowChoice || rawBundles.isEmpty()) ? null : rawBundles.iterator().next().id();

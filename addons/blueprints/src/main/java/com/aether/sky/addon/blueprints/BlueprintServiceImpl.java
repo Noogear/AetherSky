@@ -90,7 +90,7 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     private final Supplier<BlueprintsConfig> configSupplier;
     private final @Nullable MessageBundle messages;
 
-    private final Map<String, Map<String, BlueprintBundle>> bundlesByGameMode = new ConcurrentHashMap<>();
+    private final Map<String, BlueprintBundle> bundles = new ConcurrentHashMap<>();
     private final List<SchematicParser> customParsers = new CopyOnWriteArrayList<>();
     private final Map<UUID, PreviewSession> activePreviews = new ConcurrentHashMap<>();
 
@@ -108,65 +108,51 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     void syncFromAddons() {
-        for (GameModeAddon gm : api.addons().gameModes()) {
-            Map<String, BlueprintBundle> map = new LinkedHashMap<>(gm.blueprintBundles());
-            bundlesByGameMode.put(gm.gameModeId().toLowerCase(Locale.ROOT), new ConcurrentHashMap<>(map));
-        }
+        bundles.clear();
+        api.addons().activeGameMode().ifPresent(gm -> bundles.putAll(gm.blueprintBundles()));
     }
 
     @Override
-    public Collection<BlueprintBundle> listBundles(String gameModeId) {
-        Map<String, BlueprintBundle> map = bundlesByGameMode.get(gameModeId.toLowerCase(Locale.ROOT));
-        if (map == null || map.isEmpty()) {
-            return api.addons().getGameMode(gameModeId)
+    public Collection<BlueprintBundle> listBundles() {
+        if (bundles.isEmpty()) {
+            return api.addons().activeGameMode()
                     .map(gm -> gm.blueprintBundles().values())
                     .orElse(List.of());
         }
-        List<BlueprintBundle> out = new ArrayList<>(map.values());
+        List<BlueprintBundle> out = new ArrayList<>(bundles.values());
         out.sort(Comparator.comparingInt(BlueprintBundle::slot).thenComparing(BlueprintBundle::id));
         return Collections.unmodifiableList(out);
     }
 
     @Override
-    public Optional<BlueprintBundle> getBundle(String gameModeId, String bundleId) {
+    public Optional<BlueprintBundle> getBundle(String bundleId) {
         String key = (bundleId == null || bundleId.isBlank()) ? "default" : bundleId.trim();
-        Map<String, BlueprintBundle> map = bundlesByGameMode.get(gameModeId.toLowerCase(Locale.ROOT));
-        if (map != null) {
-            BlueprintBundle found = map.get(key);
-            if (found != null) {
-                return Optional.of(found);
-            }
+        BlueprintBundle found = bundles.get(key);
+        if (found != null) {
+            return Optional.of(found);
         }
-        return api.addons().getGameMode(gameModeId).flatMap(gm -> gm.blueprintBundle(key));
+        return api.addons().activeGameMode().flatMap(gm -> gm.blueprintBundle(key));
     }
 
     @Override
-    public void registerBundle(String gameModeId, BlueprintBundle bundle) {
-        bundlesByGameMode.computeIfAbsent(gameModeId.toLowerCase(Locale.ROOT), k -> new ConcurrentHashMap<>())
-                .put(bundle.id(), bundle);
+    public void registerBundle(BlueprintBundle bundle) {
+        bundles.put(bundle.id(), bundle);
     }
 
     @Override
-    public void unregisterBundle(String gameModeId, String bundleId) {
-        Map<String, BlueprintBundle> map = bundlesByGameMode.get(gameModeId.toLowerCase(Locale.ROOT));
-        if (map != null) {
-            map.remove(bundleId);
-        }
+    public void unregisterBundle(String bundleId) {
+        bundles.remove(bundleId);
     }
 
     @Override
     public CompletableFuture<Integer> reloadBundles() {
         syncFromAddons();
-        int count = 0;
-        for (Map<String, BlueprintBundle> m : bundlesByGameMode.values()) {
-            count += m.size();
-        }
-        return CompletableFuture.completedFuture(count);
+        return CompletableFuture.completedFuture(bundles.size());
     }
 
     @Override
-    public List<Path> listSchematicFiles(@Nullable String gameModeId) {
-        List<Path> dirs = candidateDirectories(gameModeId);
+    public List<Path> listSchematicFiles() {
+        List<Path> dirs = candidateDirectories();
         List<Path> out = new ArrayList<>();
         for (Path dir : dirs) {
             if (!Files.isDirectory(dir)) {
@@ -187,13 +173,13 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     @Override
-    public Optional<Path> resolveSchematicFile(@Nullable String gameModeId, String nameOrFile) {
+    public Optional<Path> resolveSchematicFile(String nameOrFile) {
         if (nameOrFile == null || nameOrFile.isBlank()) {
             return Optional.empty();
         }
         String raw = sanitizeFileName(nameOrFile);
         List<String> candidates = raw.contains(".") ? List.of(raw) : List.of(raw + ".schem", raw);
-        for (Path dir : candidateDirectories(gameModeId)) {
+        for (Path dir : candidateDirectories()) {
             for (String cand : candidates) {
                 Path base = dir.toAbsolutePath().normalize();
                 Path p = base.resolve(cand).normalize();
@@ -206,8 +192,8 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     @Override
-    public boolean deleteSchematicFile(@Nullable String gameModeId, String name) {
-        Optional<Path> resolved = resolveSchematicFile(gameModeId, name);
+    public boolean deleteSchematicFile(String name) {
+        Optional<Path> resolved = resolveSchematicFile(name);
         if (resolved.isEmpty()) {
             return false;
         }
@@ -223,8 +209,8 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     @Override
-    public boolean renameSchematicFile(@Nullable String gameModeId, String oldName, String newName) {
-        Optional<Path> resolved = resolveSchematicFile(gameModeId, oldName);
+    public boolean renameSchematicFile(String oldName, String newName) {
+        Optional<Path> resolved = resolveSchematicFile(oldName);
         if (resolved.isEmpty() || newName == null || newName.isBlank()) {
             return false;
         }
@@ -267,18 +253,54 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
     }
 
     @Override
-    public CompletableFuture<Boolean> startPreview(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {
-        return startPreviewDetailed(player, gameMode, bundle).thenApply(PreviewResult::isStarted);
+    public boolean canPreview(@Nullable Player player) {
+        return player != null && player.hasPermission(BlueprintsPermissions.PREVIEW);
     }
 
     @Override
-    public CompletableFuture<PreviewResult> startPreviewDetailed(Player player, GameModeAddon gameMode, BlueprintBundle bundle) {
+    public String previewPermission() {
+        return BlueprintsPermissions.PREVIEW;
+    }
+
+    @Override
+    public boolean canBypassBundlePermission(@Nullable Player player) {
+        return player != null && player.hasPermission(BlueprintsPermissions.BYPASS);
+    }
+
+    @Override
+    public boolean canUseBundle(@Nullable Player player, @Nullable BlueprintBundle bundle) {
+        if (player == null || bundle == null) {
+            return false;
+        }
+        if (!bundle.requirePermission()
+                || player.hasPermission(BlueprintsPermissions.BYPASS)
+                || player.hasPermission(SkyPermissions.ADMIN)) {
+            return true;
+        }
+        return api.addons().activeGameMode()
+                .map(gm -> player.hasPermission(bundle.effectivePermission(gm.gameModeId())))
+                .orElse(false);
+    }
+
+    @Override
+    public boolean canManageBlueprints(@Nullable Player player) {
+        return player != null && player.hasPermission(BlueprintsPermissions.ADMIN_MANAGE);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> startPreview(Player player, BlueprintBundle bundle) {
+        return startPreviewDetailed(player, bundle).thenApply(PreviewResult::isStarted);
+    }
+
+    @Override
+    public CompletableFuture<PreviewResult> startPreviewDetailed(Player player, BlueprintBundle bundle) {
+        GameModeAddon gameMode = api.addons().activeGameMode().orElse(null);
         BlueprintsConfig cfg = configSupplier.get();
-        if (!cfg.previewEnabled() || !bundle.previewEnabled() || !gameMode.supportsBlueprints()) {
+        if (gameMode == null || !cfg.previewEnabled() || !bundle.previewEnabled() || !gameMode.supportsBlueprints()) {
             return CompletableFuture.completedFuture(PreviewResult.DISABLED);
         }
         if (bundle.requirePermission()
-                && !player.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
+                && !player.hasPermission(BlueprintsPermissions.BYPASS)
                 && !player.hasPermission(bundle.effectivePermission(gameMode.gameModeId()))) {
             return CompletableFuture.completedFuture(PreviewResult.NO_PERMISSION);
         }
@@ -547,7 +569,7 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
             }, null, delayTicks);
         }
         if (messages != null) {
-            String cmd = api.contextResolver().resolveGameMode(player)
+            String cmd = api.contextResolver().resolveGameMode()
                     .map(GameModeAddon::primaryCommand)
                     .orElse("is");
             messages.send(player, "blueprint.preview-started",
@@ -675,15 +697,9 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
         }
     }
 
-    private List<Path> candidateDirectories(@Nullable String gameModeId) {
+    private List<Path> candidateDirectories() {
         List<Path> dirs = new ArrayList<>();
-        if (gameModeId != null && !gameModeId.isBlank()) {
-            api.addons().getGameMode(gameModeId).ifPresent(gm -> dirs.add(gm.schematicsDirectory()));
-        } else {
-            for (GameModeAddon gm : api.addons().gameModes()) {
-                dirs.add(gm.schematicsDirectory());
-            }
-        }
+        api.addons().activeGameMode().ifPresent(gm -> dirs.add(gm.schematicsDirectory()));
         if (!dirs.contains(sharedSchematicsDir)) {
             dirs.add(sharedSchematicsDir);
         }

@@ -10,12 +10,12 @@ soft-depend:
 authors:
   - AetherSky
 permissions:
-  aethersky.perk.fly:
+  aethersky.perks.fly:
     default: false
     description: Toggle island flight
     bundles:
       - aethersky.bundle.perks
-  aethersky.bypass.fly:
+  aethersky.perks.fly.bypass:
     default: op
     description: Bypass island flight restrictions and boundaries
     bundles:

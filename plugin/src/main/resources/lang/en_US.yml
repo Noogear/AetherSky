@@ -106,6 +106,7 @@ admin:
   created: "<green>Created <white><gamemode></white> island for <white><player></white>."
   deleted: "<yellow>Deleted island of <white><player></white>."
   reset: "<green>Reset island of <white><player></white>."
+  resets-updated: "<green>Set island reset count for <white><player></white> in <aqua><gamemode></aqua> to <yellow><count></yellow>."
   owner-transferred: "<green>Transferred island ownership to <white><player></white>."
   member-added: "<green>Added <white><target></white> to <white><player></white>'s island."
   member-kicked: "<yellow>Kicked <white><target></white> from <white><player></white>'s island."
@@ -377,6 +378,7 @@ error:
   team-full: "<red>Your island team is full (max <yellow><max></yellow>)."
   max-homes-reached: "<red>Your island has reached the home limit (max <yellow><max></yellow>)."
   cooldown-active: "<red>Please wait <yellow><seconds>s</yellow> before doing that again."
+  max-resets-exceeded: "<red>You have reached your island reset limit (max <yellow><max></yellow>)."
   reset-blueprint-choice-disabled: "<red>Choosing a different blueprint on island reset is disabled in this game mode."
 
 player-cmd:
@@ -409,6 +411,8 @@ player-cmd:
   spawn-teleported: "<green>Teleported to server spawn."
   reset-owner-only: "<red>Only the island owner can reset the island."
   reset-failed: "<red>Could not reset the island."
+  reset-hint-exhausted: "<red>Reset limit reached (<used>/<max>)"
+  reset-hint-remaining: "<gray>Resets used: <yellow><used>/<max>"
   delete-owner-only: "<red>Only the island owner can delete the island."
   delete-failed: "<red>Could not delete the island."
   deleted: "<yellow>Island deleted."
@@ -632,7 +636,6 @@ command:
     blueprints: "Blueprints"
     preferences: "Preferences"
     admin: "Administration"
-    limits: "Limits"
     ui: "Interface"
 
 economy:

@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  */
 public final class TeamChatService implements Listener {
 
-    public static final String SPY_PERMISSION = SkyPermissions.ADMIN_SPY;
+    public static final String SPY_PERMISSION = ChatPermissions.ADMIN_SPY;
     public static final NamespacedKey SYNC_CHANNEL = new NamespacedKey("as_chat", "team");
 
     private final SpatialIndex spatial;
@@ -214,10 +214,10 @@ public final class TeamChatService implements Listener {
         if (!toggledPlayers.contains(sender.getUniqueId())) {
             return;
         }
-        if (!sender.hasPermission(SkyPermissions.PLAYER_CHAT)) {
+        if (!sender.hasPermission(ChatPermissions.USE)) {
             event.setCancelled(true);
             toggledPlayers.remove(sender.getUniqueId());
-            messages.sendArgs(sender, "error.server-no-permission", "permission", SkyPermissions.PLAYER_CHAT);
+            messages.sendArgs(sender, "error.server-no-permission", "permission", ChatPermissions.USE);
             return;
         }
         java.util.Optional<Island> target = contextResolver != null

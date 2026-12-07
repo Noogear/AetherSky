@@ -92,7 +92,7 @@ final class SkyMenuActions implements MenuModule {
             }
             if (gameMode != null && gameMode.supportsBlueprints()
                     && gameMode.allowBlueprintChoiceOnReset()
-                    && ui.provider.blueprints().listBundles(gameMode.gameModeId()).size() > 1) {
+                    && ui.provider.blueprints().listBundles().size() > 1) {
                 ui.openResetMenu(p, island, gameMode);
                 return ActionResult.OK;
             }
@@ -139,8 +139,7 @@ final class SkyMenuActions implements MenuModule {
             Island island = ctx.get(SkyMenuKeys.ISLAND);
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             if (island == null) {
-                String gmId = gameMode != null ? gameMode.gameModeId() : null;
-                island = ui.provider.contextResolver().resolveForPlayer(p, gmId).orElse(null);
+                island = ui.provider.contextResolver().resolveForPlayer(p).orElse(null);
             }
             if (island == null) {
                 return ActionResult.FAIL;
@@ -156,7 +155,15 @@ final class SkyMenuActions implements MenuModule {
         }, SkyMenuKeys.BUNDLE_ID);
 
         registry.registerAction("preview-blueprint", ctx -> {
-            if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_PREVIEW)) return ActionResult.FAIL;
+            if (!ui.provider.blueprints().canPreview(ctx.player())) {
+                String perm = ui.provider.blueprints().previewPermission();
+                if (perm != null) {
+                    ui.messages.sendArgs(ctx.player(), "error.server-no-permission", "permission", perm);
+                } else {
+                    ui.messages.send(ctx.player(), "ui.preview-unavailable");
+                }
+                return ActionResult.FAIL;
+            }
             GameModeAddon gameMode = ctx.get(SkyMenuKeys.GAME_MODE);
             BlueprintBundle bundle = ctx.get(SkyMenuKeys.BUNDLE);
             if (gameMode == null || bundle == null) {
@@ -164,7 +171,7 @@ final class SkyMenuActions implements MenuModule {
             }
             Player p = ctx.player();
             p.closeInventory();
-            ui.provider.blueprints().startPreviewDetailed(p, gameMode, bundle)
+            ui.provider.blueprints().startPreviewDetailed(p, bundle)
                     .thenAccept(res -> ui.handlePreviewResult(p, bundle, gameMode, res));
             return ActionResult.OK;
         });

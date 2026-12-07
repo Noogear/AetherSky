@@ -215,7 +215,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         int tier = gov != null ? gov.capacityTier(island.id()) : 1;
         long tierCap = cfg.capacityForTier(tier);
         var owner = org.bukkit.Bukkit.getServer() != null ? org.bukkit.Bukkit.getPlayer(island.owner()) : null;
-        int quota = api.quotas().resolveQuota(owner, island, "bank_cap", -1);
+        int quota = api.quotas().resolveQuota(owner, island, "bank", "capacity", -1);
         long computed = quota < 0 ? tierCap : quota == 0 ? Long.MAX_VALUE : Math.max(tierCap, quota * MoneyMath.SCALE);
         cachedCapacities.put(island.id(), computed);
         return computed;
@@ -308,19 +308,17 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         if (gov != null) {
             gov.recordContribution(islandId, actor, source, deltaScaled);
         }
-        invalidatePlaceholders(actor);
+        invalidatePlaceholders(islandId, actor);
     }
 
-    private void invalidatePlaceholders(@Nullable UUID actor) {
+    private void invalidatePlaceholders(UUID islandId, @Nullable UUID actor) {
         try {
             var placeholders = api.placeholders();
             if (placeholders == null) return;
             if (actor != null) {
                 placeholders.invalidatePlayer(actor, "bank");
-                placeholders.invalidatePlayer(actor, "spendable");
             }
-            placeholders.invalidateGlobal("bank");
-            placeholders.invalidateGlobal("spendable");
+            placeholders.invalidateIsland(islandId, "bank");
         } catch (Throwable ignored) {
         }
     }
@@ -844,6 +842,9 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             } finally {
                 account.lock.unlock();
             }
+        }).thenRun(() -> {
+            rankingDirty.set(true);
+            invalidatePlaceholders(id, null);
         }).exceptionally(error -> {
             api.plugin().getLogger().log(java.util.logging.Level.WARNING, "Bank cache refresh failed for " + id, error);
             return null;
@@ -1126,6 +1127,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             ranks.put(allIds.get((int) allScored.get(i)[0]), i + 1);
         }
         ranking = new Ranking(List.copyOf(top), Map.copyOf(ranks));
+        var placeholders = api.placeholders();
+        if (placeholders != null) placeholders.invalidateGlobal("bank_top");
     }
 
     @Override public List<TopBankEntry> topBalancesSnapshot() { return ranking.top(); }
@@ -1226,7 +1229,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             account.lock.unlock();
         }
         rankingDirty.set(true);
-        invalidatePlaceholders(pending.actor());
+        invalidatePlaceholders(pending.islandId(), pending.actor());
         api.syncBus().publishCustom(SYNC, islandId, null, null);
         return true;
     }
@@ -1362,7 +1365,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 c.commit();
                 account.set(current.withHeldCredit(initial.heldCredit()));
                 rankingDirty.set(true);
-                invalidatePlaceholders(island.owner());
+                invalidatePlaceholders(island.id(), island.owner());
                 if (distributed) api.syncBus().publishCustom(SYNC, id, null, null);
                 return due - paid;
             } finally {

@@ -181,14 +181,8 @@ public final class PlayerLifecycleListener implements Listener {
                 CoreConfig.PlayerLifecycleSection cfg = lifecycleConfig.get();
                 if (!hadProfileBefore && cfg.createIslandOnFirstLogin()
                         && lifecycleService != null && addonManager != null
-                        && !addonManager.gameModes().isEmpty()
-                        && spatial.getIslandsByMember(pid).isEmpty()) {
-                    String targetGm = cfg.firstLoginGameMode();
-                    Optional<GameModeAddon> gmOpt = contextResolver != null
-                            ? contextResolver.resolveGameMode(player, targetGm)
-                            : (targetGm != null && !targetGm.isBlank()
-                                    ? addonManager.getGameMode(targetGm.trim())
-                                    : Optional.empty());
+                        && spatial.getIslandByMember(pid).isEmpty()) {
+                    Optional<GameModeAddon> gmOpt = addonManager.activeGameMode();
                     if (gmOpt.isPresent()) {
                         lifecycleService.createIsland(pid, gmOpt.get(), null, true).thenAccept(created -> {
                             if (teleports != null && player.isOnline()) {
@@ -248,8 +242,7 @@ public final class PlayerLifecycleListener implements Listener {
         }
         Optional<Island> islandOpt = contextResolver != null
                 ? contextResolver.resolveForPlayer(player)
-                : worlds.gameModeForWorld(deathLoc.getWorld().getName())
-                        .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm));
+                : spatial.getIslandByMember(player.getUniqueId());
         if (islandOpt.isEmpty()) {
             return;
         }

@@ -15,47 +15,51 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OutboundPlaceholderPerformanceTest {
 
     @Test
-    void explicitGameModePrefixDoesNotPolluteDefaultOutboundCache() {
-        UUID playerId = UUID.randomUUID();
-        Island classicIsland = mockIsland(UUID.randomUUID(), playerId, "classic", "ClassicHome");
-        Island acidIsland = mockIsland(UUID.randomUUID(), playerId, "acid", "AcidHome");
+    void globalRoutesSkipIslandLookupAndGroupInvalidationOnlyRefreshesOneIsland() {
+        UUID owner = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        UUID neighbor = UUID.randomUUID();
+        Island first = mockIsland(UUID.randomUUID(), owner, "skyblock", "First");
+        Island second = mockIsland(UUID.randomUUID(), neighbor, "skyblock", "Second");
+        var islandReads = new java.util.concurrent.atomic.AtomicInteger();
+        var evaluations = new java.util.concurrent.atomic.AtomicInteger();
+        IslandContextResolver resolver = org.mockito.Mockito.mock(IslandContextResolver.class);
+        org.mockito.Mockito.when(resolver.resolveForOffline(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            islandReads.incrementAndGet();
+            return Optional.of(neighbor.equals(call.getArgument(0)) ? second : first);
+        });
 
-        IslandContextResolver resolver = (IslandContextResolver) Proxy.newProxyInstance(
-                IslandContextResolver.class.getClassLoader(),
-                new Class<?>[]{IslandContextResolver.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "resolveForPlayer", "resolveForOffline" -> {
-                        String mode = args.length >= 2 ? (String) args[1] : null;
-                        if ("acid".equals(mode)) {
-                            yield Optional.of(acidIsland);
-                        }
-                        yield Optional.of(classicIsland);
-                    }
-                    default -> Optional.empty();
-                }
-        );
+        var hub = com.aether.text.placeholder.registry.AetherPlaceholderHub.createLocal();
+        var expansion = hub.register(this, "aethersky", "Aether", "1", false);
+        var keys = new com.aether.sky.api.placeholder.SkyContextKeys(resolver, null, ignored -> java.util.Locale.US);
+        var registry = new PlaceholderRegistryImpl(expansion, keys);
+        registry.module("stat", "addon")
+                .global("total", com.aether.text.placeholder.registry.CachePolicy.none(), c -> "2")
+                .scoped("island_name", keys.ISLAND_ID, com.aether.text.placeholder.registry.CachePolicy.group(10_000), c -> {
+                    evaluations.incrementAndGet();
+                    return c.get(keys.ISLAND).identity().name();
+                }).register();
 
-        PlaceholderRegistryImpl registry = new PlaceholderRegistryImpl("1.0", resolver);
-        registry.bridge().setOutboundCacheTtlMs(10_000L);
-        registry.setRootFallback((p, isl, key) -> "island_name".equals(key) && isl != null ? isl.identity().name() : null);
-        registry.register("stat", "test", (p, isl, sub) -> isl != null ? isl.gameModeId() + ":" + sub : "none");
+        assertEquals("2", registry.resolve(mockOfflinePlayer(owner), "stat_total"));
+        assertEquals(0, islandReads.get());
+        assertEquals("First", registry.resolve(mockOfflinePlayer(owner), "stat_island_name"));
+        assertEquals("First", registry.resolve(mockOfflinePlayer(member), "stat_island_name"));
+        assertEquals("Second", registry.resolve(mockOfflinePlayer(neighbor), "stat_island_name"));
+        assertEquals(2, evaluations.get());
+        registry.invalidateIsland(first.id(), "stat");
+        assertEquals("First", registry.resolve(mockOfflinePlayer(member), "stat_island_name"));
+        assertEquals("Second", registry.resolve(mockOfflinePlayer(neighbor), "stat_island_name"));
+        assertEquals(3, evaluations.get());
 
-        OfflinePlayer offline = mockOfflinePlayer(playerId);
-
-        // Query default mode first, then explicit acid mode, then default again: must NEVER cross-contaminate!
-        assertEquals("ClassicHome", registry.resolve(offline, "island_name"));
-        assertEquals("AcidHome", registry.resolve(offline, "gm_acid_island_name"));
-        assertEquals("ClassicHome", registry.resolve(offline, "island_name"));
-
-        // Same check in reverse order for addon namespace
-        assertEquals("acid:level", registry.resolve(offline, "gm_acid_stat_level"));
-        assertEquals("classic:level", registry.resolve(offline, "stat_level"));
-        assertEquals("acid:level", registry.resolve(offline, "gm_acid_stat_level"));
+        assertEquals(1, registry.unregisterAll("addon"));
+        assertNull(registry.resolve(mockOfflinePlayer(owner), "stat_island_name"));
+        assertTrue(expansion.documents().isEmpty());
     }
 
     @Test

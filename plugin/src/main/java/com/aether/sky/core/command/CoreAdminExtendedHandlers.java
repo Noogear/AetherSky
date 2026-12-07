@@ -1,4 +1,6 @@
 package com.aether.sky.core.command;
+import com.aether.sky.api.addon.GameModeAddon;
+import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.PermissionTemplate;

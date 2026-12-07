@@ -42,7 +42,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * Packet-based TextDisplay hologram service powered by AetherLib's {@link HologramManager} and
@@ -66,7 +65,6 @@ public final class PacketHologramService implements HologramService, Listener {
     private final @Nullable Plugin plugin;
     private final @Nullable AetherScheduler scheduler;
     private final HologramManager manager;
-    private final Supplier<@Nullable ExternalPlaceholderBackend> externalBackendSupplier;
     private final Function<UUID, @Nullable OfflinePlayer> islandOwnerResolver;
 
     private final Map<UUID, HologramEntry> entries = new ConcurrentHashMap<>();
@@ -75,23 +73,21 @@ public final class PacketHologramService implements HologramService, Listener {
     private volatile @Nullable ScheduledTask refreshTask;
 
     public PacketHologramService(@Nullable Plugin plugin) {
-        this(plugin, new EntityIdAllocator(), () -> null, id -> null);
+        this(plugin, new EntityIdAllocator(), id -> null);
     }
 
     public PacketHologramService(@Nullable Plugin plugin, EntityIdAllocator entityIds) {
-        this(plugin, entityIds, () -> null, id -> null);
+        this(plugin, entityIds, id -> null);
     }
 
     public PacketHologramService(
             @Nullable Plugin plugin,
             EntityIdAllocator entityIds,
-            @Nullable Supplier<@Nullable ExternalPlaceholderBackend> externalBackendSupplier,
             @Nullable Function<UUID, @Nullable OfflinePlayer> islandOwnerResolver
     ) {
         this.plugin = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.manager = new HologramManager(entityIds, PacketDispatcher.sharedOrLocal(plugin));
-        this.externalBackendSupplier = externalBackendSupplier != null ? externalBackendSupplier : () -> null;
         this.islandOwnerResolver = islandOwnerResolver != null ? islandOwnerResolver : id -> null;
     }
 
@@ -329,7 +325,7 @@ public final class PacketHologramService implements HologramService, Listener {
         return new HologramTemplateBinder(
                 compiled,
                 defaultPerViewer,
-                externalBackendSupplier,
+                plugin,
                 () -> islandOwnerResolver.apply(islandId),
                 null
         );
@@ -362,7 +358,7 @@ public final class PacketHologramService implements HologramService, Listener {
         if (dynamicEntries.isEmpty() || Bukkit.getServer() == null) {
             return;
         }
-        ExternalPlaceholderBackend backend = externalBackendSupplier.get();
+        ExternalPlaceholderBackend backend = com.aether.text.AetherText.externalPlaceholderBackend(plugin);
         if (backend == null || !backend.isAvailable()) {
             return;
         }

@@ -27,7 +27,6 @@ public final class BankConfig {
     public enum MachineOverflow { OVERFLOW_TO_PERSONAL, REJECT_OVERFLOW }
     public enum SubCentPolicy { PASS_THROUGH, ROUND_UP_MIN_CENT, REJECT }
     public enum AsyncMarshalMode { AUTO, ROUTED_WRITES, ECOSYSTEM_ASYNC_ONLY, OFF }
-    public enum AmbiguousFallback { FALLBACK_PERSONAL, MOST_RECENT_VISITED }
     public enum Deletion { REFUND_OWNER, DESTROY }
     public enum InsufficientFunds { WARN, DEBT, SUSPEND_BUFFS }
 
@@ -94,14 +93,12 @@ public final class BankConfig {
             @Default("true") boolean exposeVaultBankApi,
             @Comment({"是否输出拦截到的调用方插件调试日志，便于配置黑白名单。"})
             @Default("false") boolean debugCallerTrace,
-            @Comment({"离线玩家查岛时使用的默认玩法 ID（留空使用核心默认玩法）。"})
-            @Default("") String defaultGamemode,
             @Comment({"低于最小精度金额（0.01）的处理策略：PASS_THROUGH / ROUND_UP_MIN_CENT / REJECT。"})
             @Default("PASS_THROUGH") SubCentPolicy subCentPolicy,
             @Comment({"异步经济调用安全调度配置（一般保持默认 AUTO）。"})
             WalletMarshalling asyncWalletMarshalling,
-            @Comment({"多岛、离线与协作者归属仲裁策略。"})
-            MultiIsland multiIsland,
+            @Comment({"协作者与商店坐标归属路由策略。"})
+            Routing routing,
             @Comment({"外部商店收入自动路由配置。"})
             Channel income,
             @Comment({"外部商店支出自动路由配置。"})
@@ -119,15 +116,9 @@ public final class BankConfig {
             Set<String> threadSafeProviders
     ) {}
 
-    public record MultiIsland(
+    public record Routing(
             @Comment({"是否允许临时协助者（Coop）在他人空岛上走该岛金库（建议 false）。"})
             @Default("false") boolean allowCoopRouting,
-            @Comment({"多岛时是否优先选择玩家手动绑定的主结算岛（/is bank primary）。"})
-            @Default("true") boolean preferExplicitPrimary,
-            @Comment({"未绑定主岛时是否优先选择玩家担任岛主的空岛。"})
-            @Default("true") boolean preferOwnerOverMember,
-            @Comment({"仍存在多岛歧义时的兜底策略：FALLBACK_PERSONAL 或 MOST_RECENT_VISITED。"})
-            @Default("FALLBACK_PERSONAL") AmbiguousFallback ambiguousFallback,
             @Comment({"是否开启箱子商店坐标归属识别（QuickShop-Hikari / ChestShop 离线精准入账）。"})
             @Default("true") boolean shopLocationContextHooks
     ) {}
@@ -289,11 +280,10 @@ public final class BankConfig {
     }
 
     public record ProxySettings(boolean enabled, boolean followCoreVaultToggle, boolean exposeVaultBankApi,
-                                boolean debugCallerTrace, boolean preventPersonalOverdraft, String defaultGameMode,
+                                boolean debugCallerTrace, boolean preventPersonalOverdraft,
                                 SubCentPolicy subCentPolicy, AsyncMarshalMode asyncMarshalMode, boolean marshalUnroutedAsyncWrites,
                                 long syncMarshalTimeoutMs, Set<String> threadSafeProviders,
-                                boolean allowCoopRouting, boolean preferExplicitPrimary, boolean preferOwnerOverMember,
-                                AmbiguousFallback ambiguousFallback, boolean shopLocationContextHooks,
+                                boolean allowCoopRouting, boolean shopLocationContextHooks,
                                 CallerPolicyResolver.Policy income, CallerPolicyResolver.Policy expense) {}
 
     private final Settings settings;
@@ -351,15 +341,14 @@ public final class BankConfig {
         }
         var bridge = settings.externalShopBridge();
         var wallet = bridge.asyncWalletMarshalling();
-        var islands = bridge.multiIsland();
+        var routing = bridge.routing();
         boolean bridgeEnabled = bridge.enabled() != null ? bridge.enabled() : settings.profile() != Profile.ECOSYSTEM_ONLY;
         var expenses = CallerPolicyResolver.compile(bridge.expense(), false);
         proxy = new ProxySettings(bridgeEnabled, bridge.followCoreVaultToggle(), bridge.exposeVaultBankApi(),
                 bridge.debugCallerTrace(), expenses.defaults() == null || expenses.defaults().preventOverdraft(),
-                bridge.defaultGamemode(), bridge.subCentPolicy(), wallet.mode(), wallet.marshalUnroutedAsyncWrites(),
+                bridge.subCentPolicy(), wallet.mode(), wallet.marshalUnroutedAsyncWrites(),
                 Math.clamp(wallet.syncTimeoutMs(), 1, 60_000), lower(wallet.threadSafeProviders()),
-                islands.allowCoopRouting(), islands.preferExplicitPrimary(), islands.preferOwnerOverMember(),
-                islands.ambiguousFallback(), islands.shopLocationContextHooks(),
+                routing.allowCoopRouting(), routing.shopLocationContextHooks(),
                 CallerPolicyResolver.compile(bridge.income(), true), expenses);
     }
 

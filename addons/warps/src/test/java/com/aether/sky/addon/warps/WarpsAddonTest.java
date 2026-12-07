@@ -97,10 +97,10 @@ class WarpsAddonTest {
             when(api.economy()).thenReturn(EconomyService.NOOP);
             when(api.actionHints()).thenReturn(ActionHintRegistry.NOOP);
             AddonManager addons = mock(AddonManager.class);
-            when(addons.getGameMode("classic")).thenReturn(Optional.empty());
+            when(addons.activeGameMode()).thenReturn(Optional.empty());
             when(api.addons()).thenReturn(addons);
             QuotaResolver quotas = mock(QuotaResolver.class);
-            when(quotas.resolveQuota(eq(actor), eq(island), eq("warps"), anyInt())).thenReturn(1);
+            when(quotas.resolveQuota(eq(actor), eq(island), eq("warps"), eq("count"), anyInt())).thenReturn(1);
             when(api.quotas()).thenReturn(quotas);
 
             WarpsConfig cfg = new WarpsConfig(1, true);
@@ -222,7 +222,7 @@ class WarpsAddonTest {
             when(api.economy()).thenReturn(eco);
             when(api.actionHints()).thenReturn(hints);
             QuotaResolver quotas = mock(QuotaResolver.class);
-            when(quotas.resolveQuota(eq(member), eq(island), eq("warps"), anyInt())).thenReturn(5);
+            when(quotas.resolveQuota(eq(member), eq(island), eq("warps"), eq("count"), anyInt())).thenReturn(5);
             when(api.quotas()).thenReturn(quotas);
 
             WarpsConfig cfg = new WarpsConfig(5, true, 75.0);

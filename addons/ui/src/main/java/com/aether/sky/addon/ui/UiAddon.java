@@ -1,5 +1,6 @@
 package com.aether.sky.addon.ui;
 
+import com.aether.text.placeholder.registry.CachePolicy;
 import org.bukkit.permissions.PermissionDefault;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
@@ -20,7 +21,6 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -111,16 +111,13 @@ public final class UiAddon extends AetherAddon {
     }
 
     private void registerPlaceholders(AddonContext ctx) {
-        ctx.registerPlaceholder("ui", (player, island, params) -> {
-            if (player == null) {
-                return "";
-            }
-            if ("mode".equalsIgnoreCase(params)) {
-                return ctx.api().players().meta(player.getUniqueId())
-                        .getOrDefault(PlayerMetaKeys.HOME_ENTRY, false) ? IslandEntry.HOME.name() : IslandEntry.PANEL.name();
-            }
-            return null;
-        });
+        ctx.placeholders("ui")
+                .player("player_mode", CachePolicy.none(), c -> {
+                    if (c.player() == null) return "";
+                    return ctx.api().players().meta(c.player().getUniqueId())
+                            .getOrDefault(PlayerMetaKeys.HOME_ENTRY, false) ? IslandEntry.HOME.name() : IslandEntry.PANEL.name();
+                })
+                .register();
     }
 
     private void handleAdminSetUi(CommandSender sender, String targetName, IslandEntry pref) {

@@ -1,6 +1,5 @@
 package com.aether.sky.addon.blueprints;
 
-import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
@@ -87,7 +86,7 @@ final class BlueprintBridgeListener implements Listener {
         Player onlineOwner = Bukkit.getServer() != null ? Bukkit.getPlayer(event.ownerId()) : null;
         if (!event.adminBypass() && bundle != null && bundle.requirePermission() && Bukkit.getServer() != null
                 && (onlineOwner == null
-                || (!onlineOwner.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
+                || (!onlineOwner.hasPermission(BlueprintsPermissions.BYPASS)
                 && !onlineOwner.hasPermission(bundle.effectivePermission(gm.gameModeId()))))) {
             event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_NO_PERMISSION,
                     Map.of("detail", bundle.effectivePermission(gm.gameModeId())), null);
@@ -99,7 +98,7 @@ final class BlueprintBridgeListener implements Listener {
         if (!event.adminBypass() && bundle != null && bundle.maxUses() > 0 && usageKey != null) {
             int used = api.players().meta(event.ownerId()).getOrDefault(usageKey, 0);
             if (used >= bundle.maxUses()
-                    && (onlineOwner == null || !onlineOwner.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS))) {
+                    && (onlineOwner == null || !onlineOwner.hasPermission(BlueprintsPermissions.BYPASS))) {
                 event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_MAX_USES,
                         Map.of("detail", String.valueOf(bundle.maxUses())), null);
                 return;
@@ -135,7 +134,7 @@ final class BlueprintBridgeListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onPreReset(IslandPreResetEvent event) {
-        GameModeAddon gm = api.addons().getGameMode(event.island().gameModeId()).orElse(null);
+        GameModeAddon gm = api.addons().activeGameMode().orElse(null);
         if (gm == null || !gm.supportsBlueprints()) {
             return;
         }
@@ -154,7 +153,7 @@ final class BlueprintBridgeListener implements Listener {
                 && !bundle.id().equals(previousBundleId);
         Player actor = event.actor();
         if (!event.adminBypass() && bundle != null && bundle.requirePermission() && actor != null
-                && !actor.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)
+                && !actor.hasPermission(BlueprintsPermissions.BYPASS)
                 && !actor.hasPermission(bundle.effectivePermission(gm.gameModeId()))) {
             event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_NO_PERMISSION,
                     Map.of("detail", bundle.effectivePermission(gm.gameModeId())), null);
@@ -165,7 +164,7 @@ final class BlueprintBridgeListener implements Listener {
                 : null;
         if (!event.adminBypass() && switchedBundle && bundle.maxUses() > 0 && usageKey != null) {
             int used = api.players().meta(actor.getUniqueId()).getOrDefault(usageKey, 0);
-            if (used >= bundle.maxUses() && !actor.hasPermission(SkyPermissions.BYPASS_BLUEPRINTS)) {
+            if (used >= bundle.maxUses() && !actor.hasPermission(BlueprintsPermissions.BYPASS)) {
                 event.cancel(SOURCE_ID, SkyErrorCodes.BLUEPRINT_MAX_USES,
                         Map.of("detail", String.valueOf(bundle.maxUses())), null);
                 return;
@@ -310,7 +309,7 @@ final class BlueprintBridgeListener implements Listener {
     }
 
     private @Nullable BlueprintBundle resolveBundle(GameModeAddon gm, @Nullable String name) {
-        Optional<BlueprintBundle> found = blueprints.getBundle(gm.gameModeId(), name);
+        Optional<BlueprintBundle> found = blueprints.getBundle(name);
         if (found.isPresent()) {
             return found.get();
         }
@@ -326,7 +325,7 @@ final class BlueprintBridgeListener implements Listener {
                 if (candidate.startsWith(base) && !candidate.equals(base) && Files.isRegularFile(candidate)) {
                     return candidate;
                 }
-                Optional<Path> fallback = blueprints.resolveSchematicFile(gm.gameModeId(), rel);
+                Optional<Path> fallback = blueprints.resolveSchematicFile(rel);
                 if (fallback.isPresent()) {
                     return fallback.get();
                 }
@@ -337,7 +336,7 @@ final class BlueprintBridgeListener implements Listener {
             if (p != null) {
                 return p;
             }
-            Optional<Path> resolved = blueprints.resolveSchematicFile(gm.gameModeId(), name);
+            Optional<Path> resolved = blueprints.resolveSchematicFile(name);
             if (resolved.isPresent()) {
                 return resolved.get();
             }

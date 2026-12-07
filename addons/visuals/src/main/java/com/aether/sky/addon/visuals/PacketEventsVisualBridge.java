@@ -1,6 +1,5 @@
 package com.aether.sky.addon.visuals;
 
-import com.aether.text.placeholder.ExternalPlaceholderBackend;
 import com.aether.hologram.HologramDisplayOptions;
 import com.aether.packet.EntityIdAllocator;
 import com.aether.packet.PacketDispatcher;
@@ -55,7 +54,6 @@ public final class PacketEventsVisualBridge {
     public static @Nullable PacketVisualServices install(
             Plugin plugin,
             Supplier<VisualsConfig> visualsConfig,
-            @Nullable Supplier<@Nullable ExternalPlaceholderBackend> externalBackendSupplier,
             @Nullable Function<UUID, @Nullable OfflinePlayer> islandOwnerResolver
     ) {
         try {
@@ -64,7 +62,7 @@ public final class PacketEventsVisualBridge {
             PacketDispatcher dispatcher = PacketDispatcher.sharedOrLocal(plugin);
 
             PacketHologramService holograms = new PacketHologramService(
-                    plugin, entityIds, externalBackendSupplier, islandOwnerResolver
+                    plugin, entityIds, islandOwnerResolver
             );
             holograms.setViewDistance(cfg.hologramViewDistance());
             holograms.setPlaceholderRefreshTicks(cfg.hologramPlaceholderRefreshTicks());

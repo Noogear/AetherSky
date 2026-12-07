@@ -14,7 +14,13 @@ import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandResetRequest;
 import com.aether.sky.api.island.SkyErrorCodes;
+import com.aether.sky.api.limit.QuotaResolver;
+import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.player.CooldownService;
+import com.aether.sky.api.player.PlayerDataService;
+import com.aether.sky.api.player.PlayerMetaContainer;
+import com.aether.sky.api.player.PlayerMetaKey;
+import com.aether.sky.api.player.PlayerMetaKeys;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldSpec;
@@ -24,6 +30,7 @@ import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -37,11 +44,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -91,6 +100,7 @@ class GameModePolicyIntegrationTest {
         private final int inviteExpireSeconds;
         private final int createCooldownSeconds;
         private final int resetCooldownSeconds;
+        private final int maxResets;
         private final boolean allowBlueprintChoiceOnReset;
         private final String commandDescription;
 
@@ -103,11 +113,26 @@ class GameModePolicyIntegrationTest {
                 boolean allowBlueprintChoiceOnReset,
                 String commandDescription
         ) {
+            this(maxMembers, maxHomes, inviteExpireSeconds, createCooldownSeconds,
+                    resetCooldownSeconds, 0, allowBlueprintChoiceOnReset, commandDescription);
+        }
+
+        ConfigurableGameMode(
+                int maxMembers,
+                int maxHomes,
+                int inviteExpireSeconds,
+                int createCooldownSeconds,
+                int resetCooldownSeconds,
+                int maxResets,
+                boolean allowBlueprintChoiceOnReset,
+                String commandDescription
+        ) {
             this.maxMembers = maxMembers;
             this.maxHomes = maxHomes;
             this.inviteExpireSeconds = inviteExpireSeconds;
             this.createCooldownSeconds = createCooldownSeconds;
             this.resetCooldownSeconds = resetCooldownSeconds;
+            this.maxResets = maxResets;
             this.allowBlueprintChoiceOnReset = allowBlueprintChoiceOnReset;
             this.commandDescription = commandDescription;
         }
@@ -120,6 +145,7 @@ class GameModePolicyIntegrationTest {
         @Override public int inviteExpireSeconds() { return inviteExpireSeconds; }
         @Override public int createCooldownSeconds() { return createCooldownSeconds; }
         @Override public int resetCooldownSeconds() { return resetCooldownSeconds; }
+        @Override public int maxResets() { return maxResets; }
         @Override public boolean allowBlueprintChoiceOnReset() { return allowBlueprintChoiceOnReset; }
         @Override public boolean supportsBlueprints() { return false; }
         @Override public WorldSpec primaryWorldSpec() {
@@ -210,10 +236,10 @@ class GameModePolicyIntegrationTest {
             assertTrue(inv2.success());
 
             // friend1 accepts -> team size is now 2 (owner + friend1) == maxMembers(2)
-            assertTrue(invites.acceptInvite(friend1, "classic").join().success());
+            assertTrue(invites.acceptInvite(friend1).join().success());
 
             // friend2 trying to accept concurrent invite is rejected with TEAM_FULL
-            OperationResult<Island> acceptOverCap = invites.acceptInvite(friend2, "classic").join();
+            OperationResult<Island> acceptOverCap = invites.acceptInvite(friend2).join();
             assertTrue(acceptOverCap.isFailure());
             assertEquals(SkyErrorCodes.TEAM_FULL, acceptOverCap.errorCode());
             assertEquals("2", acceptOverCap.paramString("max"));
@@ -349,11 +375,114 @@ class GameModePolicyIntegrationTest {
         ConfigurableGameMode gm = new ConfigurableGameMode(8, 5, 60, 0, 0, true, "My Custom Skyblock Command");
         AetherSkyProvider api = mock(AetherSkyProvider.class);
         IslandCommandRegistry registry = mock(IslandCommandRegistry.class);
-        when(registry.defineGameModeRoot(eq(gm), any(), eq("My Custom Skyblock Command"), anyCollection()))
+        when(registry.definePlayerRoot(eq(gm), any(), eq("My Custom Skyblock Command"), anyCollection()))
                 .thenReturn(() -> {});
 
         AutoCloseable handle = CoreIslandPlayerCommands.registerGameModeRoot(registry, api, gm);
         assertNotNull(handle);
-        verify(registry).defineGameModeRoot(eq(gm), any(), eq("My Custom Skyblock Command"), anyCollection());
+        verify(registry).definePlayerRoot(eq(gm), any(), eq("My Custom Skyblock Command"), anyCollection());
+    }
+
+    @Test
+    void enforcesMaxResetsQuotaBypassAndAdminBypass() {
+        ConfigurableGameMode gm = new ConfigurableGameMode(8, 5, 60, 0, 0, 1, true, "Custom Skyblock");
+        IslandCoreState state = createState(gm, CooldownService.NOOP);
+
+        Map<NamespacedKey, Object> metaStore = new ConcurrentHashMap<>();
+        PlayerMetaContainer meta = new PlayerMetaContainer() {
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> Optional<T> get(PlayerMetaKey<T> key) {
+                return Optional.ofNullable((T) metaStore.get(key.key()));
+            }
+
+            @Override
+            public <T> void set(PlayerMetaKey<T> key, T value) {
+                if (value == null) metaStore.remove(key.key());
+                else metaStore.put(key.key(), value);
+            }
+
+            @Override
+            public void remove(PlayerMetaKey<?> key) {
+                metaStore.remove(key.key());
+            }
+
+            @Override
+            public Set<NamespacedKey> keys() {
+                return metaStore.keySet();
+            }
+        };
+        PlayerDataService playerData = mock(PlayerDataService.class);
+        when(playerData.meta(any())).thenReturn(meta);
+        state.setPlayerDataService(playerData);
+
+        AtomicInteger quotaCap = new AtomicInteger(1);
+        QuotaResolver quotas = (player, island, addon, key, def) ->
+                "classic".equals(addon) && "resets".equals(key) ? quotaCap.get() : def;
+        state.setQuotaResolver(quotas);
+
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("skyblock_world");
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+
+        UUID owner = UUID.randomUUID();
+        Player actor = mock(Player.class);
+        when(actor.getUniqueId()).thenReturn(owner);
+        when(actor.hasPermission(SkyPermissions.BYPASS_LIMITS)).thenReturn(false);
+        when(actor.getScheduler()).thenReturn(mock(io.papermc.paper.threadedregions.scheduler.EntityScheduler.class));
+
+        Server server = mock(Server.class);
+        PluginManager pm = mock(PluginManager.class);
+        PlayerMetaKey<Integer> resetKey = PlayerMetaKeys.resetCount("classic");
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
+            bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
+            bukkit.when(() -> Bukkit.getOnlinePlayers()).thenReturn(List.of());
+
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(owner, gm)).join().value();
+            assertNotNull(island);
+
+            // First reset succeeds and increments classic reset count to 1
+            OperationResult<Void> first = lifecycle.resetIsland(IslandResetRequest.of(island, actor, null)).join();
+            assertTrue(first.success());
+            assertEquals(1, meta.getOrDefault(resetKey, 0));
+
+            // Second reset hits maxResets(1) -> MAX_RESETS_EXCEEDED without incrementing count
+            OperationResult<Void> blocked = lifecycle.resetIsland(IslandResetRequest.of(island, actor, null)).join();
+            assertTrue(blocked.isFailure());
+            assertEquals(SkyErrorCodes.MAX_RESETS_EXCEEDED, blocked.errorCode());
+            assertEquals("1", blocked.paramString("used"));
+            assertEquals("1", blocked.paramString("max"));
+            assertEquals(1, meta.getOrDefault(resetKey, 0));
+
+            // Quota override raising limit to 2 allows one more reset
+            quotaCap.set(2);
+            OperationResult<Void> second = lifecycle.resetIsland(IslandResetRequest.of(island, actor, null)).join();
+            assertTrue(second.success());
+            assertEquals(2, meta.getOrDefault(resetKey, 0));
+
+            // Third reset hits raised cap of 2
+            OperationResult<Void> blockedAgain = lifecycle.resetIsland(IslandResetRequest.of(island, actor, null)).join();
+            assertTrue(blockedAgain.isFailure());
+            assertEquals(SkyErrorCodes.MAX_RESETS_EXCEEDED, blockedAgain.errorCode());
+            assertEquals("2", blockedAgain.paramString("max"));
+
+            // Admin bypass succeeds without consuming player reset quota
+            OperationResult<Void> adminReset = lifecycle.resetIsland(IslandResetRequest.admin(island, actor, null)).join();
+            assertTrue(adminReset.success());
+            assertEquals(2, meta.getOrDefault(resetKey, 0));
+
+            // BYPASS_LIMITS permission allows resetting past cap
+            when(actor.hasPermission(SkyPermissions.BYPASS_LIMITS)).thenReturn(true);
+            OperationResult<Void> bypassReset = lifecycle.resetIsland(IslandResetRequest.of(island, actor, null)).join();
+            assertTrue(bypassReset.success());
+            assertEquals(3, meta.getOrDefault(resetKey, 0));
+        }
     }
 }

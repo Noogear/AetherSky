@@ -1,12 +1,12 @@
 package com.aether.sky.addon.perks;
 
+import com.aether.text.placeholder.registry.CachePolicy;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 
-import java.util.Locale;
 
 /**
  * {@code AS-Perks} modular addon providing island flight toggles, client time/weather locks,
@@ -47,17 +47,11 @@ public final class PerksAddon extends AetherAddon {
 
         PerksCommands.registerAll(ctx.description().id(), ctx.api(), messages, listener);
 
-        ctx.registerPlaceholder("perks", (player, island, subKey) -> {
-            if (player == null) {
-                return "";
-            }
-            if ("fly".equalsIgnoreCase(subKey) || "fly_enabled".equalsIgnoreCase(subKey)) {
-                boolean enabled = ctx.api().players().meta(player.getUniqueId())
-                        .getOrDefault(PerksFlags.FLY_ENABLED, false);
-                return String.valueOf(enabled);
-            }
-            return null;
-        });
+        ctx.placeholders("perks")
+                .player("player_fly", CachePolicy.none(), c -> c.player() == null ? ""
+                        : String.valueOf(ctx.api().players().meta(c.player().getUniqueId())
+                                .getOrDefault(PerksFlags.FLY_ENABLED, false)))
+                .register();
 
         if (ctx.api().addons().getAddon("as_ui").isPresent()) {
             PerksUiIntegration.register(ctx, messages, listener);

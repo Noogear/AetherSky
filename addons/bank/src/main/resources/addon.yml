@@ -8,22 +8,22 @@ main: com.aether.sky.addon.bank.BankAddon
 soft-depend: [as_ui]
 authors: [AetherSky]
 permissions:
-  aethersky.player.bank.use:
+  aethersky.bank.use:
     default: false
     description: View, deposit, withdraw, and inspect island bank ledger
     bundles:
       - aethersky.bundle.player
-  aethersky.player.bank.routing:
+  aethersky.bank.routing:
     default: false
     description: Configure personal economy bank routing mode
     bundles:
       - aethersky.bundle.player
-  aethersky.admin.bank.view:
+  aethersky.bank.admin.view:
     default: op
     description: Inspect island bank balances, ledgers, and routing
     bundles:
       - aethersky.role.mod
-  aethersky.admin.bank.edit:
+  aethersky.bank.admin.edit:
     default: op
     description: Modify island bank balances and lock states
     bundles:

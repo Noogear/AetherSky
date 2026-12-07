@@ -161,7 +161,7 @@ final class BankMachineEconomy implements AetherEconomySPI, AutoCloseable {
         if (!rent.enabled() || !island.permissions().hasPermission(owner, BankFlags.TENANT_MACHINE)) return null;
         double rate = island.meta().get(BankFlags.TENANT_RENT_RATE).orElse(-1d);
         if (rate < rent.minRate() || rate > rent.maxRate()) return null;
-        var home = api.spatial().getIslandByMember(owner, island.gameModeId())
+        var home = api.spatial().getIslandByMember(owner)
                 .filter(other -> !other.id().equals(island.id()) && TargetIslandResolver.member(other, owner)).orElse(null);
         return new Route(home, island, rate);
     }

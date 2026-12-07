@@ -12,7 +12,7 @@ import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.permission.FlagGroup;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
-import com.aether.sky.api.placeholder.PlaceholderRegistry;
+import com.aether.text.placeholder.registry.PlaceholderModuleBuilder;
 import com.aether.sky.api.sync.ClusterSyncBus;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
@@ -103,9 +103,8 @@ public interface AddonContext {
         return onCleanup(handle);
     }
 
-    default AutoCloseable registerPlaceholder(String namespace, PlaceholderRegistry.PlaceholderResolver resolver) {
-        AutoCloseable handle = api().placeholders().register(namespace, description().id(), resolver);
-        return onCleanup(handle);
+    default PlaceholderModuleBuilder placeholders(String namespace) {
+        return api().placeholders().module(namespace, description().id()).onRegister(this::onCleanup);
     }
 
     default AutoCloseable subscribeSync(NamespacedKey channel, Consumer<ClusterSyncBus.CustomSyncMessage> handler) {

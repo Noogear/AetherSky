@@ -42,7 +42,7 @@ final class PerksCommands {
             PerksListener listener
     ) {
         IslandCommandRegistry cmdReg = api.commandRegistry();
-        cmdReg.attachGameMode(null, ownerAddonId, new PlayerFlyHandler(api, messages, listener));
+        cmdReg.attachPlayer(ownerAddonId, new PlayerFlyHandler(api, messages, listener));
         cmdReg.attachAdmin(ownerAddonId, new AdminFlyHandler(api, messages, listener));
     }
 
@@ -58,7 +58,7 @@ final class PerksCommands {
         }
 
         @Sub(value = "fly [mode]", desc = "as_perks:perks.fly-cmd-desc", category = "perks")
-        @Perm(value = SkyPermissions.PERK_FLY, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+        @Perm(value = PerksPermissions.FLY, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
         @PlayerOnly
         public void fly(Player p, @Arg(optional = true) @Nullable FlyMode mode) {
             Optional<Island> islOpt = api.spatial().getIslandAt(p.getLocation());
@@ -94,7 +94,7 @@ final class PerksCommands {
             this.listener = listener;
         }
 
-        @Sub(value = "fly", desc = "as_perks:perks.admin-fly-desc", category = "perks")
+        @Sub(value = "perks fly", desc = "as_perks:perks.admin-fly-desc", category = "perks")
         @Perm(SkyPermissions.ADMIN_PLAYER)
         public void adminSetFly(
                 CommandSender sender,

@@ -41,11 +41,9 @@ public interface SpatialIndex {
 
     Optional<Island> getIslandById(UUID islandId);
 
-    Collection<Island> getIslandsByMember(UUID playerId);
+    Optional<Island> getIslandByMember(UUID playerId);
 
-    Optional<Island> getIslandByMember(UUID playerId, String gameModeId);
-
-    Optional<Island> getIslandByOwner(UUID ownerId, String gameModeId);
+    Optional<Island> getIslandByOwner(UUID ownerId);
 
     Collection<Island> allActiveIslands();
 
@@ -59,7 +57,7 @@ public interface SpatialIndex {
 
     /** Cheap indication that a player may have an eligible island. */
     default boolean hasIslandContext(UUID playerId) {
-        return getCurrentIslandOf(playerId).isPresent() || !getIslandsByMember(playerId).isEmpty();
+        return getCurrentIslandOf(playerId).isPresent() || getIslandByMember(playerId).isPresent();
     }
 
     default Set<UUID> getPlayersOnIsland(UUID islandId) {

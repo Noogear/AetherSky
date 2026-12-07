@@ -325,8 +325,7 @@ public final class MovementAndBorderListener implements Listener {
         Optional<Island> hereOpt = spatial.getIslandAt(to);
         Optional<Island> ownOpt = contextResolver != null
                 ? contextResolver.resolveForPlayer(player)
-                : worlds.gameModeForWorld(to.getWorld().getName())
-                        .flatMap(gm -> spatial.getIslandByMember(player.getUniqueId(), gm));
+                : spatial.getIslandByMember(player.getUniqueId());
         if (prot.voidRescueMembersOnly()
                 && !hasBypass(player)
                 && hereOpt.map(i -> !i.membership().isTrusted(player.getUniqueId())).orElse(ownOpt.isEmpty())) {

@@ -70,6 +70,10 @@ public record ClassicConfig(
         @Range(min = 0, max = 86400)
         @Default("300") int resetCooldownSeconds,
 
+        @Comment({"每名玩家允许重置空岛的最大次数（0 = 无限制；可通过权限节点 aethersky.skyblock.limit.resets.<数值> 覆写）。"})
+        @Range(min = 0, max = 1000)
+        @Default("0") int maxResets,
+
         @Comment({"执行 /is island create 建岛完成后，是否自动将岛主传送至新空岛。"})
         @Default("true") boolean teleportOnCreate,
 

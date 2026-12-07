@@ -1,5 +1,6 @@
 package com.aether.sky.addon.biomes;
 
+import com.aether.text.placeholder.registry.CachePolicy;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
@@ -12,7 +13,6 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
-import java.util.Locale;
 
 /**
  * {@code AS-Biomes} modular addon providing region-safe
@@ -51,48 +51,42 @@ public final class BiomesAddon extends AetherAddon {
 
         BiomesCommands.registerAll(ctx.description().id(), ctx.api(), messages, biomeService, this::onReload);
 
-        ctx.registerPlaceholder("biomes", (offlinePlayer, island, subKey) -> {
-            String key = subKey != null ? subKey.trim().toLowerCase(Locale.ROOT) : "";
-            Player online = offlinePlayer != null ? offlinePlayer.getPlayer() : null;
-            return switch (key) {
-                case "backend" -> biomeService.activeBackendId();
-                case "cooldown" -> online != null ? String.valueOf(biomeService.remainingCooldownSeconds(online)) : "0";
-                case "here" -> {
-                    if (online == null || online.getWorld() == null) {
-                        yield "";
-                    }
-                    try {
-                        if (Bukkit.getServer() != null && !Bukkit.isOwnedByCurrentRegion(online)) {
-                            yield "";
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                    Location l = online.getLocation();
-                    yield BiomeCatalog.formatKey(online.getWorld().getBiome(l.getBlockX(), l.getBlockY(), l.getBlockZ()).getKey());
-                }
-                case "current", "normal", "nether", "end" -> {
-                    if (island == null) {
-                        yield "";
-                    }
-                    World.Environment env = switch (key) {
-                        case "nether" -> World.Environment.NETHER;
-                        case "end" -> World.Environment.THE_END;
-                        case "normal" -> World.Environment.NORMAL;
-                        default -> (online != null && online.getWorld() != null)
-                                ? online.getWorld().getEnvironment()
-                                : World.Environment.NORMAL;
-                    };
-                    String raw = biomeService.recordedIslandBiome(island, env).orElse(null);
-                    NamespacedKey ns = BiomeCatalog.parseKey(raw);
-                    yield ns != null ? BiomeCatalog.formatKey(ns) : "";
-                }
-                default -> null;
-            };
-        });
+        var keys = ctx.api().placeholders().contextKeys();
+        ctx.placeholders("biomes")
+                .global("backend", CachePolicy.none(), c -> biomeService.activeBackendId())
+                .player("player_cooldown", CachePolicy.none(), c -> {
+                    Player online = c.onlinePlayer();
+                    return online == null ? "0" : String.valueOf(biomeService.remainingCooldownSeconds(online));
+                })
+                .player("current_biome", CachePolicy.none(), c -> {
+                    Player online = c.onlinePlayer();
+                    if (!com.aether.text.placeholder.registry.PlaceholderContext.ownsRegion(online)) return "";
+                    Location loc = online.getLocation();
+                    return BiomeCatalog.formatKey(loc.getWorld().getBiome(loc.getBlockX(), loc.getBlockY(), loc.getBlockZ()).getKey());
+                })
+                .player("island_current", CachePolicy.none(), c -> {
+                    Player online = c.onlinePlayer();
+                    var env = com.aether.text.placeholder.registry.PlaceholderContext.ownsRegion(online)
+                            ? online.getWorld().getEnvironment() : World.Environment.NORMAL;
+                    return recordedBiome(c.get(keys.ISLAND), env);
+                })
+                .scoped("island_normal", keys.ISLAND_ID, CachePolicy.group(3_000),
+                        c -> recordedBiome(c.get(keys.ISLAND), World.Environment.NORMAL))
+                .scoped("island_nether", keys.ISLAND_ID, CachePolicy.group(3_000),
+                        c -> recordedBiome(c.get(keys.ISLAND), World.Environment.NETHER))
+                .scoped("island_end", keys.ISLAND_ID, CachePolicy.group(3_000),
+                        c -> recordedBiome(c.get(keys.ISLAND), World.Environment.THE_END))
+                .register();
 
         ensureUiMounted(ctx);
         ctx.logger().info("AS-Biomes enabled (active backend: {}, catalog entries: {}).",
                 biomeService.activeBackendId(), biomeService.catalog().allEntries().size());
+    }
+
+    private String recordedBiome(com.aether.sky.api.island.Island island, World.Environment environment) {
+        if (island == null) return "";
+        NamespacedKey key = BiomeCatalog.parseKey(biomeService.recordedIslandBiome(island, environment).orElse(null));
+        return key == null ? "" : BiomeCatalog.formatKey(key);
     }
 
     @Override

@@ -50,7 +50,7 @@ final class BankCommands {
     IslandBankServiceImpl bank() { return bank; }
 
     void register() {
-        ctx.onCleanup(ctx.commandRegistry().attachGameMode(null, "as_bank", new PlayerCommands()));
+        ctx.onCleanup(ctx.commandRegistry().attachPlayer("as_bank", new PlayerCommands()));
         ctx.onCleanup(ctx.commandRegistry().attachAdmin("as_bank", new AdminCommands()));
         ensureUiMounted();
     }
@@ -63,7 +63,7 @@ final class BankCommands {
 
     private final class PlayerCommands {
         @Sub(value = "bank", category = "bank", desc = "as_bank:bank.cmd-open")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int open(Player player, GameModeAddon mode) {
             Island island = ownIsland(player, mode);
             if (island == null || !allowed(player, island, BankFlags.ACCESS)) return 0;
@@ -72,21 +72,21 @@ final class BankCommands {
         }
 
         @Sub(value = "bank deposit <amount...>", category = "bank", desc = "as_bank:bank.cmd-deposit")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int deposit(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, true);
         }
 
         @Sub(value = "bank withdraw <amount...>", category = "bank", desc = "as_bank:bank.cmd-withdraw")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int withdraw(Player player, GameModeAddon mode, String amount) {
             Island island = ownIsland(player, mode);
             return island == null ? 0 : transfer(player, island, amount, false);
         }
 
         @Sub(value = "bank log [filter] [page]", category = "bank", desc = "as_bank:bank.cmd-log")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int ledger(Player player, GameModeAddon mode, @Nullable LedgerFilter filter, @Nullable Integer page) {
             Island island = ownIsland(player, mode);
             if (island == null || !allowed(player, island, BankFlags.LOG)) return 0;
@@ -106,7 +106,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank top", category = "bank", desc = "as_bank:bank.cmd-top")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int top(Player player) {
             var top = bank.topBalancesSnapshot();
             if (top.isEmpty()) send(player, "bank.empty");
@@ -116,19 +116,19 @@ final class BankCommands {
         }
 
         @Sub(value = "bank tax <rate...>", category = "bank", desc = "as_bank:bank.cmd-tax")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int tax(Player player, GameModeAddon mode, String rate) {
             return setRate(player, ownIsland(player, mode), rate, false);
         }
 
         @Sub(value = "bank rent <rate...>", category = "bank", desc = "as_bank:bank.cmd-rent")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int rent(Player player, GameModeAddon mode, String rate) {
             return setRate(player, ownIsland(player, mode), rate, true);
         }
 
         @Sub(value = "bank mode <mode>", category = "bank", desc = "as_bank:bank.cmd-mode")
-        @Perm(value = SkyPermissions.PLAYER_BANK_ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int mode(Player player, String mode) {
             try {
                 String name = TargetIslandResolver.Mode.valueOf(mode.toUpperCase(Locale.ROOT)).name();
@@ -141,23 +141,8 @@ final class BankCommands {
             }
         }
 
-        @Sub(value = "bank primary <island>", category = "bank", desc = "as_bank:bank.cmd-primary")
-        @Perm(value = SkyPermissions.PLAYER_BANK_ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-        public int primary(Player player, String island) {
-            UUID id = player.getUniqueId();
-            var options = ctx.api().spatial().getIslandsByMember(id).stream()
-                    .filter(candidate -> TargetIslandResolver.member(candidate, id) && matches(candidate, island)).toList();
-            if (options.size() != 1) {
-                send(player, "bank.island-ambiguous");
-                return 0;
-            }
-            ctx.api().players().meta(id).set(TargetIslandResolver.PRIMARY, options.getFirst().id().toString());
-            send(player, "bank.primary", "island", display(options.getFirst()));
-            return 1;
-        }
-
         @Sub(value = "bank budget <role> <spendLimit> <withdrawLimit>", category = "bank", desc = "as_bank:bank.cmd-budget")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int budget(Player player, GameModeAddon mode, String role, String spendLimit, String withdrawLimit) {
             Island island = ownIsland(player, mode);
             if (island == null || governance == null || !island.membership().isOwner(player.getUniqueId())) {
@@ -177,7 +162,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank dividend <amount> [mode]", category = "bank", desc = "as_bank:bank.cmd-dividend")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int dividend(Player player, GameModeAddon gameMode, String amount, @Nullable String mode) {
             Island island = ownIsland(player, gameMode);
             if (island == null || governance == null || !island.membership().isOwner(player.getUniqueId())) {
@@ -202,7 +187,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank upgrade [upgradeKey]", category = "bank", desc = "as_bank:bank.cmd-upgrade")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int upgrade(Player player, GameModeAddon mode, @Nullable String upgradeKey) {
             Island island = ownIsland(player, mode);
             if (island == null || governance == null || !allowed(player, island, BankFlags.ISLAND)) return 0;
@@ -225,7 +210,7 @@ final class BankCommands {
         }
 
         @Sub(value = "island upgrade [upgradeKey]", category = "island", desc = "as_bank:bank.cmd-upgrade")
-        @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
+        @Perm(value = BankPermissions.USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int islandUpgrade(Player player, GameModeAddon mode, @Nullable String upgradeKey) {
             return upgrade(player, mode, upgradeKey);
         }
@@ -241,7 +226,7 @@ final class BankCommands {
 
     private final class AdminCommands {
         @Sub(value = "bank info <target>", category = "bank", desc = "as_bank:bank.cmd-info")
-        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
+        @Perm(BankPermissions.ADMIN_VIEW)
         public int info(CommandSender sender, String target) {
             Island island = adminIsland(target);
             if (island == null) {
@@ -253,26 +238,26 @@ final class BankCommands {
         }
 
         @Sub(value = "bank give <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-give")
-        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
+        @Perm(BankPermissions.ADMIN_EDIT)
         public int give(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "give"); }
 
         @Sub(value = "bank take <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-take")
-        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
+        @Perm(BankPermissions.ADMIN_EDIT)
         public int take(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "take"); }
 
         @Sub(value = "bank set <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-set")
-        @Perm(SkyPermissions.ADMIN_BANK_EDIT)
+        @Perm(BankPermissions.ADMIN_EDIT)
         public int set(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "set"); }
 
         @Sub(value = "bank proxy-status", category = "bank", desc = "as_bank:bank.cmd-proxy-status")
-        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
+        @Perm(BankPermissions.ADMIN_VIEW)
         public int proxyStatus(CommandSender sender) {
             sender.sendMessage(Component.text(proxy.status()));
             return 1;
         }
 
         @Sub(value = "bank pending list", category = "bank", desc = "as_bank:bank.cmd-pending-list")
-        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
+        @Perm(BankPermissions.ADMIN_VIEW)
         public int pendingList(CommandSender sender) {
             runPendingCommand(sender, () -> {
                 var rows = bank.findStalePending(config.get().stalePendingMillis());
@@ -286,7 +271,7 @@ final class BankCommands {
         }
 
         @Sub(value = "bank pending inspect <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-inspect")
-        @Perm(SkyPermissions.ADMIN_BANK_VIEW)
+        @Perm(BankPermissions.ADMIN_VIEW)
         public int pendingInspect(CommandSender sender, String tx) {
             UUID transaction;
             try {
@@ -588,8 +573,8 @@ final class BankCommands {
 
     boolean allowed(Player player, @Nullable Island island, com.aether.sky.api.permission.IslandPermission flag) {
         if (player == null) return false;
-        if (!player.hasPermission(SkyPermissions.PLAYER_BANK_USE)) {
-            messages.sendArgs(player, "error.server-no-permission", "permission", SkyPermissions.PLAYER_BANK_USE);
+        if (!player.hasPermission(BankPermissions.USE)) {
+            messages.sendArgs(player, "error.server-no-permission", "permission", BankPermissions.USE);
             return false;
         }
         if (bank.isAvailable() && island != null
@@ -606,33 +591,30 @@ final class BankCommands {
     @Nullable Island ownIsland(Player player, GameModeAddon mode) {
         UUID id = player.getUniqueId();
         var current = ctx.api().spatial().getCurrentIslandOf(id);
-        if (current.filter(island -> mode.gameModeId().equals(island.gameModeId())
-                && (TargetIslandResolver.member(island, id) || island.membership().isActiveCoop(id))).isPresent()) return current.get();
-        Island primary = islands.primaryIsland(id);
-        if (primary != null && mode.gameModeId().equals(primary.gameModeId())) return primary;
-        var own = ctx.api().spatial().getIslandsByMember(id).stream()
-                .filter(island -> mode.gameModeId().equals(island.gameModeId()) && TargetIslandResolver.member(island, id)).toList();
-        if (own.size() == 1) return own.getFirst();
-        var owned = own.stream().filter(island -> id.equals(island.owner())).toList();
-        if (owned.size() == 1) return owned.getFirst();
-        send(player, own.size() > 1 ? "bank.choose-primary" : "bank.denied");
+        if (current.filter(island -> TargetIslandResolver.member(island, id) || island.membership().isActiveCoop(id)).isPresent()) {
+            return current.get();
+        }
+        var own = ctx.api().spatial().getIslandByMember(id).filter(island -> TargetIslandResolver.member(island, id));
+        if (own.isPresent()) return own.get();
+        send(player, "bank.denied");
         return null;
     }
 
     private @Nullable Island adminIsland(String selector) {
         var player = ctx.api().players().resolveUuid(selector);
-        var targets = ctx.api().spatial().allActiveIslands().stream().filter(
-                island -> matches(island, selector) || player.filter(island.owner()::equals).isPresent()).toList();
+        if (player.isPresent()) {
+            var direct = ctx.api().spatial().getIslandByMember(player.get());
+            if (direct.isPresent()) return direct.get();
+        }
+        try {
+            var byId = ctx.api().spatial().getIslandById(UUID.fromString(selector));
+            if (byId.isPresent()) return byId.get();
+        } catch (IllegalArgumentException ignored) {
+        }
+        var targets = ctx.api().spatial().allActiveIslands().stream()
+                .filter(island -> selector.equalsIgnoreCase(island.identity().name()))
+                .toList();
         return targets.size() == 1 ? targets.getFirst() : null;
-    }
-
-    private static boolean matches(Island island, String selector) {
-        return island.id().toString().equalsIgnoreCase(selector) || selector.equalsIgnoreCase(island.identity().name())
-                || island.gameModeId().equalsIgnoreCase(selector);
-    }
-
-    private static String display(Island island) {
-        return java.util.Objects.toString(island.identity().name(), island.id().toString());
     }
 
     void showBalance(CommandSender sender, Island island) {

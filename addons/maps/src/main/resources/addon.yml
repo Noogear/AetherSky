@@ -8,3 +8,9 @@ main: com.aether.sky.addon.maps.MapsAddon
 soft-depend: [as_ui]
 authors:
   - AetherSky
+permissions:
+  aethersky.maps.preview:
+    default: false
+    description: Open in-game island cartography map preview
+    bundles:
+      - aethersky.bundle.player
