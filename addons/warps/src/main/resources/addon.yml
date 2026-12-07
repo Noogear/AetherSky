@@ -7,21 +7,81 @@ core-min-version: "1.0.0"
 main: com.aether.sky.addon.warps.WarpsAddon
 soft-depend:
   - as_ui
+  - as_bank
 authors:
   - AetherSky
 permissions:
   aethersky.warps.use:
     default: false
-    description: Browse and teleport to island warps
+    description: Browse and visit island warps
     bundles:
       - aethersky.bundle.player
   aethersky.warps.manage:
     default: false
-    description: Create, edit, and delete island warps
+    description: Create, edit and delete island warps
+    bundles:
+      - aethersky.bundle.player
+  aethersky.warps.favorite:
+    default: false
+    description: Use warp favorites
+    bundles:
+      - aethersky.bundle.player
+  aethersky.warps.random:
+    default: false
+    description: Visit random public warps
+    bundles:
+      - aethersky.bundle.player
+  aethersky.warps.desc:
+    default: false
+    description: Set warp descriptions
+    bundles:
+      - aethersky.bundle.player
+  aethersky.warps.sign.use:
+    default: false
+    description: Use warp signs
     bundles:
       - aethersky.bundle.player
   aethersky.warps.public:
     default: false
-    description: Publish warps to the public directory
+    description: Publish warps
     bundles:
       - aethersky.bundle.perks
+  aethersky.warps.icon:
+    default: false
+    description: Set a custom warp icon
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.desc.color:
+    default: false
+    description: Use color in warp descriptions
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.cost:
+    default: false
+    description: Set warp visit fees
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.access:
+    default: false
+    description: Manage warp locks, passwords and whitelists
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.sponsor:
+    default: false
+    description: Buy public directory promotion
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.sign.create:
+    default: false
+    description: Create warp signs
+    bundles:
+      - aethersky.bundle.perks
+  aethersky.warps.category.*:
+    default: false
+    description: Use restricted warp categories
+  aethersky.warps.bypass.cost:
+    default: op
+    description: Visit warps for free
+  aethersky.warps.bypass.access:
+    default: op
+    description: Bypass warp locks, passwords and whitelists

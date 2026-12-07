@@ -1,116 +1,78 @@
-# 空岛地标管理菜单
-# 列表数据绑定: warps:island（内置标识，请勿修改）
-# 菜单占位符: {can_manage}
-# 条目占位符: {warp}, {world}, {x}, {y}, {z}, {warp.badge}, {warp.manage_lore}
-# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: warps:create / call: warps:open-public / call: warps:teleport /
-#       call: warps:toggle-public / call: warps:delete / call: warps:back-main / page: prev / page: next
-title: '<lang:as_warps:warps.ui-title>'
-title-update: 0
+title: '<lang:as_warps:warps.ui-island-title>'
 options:
-  min-click-delay: 100
-events:
-  open:
-  - 'sound: minecraft:block.chest.open'
-  close:
-  - 'sound: minecraft:block.chest.close'
+  min-click-delay: 150
 layout:
-- 'L#######R'
+- '####I####'
 - '#.......#'
 - '#.......#'
 - '#.......#'
-- '#.......#'
-- '<###B###>'
+- '<##A#P#B>'
 icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
-      name: ' '
       hide-tooltip: true
-  'L':
-    icons:
-    - condition: '{can_manage} == true'
-      display:
-        material: NETHER_STAR
-        name: '<lang:as_warps:warps.ui-btn-add>'
-        lore:
-        - '<lang:as_warps:warps.ui-lore-add>'
-      actions:
-        all:
-        - 'sound: minecraft:ui.button.click'
-        - 'call: warps:create'
+  'I':
     display:
-      material: GRAY_STAINED_GLASS_PANE
-      name: ' '
-      hide-tooltip: true
-  'R':
-    display:
-      material: COMPASS
-      name: '<lang:as_warps:warps.ui-btn-public-list>'
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: warps:open-public'
+      material: PAPER
+      name: '<lang:as_warps:warps.quota-label>'
   '.':
     source: 'warps:island'
     empty-icon: 'X'
     display:
-      material: ENDER_PEARL
-      name: '<lang:as_warps:warps.ui-item-name>'
+      material: '{warp.icon_material}'
+      head: '{warp.icon_head}'
+      name: '<lang:as_warps:warps.card-name>'
       lore:
-      - '{warp.badge}'
-      - '<lang:as_warps:warps.ui-item-coords>'
-      - '<lang:as_warps:warps.ui-lore-teleport>'
-      - '{warp.manage_lore}'
+      - '<lang:as_warps:warps.card-owner>'
+      - '<lang:as_warps:warps.card-details>'
+      - '<lang:as_warps:warps.card-metrics>'
+      - '<lang:as_warps:warps.card-price>'
+      - '<lang:as_warps:warps.card-description>'
+      - '<lang:as_warps:warps.card-own-actions>'
     actions:
       left:
-      - 'sound: minecraft:ui.button.click'
       - 'call: warps:teleport'
       right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: warps:toggle-public'
-      shift-left,shift-right:
-      - 'sound: minecraft:ui.button.click'
+      - 'call: warps:open-editor'
+      shift_right:
       - 'call: warps:delete'
-  'X':
+  'A':
     display:
-      material: BARRIER
-      name: '<lang:as_warps:warps.ui-empty-name>'
-      lore:
-      - '<lang:as_warps:warps.ui-empty-lore>'
-  '<':
-    icons:
-    - condition: '{page.has_prev} == false'
-      display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
-    display:
-      material: ARROW
-      name: '<lang:ui.btn-prev-page>'
+      material: LIME_DYE
+      name: '<lang:as_warps:warps.create-label>'
     actions:
       all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
-  '>':
-    icons:
-    - condition: '{page.has_next} == false'
-      display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
+      - 'call: warps:create'
+  'P':
     display:
-      material: ARROW
-      name: '<lang:ui.btn-next-page>'
+      material: COMPASS
+      name: '<lang:as_warps:warps.ui-public-title>'
     actions:
       all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
+      - 'call: warps:open-public'
   'B':
     display:
       material: OAK_DOOR
-      name: '<lang:as_warps:warps.ui-btn-back>'
+      name: '<lang:as_warps:warps.back>'
     actions:
       all:
-      - 'sound: minecraft:ui.button.click'
       - 'call: warps:back-main'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:as_warps:warps.empty-v2>'

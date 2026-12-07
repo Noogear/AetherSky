@@ -1,46 +1,153 @@
-# AS-Warps Language File (English)
-# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 warps:
-  no-island: "<red>You do not belong to an island in this game mode."
-  no-permission: "<red>You do not have permission to manage island warps."
-  out-of-bounds: "<red>You must stand inside your island protection boundary."
-  public-disabled: "<red>Public island warps are currently disabled."
-  list-header: "<light_purple>Island Warps (<count>):"
-  list-entry: " <gray>- <yellow><warp></yellow> <dark_gray>(<visibility>)</dark_gray>"
-  visibility-public: "public"
-  visibility-private: "private"
-  teleporting: "<green>Teleporting to warp <light_purple><warp></light_purple>..."
-  set: "<green>Saved warp <light_purple><warp></light_purple> at your location."
-  deleted: "<yellow>Deleted warp <white><warp></white>."
-  not-found: "<red>Warp <white><warp></white> was not found."
-  admin-not-found: "<red>No island found for player."
-  max-warps: "<red>Your island has reached the warp limit (<yellow><max></yellow>)."
-  insufficient-funds: "<red>Insufficient funds. Required: <gold><cost></gold>."
-  failed: "<red>Warp operation failed: <error>"
-  cmd-list-desc: "Open or list your island warps"
-  cmd-warp-desc: "Teleport to an island warp"
-  cmd-setwarp-desc: "Create or update an island warp"
-  cmd-delwarp-desc: "Delete an island warp"
-  admin-delwarp-desc: "Delete a warp on a player's island"
-  ui-main-btn: "<light_purple>Island Warps"
-  ui-main-lore-count: "<gray>Warps: <light_purple><count>"
-  ui-main-lore-actions: "<green>Click: Open island & public warps"
-  ui-title: "<light_purple>Island Warps"
-  ui-public-title: "<light_purple>Public Warps"
-  ui-btn-add: "<green>Create Warp"
-  ui-lore-add: "<gray>Create a warp at your current location."
-  ui-btn-public-list: "<light_purple>Browse Public Warps"
-  ui-btn-back: "<yellow>Back"
-  ui-item-name: "<light_purple><warp>"
-  ui-public-badge: "<green>Public Warp"
-  ui-private-badge: "<gray>Private Warp"
-  ui-item-owner: "<gray>Owner: <white><owner>"
-  ui-item-coords: "<gray>Pos: <white><world> <x>, <y>, <z>"
-  ui-lore-teleport: "<green>Left-click: Teleport"
-  ui-lore-manage: "<yellow>Right-click: Toggle public <gray>| <red>Shift-click: Delete"
-  ui-empty-name: "<gray>No warps found"
-  ui-empty-lore: "<gray>Click the top-left button to create a warp"
-  ui-create-title: "<light_purple>Create Warp"
-  ui-create-prompt: "<gray>Enter warp name"
-  ui-confirm-delete-title: "<red>Delete Warp"
-  ui-confirm-delete-body: "<gray>Delete island warp <white><warp></white>?"
+  admin-delwarp-desc: 'Delete an island warp'
+  cmd-warp: 'Browse or visit island warps'
+  cmd-hub: 'Open the public warp directory'
+  cmd-list: 'List your island warps'
+  cmd-random: 'Visit a random free public warp'
+  cmd-search: 'Search the public warp directory'
+  cmd-favorites: 'Open your warp favorites'
+  cmd-favorite-toggle: 'Toggle a warp favorite'
+  cmd-create: 'Create an island warp here'
+  cmd-editor: 'Open the warp editor'
+  cmd-move: 'Move the warp here'
+  cmd-rename: 'Rename an island warp'
+  cmd-description: 'Set or clear the warp description'
+  cmd-category: 'Change the warp category'
+  cmd-publish: 'Change public visibility'
+  cmd-lock: 'Change temporary warp lock'
+  cmd-cost: 'Set the visit fee'
+  cmd-icon: 'Change the warp icon'
+  cmd-password: 'Set or clear the warp password'
+  cmd-whitelist-on: 'Enable the warp whitelist'
+  cmd-whitelist-off: 'Disable the warp whitelist'
+  cmd-whitelist-list: 'List the warp whitelist'
+  cmd-whitelistadd: 'Add a player to the whitelist'
+  cmd-whitelistremove: 'Remove a player from the whitelist'
+  cmd-sponsor: 'Buy or renew directory promotion'
+  cmd-delete: 'Delete your island warp'
+  cmd-admin-unpublish: 'Unpublish an island warp'
+  cmd-admin-unsponsor: 'Revoke warp promotion'
+  cmd-admin-clearmeta: 'Clear the description and icon'
+  cmd-admin-info: 'Inspect a warp'
+  no-permission: '<red>You do not have permission for this warp action.'
+  no-island: '<red>You do not have an island here.'
+  not-found-v2: '<red>Warp unavailable.'
+  duplicate: '<red>This name is in use. Use warp move to update that warp’s position.'
+  quota: '<red>Your island has reached its warp limit.'
+  out-of-bounds: '<red>Stand inside the target island to set the warp position.'
+  saved: '<green>Warp saved.'
+  deleted-v2: '<green>Warp deleted.'
+  changed: '<yellow>The warp changed. Reopen it and retry.'
+  cancelled: '<yellow>Warp action cancelled.'
+  operation-failed: '<red>The warp action failed. Try again later.'
+  public-disabled: '<red>Public warps are disabled.'
+  category-invalid: '<red>You cannot use this category.'
+  name-invalid: '<red>Use a warp name of 1–64 characters without whitespace.'
+  desc-invalid: '<red>The description exceeds the configured length or is empty after formatting.'
+  icon-invalid: '<red>This material is unavailable as an icon.'
+  amount-invalid: '<red>Enter a valid amount within the configured limit.'
+  toggle-invalid: '<red>Invalid toggle value. Use on, off, or omit to toggle.'
+  password-invalid: '<red>Use 1–32 characters without spaces for the password.'
+  password-wrong: '<red>Incorrect warp password.'
+  password-prompt: 'Warp password'
+  player-unknown: '<red>Player not found.'
+  banned: '<red>You are banned from that island.'
+  island-closed: '<red>This island is closed to visitors.'
+  private-warp: '<red>This warp is private.'
+  locked: '<red>Locked'
+  restricted: '<yellow>Restricted access'
+  unrestricted: '<green>Open access'
+  whitelist-denied: '<red>You are not on this warp’s whitelist.'
+  funds: '<red>Insufficient funds.'
+  bank-no-permission-v2: '<red>You cannot spend from the island bank.'
+  economy-unavailable-v2: '<red>The economy provider is unavailable.'
+  busy: '<yellow>A warp action is in progress. Try again shortly.'
+  no-random: '<yellow>No eligible random warp was found.'
+  favorite-added: '<green>Warp added to favorites.'
+  favorite-removed: '<green>Warp removed from favorites.'
+  fee-title: 'Confirm visit fee'
+  fee-body: 'Visit <warp> on <owner>’s island for <gold><cost></gold>?'
+  teleported-v2: '<green>Arrived at the warp.'
+  teleported-paid: '<green>Arrived. Visit fee paid: <cost>.'
+  teleport-failed: '<red>Could not reach the warp.'
+  fee-refunded: '<yellow>Teleport cancelled. The full fee was refunded.'
+  refund-failed: '<red>Teleport failed and the economy provider rejected the refund. Contact staff.'
+  settlement-failed: '<red>You arrived, but the fee could not be settled. Contact staff.'
+  sponsor-body: 'Promote <warp> for <minutes> minutes for <gold><cost></gold>?'
+  sponsor-purchased: '<green>Warp promotion purchased.'
+  sponsor-ineligible: '<red>Promotion unavailable'
+  sponsor-available: '<green>Available'
+  sponsor-full: '<yellow>All promotion slots are occupied.'
+  sponsor-wait: 'Earliest slot opens in <seconds> seconds.'
+  sponsor-limit: '<red>The total remaining promotion time would exceed the limit.'
+  confirm: 'Confirm'
+  cancel: 'Cancel'
+  free: '<green>Free'
+  sign-header: '<light_purple>[Island Warp]'
+  sign-free: '<green>Right-click to visit'
+  sign-fee: '<gold>Fee: <cost>'
+  ui-main-btn: '<aqua>Island warps'
+  ui-main-lore-count: '<gray>Island warps: <aqua><count>/<max>'
+  ui-main-lore-actions: '<green>Click to manage warps and browse the public directory'
+  ui-island-title: '<aqua>My island warps'
+  ui-public-title: '<gold>Public warp directory'
+  favorites-label: '<yellow>My favorites'
+  editor-title: 'Edit {warp}'
+  quota-label: '<gray>Warps {count}/{max}'
+  create-label: '<green>Create warp'
+  delete-title: '<red>Delete warp'
+  delete-body: 'Delete <warp> and its favorites and whitelist entries?'
+  quick-form: 'Quick edit'
+  categories: 'Categories'
+  all-categories: 'All categories'
+  sort-label: 'Sort order'
+  search: 'Search warps'
+  search-control: 'Left: search • Right: clear • Query: {query}'
+  random-label: 'Visit a random warp'
+  visible-public: '<green>Public'
+  visible-private: '<gray>Private'
+  online: '<green>Online'
+  offline: '<gray>Offline'
+  field-name: 'Name'
+  field-desc: 'Description'
+  field-category: 'Category'
+  field-public: 'Public visibility'
+  field-lock: 'Temporary lock'
+  field-cost: 'Visit fee'
+  field-icon: 'Warp icon'
+  icon-help: 'Left: use held item • Right: reset'
+  field-move: 'Move to my position'
+  whitelist-title: 'Warp whitelist'
+  whitelist-toggle: 'Toggle whitelist'
+  whitelist-add: 'Add player'
+  whitelist-remove: 'Click to remove'
+  sponsor-title: 'Promote this warp'
+  sponsor-slots: '<gray>{slots}/{max_slots} promotion slots available'
+  tier-details: '{tier.minutes} minutes · {tier.price}'
+  previous: 'Previous page'
+  next: 'Next page'
+  back: 'Back'
+  card-name: '<white>{warp}'
+  card-owner: '<gray>{owner} · {warp.owner_status}'
+  card-details: '<gray>{warp.category} · {warp.visibility_badge} · {warp.access_badge}'
+  card-metrics: '<gray>{warp.visits} visits · {warp.favorites} favorites'
+  card-price: '<gray>Visit fee: {warp.cost_badge}'
+  card-description: '{warp.desc}'
+  card-promoted: '<gold>Promoted · {warp.sponsor_remaining} min left'
+  card-visit-favorite: '<gray>Left: visit · Right: toggle favorite'
+  card-own-actions: '<gray>Left: visit · Right: edit · Shift-right: delete'
+  empty-v2: '<gray>No matching warps.'
+  text-entry: '<white><warp> <gray>by <owner> · <visits> visits'
+  admin-info: '<warp> · <id> · <category> · <coords> · visits <visits> · favorites <favorites> · fee <cost> · access [<access>] · promotion <sponsor>s'
+  category:
+    general: 'General'
+    shop: 'Shop'
+    farm: 'Farm'
+    build: 'Build'
+    pvp: 'PvP'
+  sort:
+    popular: 'Popular'
+    visits: 'Visits'
+    favorites: 'Favorites'
+    newest: 'Newest'
+    name: 'Name'

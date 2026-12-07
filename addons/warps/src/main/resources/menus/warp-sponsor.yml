@@ -1,0 +1,49 @@
+title: '<lang:as_warps:warps.sponsor-title>'
+options:
+  min-click-delay: 150
+layout:
+- '####I####'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  'I':
+    display:
+      material: PAPER
+      name: '<lang:as_warps:warps.sponsor-slots>'
+  '.':
+    source: 'warps:sponsor-tiers'
+    display:
+      material: GLOWSTONE_DUST
+      name: '<gold>{tier}'
+      lore:
+      - '<lang:as_warps:warps.tier-details>'
+      - '{tier.status}'
+    actions:
+      all:
+      - 'call: warps:buy-sponsor'
+  'B':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.back>'
+    actions:
+      all:
+      - 'call: warps:back-editor'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next'

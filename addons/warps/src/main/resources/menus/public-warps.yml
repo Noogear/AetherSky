@@ -1,81 +1,129 @@
-# 全服公开空岛地标目录
-# 列表数据绑定: warps:public（内置标识，请勿修改）
-# 条目占位符: {warp}, {owner}, {world}, {x}, {y}, {z}
-# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: warps:teleport / call: warps:open / page: prev / page: next
 title: '<lang:as_warps:warps.ui-public-title>'
-title-update: 0
 options:
-  min-click-delay: 100
-events:
-  open:
-  - 'sound: minecraft:block.chest.open'
-  close:
-  - 'sound: minecraft:block.chest.close'
+  min-click-delay: 150
 layout:
-- '#########'
+- 'CSSSSSSSO'
 - '#.......#'
 - '#.......#'
 - '#.......#'
 - '#.......#'
-- '<###B###>'
+- '<QF#M#BR>'
 icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
-      name: ' '
       hide-tooltip: true
+  'C':
+    display:
+      material: COMPASS
+      name: '<lang:as_warps:warps.categories>'
+      lore:
+      - '{category}'
+    actions:
+      all:
+      - 'call: warps:open-categories'
+  'O':
+    display:
+      material: HOPPER
+      name: '<lang:as_warps:warps.sort-label>'
+      lore:
+      - '{sort}'
+    actions:
+      all:
+      - 'call: warps:cycle-sort'
+  'Q':
+    display:
+      material: SPYGLASS
+      name: '<lang:as_warps:warps.search>'
+      lore:
+      - '<lang:as_warps:warps.search-control>'
+    actions:
+      left:
+      - 'call: warps:search'
+      right:
+      - 'call: warps:clear-search'
+  'R':
+    display:
+      material: ENDER_EYE
+      name: '<lang:as_warps:warps.random-label>'
+    actions:
+      all:
+      - 'call: warps:random'
+  'S':
+    source: 'warps:sponsored'
+    display:
+      material: '{warp.icon_material}'
+      head: '{warp.icon_head}'
+      name: '<lang:as_warps:warps.card-name>'
+      glow: true
+      lore:
+      - '<lang:as_warps:warps.card-owner>'
+      - '<lang:as_warps:warps.card-details>'
+      - '<lang:as_warps:warps.card-metrics>'
+      - '<lang:as_warps:warps.card-price>'
+      - '<lang:as_warps:warps.card-description>'
+      - '<lang:as_warps:warps.card-visit-favorite>'
+      - '<lang:as_warps:warps.card-promoted>'
+    actions:
+      left:
+      - 'call: warps:teleport'
+      right:
+      - 'call: warps:toggle-favorite'
   '.':
     source: 'warps:public'
     empty-icon: 'X'
     display:
-      material: ENDER_EYE
-      name: '<lang:as_warps:warps.ui-item-name>'
+      material: '{warp.icon_material}'
+      head: '{warp.icon_head}'
+      name: '<lang:as_warps:warps.card-name>'
       lore:
-      - '<lang:as_warps:warps.ui-item-owner>'
-      - '<lang:as_warps:warps.ui-item-coords>'
-      - '<lang:as_warps:warps.ui-lore-teleport>'
+      - '<lang:as_warps:warps.card-owner>'
+      - '<lang:as_warps:warps.card-details>'
+      - '<lang:as_warps:warps.card-metrics>'
+      - '<lang:as_warps:warps.card-price>'
+      - '<lang:as_warps:warps.card-description>'
+      - '<lang:as_warps:warps.card-visit-favorite>'
+    actions:
+      left:
+      - 'call: warps:teleport'
+      right:
+      - 'call: warps:toggle-favorite'
+  'F':
+    display:
+      material: NETHER_STAR
+      name: '<lang:as_warps:warps.favorites-label>'
     actions:
       all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: warps:teleport'
+      - 'call: warps:open-favorites'
+  'M':
+    display:
+      material: ENDER_PEARL
+      name: '<lang:as_warps:warps.ui-island-title>'
+    actions:
+      all:
+      - 'call: warps:open-island'
+  'B':
+    display:
+      material: OAK_DOOR
+      name: '<lang:as_warps:warps.back>'
+    actions:
+      all:
+      - 'call: warps:back-main'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev warps:public'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next warps:public'
   'X':
     display:
       material: BARRIER
-      name: '<lang:as_warps:warps.ui-empty-name>'
-  '<':
-    icons:
-    - condition: '{page.has_prev} == false'
-      display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
-    display:
-      material: ARROW
-      name: '<lang:ui.btn-prev-page>'
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: prev'
-  '>':
-    icons:
-    - condition: '{page.has_next} == false'
-      display:
-        material: GRAY_STAINED_GLASS_PANE
-        name: ' '
-        hide-tooltip: true
-    display:
-      material: ARROW
-      name: '<lang:ui.btn-next-page>'
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'page: next'
-  'B':
-    display:
-      material: COMPASS
-      name: '<lang:as_warps:warps.ui-btn-back>'
-    actions:
-      all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: warps:open'
+      name: '<lang:as_warps:warps.empty-v2>'

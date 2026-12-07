@@ -1,0 +1,42 @@
+title: '<lang:as_warps:warps.categories>'
+options:
+  min-click-delay: 150
+layout:
+- '#########'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  '.':
+    source: 'warps:categories'
+    display:
+      material: '{category.icon}'
+      name: '{category.name}'
+    actions:
+      all:
+      - 'call: warps:select-category'
+  'B':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.back>'
+    actions:
+      all:
+      - 'call: warps:back-editor'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next'

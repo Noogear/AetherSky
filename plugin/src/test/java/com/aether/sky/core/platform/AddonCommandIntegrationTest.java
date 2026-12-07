@@ -77,7 +77,7 @@ class AddonCommandIntegrationTest {
                 "asky blueprints manage", "asky blueprints list", "asky blueprints info default",
                 "is island hologram add a hello message", "is island npc spawn Shop keeper",
                 "asky visuals npc spawn Player Guide", "asky visuals npc spawn Player Guide Skin say hi",
-                "is warp", "is warp spawn", "is warp spawn Player", "is warp set spawn public",
+                "is warp", "is warp spawn", "is warp spawn Player", "is warp spawn Player secret", "is warp set spawn shop", "is warp public spawn on", "is warp move spawn", "is warp whitelist spawn add Player", "is warp search spawn shop",
                 "asky warps delete Player spawn",
                 "is chat", "is chat hello team", "is fly", "is fly off",
                 "asky chat spy", "asky perks fly Player true", "asky ui Player panel"

@@ -1,0 +1,59 @@
+title: '<lang:as_warps:warps.whitelist-title>'
+options:
+  min-click-delay: 150
+layout:
+- '###T#A###'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  'T':
+    display:
+      material: LEVER
+      name: '<lang:as_warps:warps.whitelist-toggle>'
+    actions:
+      all:
+      - 'call: warps:toggle-whitelist'
+  'A':
+    display:
+      material: LIME_DYE
+      name: '<lang:as_warps:warps.whitelist-add>'
+    actions:
+      all:
+      - 'call: warps:whitelist-add'
+  '.':
+    source: 'warps:whitelist'
+    display:
+      material: PLAYER_HEAD
+      head: '{target.head}'
+      name: '<white>{target.name}'
+      lore:
+      - '<lang:as_warps:warps.whitelist-remove>'
+    actions:
+      all:
+      - 'call: warps:whitelist-remove'
+  'B':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.back>'
+    actions:
+      all:
+      - 'call: warps:back-editor'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next'

@@ -1,0 +1,58 @@
+title: '<lang:as_warps:warps.favorites-label>'
+options:
+  min-click-delay: 150
+layout:
+- '#########'
+- '#.......#'
+- '#.......#'
+- '#.......#'
+- '<###B###>'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  '.':
+    source: 'warps:favorites'
+    empty-icon: 'X'
+    display:
+      material: '{warp.icon_material}'
+      head: '{warp.icon_head}'
+      name: '<lang:as_warps:warps.card-name>'
+      lore:
+      - '<lang:as_warps:warps.card-owner>'
+      - '<lang:as_warps:warps.card-details>'
+      - '<lang:as_warps:warps.card-metrics>'
+      - '<lang:as_warps:warps.card-price>'
+      - '<lang:as_warps:warps.card-description>'
+      - '<lang:as_warps:warps.card-visit-favorite>'
+    actions:
+      left:
+      - 'call: warps:teleport'
+      right:
+      - 'call: warps:toggle-favorite'
+  'B':
+    display:
+      material: COMPASS
+      name: '<lang:as_warps:warps.ui-public-title>'
+    actions:
+      all:
+      - 'call: warps:open-public'
+  '<':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.previous>'
+    actions:
+      all:
+      - 'page: prev'
+  '>':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.next>'
+    actions:
+      all:
+      - 'page: next'
+  'X':
+    display:
+      material: BARRIER
+      name: '<lang:as_warps:warps.empty-v2>'

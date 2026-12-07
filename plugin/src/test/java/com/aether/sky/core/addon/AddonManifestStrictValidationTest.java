@@ -65,7 +65,7 @@ class AddonManifestStrictValidationTest {
         assertTrue(order.indexOf("as_visuals") < order.indexOf("as_skyblock"));
 
         int declaredPermissions = descriptions.stream().mapToInt(d -> d.permissions().size()).sum();
-        assertEquals(25, declaredPermissions);
+        assertEquals(38, declaredPermissions);
         var bank = descriptions.stream().filter(d -> d.id().equals("as_bank")).findFirst().orElseThrow();
         assertEquals(PermissionDefault.FALSE, bank.permissions().get("aethersky.bank.use").defaultValue());
         assertEquals(List.of(SkyPermissions.BUNDLE_PLAYER), bank.permissions().get("aethersky.bank.use").bundles());

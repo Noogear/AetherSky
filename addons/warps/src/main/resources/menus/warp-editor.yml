@@ -1,0 +1,128 @@
+title: '<lang:as_warps:warps.editor-title>'
+options:
+  min-click-delay: 150
+layout:
+- '###I#E###'
+- '#N#M#D#C#'
+- '#P#L#K#W#'
+- '#F#S###X#'
+- '####B####'
+icons:
+  '#':
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      hide-tooltip: true
+  'I':
+    display:
+      material: '{warp.icon_material}'
+      head: '{warp.icon_head}'
+      name: '<lang:as_warps:warps.field-icon>'
+      lore:
+      - '<lang:as_warps:warps.card-name>'
+      - '<lang:as_warps:warps.icon-help>'
+    actions:
+      left:
+      - 'call: warps:set-icon-hand'
+      right:
+      - 'call: warps:reset-icon'
+  'E':
+    display:
+      material: WRITABLE_BOOK
+      name: '<lang:as_warps:warps.quick-form>'
+    actions:
+      all:
+      - 'call: warps:open-quick-form'
+  'N':
+    display:
+      material: NAME_TAG
+      name: '<lang:as_warps:warps.field-name>'
+    actions:
+      all:
+      - 'call: warps:rename'
+  'M':
+    display:
+      material: ENDER_PEARL
+      name: '<lang:as_warps:warps.field-move>'
+    actions:
+      all:
+      - 'call: warps:move'
+  'D':
+    display:
+      material: BOOK
+      name: '<lang:as_warps:warps.field-desc>'
+    actions:
+      left:
+      - 'call: warps:edit-desc'
+      right:
+      - 'call: warps:clear-desc'
+  'C':
+    display:
+      material: CHEST
+      name: '<lang:as_warps:warps.field-category>'
+    actions:
+      all:
+      - 'call: warps:open-categories edit'
+  'P':
+    display:
+      material: LIME_DYE
+      name: '<lang:as_warps:warps.field-public>'
+      lore:
+      - '{warp.visibility_badge}'
+    actions:
+      all:
+      - 'call: warps:toggle-public'
+  'L':
+    display:
+      material: IRON_DOOR
+      name: '<lang:as_warps:warps.field-lock>'
+      lore:
+      - '{warp.access_badge}'
+    actions:
+      all:
+      - 'call: warps:toggle-lock'
+  'K':
+    display:
+      material: TRIPWIRE_HOOK
+      name: '<lang:as_warps:warps.password-prompt>'
+    actions:
+      left:
+      - 'call: warps:edit-password'
+      right:
+      - 'call: warps:clear-password'
+  'W':
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:as_warps:warps.whitelist-title>'
+    actions:
+      all:
+      - 'call: warps:open-whitelist'
+  'F':
+    display:
+      material: GOLD_INGOT
+      name: '<lang:as_warps:warps.field-cost>'
+    actions:
+      left:
+      - 'call: warps:edit-cost'
+      right:
+      - 'call: warps:clear-cost'
+  'S':
+    display:
+      material: GLOWSTONE_DUST
+      name: '<lang:as_warps:warps.sponsor-title>'
+    actions:
+      all:
+      - 'call: warps:open-sponsor'
+  'X':
+    display:
+      material: LAVA_BUCKET
+      name: '<lang:as_warps:warps.delete-title>'
+    actions:
+      all:
+      - 'call: warps:delete'
+  'B':
+    display:
+      material: ARROW
+      name: '<lang:as_warps:warps.ui-island-title>'
+    actions:
+      all:
+      - 'call: warps:open-island'

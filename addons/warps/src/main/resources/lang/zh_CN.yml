@@ -1,46 +1,153 @@
-# AS-Warps 空岛地标语言文件（简体中文）
-# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 warps:
-  no-island: "<red>你在当前模式下尚未加入任何空岛。"
-  no-permission: "<red>你没有管理空岛地标的权限。"
-  out-of-bounds: "<red>你必须站在自己的空岛保护范围内。"
-  public-disabled: "<red>公开地标功能当前已禁用。"
-  list-header: "<light_purple>空岛地标列表（<count>）："
-  list-entry: " <gray>- <yellow><warp></yellow> <dark_gray>(<visibility>)</dark_gray>"
-  visibility-public: "公开"
-  visibility-private: "私密"
-  teleporting: "<green>正在传送至地标 <light_purple><warp></light_purple>..."
-  set: "<green>已将当前位置保存为地标 <light_purple><warp></light_purple>。"
-  deleted: "<yellow>已删除地标 <white><warp></white>。"
-  not-found: "<red>未找到名为 <white><warp></white> 的地标。"
-  admin-not-found: "<red>未找到对应玩家的空岛。"
-  max-warps: "<red>当前空岛的地标数量已达上限（最多 <yellow><max></yellow> 个）。"
-  insufficient-funds: "<red>余额不足，需要 <gold><cost></gold>。"
-  failed: "<red>地标操作失败：<error>"
-  cmd-list-desc: "打开地标界面或列出空岛地标"
-  cmd-warp-desc: "传送至指定空岛地标"
-  cmd-setwarp-desc: "在当前位置创建或更新地标"
-  cmd-delwarp-desc: "删除指定的空岛地标"
-  admin-delwarp-desc: "删除指定玩家空岛上的地标"
-  ui-main-btn: "<light_purple>空岛地标"
-  ui-main-lore-count: "<gray>当前地标数：<light_purple><count>"
-  ui-main-lore-actions: "<green>点击打开空岛与公开地标菜单"
-  ui-title: "<light_purple>空岛地标传送"
-  ui-public-title: "<light_purple>全服公开地标"
-  ui-btn-add: "<green>新建地标"
-  ui-lore-add: "<gray>以当前位置创建一个新的空岛地标。"
-  ui-btn-public-list: "<light_purple>查看公开地标"
-  ui-btn-back: "<yellow>返回"
-  ui-item-name: "<light_purple><warp>"
-  ui-public-badge: "<green>公开地标"
-  ui-private-badge: "<gray>私有地标"
-  ui-item-owner: "<gray>岛主：<white><owner>"
-  ui-item-coords: "<gray>位置：<white><world> <x>, <y>, <z>"
-  ui-lore-teleport: "<green>左键：传送至地标"
-  ui-lore-manage: "<yellow>右键：切换公开/私密 <gray>| <red>Shift+点击：删除地标"
-  ui-empty-name: "<gray>暂无空岛地标"
-  ui-empty-lore: "<gray>点击左上角按钮即可在当前位置创建地标"
-  ui-create-title: "<light_purple>新建地标"
-  ui-create-prompt: "<gray>请输入地标名称"
-  ui-confirm-delete-title: "<red>确认删除地标"
-  ui-confirm-delete-body: "<gray>确认删除空岛地标 <white><warp></white> 吗？"
+  admin-delwarp-desc: '强制删除指定空岛地标'
+  cmd-warp: '浏览或传送到空岛地标'
+  cmd-hub: '打开公开地标广场'
+  cmd-list: '查看本岛地标'
+  cmd-random: '随机到访免费的公开地标'
+  cmd-search: '搜索公开地标'
+  cmd-favorites: '打开地标收藏夹'
+  cmd-favorite-toggle: '添加或取消地标收藏'
+  cmd-create: '在当前位置新建地标'
+  cmd-editor: '打开地标编辑页'
+  cmd-move: '将地标移动到当前位置'
+  cmd-rename: '重命名地标'
+  cmd-description: '设置或清空地标简介'
+  cmd-category: '设置地标分类'
+  cmd-publish: '设置地标公开状态'
+  cmd-lock: '开关地标临时锁'
+  cmd-cost: '设定访客门票'
+  cmd-icon: '更换地标图标'
+  cmd-password: '设置或清除访问密码'
+  cmd-whitelist-on: '启用地标白名单'
+  cmd-whitelist-off: '停用地标白名单'
+  cmd-whitelist-list: '查看地标白名单'
+  cmd-whitelistadd: '添加白名单玩家'
+  cmd-whitelistremove: '移除白名单玩家'
+  cmd-sponsor: '购买或续费广场推广位'
+  cmd-delete: '删除本岛地标'
+  cmd-admin-unpublish: '下架指定空岛地标'
+  cmd-admin-unsponsor: '撤销指定地标推广'
+  cmd-admin-clearmeta: '清除违规简介和图标'
+  cmd-admin-info: '查看地标详情'
+  no-permission: '<red>你没有执行该地标操作的权限。'
+  no-island: '<red>当前没有可用的空岛。'
+  not-found-v2: '<red>该地标不存在或已失效。'
+  duplicate: '<red>地标名称已存在。使用 warp move 更新该地标的位置。'
+  quota: '<red>本岛地标数量已达上限。'
+  out-of-bounds: '<red>请站在目标空岛范围内设置地标坐标。'
+  saved: '<green>地标已保存。'
+  deleted-v2: '<green>地标已删除。'
+  changed: '<yellow>地标已更新，请重新打开后重试。'
+  cancelled: '<yellow>地标操作已取消。'
+  operation-failed: '<red>地标操作失败，请稍后重试。'
+  public-disabled: '<red>服务器已停用公开地标。'
+  category-invalid: '<red>该分类不存在或你没有使用权限。'
+  name-invalid: '<red>地标名称须为 1–64 个字符，且不能含空白。'
+  desc-invalid: '<red>简介超出配置的长度限制，或格式化后没有可见文字。'
+  icon-invalid: '<red>该材质无法用作地标图标。'
+  amount-invalid: '<red>请输入配置上限以内的有效金额。'
+  toggle-invalid: '<red>无效的开关参数，请使用 on、off 或省略以切换。'
+  password-invalid: '<red>密码须为 1–32 个字符，且不能含空白。'
+  password-wrong: '<red>地标密码错误。'
+  password-prompt: '地标密码'
+  player-unknown: '<red>找不到指定玩家。'
+  banned: '<red>你已被该空岛拉黑。'
+  island-closed: '<red>该空岛禁止访客进入。'
+  private-warp: '<red>这是私密地标。'
+  locked: '<red>已锁定'
+  restricted: '<yellow>访问受限'
+  unrestricted: '<green>开放访问'
+  whitelist-denied: '<red>你不在该地标的白名单内。'
+  funds: '<red>余额不足。'
+  bank-no-permission-v2: '<red>你无权使用空岛银行扣费。'
+  economy-unavailable-v2: '<red>经济服务暂不可用。'
+  busy: '<yellow>正在处理地标操作，请稍后重试。'
+  no-random: '<yellow>目前没有符合条件的随机地标。'
+  favorite-added: '<green>已收藏地标。'
+  favorite-removed: '<green>已取消收藏。'
+  fee-title: '确认访客门票'
+  fee-body: '支付 <gold><cost></gold> 前往 <owner> 的地标 <warp>？'
+  teleported-v2: '<green>已抵达地标。'
+  teleported-paid: '<green>已抵达，支付门票 <cost>。'
+  teleport-failed: '<red>无法抵达地标。'
+  fee-refunded: '<yellow>传送取消，门票已全额退还。'
+  refund-failed: '<red>传送失败且经济服务拒绝退款，请联系管理员。'
+  settlement-failed: '<red>已抵达，但门票结算失败，请联系管理员。'
+  sponsor-body: '支付 <gold><cost></gold> 推广 <warp> <minutes> 分钟？'
+  sponsor-purchased: '<green>地标推广已购买。'
+  sponsor-ineligible: '<red>当前无法推广'
+  sponsor-available: '<green>可购买'
+  sponsor-full: '<yellow>所有推广位均已占用。'
+  sponsor-wait: '最早空位将在 <seconds> 秒后释放。'
+  sponsor-limit: '<red>续费后的累计剩余时长超过上限。'
+  confirm: '确认'
+  cancel: '取消'
+  free: '<green>免费'
+  sign-header: '<light_purple>[空岛地标]'
+  sign-free: '<green>右键传送'
+  sign-fee: '<gold>门票 <cost>'
+  ui-main-btn: '<aqua>空岛地标'
+  ui-main-lore-count: '<gray>当前空岛地标：<aqua><count>/<max>'
+  ui-main-lore-actions: '<green>点击管理本岛地标与浏览公开广场'
+  ui-island-title: '<aqua>本岛地标'
+  ui-public-title: '<gold>公开地标广场'
+  favorites-label: '<yellow>我的收藏夹'
+  editor-title: '编辑 {warp}'
+  quota-label: '<gray>地标 {count}/{max}'
+  create-label: '<green>新建地标'
+  delete-title: '<red>删除地标'
+  delete-body: '删除 <warp> 及其收藏和白名单关联？'
+  quick-form: '快速编辑'
+  categories: '地标分类'
+  all-categories: '全部分类'
+  sort-label: '排序方式'
+  search: '搜索地标'
+  search-control: '左键搜索 · 右键清除 · 当前：{query}'
+  random-label: '随机逛岛'
+  visible-public: '<green>公开'
+  visible-private: '<gray>私密'
+  online: '<green>在线'
+  offline: '<gray>离线'
+  field-name: '名称'
+  field-desc: '简介'
+  field-category: '分类'
+  field-public: '公开状态'
+  field-lock: '临时锁定'
+  field-cost: '访客门票'
+  field-icon: '地标图标'
+  icon-help: '左键使用主手物品 · 右键重置'
+  field-move: '移动到当前位置'
+  whitelist-title: '地标白名单'
+  whitelist-toggle: '开关白名单'
+  whitelist-add: '添加玩家'
+  whitelist-remove: '点击移除'
+  sponsor-title: '置顶推广'
+  sponsor-slots: '<gray>剩余推广位 {slots}/{max_slots}'
+  tier-details: '{tier.minutes} 分钟 · {tier.price}'
+  previous: '上一页'
+  next: '下一页'
+  back: '返回'
+  card-name: '<white>{warp}'
+  card-owner: '<gray>{owner} · {warp.owner_status}'
+  card-details: '<gray>{warp.category} · {warp.visibility_badge} · {warp.access_badge}'
+  card-metrics: '<gray>{warp.visits} 到访 · {warp.favorites} 收藏'
+  card-price: '<gray>门票：{warp.cost_badge}'
+  card-description: '{warp.desc}'
+  card-promoted: '<gold>推广中 · 剩余 {warp.sponsor_remaining} 分钟'
+  card-visit-favorite: '<gray>左键传送 · 右键收藏或取消'
+  card-own-actions: '<gray>左键传送 · 右键编辑 · Shift 加右键删除'
+  empty-v2: '<gray>没有符合条件的地标。'
+  text-entry: '<white><warp> <gray>岛主 <owner> · <visits> 到访'
+  admin-info: '<warp> · <id> · <category> · <coords> · 到访 <visits> · 收藏 <favorites> · 门票 <cost> · 访问 [<access>] · 推广 <sponsor> 秒'
+  category:
+    general: '综合'
+    shop: '商店'
+    farm: '农场'
+    build: '建筑'
+    pvp: '竞技'
+  sort:
+    popular: '综合热度'
+    visits: '访问量'
+    favorites: '收藏量'
+    newest: '最新创建'
+    name: '按名称'

@@ -6,87 +6,40 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.HandlerList;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
-
-/**
- * Cancellable pre-operation event fired by {@code AS-Warps} before creating or updating an island warp.
- * Listeners may cancel creation or override the computed {@link #cost()}.
- */
 public final class WarpPreSetEvent extends Event implements Cancellable {
+    public enum OperationType { CREATE, MOVE, RENAME, UPDATE_META }
 
     private static final HandlerList HANDLERS = new HandlerList();
-
+    private final OperationType operation;
     private final Island island;
     private final Player actor;
     private final String warpName;
     private final Location location;
-    private final boolean isPublic;
-    private final boolean isNew;
-    private final boolean adminBypass;
-    private double cost;
     private boolean cancelled;
-    private @Nullable String cancelReason;
+    private String cancelReason;
+    private double cost;
 
-    public WarpPreSetEvent(
-            Island island,
-            Player actor,
-            String warpName,
-            Location location,
-            boolean isPublic,
-            boolean isNew,
-            boolean adminBypass,
-            double cost,
-            boolean async
-    ) {
-        super(async);
-        this.island = Objects.requireNonNull(island, "island");
-        this.actor = Objects.requireNonNull(actor, "actor");
-        this.warpName = Objects.requireNonNull(warpName, "warpName");
-        this.location = Objects.requireNonNull(location, "location");
-        this.isPublic = isPublic;
-        this.isNew = isNew;
-        this.adminBypass = adminBypass;
-        this.cost = Math.max(0.0, cost);
+    WarpPreSetEvent(OperationType operation, Island island, Player actor, String warpName, Location location, double cost) {
+        this.operation = operation;
+        this.island = island;
+        this.actor = actor;
+        this.warpName = warpName;
+        this.location = location;
+        this.cost = cost;
     }
 
+    public OperationType operation() { return operation; }
     public Island island() { return island; }
     public Player actor() { return actor; }
     public String warpName() { return warpName; }
-    public Location location() { return location; }
-    public boolean isPublic() { return isPublic; }
-    public boolean isNew() { return isNew; }
-    public boolean adminBypass() { return adminBypass; }
+    public Location location() { return location == null ? null : location.clone(); }
     public double cost() { return cost; }
-
-    public void setCost(double cost) {
-        this.cost = Math.max(0.0, cost);
-    }
-
-    public @Nullable String cancelReason() { return cancelReason; }
-
-    public void setCancelReason(@Nullable String cancelReason) {
-        this.cancelReason = cancelReason;
-    }
-
-    @Override
-    public boolean isCancelled() {
-        return cancelled;
-    }
-
-    @Override
-    public void setCancelled(boolean cancel) {
-        this.cancelled = cancel;
-    }
-
-    @Override
-    public @NotNull HandlerList getHandlers() {
-        return HANDLERS;
-    }
-
-    public static HandlerList getHandlerList() {
-        return HANDLERS;
-    }
+    public void setCost(double cost) { this.cost = cost; }
+    public String cancelReason() { return cancelReason; }
+    public void setCancelReason(String reason) { this.cancelReason = reason; }
+    @Override public boolean isCancelled() { return cancelled; }
+    @Override public void setCancelled(boolean cancelled) { this.cancelled = cancelled; }
+    @Override public HandlerList getHandlers() { return HANDLERS; }
+    public static HandlerList getHandlerList() { return HANDLERS; }
 }
