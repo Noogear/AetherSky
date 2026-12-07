@@ -10,18 +10,13 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Unified UI service backed by Sparrow-UI chest menus and Paper 1.21.8+ native Dialogs.
+ * Unified UI service backed by Sparrow-UI chest menus and Paper 26.3 native Dialogs.
  */
 public interface UiService {
 
     UiService NOOP = new UiService() {
         @Override
         public boolean isAvailable() {
-            return false;
-        }
-
-        @Override
-        public boolean isDialogSupported() {
             return false;
         }
 
@@ -58,17 +53,11 @@ public interface UiService {
         }
 
         @Override
-        public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
-        }
-
-        @Override
         public void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit) {
         }
     };
 
     boolean isAvailable();
-
-    boolean isDialogSupported();
 
     void openMainPanel(Player player, Island island, GameModeAddon gameMode);
 
@@ -89,8 +78,6 @@ public interface UiService {
 
     void openVisitorsMenu(Player player, Island island);
 
-    void openConfirm(Player player, Component title, Component body, Runnable onConfirm);
-
     void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit);
 
     default void openCoopsMenu(Player player, Island island) {
@@ -100,9 +87,9 @@ public interface UiService {
     }
 
     /**
-     * Opens the protection radius adjustment menu when supported by an installed UI provider.
+     * Opens the protection size adjustment menu when supported by an installed UI provider.
      */
-    default void openRadiusMenu(Player player, Island island) {
+    default void openSizeMenu(Player player, Island island) {
     }
 
     /**

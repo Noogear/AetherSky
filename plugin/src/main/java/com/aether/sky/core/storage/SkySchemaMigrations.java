@@ -11,7 +11,7 @@ import java.sql.Statement;
 import java.util.List;
 
 /**
- * Clean-Slate v1 AetherSky Core DDL schema executed under namespace {@code "core"} via
+ * v2 baseline AetherSky Core DDL schema executed under namespace {@code "core"} via
  * {@link SchemaMigrator#migrate(AetherDatabase, String, List)} in {@code aether-database}.
  */
 final class SkySchemaMigrations {
@@ -20,7 +20,7 @@ final class SkySchemaMigrations {
     static final int CURRENT_VERSION = 1;
 
     static final List<SchemaMigration> ALL = List.of(
-            step(CURRENT_VERSION, SkySchemaMigrations::applyV1)
+            step(CURRENT_VERSION, SkySchemaMigrations::createSchema)
     );
 
     @FunctionalInterface
@@ -44,7 +44,7 @@ final class SkySchemaMigrations {
         return SchemaMigrator.migrate(database, CORE_NAMESPACE, ALL);
     }
 
-    private static void applyV1(Connection conn, SqlDialect dialect, String p) throws SQLException {
+    private static void createSchema(Connection conn, SqlDialect dialect, String p) throws SQLException {
         String uuid = dialect.uuidType();
         String blob = dialect.blobType();
         String text = dialect.textType();
@@ -81,6 +81,9 @@ final class SkySchemaMigrations {
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "recycled_slots ("
                     + "game_mode VARCHAR(64) NOT NULL, "
                     + "spiral_index " + bigint + " NOT NULL, "
+                    + "pending_clear_blob " + blob + " NOT NULL, "
+                    + "dirty_biomes_worlds TEXT NULL, "
+                    + "recycled_at " + bigint + " NOT NULL, "
                     + "PRIMARY KEY (game_mode, spiral_index)"
                     + ")");
 
@@ -95,9 +98,9 @@ final class SkySchemaMigrations {
                     + "center_x INT NOT NULL, "
                     + "center_y INT NOT NULL, "
                     + "center_z INT NOT NULL, "
-                    + "spacing INT NOT NULL, "
-                    + "protection_radius INT NOT NULL, "
-                    + "max_radius INT NOT NULL, "
+                    + "spacing_chunks INT NOT NULL, "
+                    + "size_chunks INT NOT NULL, "
+                    + "max_size_chunks INT NOT NULL, "
                     + "owner_uuid " + uuid + " NOT NULL, "
                     + "status VARCHAR(16) NOT NULL, "
                     + "created_at " + bigint + " NOT NULL, "
@@ -111,9 +114,10 @@ final class SkySchemaMigrations {
                     + "description VARCHAR(256) NULL, "
                     + "last_active_at " + bigint + " NULL, "
                     + "deleted_at " + bigint + " NULL"
+                    + ", UNIQUE (game_mode, grid_x, grid_z)"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "islands_grid ON " + p + "islands (primary_world, grid_x, grid_z)");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "islands_owner ON " + p + "islands (owner_uuid)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "islands", "idx_" + p + "islands_grid", false, "primary_world", "grid_x", "grid_z");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "islands", "idx_" + p + "islands_owner", false, "owner_uuid");
 
             // 5. Island roles, members, bans, normalized coops, and namespaced island meta
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_roles ("
@@ -124,7 +128,7 @@ final class SkySchemaMigrations {
                     + "linked_template_id " + uuid + " NULL, "
                     + "override_bits " + blob + " NOT NULL"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "roles_island ON " + p + "island_roles (island_id)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "island_roles", "idx_" + p + "roles_island", false, "island_id");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_members ("
                     + "island_id " + uuid + " NOT NULL, "
@@ -134,7 +138,7 @@ final class SkySchemaMigrations {
                     + "joined_at " + bigint + " NOT NULL, "
                     + "PRIMARY KEY (island_id, player_uuid)"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "members_player ON " + p + "island_members (player_uuid)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "island_members", "idx_" + p + "members_player", false, "player_uuid");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_bans ("
                     + "island_id " + uuid + " NOT NULL, "
@@ -155,8 +159,8 @@ final class SkySchemaMigrations {
                     + "revoke_coop_offline INT NOT NULL, "
                     + "PRIMARY KEY (island_id, player_uuid)"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "coops_player ON " + p + "island_coops (player_uuid)");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "coops_expires ON " + p + "island_coops (expires_at)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "island_coops", "idx_" + p + "coops_player", false, "player_uuid");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "island_coops", "idx_" + p + "coops_expires", false, "expires_at");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "island_meta ("
                     + "island_id " + uuid + " NOT NULL, "
@@ -172,7 +176,7 @@ final class SkySchemaMigrations {
                     + "locale VARCHAR(16) NULL, "
                     + "last_seen " + bigint + " NOT NULL"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "players_name ON " + p + "players (last_name)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "players", "idx_" + p + "players_name", false, "last_name");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "player_meta ("
                     + "owner_id VARCHAR(64) NOT NULL, "
@@ -191,7 +195,7 @@ final class SkySchemaMigrations {
                     + "detail " + text + " NOT NULL, "
                     + "created_at " + bigint + " NOT NULL"
                     + ")");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "audit_island_time ON " + p + "island_audit_log (island_id, created_at)");
+            SchemaMigrator.ensureIndex(st.getConnection(), dialect, p + "island_audit_log", "idx_" + p + "audit_island_time", false, "island_id", "created_at");
 
             st.execute("CREATE TABLE IF NOT EXISTS " + p + "pending_player_actions ("
                     + "player_uuid " + uuid + " PRIMARY KEY, "

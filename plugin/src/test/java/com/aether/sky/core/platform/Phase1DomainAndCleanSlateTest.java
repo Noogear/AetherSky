@@ -126,10 +126,10 @@ class Phase1DomainAndCleanSlateTest {
         when(gm.registerCorePlayerCommands()).thenReturn(true);
         when(gm.primaryWorldSpec()).thenReturn(new WorldSpec(worldName, World.Environment.NORMAL, true, 0L, "plains"));
         when(gm.supportsBlueprints()).thenReturn(false);
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
         when(gm.blueprintBundles()).thenReturn(Map.of());
         return gm;
@@ -527,10 +527,10 @@ class Phase1DomainAndCleanSlateTest {
             UUID playerId = UUID.randomUUID();
             IslandImpl islClassic = new IslandImpl(
                     UUID.randomUUID(), "classic", java.time.Instant.now(), com.aether.sky.api.island.IslandStatus.ACTIVE,
-                    0L, "sky_classic", 0, 0, 0, 100, 0, 512, 64, 200, playerId, reg);
+                    0L, "sky_classic", 0, 0, 256, 100, 256, 32, 8, 24, playerId, reg);
             IslandImpl islOneblock = new IslandImpl(
                     UUID.randomUUID(), "oneblock", java.time.Instant.now(), com.aether.sky.api.island.IslandStatus.ACTIVE,
-                    0L, "sky_oneblock", 0, 0, 0, 100, 0, 512, 64, 200, playerId, reg);
+                    0L, "sky_oneblock", 0, 0, 256, 100, 256, 32, 8, 24, playerId, reg);
             spatial.index(islClassic);
             spatial.index(islOneblock);
 

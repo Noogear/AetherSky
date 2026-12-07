@@ -1,5 +1,6 @@
 package com.aether.sky.core.world;
 
+import com.aether.runtime.PaperMaterials;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.runtime.scheduler.AetherScheduler;
@@ -25,7 +26,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.Plugin;
@@ -99,10 +100,6 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
     private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
 
     private record WarmupSession(
-            String worldName,
-            int blockX,
-            int blockY,
-            int blockZ,
             ScheduledTask task,
             CompletableFuture<Boolean> future
     ) {
@@ -400,49 +397,59 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
             messages.send(player, "teleport.warmup-start", Placeholder.unparsed("seconds", String.valueOf(warmupSec)));
         }
         feedbackConfig.get().teleportWarmupSound().play(player);
-        Location origin = player.getLocation();
+        Location scratch = player.getLocation();
+        World world = scratch.getWorld();
+        int x = scratch.getBlockX();
+        int y = scratch.getBlockY();
+        int z = scratch.getBlockZ();
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        ScheduledTask task = scheduler.runForEntityLater(player, () -> {
+        long duration = warmupSec * 20L;
+        long[] elapsed = {0L};
+        ScheduledTask task = scheduler.runForEntityTimer(player, tick -> {
+            if (lifecycleConfig.get().cancelWarmupOnMove()) {
+                player.getLocation(scratch);
+                if (scratch.getWorld() != world || scratch.getBlockX() != x
+                        || scratch.getBlockY() != y || scratch.getBlockZ() != z) {
+                    cancelWarmup(player, true);
+                    return;
+                }
+            }
+            elapsed[0] += 4L;
+            if (elapsed[0] < duration) {
+                return;
+            }
+            tick.cancel();
             activeWarmups.remove(pid);
             if (!player.isOnline()) {
                 result.complete(false);
                 return;
             }
-            action.get().whenComplete((ok, err) -> {
-                if (err != null) {
-                    result.completeExceptionally(err);
-                } else {
-                    result.complete(Boolean.TRUE.equals(ok));
-                }
-            });
+            try {
+                action.get().whenComplete((ok, err) -> {
+                    if (err != null) {
+                        result.completeExceptionally(err);
+                    } else {
+                        result.complete(Boolean.TRUE.equals(ok));
+                    }
+                });
+            } catch (RuntimeException error) {
+                result.completeExceptionally(error);
+            }
         }, () -> {
             activeWarmups.remove(pid);
             result.complete(false);
-        }, warmupSec * 20L);
+        }, 4L, 4L);
         if (task == null) {
             result.complete(false);
             return result;
         }
-        activeWarmups.put(pid, new WarmupSession(
-                origin.getWorld().getName(), origin.getBlockX(), origin.getBlockY(), origin.getBlockZ(), task, result));
+        activeWarmups.put(pid, new WarmupSession(task, result));
         return result;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onMoveCancelWarmup(PlayerMoveEvent event) {
-        if (!lifecycleConfig.get().cancelWarmupOnMove()) {
-            return;
-        }
-        UUID pid = event.getPlayer().getUniqueId();
-        WarmupSession session = activeWarmups.get(pid);
-        if (session == null) {
-            return;
-        }
-        Location to = event.getTo();
-        if (to.getWorld() == null || !to.getWorld().getName().equals(session.worldName())
-                || to.getBlockX() != session.blockX()
-                || to.getBlockY() != session.blockY()
-                || to.getBlockZ() != session.blockZ()) {
+    public void onTeleportCancelWarmup(PlayerTeleportEvent event) {
+        if (lifecycleConfig.get().cancelWarmupOnMove()) {
             cancelWarmup(event.getPlayer(), true);
         }
     }
@@ -530,7 +537,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         EnumSet<Material> parsed = EnumSet.noneOf(Material.class);
         for (String name : rawList) {
             if (name != null && !name.isBlank()) {
-                Material m = Material.matchMaterial(name.trim().toUpperCase(java.util.Locale.ROOT));
+                Material m = PaperMaterials.find(name.trim().toUpperCase(java.util.Locale.ROOT));
                 if (m != null) {
                     parsed.add(m);
                 }
@@ -543,7 +550,7 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         if (raw == null || raw.isBlank()) {
             return fallback;
         }
-        Material m = Material.matchMaterial(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        Material m = PaperMaterials.find(raw.trim().toUpperCase(java.util.Locale.ROOT));
         return (m != null && (org.bukkit.Bukkit.getServer() == null || m.isBlock())) ? m : fallback;
     }
 
@@ -568,9 +575,9 @@ public final class TeleportServiceImpl implements TeleportService, Listener {
         return true;
     }
 
-    private static List<int[]> buildSpiralOffsets(int maxRadius) {
+    private static List<int[]> buildSpiralOffsets(int maxSizeChunks) {
         List<int[]> offsets = new ArrayList<>();
-        for (int r = 1; r <= maxRadius; r++) {
+        for (int r = 1; r <= maxSizeChunks; r++) {
             for (int dx = -r; dx <= r; dx++) {
                 offsets.add(new int[]{dx, -r});
                 offsets.add(new int[]{dx, r});

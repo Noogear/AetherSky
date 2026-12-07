@@ -1,3 +1,5 @@
+# AS-Chat Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 chat:
   enabled: "<aqua>Team chat mode ENABLED."
   disabled: "<yellow>Team chat mode DISABLED."

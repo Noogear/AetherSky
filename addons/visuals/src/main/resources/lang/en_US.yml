@@ -1,3 +1,5 @@
+# AS-Visuals Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 visual:
   unavailable: "<red>Visual hologram/NPC service is not available (PacketEvents not enabled)."
   no-island: "<red>You do not belong to an island."

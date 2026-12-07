@@ -39,9 +39,9 @@ public final class PacketBorderService implements BorderService {
             return;
         }
         scheduler.runForEntity(player, () -> {
-            double cx = island.geometry().centerX() + 0.5;
-            double cz = island.geometry().centerZ() + 0.5;
-            double diameter = (island.geometry().protectionRadius() * 2.0) + 1.0;
+            double cx = island.geometry().borderCenterX();
+            double cz = island.geometry().borderCenterZ();
+            double diameter = island.geometry().sizeBlocks();
 
             double oldDiameter = diameter;
             double newDiameter = diameter;
@@ -73,7 +73,7 @@ public final class PacketBorderService implements BorderService {
             WrapperPlayServerInitializeWorldBorder packet = new WrapperPlayServerInitializeWorldBorder(
                     wb.getCenter().getX(), wb.getCenter().getZ(),
                     wb.getSize(), wb.getSize(), 0L,
-                    29999984, wb.getWarningDistance(), wb.getWarningTime()
+                    29999984, wb.getWarningTimeTicks() / 20, wb.getWarningDistance()
             );
             PacketEvents.getAPI().getPlayerManager().sendPacket(player, packet);
         }, null);

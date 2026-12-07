@@ -1,5 +1,6 @@
 package com.aether.sky.core.protection;
 
+import com.aether.runtime.PaperMaterials;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.PermissionRegistry;
@@ -506,15 +507,7 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
     }
 
     private static @Nullable Material parseMaterial(@Nullable String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        String normalized = raw.trim().toUpperCase(Locale.ROOT);
-        try {
-            return Material.valueOf(normalized);
-        } catch (IllegalArgumentException ex) {
-            return Material.matchMaterial(raw.trim());
-        }
+        return PaperMaterials.find(raw);
     }
 
     private void rebuildInteract() {

@@ -15,6 +15,10 @@ import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.player.PlayerProfile;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
+import com.aether.sky.core.grid.GridMath;
+import com.aether.sky.core.grid.PendingSlotClear;
+import com.aether.sky.core.grid.RecycledSlotEntry;
+import java.util.Set;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateImpl;
 import com.aether.sky.core.permission.TriStateBitSet;
@@ -58,6 +62,66 @@ final class HikariStorageAuxiliaryOps {
         this.engine = engine;
     }
 
+    HikariStorageEngine.SlotAllocationState loadSlotAllocationStateSync(String gameMode) throws SQLException {
+        try (Connection conn = engine.getConnection()) {
+            long next = 0;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT next_spiral_index FROM " + engine.prefix + "grid_state WHERE game_mode = ?")) {
+                ps.setString(1, gameMode);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        next = rs.getLong(1);
+                    }
+                }
+            }
+            Set<Long> draining = new java.util.HashSet<>();
+            String marker = "slot-drain:" + gameMode + ":";
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT meta_key FROM " + engine.prefix + "system_meta WHERE meta_key LIKE ?")) {
+                ps.setString(1, marker + "%");
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String key = rs.getString(1);
+                        if (key.startsWith(marker)) {
+                            draining.add(Long.parseLong(key.substring(marker.length())));
+                        }
+                    }
+                }
+            }
+            List<RecycledSlotEntry> recycled = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT game_mode, spiral_index, pending_clear_blob, dirty_biomes_worlds, recycled_at FROM "
+                            + engine.prefix + "recycled_slots WHERE game_mode = ?")) {
+                ps.setString(1, gameMode);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        if (!draining.contains(rs.getLong(2))) {
+                            recycled.add(readRecycledSlot(rs));
+                        }
+                    }
+                }
+            }
+            List<Long> occupied = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT grid_x, grid_z FROM " + engine.prefix + "islands WHERE game_mode = ?")) {
+                ps.setString(1, gameMode);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        occupied.add(GridMath.pack(rs.getInt(1), rs.getInt(2)));
+                    }
+                }
+            }
+            return new HikariStorageEngine.SlotAllocationState(next, List.copyOf(recycled), List.copyOf(occupied));
+        }
+    }
+
+    private static RecycledSlotEntry readRecycledSlot(ResultSet rs) throws SQLException {
+        String worlds = rs.getString(4);
+        PendingSlotClear pending = new PendingSlotClear(rs.getBytes(3),
+                worlds == null || worlds.isEmpty() ? Set.of() : Set.of(worlds.split("\n")));
+        return new RecycledSlotEntry(rs.getLong(2), pending, rs.getLong(5));
+    }
+
     public HikariStorageEngine.HydratedData hydrateAll(PermissionRegistryImpl registry) throws SQLException {
         try (Connection conn = engine.getConnection()) {
             List<PermissionRegistryImpl.RegistryEntry> regEntries = new ArrayList<>();
@@ -81,11 +145,11 @@ final class HikariStorageAuxiliaryOps {
                 }
             }
 
-            Map<String, List<Long>> recycled = new HashMap<>();
-            try (PreparedStatement ps = conn.prepareStatement("SELECT game_mode, spiral_index FROM " + engine.prefix + "recycled_slots");
+            Map<String, List<RecycledSlotEntry>> recycled = new HashMap<>();
+            try (PreparedStatement ps = conn.prepareStatement("SELECT game_mode, spiral_index, pending_clear_blob, dirty_biomes_worlds, recycled_at FROM " + engine.prefix + "recycled_slots");
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    recycled.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(rs.getLong(2));
+                    recycled.computeIfAbsent(rs.getString(1), k -> new ArrayList<>()).add(readRecycledSlot(rs));
                 }
             }
 
@@ -111,7 +175,7 @@ final class HikariStorageAuxiliaryOps {
             Map<UUID, IslandImpl> softDeletedMap = new LinkedHashMap<>();
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
-                            + "spacing, protection_radius, max_radius, owner_uuid, status, created_at, homes_blob, "
+                            + "spacing_chunks, size_chunks, max_size_chunks, owner_uuid, status, created_at, homes_blob, "
                             + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob, "
                             + "name, description, last_active_at, deleted_at "
                             + "FROM " + engine.prefix + "islands WHERE status <> 'DELETED'");
@@ -657,7 +721,7 @@ final class HikariStorageAuxiliaryOps {
             IslandImpl island = null;
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
-                            + "spacing, protection_radius, max_radius, owner_uuid, status, created_at, homes_blob, "
+                            + "spacing_chunks, size_chunks, max_size_chunks, owner_uuid, status, created_at, homes_blob, "
                             + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob, "
                             + "name, description, last_active_at, deleted_at "
                             + "FROM " + engine.prefix + "islands WHERE id = ?")) {

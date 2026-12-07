@@ -1,25 +1,42 @@
-# AetherSky Protection Rules Override Configuration
-# Customize block-interaction, block-break, projectile-hit, held-item, and bucket/physical rules.
-# Permission keys support short names (e.g. "redstone", "interact-block", "container-open", "block-break",
-# "break-spawner", "harvest-crop", "ignite") or full namespaced keys. Use "none" to exempt/disable.
+# AetherSky 空岛保护规则覆写配置
+# 用于自定义方块右键交互、方块破坏、投射物击中、手持物品使用、桶/流体与踩踏触发的保护规则。
+# 权限键支持简写（如 "redstone"、"interact-block"、"container-open"、"block-break"、
+# "break-spawner"、"harvest-crop"、"ignite"）或完整命名空间键名；填写 "none" 表示豁免/关闭检查。
 config-version: 2
 
+# 自定义右键方块交互规则（原版方块材质名: 权限键；示例：BEACON: admin-override）
 interact-blocks: {}
+# 自定义玩家投射物击中方块规则（原版方块材质名: 权限键；示例：BELL: redstone）
 projectile-hits: {}
+# 完全豁免方块交互保护检查的原版方块材质名列表（示例：- CRAFTING_TABLE）
 disabled-interact-blocks: []
+# 完全豁免投射物击中保护检查的原版方块材质名列表
 disabled-projectile-hits: []
 
+# 自定义右键原版方块标签规则（标签键: 权限键；示例：'minecraft:candles': candle-cake）
 interact-tags: {}
+# 自定义投射物击中原版方块标签规则（标签键: 权限键；示例：'minecraft:buttons': button）
 projectile-tags: {}
+# 完全豁免方块交互保护检查的原版方块标签列表
 disabled-interact-tags: []
+# 完全豁免投射物击中保护检查的原版方块标签列表
 disabled-projectile-tags: []
 
+# 自定义方块破坏细分规则（原版方块材质名: 权限键，填 none 回退到普通 block-break）
+# 内置默认涵盖 SPAWNER / TRIAL_SPAWNER -> break-spawner、HOPPER -> break-hopper、农作物 -> harvest-crop
 break-blocks: {}
+# 禁用特殊破坏细分规则并回退至普通 block-break 的原版方块材质名列表
 disabled-break-blocks: []
+# 自定义方块破坏原版方块标签规则（示例：'minecraft:crops': harvest-crop）
 break-tags: {}
+# 禁用特殊破坏细分规则并回退至普通 block-break 的原版方块标签列表
 disabled-break-tags: []
 
+# 自定义手持物品右键使用规则（原版物品材质名: 权限键；内置默认涵盖 *_SPAWN_EGG -> spawn-egg、FLINT_AND_STEEL/FIRE_CHARGE -> ignite）
 item-use-rules: {}
+# 完全豁免特殊手持物品使用保护检查的原版物品材质名列表
 disabled-item-use: []
+# 自定义桶/流体使用规则（示例：WATER_BUCKET: bucket-water、LAVA_BUCKET: bucket-lava）
 bucket-rules: {}
+# 自定义物理踩踏与压力板触发规则（权限键或 setting:<环境规则键>，例如 FARMLAND: setting:crop-trample）
 physical-rules: {}

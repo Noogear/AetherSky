@@ -1,3 +1,5 @@
+# AS-Chat 空岛队伍聊天语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 chat:
   enabled: "<aqua>空岛队伍聊天模式已开启。"
   disabled: "<yellow>空岛队伍聊天模式已关闭。"

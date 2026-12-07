@@ -36,14 +36,14 @@ public record BlueprintBundle(
         @Nullable String defaultBiome,
         SchematicPasteOptions pasteOptions,
         List<String> postPasteCommands,
-        int initialRadius,
-        int maxRadius,
+        int initialSizeChunks,
+        int maxSizeChunks,
         Map<World.Environment, Integer> dimensionHeights
 ) {
 
     public BlueprintBundle {
-        initialRadius = Math.max(0, initialRadius);
-        maxRadius = Math.max(0, maxRadius);
+        initialSizeChunks = Math.max(0, initialSizeChunks);
+        maxSizeChunks = Math.max(0, maxSizeChunks);
         Objects.requireNonNull(id, "id");
         displayName = displayName != null && !displayName.isBlank() ? displayName : id;
         description = description != null ? List.copyOf(description) : List.of();

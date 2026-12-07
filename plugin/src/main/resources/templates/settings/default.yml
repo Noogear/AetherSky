@@ -1,3 +1,6 @@
+# 默认安全空岛环境规则预设（关闭 PVP、火焰蔓延、爆炸破坏与踩踏耕地，允许正常刷怪与生长）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（开启）/ DENY（关闭）/ INHERIT（继承默认），亦兼容 true / false
 display-name: "Default Safe Island"
 scope: SETTING
 flags:

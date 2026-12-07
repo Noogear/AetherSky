@@ -21,12 +21,12 @@ import java.util.Map;
  * and post-paste commands for Classic Skyblock.
  */
 @Header({
-        "Classic Skyblock Blueprint Bundles (blueprints.yml)",
-        "Define starter island blueprints shown in /is island create and available for /is island reset <blueprint>."
+        "AS-Skyblock 经典空岛蓝图包配置文件（blueprints.yml）",
+        "配置在 /is island create 创建菜单和 /is island reset <蓝图> 中可供玩家选择的开局空岛蓝图。"
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record ClassicBlueprintsConfig(
-        @Comment("Map of blueprint ID -> bundle definition.")
+        @Comment("蓝图包列表（格式：蓝图ID -> 蓝图详细配置）。")
         Map<String, BundleEntry> bundles
 ) {
 
@@ -67,91 +67,91 @@ public record ClassicBlueprintsConfig(
     }
 
     public record BundleEntry(
-            @Comment("MiniMessage display name shown in /is island create GUI.")
+            @Comment("在创建/重置空岛菜单中显示的蓝图名称（支持 MiniMessage 颜色格式）。")
             @Default("<green><bold>Classic Island</bold></green>") String displayName,
 
-            @Comment("MiniMessage lore description lines shown in /is island create GUI.")
+            @Comment("在创建/重置空岛菜单中显示的蓝图简介（多行文本，支持 MiniMessage）。")
             List<String> description,
 
-            @Comment("Bukkit Material name for the GUI icon.")
+            @Comment("菜单中该蓝图图标使用的原版物品/方块材质名（也支持 head:<纹理>）。")
             @Default("GRASS_BLOCK") String icon,
 
-            @Comment("Preferred GUI slot index (-1 for automatic placement).")
+            @Comment("在菜单中的优先显示槽位编号（-1 表示按顺序自动排布）。")
             @Default("-1") int slot,
 
-            @Comment("Overworld schematic filename inside schematics/ directory.")
+            @Comment("主世界空岛结构文件名（存放于 addons/as_skyblock/schematics/ 目录中）。")
             @Default("classic_island.schem") String overworld,
 
-            @Comment("Optional Nether schematic filename inside schematics/ directory.")
+            @Comment("可选：地狱维度空岛结构文件名（存放于 schematics/ 目录；留空或省略表示继承默认配置）。")
             @Nullable String nether,
 
-            @Comment("Optional End schematic filename inside schematics/ directory.")
+            @Comment("可选：末地维度空岛结构文件名（存放于 schematics/ 目录；留空或省略表示继承默认配置）。")
             @Nullable String end,
 
-            @Comment("Whether a Bukkit permission is required to select this blueprint.")
+            @Comment("选择该蓝图建岛时是否需要拥有指定权限节点。")
             @Default("false") boolean requirePermission,
 
-            @Comment("Bukkit permission node when requirePermission is true.")
+            @Comment("当 require-permission 为 true 时校验的权限节点名。")
             @Nullable String permission,
 
-            @Comment("Optional extra Vault cost added to core economy.createIslandCost.")
+            @Comment("选择该蓝图时额外扣除的经济费用（会在核心 config.yml 的 economy.costs.create-island 基础上叠加；0.0 表示无额外费用）。")
             @Default("0.0") double cost,
 
-            @Comment("Maximum uses per player (0 = unlimited).")
+            @Comment("每名玩家允许使用此蓝图创建/重置的最大次数（0 = 无限制）。")
             @Default("0") int maxUses,
 
-            @Comment("Allow players to preview this blueprint using client-side ghost blocks (/is island preview).")
+            @Comment("是否允许玩家通过 /is island preview 预览此蓝图外观。")
             @Default("true") boolean previewEnabled,
 
-            @Comment("Relative X spawn offset from anchor block when bedrock auto-detection is off or missing.")
+            @Comment("未开启基岩锚点检测或结构中无基岩时，出生点相对中心锚点的 X 轴偏移（格）。")
             @Default("0.0") double spawnOffsetX,
 
-            @Comment("Relative Y spawn offset.")
+            @Comment("出生点相对中心锚点的 Y 轴高度偏移（格）。")
             @Default("1.0") double spawnOffsetY,
 
-            @Comment("Relative Z spawn offset.")
+            @Comment("出生点相对中心锚点的 Z 轴偏移（格）。")
             @Default("0.0") double spawnOffsetZ,
 
-            @Comment("Default spawn yaw in degrees.")
+            @Comment("玩家传送至默认出生点时的水平朝向角（Yaw，单位：度）。")
             @Default("0.0") float spawnYaw,
 
-            @Comment("Default spawn pitch in degrees.")
+            @Comment("玩家传送至默认出生点时的俯仰视角（Pitch，单位：度）。")
             @Default("0.0") float spawnPitch,
 
-            @Comment("Auto-detect bedrock anchor block inside pasted schematic chunks as spawn/home anchor.")
+            @Comment("粘贴结构后是否自动识别其中的基岩方块作为空岛出生点与回家锚点。")
             @Default("true") boolean detectBedrockAnchor,
 
-            @Comment("Optional biome override applied when this blueprint is pasted (e.g. plains, cherry_grove).")
+            @Comment("可选：粘贴此蓝图后默认应用的生物群系标识（如 plains、cherry_grove；留空或省略表示继承默认）。")
             @Nullable String defaultBiome,
 
-            @Comment("Skip pasting air blocks from the schematic.")
+            @Comment("粘贴此蓝图结构时是否跳过空气方块。")
             @Default("true") boolean ignoreAir,
 
-            @Comment("Paste stored entities from the schematic.")
+            @Comment("粘贴此蓝图结构时是否复制其中保存的实体。")
             @Default("true") boolean copyEntities,
 
-            @Comment("Apply stored 3D/2D biome data from the schematic if present.")
+            @Comment("粘贴此蓝图结构时是否应用其中保存的生物群系数据。")
             @Default("true") boolean copyBiomes,
 
-            @Comment("Schematic rotation around anchor in degrees (0, 90, 180, 270).")
+            @Comment("粘贴结构时绕中心锚点的水平旋转角度（支持 0、90、180、270）。")
             @Default("0") int rotation,
 
-            @Comment("Commands executed as console after island creation completes. Placeholders: <player>, <uuid>, <world>, <x>, <y>, <z>, <bundle>.")
+            @Comment("建岛完成后以控制台身份自动执行的指令列表（可用占位符：<player>、<uuid>、<world>、<x>、<y>、<z>、<bundle>）。")
             List<String> postPasteCommands,
 
-            @Comment("Optional initial protection radius override for islands created with this blueprint (0 inherits ClassicConfig.defaultProtectionRadius).")
-            @Default("0") int initialRadius,
+            @Comment("可选：使用此蓝图建岛时的初始保护边长覆写（区块；0 表示继承经典空岛配置中的 default-size-chunks）。")
+            @Default("0") int initialSizeChunks,
 
-            @Comment("Optional maximum protection radius override for islands created with this blueprint (0 inherits ClassicConfig.maxProtectionRadius).")
-            @Default("0") int maxRadius,
+            @Comment("可选：使用此蓝图建岛时的最大保护边长覆写（区块；0 表示继承经典空岛配置中的 max-size-chunks）。")
+            @Default("0") int maxSizeChunks,
 
-            @Comment("Optional Overworld paste Y override for this blueprint (null inherits ClassicConfig.islandCenterY).")
+            @Comment("可选：此蓝图主世界粘贴 Y 坐标覆写（留空或省略表示继承经典空岛配置中的 island-center-y）。")
             @Nullable Integer overworldY,
 
-            @Comment("Optional Nether paste Y override for this blueprint (null inherits island center Y).")
+            @Comment("可选：此蓝图地狱维度粘贴 Y 坐标覆写（留空或省略表示继承默认中心高度）。")
             @Nullable Integer netherY,
 
-            @Comment("Optional End paste Y override for this blueprint (null inherits island center Y).")
+            @Comment("可选：此蓝图末地维度粘贴 Y 坐标覆写（留空或省略表示继承默认中心高度）。")
             @Nullable Integer endY
     ) {
         public BundleEntry(
@@ -211,13 +211,13 @@ public record ClassicBlueprintsConfig(
                 boolean copyBiomes,
                 int rotation,
                 List<String> postPasteCommands,
-                int initialRadius,
-                int maxRadius
+                int initialSizeChunks,
+                int maxSizeChunks
         ) {
             this(displayName, description, icon, slot, overworld, nether, end, requirePermission, permission,
                     cost, maxUses, previewEnabled, spawnOffsetX, spawnOffsetY, spawnOffsetZ, spawnYaw, spawnPitch,
                     detectBedrockAnchor, defaultBiome, ignoreAir, copyEntities, copyBiomes, rotation,
-                    postPasteCommands, initialRadius, maxRadius, null, null, null);
+                    postPasteCommands, initialSizeChunks, maxSizeChunks, null, null, null);
         }
 
         public BlueprintBundle toBlueprintBundle(String id, ClassicConfig cfg) {
@@ -265,8 +265,8 @@ public record ClassicBlueprintsConfig(
                     defaultBiome,
                     new SchematicPasteOptions(ignoreAir, copyEntities, copyBiomes, rotation, null, Map.of()),
                     postPasteCommands != null ? postPasteCommands : List.of(),
-                    initialRadius,
-                    maxRadius,
+                    initialSizeChunks,
+                    maxSizeChunks,
                     heights
             );
         }

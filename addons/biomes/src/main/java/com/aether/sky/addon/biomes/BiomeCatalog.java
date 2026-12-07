@@ -1,5 +1,6 @@
 package com.aether.sky.addon.biomes;
 
+import com.aether.runtime.PaperMaterials;
 import io.papermc.paper.registry.RegistryAccess;
 import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
@@ -213,7 +214,7 @@ public final class BiomeCatalog {
         if (raw == null || raw.isBlank()) {
             return Material.GRASS_BLOCK;
         }
-        Material mat = Material.matchMaterial(raw.trim().toUpperCase(Locale.ROOT));
+        Material mat = PaperMaterials.find(raw.trim().toUpperCase(Locale.ROOT));
         return mat != null ? mat : Material.GRASS_BLOCK;
     }
 

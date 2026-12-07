@@ -59,8 +59,8 @@ final class SkyMenuDataSources implements MenuModule {
             List<String> description,
             List<String> metaLore,
             List<String> previewLore,
-            int initialRadius,
-            int maxRadius,
+            int initialSizeChunks,
+            int maxSizeChunks,
             String formattedCost
     ) {
     }
@@ -144,7 +144,7 @@ final class SkyMenuDataSources implements MenuModule {
             out.add(new BundleOption(
                     "", null, "GRASS_BLOCK", ui.msg(viewer, "ui.create-default"), true,
                     collectHintStatusLines(ActionHintRegistry.CREATE_ISLAND, viewer, null, gameMode, Map.of()),
-                    List.of(), List.of(), gameMode.defaultProtectionRadius(), gameMode.maxProtectionRadius(), ""
+                    List.of(), List.of(), gameMode.defaultSizeChunks(), gameMode.maxSizeChunks(), ""
             ));
             return out;
         }
@@ -153,7 +153,7 @@ final class SkyMenuDataSources implements MenuModule {
                     key, null, "GRASS_BLOCK", GuiItems.plain(key, NamedTextColor.GREEN), "default".equalsIgnoreCase(key),
                     List.of(),
                     collectHintStatusLines(ActionHintRegistry.CREATE_ISLAND, viewer, null, gameMode, Map.of("blueprint", key)),
-                    List.of(), gameMode.defaultProtectionRadius(), gameMode.maxProtectionRadius(), ""
+                    List.of(), gameMode.defaultSizeChunks(), gameMode.maxSizeChunks(), ""
             ));
         }
         return out;
@@ -183,10 +183,10 @@ final class SkyMenuDataSources implements MenuModule {
             UiConfig cfg
     ) {
         List<String> metaLore = new ArrayList<>();
-        int dispInit = bundle.initialRadius() > 0 ? bundle.initialRadius() : gameMode.defaultProtectionRadius();
-        int dispMax = bundle.maxRadius() > 0 ? bundle.maxRadius() : gameMode.maxProtectionRadius();
-        if (bundle.initialRadius() > 0 || bundle.maxRadius() > 0) {
-            metaLore.add("<lang:ui.lore-blueprint-radius>");
+        int dispInit = bundle.initialSizeChunks() > 0 ? bundle.initialSizeChunks() : gameMode.defaultSizeChunks();
+        int dispMax = bundle.maxSizeChunks() > 0 ? bundle.maxSizeChunks() : gameMode.maxSizeChunks();
+        if (bundle.initialSizeChunks() > 0 || bundle.maxSizeChunks() > 0) {
+            metaLore.add("<lang:ui.lore-blueprint-size>");
         }
 
         Map<String, Object> hintParams = new LinkedHashMap<>();
@@ -273,8 +273,8 @@ final class SkyMenuDataSources implements MenuModule {
                 .var("bundle.icon_material", iconParts.material())
                 .var("bundle.icon_head", iconParts.head())
                 .componentVar("bundle.name", opt.displayName())
-                .var("initial", opt.initialRadius())
-                .var("max", opt.maxRadius())
+                .var("initial", opt.initialSizeChunks())
+                .var("max", opt.maxSizeChunks())
                 .var("cost", opt.formattedCost())
                 .loreVar("bundle.description", opt.description())
                 .loreVar("bundle.meta_lore", opt.metaLore())

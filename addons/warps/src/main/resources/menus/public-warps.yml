@@ -1,3 +1,8 @@
+# 全服公开空岛地标目录
+# 列表数据绑定: warps:public（内置标识，请勿修改）
+# 条目占位符: {warp}, {owner}, {world}, {x}, {y}, {z}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: warps:teleport / call: warps:open / page: prev / page: next
 title: '<lang:as_warps:warps.ui-public-title>'
 title-update: 0
 options:

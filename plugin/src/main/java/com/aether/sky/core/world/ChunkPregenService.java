@@ -30,7 +30,10 @@ public final class ChunkPregenService {
     private final AtomicInteger total = new AtomicInteger(0);
     private volatile String activeWorld = "";
 
-    public ChunkPregenService(Plugin plugin) {
+    private final PersistentChunkGuard guard;
+
+    public ChunkPregenService(Plugin plugin, PersistentChunkGuard guard) {
+        this.guard = guard;
         this.scheduler = new AetherScheduler(plugin);
     }
 
@@ -66,14 +69,26 @@ public final class ChunkPregenService {
         completed.set(0);
         activeWorld = worldName;
 
-        int spacing = gameMode.islandSpacing();
+        return guard.snapshot(gameMode).thenCompose(snapshot ->
+                pregen(gameMode, allocator, slotCount, chunkRadiusPerSlot, world, snapshot))
+                .whenComplete((result, error) -> running.set(false));
+    }
+
+    private CompletableFuture<PregenStatus> pregen(GameModeAddon gameMode, SpiralSlotAllocator allocator, int slotCount,
+                                                  int chunkRadiusPerSlot, World world, PersistentChunkGuard.Snapshot snapshot) {
+        int spacingChunks = gameMode.spacingChunks();
         long startIdx = allocator.currentNextIndex();
         int r = Math.max(0, Math.min(chunkRadiusPerSlot, 6));
         Deque<long[]> queue = new ArrayDeque<>();
-        for (int i = 0; i < Math.max(1, slotCount); i++) {
+        int selected = 0;
+        for (int i = 0; selected < Math.max(1, slotCount) && i < slotCount + snapshot.maxSlotSkip(); i++) {
             long packed = GridMath.spiralIndexToGrid(startIdx + i);
-            int centerCx = GridMath.gridToCenterBlock(GridMath.unpackX(packed), spacing) >> 4;
-            int centerCz = GridMath.gridToCenterBlock(GridMath.unpackZ(packed), spacing) >> 4;
+            if (snapshot.blockedGridKeys().contains(packed)) {
+                continue;
+            }
+            selected++;
+            int centerCx = GridMath.gridToAnchorChunk(GridMath.unpackX(packed), spacingChunks);
+            int centerCz = GridMath.gridToAnchorChunk(GridMath.unpackZ(packed), spacingChunks);
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
                     queue.add(new long[]{centerCx + dx, centerCz + dz});

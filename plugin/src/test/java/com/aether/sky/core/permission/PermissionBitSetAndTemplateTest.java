@@ -91,7 +91,7 @@ class PermissionBitSetAndTemplateTest {
 
             IslandImpl islandA = new IslandImpl(
                     UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                    0L, "skyblock", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
+                    0L, "skyblock", 0, 0, 256, 100, 256, 32, 8, 24, owner, registry
             );
             UUID roleLinkedId = UUID.randomUUID();
             UUID roleSnapId = UUID.randomUUID();
@@ -232,7 +232,7 @@ class PermissionBitSetAndTemplateTest {
 
             IslandImpl island = new IslandImpl(
                     UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                    0L, "skyblock", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
+                    0L, "skyblock", 0, 0, 256, 100, 256, 32, 8, 24, owner, registry
             );
             storage.insertIsland(island, 1L, false).join();
             island.setGuestLinkedTemplateId(tplSvc.findTemplate("roles/guest", null).orElseThrow().id());
@@ -347,7 +347,7 @@ class PermissionBitSetAndTemplateTest {
 
             IslandImpl island = new IslandImpl(
                     UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                    0L, "skyblock", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
+                    0L, "skyblock", 0, 0, 256, 100, 256, 32, 8, 24, owner, registry
             );
             storage.insertIsland(island, 1L, false).join();
             island.setMetaChangeHook(storage::queueMetaChange);

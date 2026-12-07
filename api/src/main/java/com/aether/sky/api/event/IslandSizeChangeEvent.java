@@ -4,25 +4,25 @@ import com.aether.sky.api.island.Island;
 import org.bukkit.event.Cancellable;
 import org.bukkit.event.HandlerList;
 
-public final class IslandRadiusChangeEvent extends IslandEvent implements Cancellable {
+public final class IslandSizeChangeEvent extends IslandEvent implements Cancellable {
 
     private static final HandlerList HANDLERS = new HandlerList();
-    private final int oldRadius;
-    private final int newRadius;
+    private final int oldSizeChunks;
+    private final int newSizeChunks;
     private boolean cancelled;
 
-    public IslandRadiusChangeEvent(Island island, int oldRadius, int newRadius, boolean async) {
+    public IslandSizeChangeEvent(Island island, int oldSizeChunks, int newSizeChunks, boolean async) {
         super(island, async);
-        this.oldRadius = oldRadius;
-        this.newRadius = newRadius;
+        this.oldSizeChunks = oldSizeChunks;
+        this.newSizeChunks = newSizeChunks;
     }
 
-    public int oldRadius() {
-        return oldRadius;
+    public int oldSizeChunks() {
+        return oldSizeChunks;
     }
 
-    public int newRadius() {
-        return newRadius;
+    public int newSizeChunks() {
+        return newSizeChunks;
     }
 
 

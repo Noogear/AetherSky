@@ -1,10 +1,10 @@
 # 空岛身份组与访客权限配置
-# 数据源: sky:permissions
+# 列表数据绑定: sky:permissions（内置标识，请勿修改）
 # 菜单占位符: {role}
 # 条目占位符: {permission}, {state}, {perm.state} (ALLOW / DENY / INHERIT), {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
 # 动作: call: toggle-permission / call: switch-permission-role /
-#       open: main / page: prev / page: next
+#       back / page: prev / page: next
 title: '<lang:ui.permissions-title>'
 title-update: 0
 options:

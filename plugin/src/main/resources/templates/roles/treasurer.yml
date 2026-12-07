@@ -1,3 +1,6 @@
+# 空岛财务官身份组权限预设（允许使用岛屿金库、查看流水及管理岛税）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Treasurer"
 scope: ROLE
 flags:

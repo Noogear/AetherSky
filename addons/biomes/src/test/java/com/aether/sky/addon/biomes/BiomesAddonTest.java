@@ -33,6 +33,8 @@ import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
+import com.aether.sky.api.island.IslandDirtyChunks;
+import com.aether.sky.api.world.WorldEditEngine;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
@@ -68,18 +70,18 @@ class BiomesAddonTest {
 
     @Test
     void boundsClipChunkAndRangeInsideIslandProtection() {
-        IslandGeometry geom = mockGeom("skyblock_world", 100, 64, 100, 20, 100);
-        // Island X/Z: [80..120]
+        IslandGeometry geom = mockGeom("skyblock_world", 96, 64, 96, 3, 24);
+        // Island X/Z: [80..127]
 
         BiomeBounds island = BiomeBounds.forIsland(geom, -64, 319);
         assertEquals(80, island.minX());
-        assertEquals(120, island.maxX());
+        assertEquals(127, island.maxX());
         assertEquals(80, island.minZ());
-        assertEquals(120, island.maxZ());
+        assertEquals(127, island.maxZ());
         assertEquals(-64, island.minY());
         assertEquals(319, island.maxY());
 
-        // Chunk (4, 5) spans X=[64..79], Z=[80..95] -> completely outside X=[80..120]
+        // Chunk (4, 5) spans X=[64..79], Z=[80..95] -> completely outside X=[80..127]
         assertNull(BiomeBounds.forChunkClipped(geom, 4, 5, -64, 319));
 
         // Chunk (5, 5) spans X=[80..95], Z=[80..95] -> fully inside
@@ -89,21 +91,21 @@ class BiomesAddonTest {
         assertEquals(95, insideChunk.maxX());
         assertEquals(1, insideChunk.chunkCount());
 
-        // Chunk (7, 7) spans X=[112..127], Z=[112..127] -> clipped to [112..120]
+        // Chunk (7, 7) spans X=[112..127], Z=[112..127] -> fully inside
         BiomeBounds edgeChunk = BiomeBounds.forChunkClipped(geom, 7, 7, -64, 319);
         assertNotNull(edgeChunk);
         assertEquals(112, edgeChunk.minX());
-        assertEquals(120, edgeChunk.maxX());
+        assertEquals(127, edgeChunk.maxX());
         assertEquals(112, edgeChunk.minZ());
-        assertEquals(120, edgeChunk.maxZ());
+        assertEquals(127, edgeChunk.maxZ());
 
-        // Range centered near border (118, 118) with radius 10 -> [108..128] clipped to [108..120]
+        // Range centered near border (118, 118) with radius 10 -> [108..128] clipped to [108..127]
         BiomeBounds range = BiomeBounds.forRangeClipped(geom, 118, 118, 10, -64, 319);
         assertNotNull(range);
         assertEquals(108, range.minX());
-        assertEquals(120, range.maxX());
+        assertEquals(127, range.maxX());
         assertEquals(108, range.minZ());
-        assertEquals(120, range.maxZ());
+        assertEquals(127, range.maxZ());
     }
 
     @Test
@@ -129,7 +131,7 @@ class BiomesAddonTest {
                 "<light_purple>Sakura Grove", List.of("<gray>Custom datapack biome"),
                 "CHERRY_LEAVES", 1200.0, "aethersky.biomes.custom.sakura", List.of("NORMAL")
         ));
-        BiomesConfig cfg = configWith(BiomesConfig.EngineMode.AUTO, 500.0, customMap);
+        BiomesConfig cfg = configWith(500.0, customMap);
 
         BiomeCatalog catalog = BiomeCatalog.fromConfig(cfg);
         assertTrue(catalog.allEntries().size() >= 26);
@@ -161,14 +163,16 @@ class BiomesAddonTest {
 
     @Test
     void systemBlueprintAndAdminCausesNeverChargeEconomyOrSetCooldown() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
+        TestHarness h = new TestHarness(configWith(1000.0, BiomesConfig.defaultCatalog()));
 
         // SYSTEM_BLUEPRINT bypasses economy even when owner has 0 balance
         BiomeChangeResult sysRes = h.service.applySystemDefaultBiome(
                 h.island, World.Environment.NORMAL, NamespacedKey.minecraft("cherry_grove")
         ).join();
         assertTrue(sysRes.isSuccess());
-        assertEquals("fawe", sysRes.backendId());
+        assertEquals("paper-api", sysRes.backendId());
+        verify(h.island.dirtyChunks()).markBiomeDirty("skyblock_world");
+        verify(h.island.dirtyChunks()).markDirty("skyblock_world", 0, 0);
         verify(h.economy, never()).charge(any());
         verify(h.cooldowns, never()).setCooldown(any(), any(), any());
         verify(h.auditLog, never()).recordCustom(any(), any(), any(), any(), any());
@@ -186,14 +190,14 @@ class BiomesAddonTest {
 
     @Test
     void postCreateSkipsRedundantOverwriteWhenCopyBiomesMatchesWorldDefault() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
+        TestHarness h = new TestHarness(configWith(1000.0, BiomesConfig.defaultCatalog()));
 
         // 1. Fresh create with defaultBiome = "plains" == primaryWorldSpec.defaultBiome() and copyBiomes = true
         BlueprintBundle plainsBundle = bundleWithBiome("classic", "plains", SchematicPasteOptions.DEFAULT);
         IslandPostCreateEvent createSame = new IslandPostCreateEvent(
                 UUID.randomUUID(), h.island, Map.of("blueprint:bundle", plainsBundle), false);
         h.service.onIslandPostCreate(createSame);
-        assertEquals(0, h.faweCalls.get(), "Should not clobber schematic biomes when defaultBiome matches void generator biome");
+        assertEquals(0, h.mutationCalls.get(), "Should not clobber schematic biomes when defaultBiome matches void generator biome");
         assertEquals("minecraft:plains", h.metaStore.get(BiomesFlags.BIOME_NORMAL.key().asString()));
 
         // 2. Fresh create with custom defaultBiome = "desert" != "plains" -> applies silently via SYSTEM_BLUEPRINT
@@ -201,7 +205,7 @@ class BiomesAddonTest {
         IslandPostCreateEvent createDesert = new IslandPostCreateEvent(
                 UUID.randomUUID(), h.island, Map.of("blueprint:bundle", desertBundle), false);
         h.service.onIslandPostCreate(createDesert);
-        assertEquals(1, h.faweCalls.get());
+        assertEquals(1, h.mutationCalls.get());
         assertEquals("minecraft:desert", h.metaStore.get(BiomesFlags.BIOME_NORMAL.key().asString()));
         verify(h.economy, never()).charge(any());
 
@@ -211,13 +215,13 @@ class BiomesAddonTest {
                 UUID.randomUUID(), h.island, h.ownerId, Map.of("blueprint:bundle", plainsBundle), false);
         h.service.onIslandPostReset(resetEvent);
         assertNull(h.metaStore.get(BiomesFlags.BIOME_NETHER.key().asString()));
-        assertEquals(2, h.faweCalls.get());
+        assertEquals(2, h.mutationCalls.get());
         verify(h.economy, never()).charge(any());
     }
 
     @Test
     void playerChangeChargesScopeCostAndRefundsOnEngineFailure() {
-        TestHarness h = new TestHarness(configWith(BiomesConfig.EngineMode.AUTO, 1000.0, BiomesConfig.defaultCatalog()));
+        TestHarness h = new TestHarness(configWith(1000.0, BiomesConfig.defaultCatalog()));
 
         // CHUNK scope costs 0.25 * 1000 = 250.0
         BiomeChangeResult ok = h.service.changeBiomeAsPlayer(
@@ -263,7 +267,7 @@ class BiomesAddonTest {
         assertEquals(BiomeChangeResult.Status.INVALID_RADIUS, radErr.status());
 
         // Concurrent lock -> IN_PROGRESS while first mutation is still running
-        CompletableFuture<BiomeMutationEngine.MutationStats> gate = new CompletableFuture<>();
+        CompletableFuture<WorldEditEngine.BiomeFillResult> gate = new CompletableFuture<>();
         h.pendingGate.set(gate);
         CompletableFuture<BiomeChangeResult> first = h.service.changeBiomeAsPlayer(
                 h.ownerPlayer, h.island, NamespacedKey.minecraft("plains"), BiomeScope.ISLAND, 0
@@ -273,32 +277,16 @@ class BiomesAddonTest {
         ).join();
         assertEquals(BiomeChangeResult.Status.IN_PROGRESS, second.status());
 
-        gate.complete(new BiomeMutationEngine.MutationStats("fawe", 4, 5));
+        gate.complete(new WorldEditEngine.BiomeFillResult("paper-api", Set.of(1L, 2L, 3L, 4L), 5));
         assertTrue(first.join().isSuccess());
     }
 
-    @Test
-    void engineRoutingFallsBackToNativeOnFoliaOrWhenConfigured() {
-        TestHarness h = new TestHarness(BiomesConfig.DEFAULTS);
-        assertEquals("fawe", h.service.activeBackendId());
-
-        // On Folia, FAWE is skipped -> falls back to native-folia
-        when(h.api.isFolia()).thenReturn(true);
-        assertEquals("native-folia", h.service.activeBackendId());
-
-        // Explicit NATIVE_FOLIA mode on Paper
-        when(h.api.isFolia()).thenReturn(false);
-        h.configRef.set(configWith(BiomesConfig.EngineMode.NATIVE_FOLIA, 0.0, BiomesConfig.defaultCatalog()));
-        assertEquals("native-folia", h.service.activeBackendId());
-    }
-
     private static BiomesConfig configWith(
-            BiomesConfig.EngineMode mode,
             double defaultCost,
             Map<String, BiomesConfig.BiomeEntryConfig> catalog
     ) {
         return new BiomesConfig(
-                mode, false, false, 4, false, true,
+                false, false, true,
                 BiomeScope.ISLAND, 16, 64, true, 30,
                 defaultCost,
                 1.0, 0.25, 0.5, true, null, null, catalog
@@ -314,23 +302,14 @@ class BiomesAddonTest {
         );
     }
 
-    private static IslandGeometry mockGeom(String world, int cx, int cy, int cz, int radius, int maxRadius) {
-        IslandGeometry geom = mock(IslandGeometry.class);
+    private static IslandGeometry mockGeom(String world, int cx, int cy, int cz, int chunks, int maxChunks) {
+        IslandGeometry geom = mock(IslandGeometry.class, CALLS_REAL_METHODS);
         when(geom.primaryWorld()).thenReturn(world);
         when(geom.centerX()).thenReturn(cx);
         when(geom.centerY()).thenReturn(cy);
         when(geom.centerZ()).thenReturn(cz);
-        when(geom.protectionRadius()).thenReturn(radius);
-        when(geom.maxRadius()).thenReturn(maxRadius);
-        when(geom.minBlockX()).thenReturn(cx - radius);
-        when(geom.maxBlockX()).thenReturn(cx + radius);
-        when(geom.minBlockZ()).thenReturn(cz - radius);
-        when(geom.maxBlockZ()).thenReturn(cz + radius);
-        when(geom.contains(anyInt(), anyInt())).thenAnswer(inv -> {
-            int bx = inv.getArgument(0);
-            int bz = inv.getArgument(1);
-            return Math.abs(bx - cx) <= radius && Math.abs(bz - cz) <= radius;
-        });
+        when(geom.sizeChunks()).thenReturn(chunks);
+        when(geom.maxSizeChunks()).thenReturn(maxChunks);
         return geom;
     }
 
@@ -462,9 +441,8 @@ class BiomesAddonTest {
         final UUID islandId = UUID.randomUUID();
         final Map<String, Object> metaStore = new HashMap<>();
         final AtomicReference<BiomesConfig> configRef;
-        final AtomicInteger faweCalls = new AtomicInteger();
-        final AtomicInteger nativeCalls = new AtomicInteger();
-        final AtomicReference<CompletableFuture<BiomeMutationEngine.MutationStats>> pendingGate = new AtomicReference<>();
+        final AtomicInteger mutationCalls = new AtomicInteger();
+        final AtomicReference<CompletableFuture<WorldEditEngine.BiomeFillResult>> pendingGate = new AtomicReference<>();
         volatile boolean failNextMutation = false;
         final BiomeService service;
 
@@ -502,7 +480,7 @@ class BiomesAddonTest {
             when(world.getMinHeight()).thenReturn(-64);
             when(world.getMaxHeight()).thenReturn(320);
 
-            IslandGeometry geom = mockGeom("skyblock_world", 0, 64, 0, 50, 100);
+            IslandGeometry geom = mockGeom("skyblock_world", 0, 64, 0, 8, 24);
             when(island.id()).thenReturn(islandId);
             when(island.owner()).thenReturn(ownerId);
             when(island.gameModeId()).thenReturn("skyblock");
@@ -533,55 +511,24 @@ class BiomesAddonTest {
             when(ownerPlayer.hasPermission(BiomesFlags.PERM_SCOPE_CHUNK)).thenReturn(true);
             when(ownerPlayer.hasPermission(BiomesFlags.PERM_SCOPE_RANGE)).thenReturn(true);
 
-            BiomeMutationEngine fakeFawe = new BiomeMutationEngine() {
-                @Override
-                public String backendId() {
-                    return "fawe";
+            WorldEditEngine engine = mock(WorldEditEngine.class);
+            when(api.worldEdit()).thenReturn(engine);
+            when(engine.engineId()).thenReturn("paper-api");
+            when(island.dirtyChunks()).thenReturn(mock(IslandDirtyChunks.class));
+            when(engine.fillBiomes(any(), any())).thenAnswer(invocation -> {
+                mutationCalls.incrementAndGet();
+                if (failNextMutation) {
+                    failNextMutation = false;
+                    return CompletableFuture.failedFuture(new IllegalStateException("simulated world mutation failure"));
                 }
-
-                @Override
-                public boolean isAvailable(boolean isFolia, BiomesConfig config) {
-                    return !isFolia;
-                }
-
-                @Override
-                public CompletableFuture<MutationStats> applyBiome(World w, BiomeBounds bounds, Biome biome, NamespacedKey key, BiomeScope scope, BiomesConfig config) {
-                    faweCalls.incrementAndGet();
-                    if (failNextMutation) {
-                        failNextMutation = false;
-                        return CompletableFuture.failedFuture(new IllegalStateException("simulated FAWE failure"));
-                    }
-                    CompletableFuture<MutationStats> g = pendingGate.getAndSet(null);
-                    if (g != null) {
-                        return g;
-                    }
-                    return CompletableFuture.completedFuture(new MutationStats("fawe", bounds.chunkCount(), 3));
-                }
-            };
-
-            BiomeMutationEngine fakeNative = new BiomeMutationEngine() {
-                @Override
-                public String backendId() {
-                    return "native-folia";
-                }
-
-                @Override
-                public boolean isAvailable(boolean isFolia, BiomesConfig config) {
-                    return true;
-                }
-
-                @Override
-                public CompletableFuture<MutationStats> applyBiome(World w, BiomeBounds bounds, Biome biome, NamespacedKey key, BiomeScope scope, BiomesConfig config) {
-                    nativeCalls.incrementAndGet();
-                    return CompletableFuture.completedFuture(new MutationStats("native-folia", bounds.chunkCount(), 12));
-                }
-            };
+                var gate = pendingGate.getAndSet(null);
+                return gate != null ? gate : CompletableFuture.completedFuture(
+                        new WorldEditEngine.BiomeFillResult("paper-api", Set.of(0L), 3));
+            });
 
             this.service = new BiomeService(
                     api,
                     configRef::get,
-                    fakeFawe,
-                    fakeNative,
                     key -> null,
                     key -> key != null && !"nonexistent_biome".equals(key.value()),
                     name -> "skyblock_world".equals(name) ? world : null

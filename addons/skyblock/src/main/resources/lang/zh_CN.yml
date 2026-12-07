@@ -1,3 +1,5 @@
+# AS-Skyblock 经典空岛语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 preview:
   unavailable: "<red>蓝图预览当前不可用或未开启。"
   no-permission: "<red>你没有权限（<yellow><permission></yellow>）预览此蓝图。"
@@ -79,10 +81,10 @@ blueprint-editor:
   lore-max-uses:
     - "<gray>当前：<white><bundle_max_uses> <dark_gray>(0 = 不限)"
     - "<yellow>点击编辑次数上限"
-  btn-radius: "<aqua>保护半径覆盖"
-  lore-radius:
-    - "<gray>初始：<white><bundle_initial_radius> <gray>| 上限：<white><bundle_max_radius>"
-    - "<yellow>左键：编辑初始半径 | 右键：编辑上限半径"
+  btn-size: "<aqua>保护边长覆盖"
+  lore-size:
+    - "<gray>初始：<white><bundle_initial_size_chunks> <gray>| 上限：<white><bundle_max_size_chunks>"
+    - "<yellow>左键：编辑初始边长 | 右键：编辑上限边长"
   btn-biome: "<green>默认生物群系"
   lore-biome:
     - "<gray>当前：<white><bundle_default_biome>"
@@ -128,7 +130,7 @@ blueprint-editor:
   field-permission-node: "权限节点"
   field-gui-slot: "菜单槽位（-1 为自动）"
   field-max-uses: "最大使用次数（0 为不限）"
-  field-initial-radius: "初始保护半径（0 为继承）"
-  field-max-radius: "最大保护半径（0 为继承）"
+  field-initial-size: "初始保护边长（区块，0 为继承）"
+  field-max-size: "最大保护边长（区块，0 为继承）"
   field-default-biome: "默认群系（例如 plains）"
   field-paste-y: "主世界粘贴高度 Y"

@@ -26,6 +26,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
@@ -89,7 +90,7 @@ public final class PacketHologramService implements HologramService, Listener {
     ) {
         this.plugin = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
-        this.manager = new HologramManager(entityIds, new PacketDispatcher());
+        this.manager = new HologramManager(entityIds, PacketDispatcher.sharedOrLocal(plugin));
         this.externalBackendSupplier = externalBackendSupplier != null ? externalBackendSupplier : () -> null;
         this.islandOwnerResolver = islandOwnerResolver != null ? islandOwnerResolver : id -> null;
     }
@@ -101,6 +102,7 @@ public final class PacketHologramService implements HologramService, Listener {
         for (HologramEntry entry : entries.values()) {
             entry.hologram.viewDistance(clamped);
         }
+        manager.configureVisibility(clamped, 1.5, 3);
     }
 
     public void setDisplayOptions(@Nullable HologramDisplayOptions options) {
@@ -221,7 +223,6 @@ public final class PacketHologramService implements HologramService, Listener {
         }
         idsByIsland.computeIfAbsent(islandId, ignored -> ConcurrentHashMap.newKeySet()).add(id);
         manager.register(hologram);
-        manager.syncOnlinePlayersFor(hologram);
         return entry;
     }
 
@@ -285,47 +286,17 @@ public final class PacketHologramService implements HologramService, Listener {
         return Collections.unmodifiableList(out);
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onJoin(PlayerJoinEvent event) {
-        syncPlayer(event.getPlayer());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onWorldChange(PlayerChangedWorldEvent event) {
-        Player player = event.getPlayer();
-        manager.removePlayer(player.getUniqueId());
-        if (scheduler != null && plugin != null && plugin.isEnabled()) {
-            scheduler.runForEntityLater(player, () -> syncPlayer(player), null, 1L);
-        } else {
-            syncPlayer(player);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onIslandEnter(IslandEnterEvent event) {
-        syncPlayer(event.player());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onIslandLeave(IslandLeaveEvent event) {
-        syncPlayer(event.player());
+    com.aether.packet.PaperChunkVisibilityBridge.Handle attachChunkVisibility(
+            Plugin owner, com.aether.packet.PaperChunkVisibilityBridge bridge) {
+        return manager.attach(owner, bridge);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         UUID pid = event.getPlayer().getUniqueId();
-        manager.removePlayer(pid);
         for (HologramEntry entry : dynamicEntries.values()) {
-            HologramTemplateBinder b = entry.binder;
-            if (b != null) {
-                b.invalidateViewer(pid);
-            }
-        }
-    }
-
-    public void syncPlayer(Player player) {
-        try (PlaceholderEvalScope ignored = PlaceholderEvalScope.open()) {
-            manager.syncPlayer(player, player.getLocation(), chunkRadius);
+            HologramTemplateBinder binder = entry.binder;
+            if (binder != null) binder.invalidateViewer(pid);
         }
     }
 
@@ -431,7 +402,7 @@ public final class PacketHologramService implements HologramService, Listener {
                 if (!viewer.isOnline()) {
                     return;
                 }
-                try (PlaceholderEvalScope ignored = PlaceholderEvalScope.open()) {
+                PlaceholderEvalScope.run(() -> {
                     Set<UUID> seen = new HashSet<>(visible.size());
                     for (HologramEntry entry : visible) {
                         if (!seen.add(entry.id) || entry.hologram.isDestroyed()) {
@@ -442,7 +413,7 @@ public final class PacketHologramService implements HologramService, Listener {
                         }
                         entry.hologram.refreshDynamicForViewer(viewer, manager.dispatcher());
                     }
-                }
+                });
             }, null);
         }
     }

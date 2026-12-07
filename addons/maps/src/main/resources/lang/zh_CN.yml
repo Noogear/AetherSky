@@ -1,6 +1,8 @@
+# AS-Maps 空岛地图语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 maps:
   cmd-preview: "打开实时空岛制图台预览地图"
   title: "<aqua>空岛地图: <white><island> <gray>(x<zoom>)</gray>"
-  info: "<gold>中心 (<x>, <z>) • 保护半径 <radius>"
+  info: "<gold>中心 (<x>, <z>) • 保护边长 <size>×<size> 区块 (<blocks>×<blocks> 格)"
   no-island: "<red>你在此处没有所属空岛。"
   ui-unavailable: "<red>打开制图台预览需要启用 AS-UI 模块。"

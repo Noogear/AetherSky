@@ -50,8 +50,7 @@ class P0ToP3ConfigurabilityTest {
         assertEquals(2.5f, cfg.playerLifecycle().fallingThreshold());
         assertTrue(cfg.playerLifecycle().cancelWarmupOnMove());
         assertTrue(cfg.playerLifecycle().cancelWarmupOnDamage());
-        assertTrue(cfg.effectiveWorldEngine().defaultIgnoreAir());
-        assertTrue(cfg.effectiveWorldEngine().clipToIslandBounds());
+        assertTrue(cfg.effectiveWorldEngine().clipStructuresToIslandBounds());
 
         CoreConfig.FeedbackSection fb = cfg.effectiveFeedback();
         assertNotNull(fb.islandCreateSound());
@@ -107,13 +106,10 @@ class P0ToP3ConfigurabilityTest {
     }
 
     @Test
-    void worldEngineSectionExposesPasteDefaults() {
+    void worldEngineSectionExposesOperationDefaults() {
         CoreConfig.WorldEngineSection we = CoreConfig.WorldEngineSection.DEFAULTS;
-        assertTrue(we.defaultIgnoreAir());
-        assertTrue(we.defaultCopyEntities());
-        assertTrue(we.defaultCopyBiomes());
-        assertEquals(0, we.defaultRotationDegrees());
-        assertTrue(we.clipToIslandBounds());
+        assertTrue(we.clipStructuresToIslandBounds());
+        assertEquals(8, we.clearChunksPerTick());
     }
 
     @Test

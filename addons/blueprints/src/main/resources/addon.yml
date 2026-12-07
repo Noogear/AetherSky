@@ -3,7 +3,7 @@ name: AS-Blueprints
 version: "${version}"
 api-version: "1.0"
 spi-version: 2
-core-min-version: "1.0.0-SNAPSHOT"
+core-min-version: "1.0.0"
 main: com.aether.sky.addon.blueprints.BlueprintsAddon
 soft-depend:
   - as_ui

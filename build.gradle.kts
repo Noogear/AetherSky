@@ -3,12 +3,11 @@ import java.util.HexFormat
 
 plugins {
     id("java")
-    id("com.gradleup.shadow") version "9.4.1" apply false
 }
 
 allprojects {
     group = "com.aether.sky"
-    version = "1.0.0-SNAPSHOT"
+    version = rootProject.property("version").toString()
 }
 
 subprojects {
@@ -16,7 +15,7 @@ subprojects {
 
     java {
         toolchain {
-            languageVersion.set(JavaLanguageVersion.of(21))
+            languageVersion.set(JavaLanguageVersion.of(25))
         }
         withSourcesJar()
     }
@@ -52,11 +51,12 @@ subprojects {
         "testImplementation"(rootProject.libs.junit.jupiter)
         "testImplementation"(rootProject.libs.mockito.core)
         "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+        "testRuntimeOnly"(rootProject.libs.caffeine)
     }
 
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
-        options.release.set(21)
+        options.release.set(25)
         options.compilerArgs.addAll(listOf("-parameters", "-Xlint:unchecked", "-Xlint:deprecation"))
     }
 
@@ -68,58 +68,13 @@ subprojects {
     }
 }
 
-fun registerDistributionBundle(taskName: String, classifier: String, addonProjects: List<String>) =
-    tasks.register<Zip>(taskName) {
-        group = "distribution"
-        description = "Packages AetherSky Core + selected official addons into a ready-to-drop plugins/ bundle ($classifier)."
-        archiveBaseName.set("AetherSky")
-        archiveClassifier.set(classifier)
-        destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+val officialAddons = project(":addons").childProjects.values
+officialAddons.forEach { evaluationDependsOn(it.path) }
+evaluationDependsOn(":plugin")
 
-        val coreShadow = project(":plugin").tasks.named("shadowJar")
-        dependsOn(coreShadow)
-        from(coreShadow)
-
-        addonProjects.forEach { path ->
-            val addonShadow = project(path).tasks.named("shadowJar")
-            dependsOn(addonShadow)
-            from(addonShadow) {
-                into("AetherSky/addons")
-            }
-        }
-    }
-
-val minimalAddons = listOf(":addons:skyblock")
-val standardAddons = minimalAddons + listOf(
-    ":addons:ui",
-    ":addons:blueprints",
-    ":addons:bank",
-    ":addons:warps",
-    ":addons:limits",
-    ":addons:perks",
-    ":addons:biomes"
-)
-val fullAddons = standardAddons + listOf(
-    ":addons:visuals",
-    ":addons:chat",
-    ":addons:maps"
-)
-
-val distMinimalBundle = registerDistributionBundle("distMinimalBundle", "minimal-bundle", minimalAddons)
-val distStandardBundle = registerDistributionBundle("distStandardBundle", "standard-bundle", standardAddons)
-val distFullBundle = registerDistributionBundle("distFullBundle", "full-bundle", fullAddons)
-
-tasks.register("distBundles") {
-    group = "distribution"
-    description = "Builds minimal, standard, and full AetherSky distribution bundles."
-    dependsOn(distMinimalBundle, distStandardBundle, distFullBundle)
-}
-
-(fullAddons + ":plugin").forEach { evaluationDependsOn(it) }
-
-val coreArchive = project(":plugin").tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
-val addonArchives = fullAddons.map { path ->
-    project(path).tasks.named<Jar>("shadowJar").flatMap { it.archiveFile }
+val coreArchive = project(":plugin").tasks.named<Jar>("jar").flatMap { it.archiveFile }
+val addonArchives = officialAddons.map { addon ->
+    addon.tasks.named<Jar>("jar").flatMap { it.archiveFile }
 }
 val manifestFile = layout.buildDirectory.file("generated/bundle/bundle-manifest.json")
 val bundleCoreVersion = version.toString()

@@ -41,13 +41,13 @@ public final class CoreRootPlaceholders
             "%aethersky_island_online_members%",
             "%aethersky_island_coops_count%",
             "%aethersky_island_bans_count%",
-            "%aethersky_island_radius%",
-            "%aethersky_island_radius_formatted%",
-            "%aethersky_island_min_radius%",
-            "%aethersky_island_max_radius%",
-            "%aethersky_island_diameter%",
-            "%aethersky_island_diameter_formatted%",
-            "%aethersky_island_max_diameter%",
+            "%aethersky_island_size%",
+            "%aethersky_island_size_formatted%",
+            "%aethersky_island_min_size_chunks%",
+            "%aethersky_island_size_chunks%",
+            "%aethersky_island_max_size_chunks%",
+            "%aethersky_island_chunks_area%",
+            "%aethersky_island_max_size%",
             "%aethersky_island_center_x%",
             "%aethersky_island_center_y%",
             "%aethersky_island_center_z%",
@@ -126,18 +126,17 @@ public final class CoreRootPlaceholders
             case "island_online_members" -> island != null ? String.valueOf(countOnlineMembers(island)) : "0";
             case "island_coops_count" -> island != null ? String.valueOf(island.membership().coops().size()) : "0";
             case "island_bans_count" -> island != null ? String.valueOf(island.membership().banned().size()) : "0";
-            case "island_radius" -> island != null ? String.valueOf(island.geometry().protectionRadius()) : "0";
-            case "island_radius_formatted" ->
-                    formatInt(island != null ? island.geometry().protectionRadius() : 0);
-            case "island_min_radius" ->
-                    island != null ? String.valueOf(api.geometry().radiusBounds(island).min()) : "0";
-            case "island_max_radius" -> island != null ? String.valueOf(island.geometry().maxRadius()) : "0";
-            case "island_diameter", "island_size" ->
-                    island != null ? String.valueOf(island.geometry().protectionRadius() * 2 + 1) : "0";
-            case "island_diameter_formatted" ->
-                    formatInt(island != null ? island.geometry().protectionRadius() * 2 + 1 : 0);
-            case "island_max_diameter" ->
-                    island != null ? String.valueOf(island.geometry().maxRadius() * 2 + 1) : "0";
+            case "island_chunks_area" -> island != null ? String.valueOf((long) island.geometry().sizeChunks() * island.geometry().sizeChunks()) : "0";
+            case "island_size_chunks" -> island != null ? String.valueOf(island.geometry().sizeChunks()) : "0";
+            case "island_min_size_chunks" ->
+                    island != null ? String.valueOf(api.geometry().sizeBounds(island).minChunks()) : "0";
+            case "island_max_size_chunks" -> island != null ? String.valueOf(island.geometry().maxSizeChunks()) : "0";
+            case "island_size" ->
+                    island != null ? String.valueOf(island.geometry().sizeBlocks()) : "0";
+            case "island_size_formatted" ->
+                    formatInt(island != null ? island.geometry().sizeBlocks() : 0);
+            case "island_max_size" ->
+                    island != null ? String.valueOf(island.geometry().maxSizeBlocks()) : "0";
             case "island_center_x" -> island != null ? String.valueOf(island.geometry().centerX()) : "0";
             case "island_center_y" -> island != null ? String.valueOf(island.geometry().centerY()) : "0";
             case "island_center_z" -> island != null ? String.valueOf(island.geometry().centerZ()) : "0";

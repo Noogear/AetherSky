@@ -50,11 +50,11 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -71,22 +71,21 @@ jobs:
         shell: bash
         run: |
           (cd .ci-aetherlib && chmod +x gradlew && ./gradlew publishToMavenLocal --no-daemon --stacktrace)
-          rm -rf .ci-aetherlib
 
       - name: Build and verify release jar
         run: |
           chmod +x gradlew
-          ./gradlew clean check :plugin:shadowJar :plugin:slimShadowJar \
+          ./gradlew clean check bundle \
             -Pversion="${{ steps.meta.outputs.version }}" \
             --no-daemon --stacktrace
 
       - name: Prepare release assets
         shell: bash
         run: |
-          JAR_NAME="AetherSky-${{ steps.meta.outputs.version }}-full.jar"
+          ASSET="AetherSky-v2-Bundle.zip"
           mkdir -p dist
-          cp "plugin/build/libs/${JAR_NAME}" "dist/${JAR_NAME}"
-          (cd dist && sha256sum "${JAR_NAME}" > "${JAR_NAME}.sha256" && sha256sum "${SLIM_NAME}" > "${SLIM_NAME}.sha256")
+          cp "build/distributions/$ASSET" dist/
+          (cd dist && sha256sum "$ASSET" > "$ASSET.sha256")
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -97,7 +96,5 @@ jobs:
           prerelease: ${{ steps.meta.outputs.prerelease }}
           generate_release_notes: true
           files: |
-            dist/AetherSky-${{ steps.meta.outputs.version }}-full.jar
-            dist/AetherSky-${{ steps.meta.outputs.version }}-full.jar.sha256
-            dist/AetherSky-${{ steps.meta.outputs.version }}-slim.jar
-            dist/AetherSky-${{ steps.meta.outputs.version }}-slim.jar.sha256
+            dist/AetherSky-v2-Bundle.zip
+            dist/AetherSky-v2-Bundle.zip.sha256

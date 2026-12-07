@@ -8,7 +8,7 @@ import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.world.PasteResult;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
@@ -47,7 +47,7 @@ class BlueprintAndConfigCoverageTest {
         Path configPath = tempDir.resolve("config.yml");
         CoreConfig cfg = manager.load(CoreConfig.class, configPath).get();
         assertTrue(Files.exists(configPath));
-        assertEquals(8, cfg.worldEngine().nativePasteTimeBudgetMs());
+        assertEquals(8, cfg.worldEngine().writeTimeBudgetMs());
         assertTrue(cfg.effectiveAddons().logConfigDiagnostics());
 
         Path rulesPath = tempDir.resolve("settings/protection-rules.yml");
@@ -88,23 +88,22 @@ class BlueprintAndConfigCoverageTest {
     }
 
     @Test
-    void radiusBoundsResolveClampsAndGeometryMaxShrinksCurrentRadius() {
-        assertEquals(255, RadiusBounds.spacingCap(512));
-        RadiusBounds resolved = RadiusBounds.resolve(16, 400, 300, 512);
-        assertEquals(16, resolved.min());
-        assertEquals(255, resolved.max());
-        assertEquals(255, resolved.initial());
-        assertTrue(resolved.contains(16));
-        assertTrue(resolved.contains(255));
-        assertFalse(resolved.contains(15));
-        assertFalse(resolved.contains(256));
-        assertEquals(16, resolved.clamp(4));
-        assertEquals(255, resolved.clamp(300));
+    void sizeBoundsResolveClampsAndGeometryMaxShrinksCurrentSize() {
+        SizeBounds resolved = SizeBounds.resolve(2, 40, 30, 24);
+        assertEquals(2, resolved.minChunks());
+        assertEquals(24, resolved.maxChunks());
+        assertEquals(24, resolved.initialChunks());
+        assertTrue(resolved.contains(2));
+        assertTrue(resolved.contains(24));
+        assertFalse(resolved.contains(1));
+        assertFalse(resolved.contains(25));
+        assertEquals(2, resolved.clamp(0));
+        assertEquals(24, resolved.clamp(300));
 
-        RadiusBounds swapped = RadiusBounds.resolve(100, 10, 64, 512);
-        assertEquals(64, swapped.min());
-        assertEquals(64, swapped.max());
-        assertEquals(64, swapped.initial());
+        SizeBounds swapped = SizeBounds.resolve(10, 1, 6, 32);
+        assertEquals(6, swapped.minChunks());
+        assertEquals(6, swapped.maxChunks());
+        assertEquals(6, swapped.initialChunks());
 
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(),
@@ -115,20 +114,20 @@ class BlueprintAndConfigCoverageTest {
                 "skyblock_world",
                 0,
                 0,
-                0,
+                256,
                 100,
-                0,
-                512,
-                120,
-                200,
+                256,
+                32,
+                12,
+                24,
                 UUID.randomUUID(),
                 new PermissionRegistryImpl()
         );
-        assertEquals(120, island.geometry().protectionRadius());
-        assertEquals(200, island.geometry().maxRadius());
-        island.geometry().setMaxRadius(90);
-        assertEquals(90, island.geometry().maxRadius());
-        assertEquals(90, island.geometry().protectionRadius());
+        assertEquals(12, island.geometry().sizeChunks());
+        assertEquals(24, island.geometry().maxSizeChunks());
+        island.geometry().setMaxSizeChunks(9);
+        assertEquals(9, island.geometry().maxSizeChunks());
+        assertEquals(9, island.geometry().sizeChunks());
 
         BlueprintBundle richBundle = new BlueprintBundle(
                 "sky", "Sky", List.of("Line"), "GRASS_BLOCK", 0,

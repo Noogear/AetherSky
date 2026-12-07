@@ -123,7 +123,7 @@ public final class IslandSnapshotServiceImpl implements IslandSnapshotService {
                 ),
                 java.util.Map.of()
         );
-        return engine.clearRegion(world, geo.minBlockX(), geo.maxBlockX(), geo.minBlockZ(), geo.maxBlockZ(), island.dirtyChunks().snapshotDirtyChunks(geo.primaryWorld()))
+        return engine.clearRegion(world, geo.minBlockX(), geo.maxBlockX(), geo.minBlockZ(), geo.maxBlockZ(), new WorldEditEngine.ClearOptions(island.dirtyChunks().snapshotDirtyChunks(geo.primaryWorld()), null, false))
                 .thenCompose(v -> engine.paste(source, world, geo.centerX(), geo.centerY(), geo.centerZ(), opts))
                 .thenApply(res -> {
                     auditLog.record(island.id(), AuditAction.SNAPSHOT_RESTORE, actorId, null, clean);

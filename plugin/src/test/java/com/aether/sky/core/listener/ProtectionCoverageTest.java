@@ -9,6 +9,7 @@ import com.aether.config.paper.PaperCodecs;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandRole;
+import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
@@ -40,7 +41,6 @@ import org.bukkit.entity.TNTPrimed;
 import org.bukkit.entity.Villager;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -72,7 +72,7 @@ class ProtectionCoverageTest {
 
         IslandImpl islandA = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, UUID.randomUUID(), registry
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, UUID.randomUUID(), registry
         );
         spatial.index(islandA);
 
@@ -82,14 +82,16 @@ class ProtectionCoverageTest {
         ProtectionHelper helper = new ProtectionHelper(spatial, worlds, mock(MessageBundle.class), 1000L);
         WorldBoundaryListener boundary = new WorldBoundaryListener(helper);
 
-        // Water inside island edge (64, 100, 0) flowing to buffer void (65, 100, 0) must be blocked
+        // Water inside island edge (319, 100, 256) flowing to buffer void (320, 100, 256) must be blocked
         Block insideBlock = mock(Block.class);
         when(insideBlock.getWorld()).thenReturn(world);
-        when(insideBlock.getLocation()).thenReturn(new Location(world, 64, 100, 0));
+        when(insideBlock.getX()).thenReturn(319);
+        when(insideBlock.getZ()).thenReturn(256);
 
         Block outsideBlock = mock(Block.class);
         when(outsideBlock.getWorld()).thenReturn(world);
-        when(outsideBlock.getLocation()).thenReturn(new Location(world, 65, 100, 0));
+        when(outsideBlock.getX()).thenReturn(320);
+        when(outsideBlock.getZ()).thenReturn(256);
 
         BlockFromToEvent flowOut = new BlockFromToEvent(insideBlock, outsideBlock);
         boundary.onBlockFromTo(flowOut);
@@ -98,16 +100,66 @@ class ProtectionCoverageTest {
         // Flow completely inside island must be allowed
         Block innerTarget = mock(Block.class);
         when(innerTarget.getWorld()).thenReturn(world);
-        when(innerTarget.getLocation()).thenReturn(new Location(world, 63, 100, 0));
+        when(innerTarget.getX()).thenReturn(318);
+        when(innerTarget.getZ()).thenReturn(256);
         BlockFromToEvent flowIn = new BlockFromToEvent(insideBlock, innerTarget);
         boundary.onBlockFromTo(flowIn);
         assertFalse(flowIn.isCancelled());
 
-        // Piston on edge (64, 100, 0) pushing east into (65, 100, 0) must be blocked
+        // Piston on edge (319, 100, 256) pushing east into (320, 100, 256) must be blocked
         when(insideBlock.getRelative(BlockFace.EAST)).thenReturn(outsideBlock);
         BlockPistonExtendEvent pistonOut = new BlockPistonExtendEvent(insideBlock, List.of(insideBlock), BlockFace.EAST);
         boundary.onPistonExtend(pistonOut);
         assertTrue(pistonOut.isCancelled());
+    }
+
+    @Test
+    void boundaryMachinesAndJoinedChestsCannotCrossWholeChunkBorders() {
+        var spatial = new SpatialIslandIndex();
+        spatial.index(new IslandImpl(UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, UUID.randomUUID(),
+                new PermissionRegistryImpl()));
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("sky");
+        WorldManager worlds = mock(WorldManager.class);
+        when(worlds.isIslandWorld("sky")).thenReturn(true);
+        var listener = new WorldBoundaryListener(new ProtectionHelper(spatial, worlds, mock(MessageBundle.class), 1000L));
+        var event = mock(org.bukkit.event.block.BlockPlaceEvent.class);
+        Block block = mock(Block.class);
+        when(event.getBlockPlaced()).thenReturn(block);
+        when(block.getWorld()).thenReturn(world);
+        when(block.getX()).thenReturn(318);
+        when(block.getZ()).thenReturn(257);
+        when(block.getType()).thenReturn(Material.HOPPER);
+        listener.onBoundaryMachinePlace(event);
+        verify(block, never()).getBlockData();
+        verify(event, never()).setCancelled(true);
+
+        when(block.getX()).thenReturn(319);
+        var directional = mock(org.bukkit.block.data.Directional.class);
+        when(directional.getFacing()).thenReturn(BlockFace.EAST);
+        when(block.getBlockData()).thenReturn(directional);
+        for (Material material : List.of(Material.HOPPER, Material.DROPPER, Material.DISPENSER)) {
+            when(block.getType()).thenReturn(material);
+            listener.onBoundaryMachinePlace(event);
+        }
+        var crafter = mock(org.bukkit.block.data.type.Crafter.class);
+        when(crafter.getOrientation()).thenReturn(org.bukkit.block.Orientation.EAST_UP);
+        when(block.getBlockData()).thenReturn(crafter);
+        when(block.getType()).thenReturn(Material.CRAFTER);
+        listener.onBoundaryMachinePlace(event);
+
+        var chest = mock(org.bukkit.block.data.type.Chest.class);
+        when(chest.getFacing()).thenReturn(BlockFace.NORTH);
+        when(chest.getType()).thenReturn(org.bukkit.block.data.type.Chest.Type.LEFT);
+        when(block.getBlockData()).thenReturn(chest);
+        for (Material material : List.of(Material.CHEST, Material.TRAPPED_CHEST)) {
+            when(block.getType()).thenReturn(material);
+            listener.onBoundaryMachinePlace(event);
+        }
+        when(chest.getType()).thenReturn(org.bukkit.block.data.type.Chest.Type.SINGLE);
+        listener.onBoundaryMachinePlace(event);
+        verify(event, times(6)).setCancelled(true);
     }
 
     @Test
@@ -121,7 +173,7 @@ class ProtectionCoverageTest {
         UUID visitorId = UUID.randomUUID();
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, owner, registry
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, owner, registry
         );
         // Allow visitor to hit hostile mobs (e.g. MagmaCube implementing Enemy), deny passive mobs (Villager)
         int hostileId = registry.permissionId(BuiltInPermissions.DAMAGE_HOSTILE);
@@ -141,11 +193,11 @@ class ProtectionCoverageTest {
 
         MagmaCube magmaCube = mock(MagmaCube.class);
         when(magmaCube.getWorld()).thenReturn(world);
-        when(magmaCube.getLocation()).thenReturn(new Location(world, 5, 100, 5));
+        when(magmaCube.getLocation()).thenReturn(new Location(world, 261, 100, 261));
 
         Villager villager = mock(Villager.class);
         when(villager.getWorld()).thenReturn(world);
-        when(villager.getLocation()).thenReturn(new Location(world, 6, 100, 5));
+        when(villager.getLocation()).thenReturn(new Location(world, 262, 100, 261));
 
         ProtectionHelper helper = new ProtectionHelper(spatial, worlds, mock(MessageBundle.class), 1000L);
         EntityProtectionListener entityListener = new EntityProtectionListener(helper);
@@ -287,7 +339,7 @@ class ProtectionCoverageTest {
 
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, owner, reg
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, owner, reg
         );
         island.membership().putRole(new IslandRole(roleId, "helper", 10, null));
         island.membership().putMember(new IslandMember(member, roleId, Instant.now()));
@@ -341,7 +393,7 @@ class ProtectionCoverageTest {
 
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, UUID.randomUUID(), reg
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, UUID.randomUUID(), reg
         );
         int waterFlowId = reg.settingId(BuiltInSettings.WATER_FLOW);
         int pistonUseId = reg.settingId(BuiltInSettings.PISTON_USE);
@@ -356,12 +408,14 @@ class ProtectionCoverageTest {
 
         Block srcWater = mock(Block.class);
         when(srcWater.getWorld()).thenReturn(world);
-        when(srcWater.getLocation()).thenReturn(new Location(world, 5, 100, 5));
+        when(srcWater.getX()).thenReturn(261);
+        when(srcWater.getZ()).thenReturn(261);
         when(srcWater.getType()).thenReturn(Material.WATER);
 
         Block dstInside = mock(Block.class);
         when(dstInside.getWorld()).thenReturn(world);
-        when(dstInside.getLocation()).thenReturn(new Location(world, 6, 100, 5));
+        when(dstInside.getX()).thenReturn(262);
+        when(dstInside.getZ()).thenReturn(261);
 
         ProtectionHelper helper = new ProtectionHelper(spatial, worlds, mock(MessageBundle.class), 1000L);
         WorldBoundaryListener boundary = new WorldBoundaryListener(helper);
@@ -376,6 +430,61 @@ class ProtectionCoverageTest {
     }
 
     @Test
+    void explosionChecksEachConsecutiveChunkOnceAndFiltersDeniedBlocks() {
+        World world = mock(World.class);
+        var spatial = mock(com.aether.sky.api.island.SpatialIndex.class);
+        var helper = mock(ProtectionHelper.class);
+        when(helper.spatial()).thenReturn(spatial);
+        Island denied = mock(Island.class);
+        when(spatial.findIslandAtChunk(world, 16, 16)).thenReturn(denied);
+        when(helper.isSettingAllowed(world, null, BuiltInSettings.BED_ANCHOR_EXPLOSION)).thenReturn(true);
+
+        Block first = mock(Block.class);
+        Block second = mock(Block.class);
+        Block allowed = mock(Block.class);
+        when(first.getWorld()).thenReturn(world);
+        when(first.getX()).thenReturn(256);
+        when(first.getZ()).thenReturn(256);
+        when(second.getX()).thenReturn(257);
+        when(second.getZ()).thenReturn(257);
+        when(allowed.getX()).thenReturn(272);
+        when(allowed.getZ()).thenReturn(256);
+        var blocks = new java.util.ArrayList<>(List.of(first, second, allowed));
+        var event = mock(org.bukkit.event.block.BlockExplodeEvent.class);
+        when(event.getBlock()).thenReturn(first);
+        when(event.blockList()).thenReturn(blocks);
+
+        new EnvironmentProtectionListener(helper).onBlockExplode(event);
+
+        assertEquals(List.of(allowed), blocks);
+        verify(spatial).findIslandAtChunk(world, 16, 16);
+        verify(spatial).findIslandAtChunk(world, 17, 16);
+    }
+
+    @Test
+    void poseReusesTheSameChunkOnlyUntilTheWorldEpochChanges() {
+        var spatial = mock(com.aether.sky.api.island.SpatialIndex.class);
+        WorldManager worlds = mock(WorldManager.class);
+        when(worlds.isIslandWorld("sky")).thenReturn(true);
+        when(spatial.worldGeometryEpoch("sky")).thenReturn(1);
+        var listener = new MovementAndBorderListener(spatial, worlds, mock(VisualService.class),
+                mock(MessageBundle.class));
+        var engine = mock(com.aether.runtime.spatial.AsyncSpatialEngine.class);
+        UUID player = UUID.randomUUID();
+        UUID world = UUID.randomUUID();
+        listener.onAsyncPose(engine, new com.aether.runtime.spatial.PlayerPose(player, world, "sky",
+                256, 100, 256, 0, 0, 0, 1));
+        listener.onAsyncPose(engine, new com.aether.runtime.spatial.PlayerPose(player, world, "sky",
+                257, 100, 257, 0, 0, 0, 2));
+        verify(spatial).findIslandAtChunk("sky", 16, 16);
+
+        when(spatial.worldGeometryEpoch("sky")).thenReturn(2);
+        listener.onAsyncPose(engine, new com.aether.runtime.spatial.PlayerPose(player, world, "sky",
+                258, 100, 258, 0, 0, 0, 3));
+        verify(spatial, times(2)).findIslandAtChunk("sky", 16, 16);
+    }
+
+    @Test
     void restrictPlayerMovementBlocksLeavingIslandUnlessBypassed() {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
@@ -385,7 +494,7 @@ class ProtectionCoverageTest {
         UUID owner = UUID.randomUUID();
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, owner, reg
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, owner, reg
         );
         spatial.index(island);
 
@@ -396,28 +505,24 @@ class ProtectionCoverageTest {
         AtomicBoolean restrict = new AtomicBoolean(true);
         MovementAndBorderListener listener = new MovementAndBorderListener(
                 spatial, worlds, visuals, mock(MessageBundle.class), null,
-                () -> new CoreConfig.ProtectionSection(false, -64, false, restrict.get(), false, 1500, BorderColor.BLUE, true, true, false, false, CoreConfig.SpawnRegion.DISABLED, Map.of(), CoreConfig.VoidRescueMode.CURRENT_OR_OWN, false, 0.0, 0, 0)
+                () -> new CoreConfig.ProtectionSection(false, -64, false, restrict.get(), false, 1500, BorderColor.BLUE, true, true, false, false, CoreConfig.SpawnRegion.DISABLED, Map.of(), CoreConfig.VoidRescueMode.CURRENT_OR_OWN, false, 0.0, 0, 0, CoreConfig.PersistentChunkProtection.DEFAULTS)
         );
 
         Player player = mock(Player.class);
         when(player.getUniqueId()).thenReturn(owner);
         when(player.hasPermission(com.aether.sky.api.permission.SkyPermissions.BYPASS_PROTECTION)).thenReturn(false);
 
-        Location inside = new Location(world, 10, 100, 10);
-        Location outside = new Location(world, 80, 100, 80);
+        Location inside = new Location(world, 266, 100, 266);
+        Location outside = new Location(world, 336, 100, 336);
 
-        PlayerMoveEvent enterMove = new PlayerMoveEvent(player, outside, inside);
-        listener.onMove(enterMove);
-        assertFalse(enterMove.isCancelled());
-
-        PlayerMoveEvent exitBlocked = new PlayerMoveEvent(player, inside, outside);
-        listener.onMove(exitBlocked);
-        assertTrue(exitBlocked.isCancelled());
+        assertTrue(listener.evaluatePosition(player, inside));
+        var returned = java.util.concurrent.CompletableFuture.completedFuture(true);
+        when(player.teleportAsync(inside)).thenReturn(returned);
+        assertFalse(listener.evaluatePosition(player, outside));
+        verify(player).teleportAsync(inside);
 
         restrict.set(false);
-        PlayerMoveEvent exitAllowed = new PlayerMoveEvent(player, inside, outside);
-        listener.onMove(exitAllowed);
-        assertFalse(exitAllowed.isCancelled());
+        assertTrue(listener.evaluatePosition(player, outside));
     }
 
     @Test
@@ -503,7 +608,7 @@ class ProtectionCoverageTest {
     }
 
     @Test
-    void hopperBoundaryAndSafeBlockTripletAndBypassToggleWorkAsExpected() {
+    void safeBlockTripletAndBypassToggleWorkAsExpected() {
         PermissionRegistryImpl registry = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         WorldManager worlds = mock(WorldManager.class);
@@ -511,7 +616,7 @@ class ProtectionCoverageTest {
 
         IslandImpl islandA = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, UUID.randomUUID(), registry
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, UUID.randomUUID(), registry
         );
         spatial.index(islandA);
 
@@ -524,16 +629,6 @@ class ProtectionCoverageTest {
                 spatial, worlds, msgBundle, 1000L,
                 new ProtectionRuleRegistryImpl(), () -> false, requireToggle::get
         );
-
-        // Cross-island hopper move blocked
-        var srcInv = mock(org.bukkit.inventory.Inventory.class);
-        var dstInv = mock(org.bukkit.inventory.Inventory.class);
-        when(srcInv.getLocation()).thenReturn(new Location(world, 64, 100, 0));
-        when(dstInv.getLocation()).thenReturn(new Location(world, 65, 100, 0));
-        var hopperEvent = new org.bukkit.event.inventory.InventoryMoveItemEvent(
-                srcInv, mock(org.bukkit.inventory.ItemStack.class), dstInv, true);
-        new WorldBoundaryListener(helper).onInventoryMoveItem(hopperEvent);
-        assertTrue(hopperEvent.isCancelled());
 
         // Safe block triplet hazard checks
         assertTrue(com.aether.sky.core.world.TeleportServiceImpl.isSafeBlockTriplet(

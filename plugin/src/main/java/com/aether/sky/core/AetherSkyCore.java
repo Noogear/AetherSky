@@ -7,7 +7,8 @@ import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.ConfigManager;
 import com.aether.economy.AetherPricingService;
-import com.aether.item.CustomItemRegistry;
+import com.aether.item.CustomContentReloadBridge;
+import com.aether.item.LocalItemPriceTable;
 import com.aether.sky.core.config.PricingConfig;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.core.ResourceProvider;
@@ -54,7 +55,8 @@ import com.aether.sky.core.maintenance.HousekeepingService;
 import com.aether.sky.core.sync.ClusterPresenceService;
 import com.aether.sky.core.sync.RedisClusterSyncBus;
 import com.aether.sky.core.world.ChunkPregenService;
-import com.aether.sky.core.world.RegionPurgeService;
+import com.aether.sky.core.world.PersistentChunkGuard;
+import com.aether.sky.core.world.PendingSlotDrainService;
 import com.aether.sky.core.limit.QuotaResolverImpl;
 import com.aether.sky.core.player.CooldownServiceImpl;
 import com.aether.sky.core.spi.DefaultIslandModifierService;
@@ -99,7 +101,6 @@ import com.aether.sky.core.listener.MovementAndBorderListener;
 import com.aether.sky.core.listener.PlayerActionProtectionListener;
 import com.aether.sky.core.listener.PlayerLifecycleListener;
 import com.aether.sky.core.listener.ProtectionHelper;
-import com.aether.sky.core.listener.VersionedPaperProtectionRegistrar;
 import com.aether.sky.core.listener.VisitorProtectionListener;
 import com.aether.sky.core.listener.WorldBoundaryListener;
 import com.aether.sky.core.listener.WorldSafeguardListener;
@@ -144,6 +145,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final AetherScheduler scheduler;
     private final ConfigManager configManager;
     private final ConfigHandle<PricingConfig> pricingHandle;
+    private volatile LocalItemPriceTable pricingTable;
+    private CustomContentReloadBridge.Handle customContent;
     private final AetherPricingService pricingService;
     private final ConfigHandle<CoreConfig> configHandle;
     private final ConfigHandle<ProtectionRulesConfig> protectionRulesHandle;
@@ -183,8 +186,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final CoreProfiler profiler;
     private final DiagnosticsService diagnosticsService;
     private final IslandSnapshotServiceImpl snapshotService;
-    private final RegionPurgeService regionPurgeService;
     private final ChunkPregenService chunkPregenService;
+    private final PendingSlotDrainService slotDrain;
     private final ClusterPresenceService clusterPresenceService;
     private final HousekeepingService housekeepingService;
     private final GitHubUpdateChecker updateChecker;
@@ -224,23 +227,13 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.pricingHandle = configManager.fork().strictMode(true)
                 .unknownKeys(com.aether.config.bind.UnknownKeyPolicy.ERROR).build()
                 .load(PricingConfig.class, dataDir.resolve("pricing.yml"), coreResources, "pricing.yml");
+        this.pricingTable = pricingHandle.get().compile();
+        pricingHandle.onReload((previous, updated) -> pricingTable = updated.compile());
         this.pricingService = (stack, seller) -> {
-            if (stack == null || stack.getType().isAir()) {
-                return 0L;
-            }
-            PricingConfig pricing = pricingHandle.get();
-            if (!pricing.customPricesScaled().isEmpty()) {
-                String customId = CustomItemRegistry.identify(stack);
-                if (customId != null) {
-                    Long customPrice = pricing.customPricesScaled().get(customId.toLowerCase(Locale.ROOT));
-                    if (customPrice != null) {
-                        return customPrice;
-                    }
-                }
-            }
-            return pricing.pricesScaled().getOrDefault(stack.getType(), 0L);
+            var price = pricingTable.unitPrice(stack);
+            return price == null ? 0L : price.longValueExact();
         };
-        AetherText.publishGlobalPalette(this.plugin, cfg.effectiveTheme().toPalette());
+        AetherText.setPalette(cfg.effectiveTheme().toPalette());
 
         AetherDataLayout layout = AetherDataLayout.of(dataDir);
         Path rulesPath = layout.settingFile("protection_rules");
@@ -409,8 +402,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.islandState.setQuotaResolver(quotaResolver);
         this.islandState.setSnapshotService(snapshotService);
         this.protectionHelper.setProtectionConfig(() -> configHandle.get().protection());
-        this.regionPurgeService = new RegionPurgeService(spatialIndex);
-        this.chunkPregenService = new ChunkPregenService(plugin);
+        var persistentChunkGuard = new PersistentChunkGuard(scheduler, () -> configHandle.get().protection());
+        this.islandState.setPersistentChunkGuard(persistentChunkGuard);
+        this.chunkPregenService = new ChunkPregenService(plugin, persistentChunkGuard);
+        this.slotDrain = new PendingSlotDrainService(islandState, storage, persistentChunkGuard, syncBus,
+                this::worldEdit, executors.io());
         this.clusterPresenceService = new ClusterPresenceService(syncBus);
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
         this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
@@ -452,6 +448,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         // 3. Enable addons (GameModeAddons first, then feature addons)
         CoreIslandPlayerCommands.installBaselineSubcommands(islandCommandRegistry, this);
         addonManager.enableAll();
+        customContent = CustomContentReloadBridge.attach(plugin);
         for (GameModeAddon gm : addonManager.gameModes()) {
             CoreIslandPlayerCommands.registerGameModeRoot(islandCommandRegistry, this, gm);
         }
@@ -477,7 +474,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
         pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, geometryService, () -> configHandle.get().protection()), plugin);
         var safeguard = new WorldSafeguardListener(worldManager, () -> configHandle.get().protection());
         pm.registerEvents(safeguard, plugin);
-        VersionedPaperProtectionRegistrar.register(plugin, protectionHelper);
         var movementListener = new MovementAndBorderListener(
                 spatialIndex, worldManager, visualService, messageBundle,
                 teleportService, () -> configHandle.get().protection(), protectionHelper);
@@ -486,8 +482,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 () -> configHandle.get().playerLifecycle(),
                 () -> configHandle.get().effectiveFeedback());
         movementListener.setPlugin(plugin);
-        islandState.setRadiusChangedHook(movementListener::refreshBordersForIsland);
+        islandState.setSizeChangedHook(movementListener::refreshBordersForIsland);
         pm.registerEvents(movementListener, plugin);
+        com.aether.packet.PacketSpatialBootstrap.install(plugin);
+        var spatialEngine = com.aether.runtime.spatial.AsyncSpatialEngine.sharedOrLocal(plugin);
+        spatialEngine.subscribeAsync(plugin, 0.0, 0L, null, pose -> movementListener.onAsyncPose(spatialEngine, pose));
         var lifecycleListener = new PlayerLifecycleListener(
                 plugin, storage, messageBundle, spatialIndex, worldManager,
                 teleportService, () -> configHandle.get().playerLifecycle(),
@@ -499,7 +498,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 });
         lifecycleListener.setExtendedDependencies(playerDataService, lifecycleService, addonManager, contextResolver);
         pm.registerEvents(lifecycleListener, plugin);
-        pm.registerEvents(new DirtyChunkListener(spatialIndex, storage), plugin);
+        pm.registerEvents(new DirtyChunkListener(spatialIndex), plugin);
 
         CoreAdminCommands.register(this);
         islandCommandRegistry.attachToLifecycle(plugin);
@@ -596,6 +595,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     public void shutdown() {
+        slotDrain.stop();
+        if (customContent != null) {
+            customContent.close();
+            customContent = null;
+        }
         if (unifiedPermissions != null) {
             try {
                 unifiedPermissions.close();
@@ -750,7 +754,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .thenCompose(result -> pricingHandle.reloadAsync(executors.io()))
                 .thenCompose(r -> {
                     PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
-                    AetherText.publishGlobalPalette(plugin, configHandle.get().effectiveTheme().toPalette());
+                    AetherText.setPalette(configHandle.get().effectiveTheme().toPalette());
                     messageBundle.setDefaultLocale(configHandle.get().locale());
                     return protectionRulesHandle.reloadAsync(executors.io());
                 })
@@ -1000,9 +1004,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
         return diagnosticsService;
     }
 
-    public RegionPurgeService regionPurge() {
-        return regionPurgeService;
-    }
 
     public ChunkPregenService chunkPregen() {
         return chunkPregenService;
@@ -1037,6 +1038,10 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public PlayerDataServiceImpl mutablePlayerData() {
         return playerDataService;
+    }
+
+    public PendingSlotDrainService slotDrain() {
+        return slotDrain;
     }
 
     public IslandCoreState islandState() {

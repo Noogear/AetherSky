@@ -1,6 +1,5 @@
 plugins {
     `java-library`
-    id("com.gradleup.shadow")
 }
 
 dependencies {
@@ -15,6 +14,7 @@ dependencies {
     testImplementation(libs.hikaricp) {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
+    compileOnly(libs.aether.database)
     testImplementation(libs.aether.database)
     testImplementation(libs.aether.config.yaml)
     testImplementation(libs.junit.jupiter)
@@ -22,9 +22,12 @@ dependencies {
 }
 
 extra["aetherAddonArchiveName"] = "AS-warps"
-extra["aetherAddonIncludeRuntime"] = false
 
-val addonPackagingScript = rootProject.projectDir.parentFile.resolve("AetherLib/gradle/aether-addon-packaging.gradle")
-    .takeIf { it.exists() }
-    ?: file("${System.getProperty("user.home")}/.m2/repository/com/aether/aether-bom/1.0.0-SNAPSHOT/aether-addon-packaging.gradle")
+val aetherLibVersion = libs.versions.aetherLib.get()
+val addonPackagingScript = listOf(
+    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
+    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
+).first { it.isFile }
 apply(from = addonPackagingScript)

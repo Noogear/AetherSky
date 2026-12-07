@@ -178,8 +178,8 @@ final class BankCommands {
 
         @Sub(value = "bank dividend <amount> [mode]", category = "bank", desc = "as_bank:bank.cmd-dividend")
         @Perm(value = SkyPermissions.PLAYER_BANK_USE, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
-        public int dividend(Player player, GameModeAddon mode, String amount, @Nullable String distributionMode) {
-            Island island = ownIsland(player, mode);
+        public int dividend(Player player, GameModeAddon gameMode, String amount, @Nullable String mode) {
+            Island island = ownIsland(player, gameMode);
             if (island == null || governance == null || !island.membership().isOwner(player.getUniqueId())) {
                 send(player, "bank.denied");
                 return 0;
@@ -190,7 +190,7 @@ final class BankCommands {
                 send(player, "bank.invalid-amount");
                 return 0;
             }
-            boolean byContribution = distributionMode != null && distributionMode.toLowerCase(Locale.ROOT).startsWith("contrib");
+            boolean byContribution = mode != null && mode.toLowerCase(Locale.ROOT).startsWith("contrib");
             var res = governance.distributeDividend(island, player.getUniqueId(), parsed.amount(), byContribution);
             if (!res.success()) {
                 sendError(player, res.errorCode());

@@ -4,6 +4,8 @@ import com.aether.economy.AetherEconomySPI.FundingPolicy;
 import com.aether.hook.economy.VaultEconomyBridge;
 import com.aether.runtime.PaperRuntime;
 import com.aether.runtime.scheduler.AetherScheduler;
+import com.aether.common.format.NumberFormatConfig;
+import com.aether.common.format.NumberFormatter;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.economy.MoneyMath;
@@ -14,8 +16,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.Nullable;
 
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
+import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -193,24 +194,21 @@ public final class CoreVaultEconomyService implements EconomyService {
         return amount == 0 || walletAvailable() && vault.deposit(Bukkit.getOfflinePlayer(player), MoneyMath.fromScaled(amount));
     }
 
-    private record LocalCurrencyFormat(String symbol, String pattern, DecimalFormat format) {}
+    private record LocalCurrencyFormat(int precision, NumberFormatter formatter) {}
 
-    private final ThreadLocal<LocalCurrencyFormat> currencyFormat = new ThreadLocal<>();
+    private volatile LocalCurrencyFormat currencyFormat;
 
     @Override public String formatScaled(long amount) {
         var settings = config.get().effectiveEconomy();
         if (settings.useVaultFormat() && walletAvailable()) return vault.format(MoneyMath.fromScaled(amount));
-        try {
-            var cached = currencyFormat.get();
-            if (cached == null || !cached.pattern().equals(settings.numberFormat())
-                    || !cached.symbol().equals(settings.currencySymbol())) {
-                cached = new LocalCurrencyFormat(settings.currencySymbol(), settings.numberFormat(),
-                        new DecimalFormat(settings.numberFormat(), DecimalFormatSymbols.getInstance(Locale.ROOT)));
-                currencyFormat.set(cached);
-            }
-            return cached.symbol() + cached.format().format(MoneyMath.decimal(amount));
-        } catch (IllegalArgumentException ex) {
-            return MoneyMath.decimal(amount).toPlainString();
+        var cached = currencyFormat;
+        if (cached == null || cached.precision() != settings.currencyPrecision()) {
+            cached = new LocalCurrencyFormat(settings.currencyPrecision(), NumberFormatter.of(new NumberFormatConfig(
+                    Locale.ROOT, false, settings.currencyPrecision(), RoundingMode.HALF_EVEN,
+                    1_000L, NumberFormatConfig.DEFAULT_WESTERN_SUFFIXES, "", true, ""
+            )));
+            currencyFormat = cached;
         }
+        return settings.currencySymbol() + cached.formatter().formatGrouped(MoneyMath.decimal(amount));
     }
 }

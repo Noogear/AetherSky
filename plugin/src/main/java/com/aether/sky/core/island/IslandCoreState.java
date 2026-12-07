@@ -30,6 +30,10 @@ import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.core.grid.GridMath;
+import com.aether.sky.core.grid.PendingSlotClear;
+import com.aether.sky.core.grid.RecycledSlotEntry;
+import com.aether.sky.core.world.PersistentChunkGuard;
+import com.aether.sky.core.world.WorldManagerImpl;
 import com.aether.sky.core.grid.SpiralSlotAllocator;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateServiceImpl;
@@ -80,6 +84,11 @@ public final class IslandCoreState {
     public static final IslandMetaKey<Boolean> KEY_PURGE_PROTECTED =
             IslandMetaKey.ofBoolean(new NamespacedKey("aethersky", "purge_protected"));
 
+    static final IslandMetaKey<String> KEY_CREATION_NODE =
+            IslandMetaKey.ofString(new NamespacedKey("aethersky", "creation_node"));
+    static final IslandMetaKey<String> KEY_PENDING_BIOME_WORLDS =
+            IslandMetaKey.ofString(new NamespacedKey("aethersky", "pending_biome_worlds"));
+
     static final long ACTIVITY_PERSIST_THROTTLE_MS = 60_000L;
 
     @FunctionalInterface
@@ -102,6 +111,17 @@ public final class IslandCoreState {
     final @Nullable TeleportService teleportService;
 
     volatile ClusterSyncBus syncBus;
+    volatile PersistentChunkGuard persistentChunkGuard;
+
+    public void setPersistentChunkGuard(PersistentChunkGuard guard) {
+        this.persistentChunkGuard = guard;
+    }
+
+    CompletableFuture<PersistentChunkGuard.Snapshot> persistentChunks(@Nullable GameModeAddon mode, boolean bypass) {
+        PersistentChunkGuard guard = persistentChunkGuard;
+        return guard == null || mode == null || (bypass && guard.allowsAdminBypass())
+                ? CompletableFuture.completedFuture(PersistentChunkGuard.Snapshot.EMPTY) : guard.snapshot(mode);
+    }
     volatile @Nullable PlayerDataService playerDataService;
     volatile Supplier<CoreConfig.IslandDefaultsSection> islandDefaults = () -> CoreConfig.IslandDefaultsSection.DEFAULTS;
     volatile Supplier<CoreConfig.CoopSection> coopConfig = () -> CoreConfig.CoopSection.DEFAULTS;
@@ -113,7 +133,7 @@ public final class IslandCoreState {
     volatile IslandSnapshotService snapshotService = IslandSnapshotService.NOOP;
     volatile AuditLogService auditLogService = AuditLogService.NOOP;
     volatile @Nullable CoreProfiler profiler;
-    volatile @Nullable Consumer<Island> radiusChangedHook;
+    volatile @Nullable Consumer<Island> sizeChangedHook;
     volatile Supplier<BlueprintService> blueprintServiceSupplier = () -> BlueprintService.NOOP;
     volatile Supplier<CooldownService> cooldownServiceSupplier = () -> CooldownService.NOOP;
     volatile @Nullable OperationDeniedTracer operationDeniedTracer;
@@ -212,8 +232,8 @@ public final class IslandCoreState {
         this.profiler = profiler;
     }
 
-    public void setRadiusChangedHook(@Nullable Consumer<Island> hook) {
-        this.radiusChangedHook = hook;
+    public void setSizeChangedHook(@Nullable Consumer<Island> hook) {
+        this.sizeChangedHook = hook;
     }
 
     public void setSyncBus(ClusterSyncBus syncBus) {
@@ -249,9 +269,14 @@ public final class IslandCoreState {
 
     public void loadHydrated(HikariStorageEngine.HydratedData data, Collection<GameModeAddon> gameModes) {
         softDeletedIslands.clear();
+        data.systemMeta().forEach((key, owner) -> {
+            if (key.startsWith("slot-drain:") && syncBus.nodeId().equals(owner)) {
+                storage.setSystemMeta(key, null).join();
+            }
+        });
         boolean overrideSpacing = islandDefaults.get().overrideSpacingSafetyCheck();
         for (GameModeAddon gm : gameModes) {
-            String metaKey = "spacing:" + gm.gameModeId();
+            String metaKey = "spacingChunks:" + gm.gameModeId();
             String savedRaw = data.systemMeta().get(metaKey);
             Integer expectedSpacing = null;
             if (savedRaw != null && !savedRaw.isBlank()) {
@@ -263,47 +288,98 @@ public final class IslandCoreState {
             if (expectedSpacing == null) {
                 for (IslandImpl isl : data.islands()) {
                     if (isl.gameModeId().equals(gm.gameModeId())) {
-                        expectedSpacing = isl.geometry().spacing();
+                        expectedSpacing = isl.geometry().spacingChunks();
                         break;
                     }
                 }
             }
-            if (expectedSpacing != null && expectedSpacing != gm.islandSpacing() && !overrideSpacing) {
-                throw new IllegalStateException("Grid spacing mismatch for gameMode '" + gm.gameModeId()
-                        + "': persisted spacing is " + expectedSpacing + ", configured is " + gm.islandSpacing()
+            if (expectedSpacing != null && expectedSpacing != gm.spacingChunks() && !overrideSpacing) {
+                throw new IllegalStateException("Grid spacingChunks mismatch for gameMode '" + gm.gameModeId()
+                        + "': persisted spacingChunks is " + expectedSpacing + ", configured is " + gm.spacingChunks()
                         + ". Refusing startup to prevent island grid corruption. "
                         + "Set island-defaults.override-spacing-safety-check: true to override.");
             }
-            if (expectedSpacing == null || expectedSpacing != gm.islandSpacing()) {
-                storage.setSystemMeta(metaKey, String.valueOf(gm.islandSpacing()));
+            if (expectedSpacing == null || expectedSpacing != gm.spacingChunks()) {
+                storage.setSystemMeta(metaKey, String.valueOf(gm.spacingChunks()));
             }
         }
 
         for (IslandImpl island : data.islands()) {
-            island.setMetaChangeHook(storage::queueMetaChange);
+            if (island.identity().status() == IslandStatus.CREATING || island.identity().status() == IslandStatus.DELETING) {
+                if (!syncBus.isDistributed() || island.meta().get(KEY_CREATION_NODE).filter(syncBus.nodeId()::equals).isPresent()) {
+                    storage.deleteIslandCompletely(island, pendingForDeletion(island)).join();
+                }
+                continue;
+            }
+            bindIslandWrites(island);
             spatialIndex.index(island);
         }
         for (IslandImpl softDeleted : data.softDeletedIslands()) {
-            softDeleted.setMetaChangeHook(storage::queueMetaChange);
+            bindIslandWrites(softDeleted);
             softDeletedIslands.put(softDeleted.id(), softDeleted);
         }
         for (GameModeAddon gm : gameModes) {
             SpiralSlotAllocator alloc = allocatorFor(gm.gameModeId());
-            long savedNext = data.gridNextIndices().getOrDefault(gm.gameModeId(), 0L);
-            List<Long> recycled = data.recycledSlots().getOrDefault(gm.gameModeId(), List.of());
-            List<Long> occupied = new ArrayList<>();
-            for (IslandImpl isl : data.islands()) {
-                if (isl.gameModeId().equals(gm.gameModeId())) {
-                    occupied.add(GridMath.pack(isl.geometry().gridX(), isl.geometry().gridZ()));
-                }
+            try {
+                refreshAllocator(gm.gameModeId(), alloc);
+            } catch (java.sql.SQLException ex) {
+                throw new IllegalStateException("Failed to load slots for " + gm.gameModeId(), ex);
             }
-            for (IslandImpl isl : data.softDeletedIslands()) {
-                if (isl.gameModeId().equals(gm.gameModeId())) {
-                    occupied.add(GridMath.pack(isl.geometry().gridX(), isl.geometry().gridZ()));
-                }
-            }
-            alloc.initialize(savedNext, recycled, occupied, gm.islandSpacing());
         }
+    }
+
+    public void refreshAllocator(String gameMode, SpiralSlotAllocator allocator) throws java.sql.SQLException {
+        var slots = storage.loadSlotAllocationStateSync(gameMode);
+        allocator.initialize(slots.nextIndex(), slots.recycled(), slots.occupied());
+    }
+
+    void bindIslandWrites(IslandImpl island) {
+        island.setMetaChangeHook(storage::queueMetaChange);
+        island.dirtyChunks().setChangeHook(() -> {
+            if (island.identity().status() == IslandStatus.ACTIVE
+                    || island.identity().status() == IslandStatus.SOFT_DELETED) {
+                storage.queueDirtyChunksWrite(island);
+            }
+        });
+    }
+
+    PendingSlotClear pendingForDeletion(IslandImpl island) {
+        island.meta().get(KEY_PENDING_BIOME_WORLDS).ifPresent(value ->
+                value.lines().filter(name -> !name.isBlank()).forEach(island.dirtyChunks()::markBiomeDirty));
+        markPastedChunksDirty(island, island.geometry().primaryWorld(), null);
+        if (worldManager != null) {
+            if (island.meta().get(KEY_NETHER_PASTED).orElse(false)) {
+                worldManager.worldForGameMode(island.gameModeId(), World.Environment.NETHER)
+                        .ifPresent(world -> markPastedChunksDirty(island, world, null));
+            }
+            if (island.meta().get(KEY_END_PASTED).orElse(false)) {
+                worldManager.worldForGameMode(island.gameModeId(), World.Environment.THE_END)
+                        .ifPresent(world -> markPastedChunksDirty(island, world, null));
+            }
+        }
+        return pendingClear(island);
+    }
+
+    static PendingSlotClear pendingClear(IslandImpl island) {
+        return new PendingSlotClear(island.dirtyChunks().serialize(), island.dirtyChunks().snapshotDirtyBiomeWorlds());
+    }
+
+    void journalPasteFootprint(IslandImpl island, String worldName) {
+        var geo = island.geometry();
+        int x0 = pasteDefaultsConfig.get().clipStructuresToIslandBounds()
+                ? geo.minBlockX() >> 4 : GridMath.gridToSlotMinChunk(geo.gridX(), geo.spacingChunks());
+        int z0 = pasteDefaultsConfig.get().clipStructuresToIslandBounds()
+                ? geo.minBlockZ() >> 4 : GridMath.gridToSlotMinChunk(geo.gridZ(), geo.spacingChunks());
+        int x1 = pasteDefaultsConfig.get().clipStructuresToIslandBounds()
+                ? geo.maxBlockX() >> 4 : x0 + geo.spacingChunks() - 1;
+        int z1 = pasteDefaultsConfig.get().clipStructuresToIslandBounds()
+                ? geo.maxBlockZ() >> 4 : z0 + geo.spacingChunks() - 1;
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                island.dirtyChunks().markDirty(worldName, x, z);
+            }
+        }
+        island.dirtyChunks().markBiomeDirty(worldName);
     }
 
     public CompletableFuture<Boolean> reloadIslandFromStorage(UUID islandId) {
@@ -323,7 +399,7 @@ public final class IslandCoreState {
                         softDeletedIslands.put(islandId, loaded);
                         return true;
                     }
-                    loaded.setMetaChangeHook(storage::queueMetaChange);
+                    bindIslandWrites(loaded);
                     templateService.rebuildReverseLinks(loaded);
                     loaded.recompilePermissions(templateService::getInternal);
                     spatialIndex.index(loaded);
@@ -432,16 +508,7 @@ public final class IslandCoreState {
             @Nullable World world
     ) {
         CoreConfig.WorldEngineSection cfg = pasteDefaultsConfig.get();
-        SchematicPasteOptions base = overrideBase != null
-                ? overrideBase
-                : new SchematicPasteOptions(
-                        cfg.defaultIgnoreAir(),
-                        cfg.defaultCopyEntities(),
-                        cfg.defaultCopyBiomes(),
-                        cfg.defaultRotationDegrees(),
-                        null,
-                        Map.of()
-                );
+        SchematicPasteOptions base = overrideBase != null ? overrideBase : SchematicPasteOptions.DEFAULT;
         String ownerName = resolveName(island.owner());
         String actorName = resolveName(actorId);
         Map<String, String> placeholders = new LinkedHashMap<>();
@@ -454,20 +521,26 @@ public final class IslandCoreState {
             placeholders.put("<bundle>", bundleId);
         }
         base = base.withSignPlaceholders(placeholders);
-        if (cfg.clipToIslandBounds()) {
-            int r = island.geometry().protectionRadius();
+        if (cfg.clipStructuresToIslandBounds()) {
+            var geometry = island.geometry();
             int minY = world != null ? world.getMinHeight() : Integer.MIN_VALUE;
             int maxY = world != null ? world.getMaxHeight() - 1 : Integer.MAX_VALUE;
             return base.withBounds(new SchematicPasteOptions.ClipBounds(
-                    island.geometry().centerX() - r,
-                    island.geometry().centerX() + r,
+                    geometry.minBlockX(),
+                    geometry.maxBlockX(),
                     minY,
                     maxY,
-                    island.geometry().centerZ() - r,
-                    island.geometry().centerZ() + r
+                    geometry.minBlockZ(),
+                    geometry.maxBlockZ()
             ));
         }
-        return base;
+        var geo = island.geometry();
+        int minX = GridMath.gridToSlotMinChunk(geo.gridX(), geo.spacingChunks()) << 4;
+        int minZ = GridMath.gridToSlotMinChunk(geo.gridZ(), geo.spacingChunks()) << 4;
+        return base.withBounds(new SchematicPasteOptions.ClipBounds(minX, minX + geo.spacingChunks() * 16 - 1,
+                world != null ? world.getMinHeight() : Integer.MIN_VALUE,
+                world != null ? world.getMaxHeight() - 1 : Integer.MAX_VALUE,
+                minZ, minZ + geo.spacingChunks() * 16 - 1));
     }
 
     void markPastedChunksDirty(IslandImpl island, String worldName, @Nullable PasteResult res) {
@@ -479,36 +552,67 @@ public final class IslandCoreState {
         }
     }
 
-    CompletableFuture<Void> clearAllIslandWorlds(IslandImpl impl, WorldEditEngine engine) {
-        List<String> worldNames = new ArrayList<>();
-        worldNames.add(impl.geometry().primaryWorld());
-        if (worldManager != null) {
-            for (String w : worldManager.worldsForGameMode(impl.gameModeId())) {
-                if (!worldNames.contains(w)) {
-                    worldNames.add(w);
-                }
+    public CompletableFuture<Void> clearRecycledSlotWorlds(GameModeAddon mode, int gridX, int gridZ,
+                                                           PendingSlotClear pending) {
+        if (pending.isClean()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        IslandImpl.DirtyChunksImpl dirty = new IslandImpl.DirtyChunksImpl();
+        dirty.deserialize(pending.dirtyChunksBlob());
+        pending.dirtyBiomeWorlds().forEach(dirty::markBiomeDirty);
+        int spacing = mode.spacingChunks();
+        int x0 = GridMath.gridToSlotMinChunk(gridX, spacing);
+        int z0 = GridMath.gridToSlotMinChunk(gridZ, spacing);
+        return clearWorlds(mode, worldEditSupplier.get(), dirty, dirty.dirtyWorldNames(),
+                x0 << 4, ((x0 + spacing - 1) << 4) | 15, z0 << 4, ((z0 + spacing - 1) << 4) | 15);
+    }
+
+    CompletableFuture<Void> clearAllIslandWorlds(IslandImpl island, WorldEditEngine engine) {
+        var geo = island.geometry();
+        int spacing = geo.spacingChunks();
+        int x0 = GridMath.gridToSlotMinChunk(geo.gridX(), spacing);
+        int z0 = GridMath.gridToSlotMinChunk(geo.gridZ(), spacing);
+        return clearWorlds(gameModeLookup.apply(island.gameModeId()), engine, island.dirtyChunks(),
+                island.dirtyChunks().dirtyWorldNames(), x0 << 4, ((x0 + spacing - 1) << 4) | 15,
+                z0 << 4, ((z0 + spacing - 1) << 4) | 15);
+    }
+
+    private CompletableFuture<Void> clearWorlds(@Nullable GameModeAddon mode, WorldEditEngine engine,
+                                                IslandImpl.DirtyChunksImpl dirty, Set<String> worldNames,
+                                                int minX, int maxX, int minZ, int maxZ) {
+        Map<String, World> worlds = new LinkedHashMap<>();
+        for (String name : worldNames) {
+            World world = Bukkit.getWorld(name);
+            if (world == null) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Island world is not loaded: " + name));
             }
+            worlds.put(name, world);
         }
         List<CompletableFuture<Void>> futures = new ArrayList<>();
-        for (String worldName : worldNames) {
-            World w = Bukkit.getWorld(worldName);
-            if (w == null) {
-                continue;
+        for (var entry : worlds.entrySet()) {
+            String name = entry.getKey();
+            World world = entry.getValue();
+            org.bukkit.block.Biome biome = null;
+            if (dirty.isBiomeDirty(name)) {
+                if (mode != null) {
+                    var specs = new ArrayList<>(mode.extraWorldSpecs());
+                    specs.add(mode.primaryWorldSpec());
+                    biome = specs.stream().filter(spec -> name.equals(spec.worldName()))
+                            .map(spec -> WorldManagerImpl.resolveBiome(spec.defaultBiome()))
+                            .filter(Objects::nonNull).findFirst().orElse(null);
+                }
+                if (biome == null) {
+                    biome = WorldManagerImpl.resolveBiome(switch (world.getEnvironment()) {
+                        case NETHER -> "nether_wastes";
+                        case THE_END -> "the_end";
+                        default -> "plains";
+                    });
+                }
             }
-            boolean isPrimary = worldName.equals(impl.geometry().primaryWorld());
-            List<Long> dirty = impl.dirtyChunks().snapshotDirtyChunks(worldName);
-            if (!isPrimary && dirty.isEmpty()) {
-                continue;
-            }
-            futures.add(engine.clearRegion(
-                    w,
-                    impl.geometry().minBlockX(), impl.geometry().maxBlockX(),
-                    impl.geometry().minBlockZ(), impl.geometry().maxBlockZ(),
-                    dirty.isEmpty() ? null : dirty
-            ));
-        }
-        if (futures.isEmpty()) {
-            return CompletableFuture.completedFuture(null);
+            List<Long> chunks = dirty.snapshotDirtyChunks(name);
+            futures.add(engine.clearRegion(world, minX, maxX, minZ, maxZ, new WorldEditEngine.ClearOptions(
+                    chunks.isEmpty() && biome != null ? null : chunks, biome,
+                    pasteDefaultsConfig.get().unloadIdleChunksAfterClear())));
         }
         return CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new));
     }

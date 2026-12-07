@@ -85,13 +85,26 @@ public interface UiMountService {
 
     AutoCloseable registerActionResult(String id, Function<UiActionContext, Boolean> handler);
 
+    @FunctionalInterface
+    interface AsyncPageFetcher {
+        List<UiEntry> fetch(Player viewer, UiSessionContext session, int pageIndex, int pageSize);
+    }
+
+    @FunctionalInterface
+    interface AsyncCountSupplier {
+        int count(Player viewer, UiSessionContext session);
+    }
+
     AutoCloseable registerDataSource(String id, BiFunction<Player, UiSessionContext, List<UiEntry>> loader);
+
+    default AutoCloseable registerAsyncDataSource(String id, AsyncPageFetcher fetcher, AsyncCountSupplier countSupplier) {
+        return () -> {};
+    }
 
     AutoCloseable registerCondition(String id, BiPredicate<Player, UiSessionContext> predicate);
 
     boolean openMenu(String menuId, Player player, Map<String, Object> attrs, Map<String, Object> vars);
 
-    void openConfirm(Player player, Component title, Component body, Runnable onConfirm);
 
     void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit);
 

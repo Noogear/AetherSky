@@ -50,7 +50,7 @@ final class BankInterestAndUpkeepTask implements Runnable {
             if (!Double.isFinite(firstRate) || !Double.isFinite(excessRate) || firstRate < 0 || excessRate < 0) {
                 throw new IllegalArgumentException("Invalid interest rate");
             }
-            long perRadius = BankConfig.money("upkeep.per-radius-block", costs.perRadiusBlock());
+            long perSize = BankConfig.money("upkeep.per-size-chunk", costs.perSizeChunk());
             long perPoint = BankConfig.money("upkeep.per-valuation-point", costs.perValuationPoint());
             boolean carry = upkeep && costs.insufficientFunds() == BankConfig.InsufficientFunds.DEBT;
             IslandValuationSPI valuation = context.api().services().find(IslandValuationSPI.class)
@@ -58,7 +58,7 @@ final class BankInterestAndUpkeepTask implements Runnable {
             bank.flush();
             for (var island : context.api().spatial().allActiveIslands()) {
                 long points = upkeep && perPoint > 0 ? Math.max(0, valuation.valuationPoints(island)) : 0;
-                long tax = upkeep ? MoneyMath.addClamped(MoneyMath.multiplyRate(perRadius, island.geometry().protectionRadius()),
+                long tax = upkeep ? MoneyMath.addClamped(MoneyMath.multiplyRate(perSize, island.geometry().sizeChunks()),
                         MoneyMath.multiplyRate(perPoint, points)) : 0;
                 long unpaid = bank.applyMaintenance(island, now, interval, bank.capacityScaled(island),
                         interest && now - island.identity().lastActiveAt().toEpochMilli() <= activity,

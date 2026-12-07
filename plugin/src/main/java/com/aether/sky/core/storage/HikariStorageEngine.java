@@ -20,6 +20,9 @@ import com.aether.sky.api.permission.TemplateSource;
 import com.aether.sky.api.player.PlayerProfile;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.island.IslandImpl;
+import com.aether.sky.core.grid.GridMath;
+import com.aether.sky.core.grid.PendingSlotClear;
+import com.aether.sky.core.grid.RecycledSlotEntry;
 import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.core.permission.PermissionTemplateImpl;
 import com.aether.sky.core.permission.TriStateBitSet;
@@ -58,7 +61,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     public record HydratedData(
             List<PermissionRegistryImpl.RegistryEntry> registryEntries,
             Map<String, Long> gridNextIndices,
-            Map<String, List<Long>> recycledSlots,
+            Map<String, List<RecycledSlotEntry>> recycledSlots,
             List<LoadedTemplate> templates,
             List<IslandImpl> islands,
             Map<String, String> systemMeta,
@@ -139,6 +142,18 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         this.prefix = dbConfig.sanitizedTablePrefix();
         this.database = new AetherDatabase(pluginDataFolder, dbConfig, "AetherSky-DB");
         this.database.initialize();
+        try {
+            SkySchemaMigrations.migrate(this.database);
+            try (Connection conn = getConnection();
+                 PreparedStatement query = conn.prepareStatement("SELECT spacing_chunks, size_chunks, max_size_chunks FROM "
+                         + prefix + "islands WHERE 1 = 0");
+                 ResultSet columns = query.executeQuery()) {
+                columns.getMetaData();
+            }
+        } catch (SQLException e) {
+            this.database.close();
+            throw new SQLException("AetherSky requires a fresh chunk-aligned island database", e);
+        }
         this.playerMetaStore = new NamespacedMetaStore(this.database, "player_meta");
 
         if (dialect == SqlDialect.SQLITE) {
@@ -148,8 +163,6 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
             this.ownedSqliteExecutor = null;
             this.dbExecutor = sharedIoExecutor;
         }
-
-        SkySchemaMigrations.migrate(this.database);
     }
 
     @Override
@@ -294,46 +307,59 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         });
     }
 
-    public CompletableFuture<Void> addRecycledSlot(String gameMode, long spiralIndex) {
+    public record SlotAllocationState(long nextIndex, List<RecycledSlotEntry> recycled, List<Long> occupied) {}
+
+    public SlotAllocationState loadSlotAllocationStateSync(String gameMode) throws SQLException {
+        return auxiliaryOps.loadSlotAllocationStateSync(gameMode);
+    }
+
+    public void cancelPendingDirtyWrite(UUID islandId) {
+        dirtyIslandChunks.remove(islandId);
+    }
+
+    public CompletableFuture<Void> saveIslandWorldState(IslandImpl island, IslandStatus status) {
+        byte[] dirty = island.dirtyChunks().serialize();
         return executeAsync(conn -> {
-            try (PreparedStatement check = conn.prepareStatement(
-                    "SELECT 1 FROM " + prefix + "recycled_slots WHERE game_mode = ? AND spiral_index = ?")) {
-                check.setString(1, gameMode);
-                check.setLong(2, spiralIndex);
-                try (ResultSet rs = check.executeQuery()) {
-                    if (rs.next()) {
-                        return;
-                    }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE " + prefix + "islands SET status = ?, dirty_chunks_blob = ? WHERE id = ?")) {
+                ps.setString(1, status.name());
+                ps.setBytes(2, dirty);
+                ps.setString(3, island.id().toString());
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("Missing island " + island.id());
                 }
-            }
-            try (PreparedStatement ins = conn.prepareStatement(
-                    "INSERT INTO " + prefix + "recycled_slots (game_mode, spiral_index) VALUES (?, ?)")) {
-                ins.setString(1, gameMode);
-                ins.setLong(2, spiralIndex);
-                ins.executeUpdate();
             }
         });
     }
 
-    public CompletableFuture<Void> removeRecycledSlot(String gameMode, long spiralIndex) {
+    public CompletableFuture<Void> clearPendingSlotData(String gameMode, long spiralIndex) {
         return executeAsync(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM " + prefix + "recycled_slots WHERE game_mode = ? AND spiral_index = ?")) {
-                ps.setString(1, gameMode);
-                ps.setLong(2, spiralIndex);
-                ps.executeUpdate();
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE " + prefix
+                    + "recycled_slots SET pending_clear_blob = ?, dirty_biomes_worlds = NULL"
+                    + " WHERE game_mode = ? AND spiral_index = ?")) {
+                ps.setBytes(1, new byte[0]);
+                ps.setString(2, gameMode);
+                ps.setLong(3, spiralIndex);
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("Missing recycled slot " + gameMode + "/" + spiralIndex);
+                }
             }
         });
     }
 
     public CompletableFuture<Void> insertIsland(IslandImpl island, long nextSpiralIndex, boolean wasRecycled) {
+        return insertIsland(island, nextSpiralIndex, wasRecycled, Map.of());
+    }
+
+    public CompletableFuture<Void> insertIsland(IslandImpl island, long nextSpiralIndex, boolean wasRecycled,
+                                                Map<String, String> creationMeta) {
         return executeAsync(conn -> {
             conn.setAutoCommit(false);
             try {
                 try (PreparedStatement ps = conn.prepareStatement(
                         "INSERT INTO " + prefix + "islands ("
                                 + "id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
-                                + "spacing, protection_radius, max_radius, owner_uuid, status, created_at, homes_blob, "
+                                + "spacing_chunks, size_chunks, max_size_chunks, owner_uuid, status, created_at, homes_blob, "
                                 + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob) "
                                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
                     ps.setString(1, island.id().toString());
@@ -345,9 +371,9 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                     ps.setInt(7, island.geometry().centerX());
                     ps.setInt(8, island.geometry().centerY());
                     ps.setInt(9, island.geometry().centerZ());
-                    ps.setInt(10, island.geometry().spacing());
-                    ps.setInt(11, island.geometry().protectionRadius());
-                    ps.setInt(12, island.geometry().maxRadius());
+                    ps.setInt(10, island.geometry().spacingChunks());
+                    ps.setInt(11, island.geometry().sizeChunks());
+                    ps.setInt(12, island.geometry().maxSizeChunks());
                     ps.setString(13, island.owner().toString());
                     ps.setString(14, island.identity().status().name());
                     ps.setLong(15, island.identity().createdAt().toEpochMilli());
@@ -365,6 +391,21 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                             island.roleOverrideBitsMap().getOrDefault(role.id(), TriStateBitSet.EMPTY));
                 }
 
+                if (!creationMeta.isEmpty()) {
+                    try (PreparedStatement meta = conn.prepareStatement("INSERT INTO " + prefix
+                            + "island_meta (island_id, meta_key, payload) VALUES (?, ?, ?)")) {
+                        var windows = creationMeta.entrySet().stream().gather(java.util.stream.Gatherers.windowFixed(256)).iterator();
+                        while (windows.hasNext()) {
+                            for (var entry : windows.next()) {
+                                meta.setString(1, island.id().toString());
+                                meta.setString(2, entry.getKey());
+                                meta.setString(3, entry.getValue());
+                                meta.addBatch();
+                            }
+                            meta.executeBatch();
+                        }
+                    }
+                }
                 if (wasRecycled) {
                     try (PreparedStatement del = conn.prepareStatement(
                             "DELETE FROM " + prefix + "recycled_slots WHERE game_mode = ? AND spiral_index = ?")) {
@@ -372,11 +413,14 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                         del.setLong(2, island.spiralIndex());
                         del.executeUpdate();
                     }
-                } else {
+                }
+                {
                     try (PreparedStatement upd = conn.prepareStatement(
-                            "UPDATE " + prefix + "grid_state SET next_spiral_index = ? WHERE game_mode = ?")) {
+                            "UPDATE " + prefix + "grid_state SET next_spiral_index = CASE WHEN next_spiral_index < ?"
+                                    + " THEN ? ELSE next_spiral_index END WHERE game_mode = ?")) {
                         upd.setLong(1, nextSpiralIndex);
-                        upd.setString(2, island.gameModeId());
+                        upd.setLong(2, nextSpiralIndex);
+                        upd.setString(3, island.gameModeId());
                         if (upd.executeUpdate() == 0) {
                             try (PreparedStatement ins = conn.prepareStatement(
                                     "INSERT INTO " + prefix + "grid_state (game_mode, next_spiral_index) VALUES (?, ?)")) {
@@ -408,7 +452,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         });
     }
 
-    public CompletableFuture<Void> deleteIslandCompletely(IslandImpl island, boolean recycleSlot) {
+    public CompletableFuture<Void> deleteIslandCompletely(IslandImpl island, PendingSlotClear pending) {
         return executeAsync(conn -> {
             conn.setAutoCommit(false);
             try {
@@ -419,17 +463,26 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                         ps.executeUpdate();
                     }
                 }
+                int deleted;
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM " + prefix + "islands WHERE id = ?")) {
                     ps.setString(1, idStr);
-                    ps.executeUpdate();
+                    deleted = ps.executeUpdate();
                 }
-                if (recycleSlot && island.spiralIndex() >= 0) {
+                if (deleted != 1) {
+                    throw new SQLException("Island is no longer eligible for deletion: " + island.id());
+                }
+                if (island.spiralIndex() >= 0) {
                     try (PreparedStatement ins = conn.prepareStatement(
-                            "INSERT INTO " + prefix + "recycled_slots (game_mode, spiral_index) VALUES (?, ?)")) {
+                            "INSERT INTO " + prefix + "recycled_slots"
+                                    + " (game_mode, spiral_index, pending_clear_blob, dirty_biomes_worlds, recycled_at)"
+                                    + " VALUES (?, ?, ?, ?, ?)")) {
                         ins.setString(1, island.gameModeId());
                         ins.setLong(2, island.spiralIndex());
+                        ins.setBytes(3, pending.dirtyChunksBlob());
+                        ins.setString(4, pending.dirtyBiomeWorlds().isEmpty() ? null
+                                : String.join("\n", pending.dirtyBiomeWorlds()));
+                        ins.setLong(5, System.currentTimeMillis());
                         ins.executeUpdate();
-                    } catch (SQLException ignored) {
                     }
                 }
                 conn.commit();
@@ -454,23 +507,23 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         });
     }
 
-    public CompletableFuture<Void> updateProtectionRadius(UUID islandId, int radius) {
+    public CompletableFuture<Void> updateSizeChunks(UUID islandId, int size) {
         return executeAsync(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE " + prefix + "islands SET protection_radius = ? WHERE id = ?")) {
-                ps.setInt(1, radius);
+                    "UPDATE " + prefix + "islands SET size_chunks = ? WHERE id = ?")) {
+                ps.setInt(1, size);
                 ps.setString(2, islandId.toString());
                 ps.executeUpdate();
             }
         });
     }
 
-    public CompletableFuture<Void> updateRadii(UUID islandId, int radius, int maxRadius) {
+    public CompletableFuture<Void> updateSizes(UUID islandId, int size, int maxSizeChunks) {
         return executeAsync(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE " + prefix + "islands SET protection_radius = ?, max_radius = ? WHERE id = ?")) {
-                ps.setInt(1, radius);
-                ps.setInt(2, maxRadius);
+                    "UPDATE " + prefix + "islands SET size_chunks = ?, max_size_chunks = ? WHERE id = ?")) {
+                ps.setInt(1, size);
+                ps.setInt(2, maxSizeChunks);
                 ps.setString(3, islandId.toString());
                 ps.executeUpdate();
             }
@@ -647,15 +700,18 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE " + prefix + "islands SET guest_template_id = ?, guest_bits = ?, "
                                 + "setting_template_id = ?, setting_bits = ? WHERE id = ?")) {
-                    for (IslandImpl isl : batch) {
-                        setNullableUuid(ps, 1, isl.guestLinkedTemplateId());
-                        ps.setBytes(2, isl.guestOverrideBits().toBytes());
-                        setNullableUuid(ps, 3, isl.settingLinkedTemplateId());
-                        ps.setBytes(4, isl.settingOverrideBits().toBytes());
-                        ps.setString(5, isl.id().toString());
-                        ps.addBatch();
+                    var windows = batch.stream().gather(java.util.stream.Gatherers.windowFixed(256)).iterator();
+                    while (windows.hasNext()) {
+                        for (IslandImpl isl : windows.next()) {
+                            setNullableUuid(ps, 1, isl.guestLinkedTemplateId());
+                            ps.setBytes(2, isl.guestOverrideBits().toBytes());
+                            setNullableUuid(ps, 3, isl.settingLinkedTemplateId());
+                            ps.setBytes(4, isl.settingOverrideBits().toBytes());
+                            ps.setString(5, isl.id().toString());
+                            ps.addBatch();
+                        }
+                        ps.executeBatch();
                     }
-                    ps.executeBatch();
                 }
                 for (IslandImpl isl : batch) {
                     for (IslandMember member : isl.membership().members()) {
@@ -679,24 +735,37 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                 List<IslandImpl> batch = drainValues(dirtyIslandChunks);
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE " + prefix + "islands SET dirty_chunks_blob = ? WHERE id = ?")) {
-                    for (IslandImpl isl : batch) {
-                        ps.setBytes(1, isl.dirtyChunks().serialize());
-                        ps.setString(2, isl.id().toString());
-                        ps.addBatch();
+                    var windows = batch.stream().gather(java.util.stream.Gatherers.windowFixed(256)).iterator();
+                    while (windows.hasNext()) {
+                        for (IslandImpl isl : windows.next()) {
+                            ps.setBytes(1, isl.dirtyChunks().serialize());
+                            ps.setString(2, isl.id().toString());
+                            ps.addBatch();
+                        }
+                        ps.executeBatch();
                     }
-                    ps.executeBatch();
                 }
             }
 
             if (!dirtyMetaDeletes.isEmpty()) {
-                List<MetaKey> keys = new ArrayList<>(dirtyMetaDeletes.keySet());
-                for (MetaKey mk : keys) {
-                    dirtyMetaDeletes.remove(mk);
+                List<MetaKey> keys = new ArrayList<>();
+                for (MetaKey mk : List.copyOf(dirtyMetaDeletes.keySet())) {
+                    if (dirtyMetaDeletes.remove(mk) != null) {
+                        keys.add(mk);
+                    }
+                }
+                if (!keys.isEmpty()) {
                     try (PreparedStatement ps = conn.prepareStatement(
                             "DELETE FROM " + prefix + "island_meta WHERE island_id = ? AND meta_key = ?")) {
-                        ps.setString(1, mk.islandId().toString());
-                        ps.setString(2, mk.key());
-                        ps.executeUpdate();
+                        var windows = keys.stream().gather(java.util.stream.Gatherers.windowFixed(256)).iterator();
+                        while (windows.hasNext()) {
+                            for (MetaKey mk : windows.next()) {
+                                ps.setString(1, mk.islandId().toString());
+                                ps.setString(2, mk.key());
+                                ps.addBatch();
+                            }
+                            ps.executeBatch();
+                        }
                     }
                 }
             }
@@ -709,20 +778,23 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                         snapshot.put(mk, val);
                     }
                 }
-                for (Map.Entry<MetaKey, String> e : snapshot.entrySet()) {
-                    try (PreparedStatement upd = conn.prepareStatement(
-                            "UPDATE " + prefix + "island_meta SET payload = ? WHERE island_id = ? AND meta_key = ?")) {
-                        upd.setString(1, e.getValue());
-                        upd.setString(2, e.getKey().islandId().toString());
-                        upd.setString(3, e.getKey().key());
-                        if (upd.executeUpdate() == 0) {
-                            try (PreparedStatement ins = conn.prepareStatement(
-                                    "INSERT INTO " + prefix + "island_meta (island_id, meta_key, payload) VALUES (?, ?, ?)")) {
-                                ins.setString(1, e.getKey().islandId().toString());
-                                ins.setString(2, e.getKey().key());
-                                ins.setString(3, e.getValue());
-                                ins.executeUpdate();
+                if (!snapshot.isEmpty()) {
+                    String upsertSql = dialect.upsertSql(
+                            prefix + "island_meta",
+                            List.of("island_id", "meta_key", "payload"),
+                            List.of("island_id", "meta_key"),
+                            List.of("payload")
+                    );
+                    try (PreparedStatement ps = conn.prepareStatement(upsertSql)) {
+                        var windows = snapshot.entrySet().stream().gather(java.util.stream.Gatherers.windowFixed(256)).iterator();
+                        while (windows.hasNext()) {
+                            for (Map.Entry<MetaKey, String> e : windows.next()) {
+                                ps.setString(1, e.getKey().islandId().toString());
+                                ps.setString(2, e.getKey().key());
+                                ps.setString(3, e.getValue());
+                                ps.addBatch();
                             }
+                            ps.executeBatch();
                         }
                     }
                 }

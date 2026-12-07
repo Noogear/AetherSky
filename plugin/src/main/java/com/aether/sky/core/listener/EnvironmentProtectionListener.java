@@ -43,7 +43,8 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.raid.RaidTriggerEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 
-import java.util.Optional;
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Evaluates island-wide environmental settings (explosions by cause, fire by ignition cause,
@@ -64,12 +65,39 @@ public final class EnvironmentProtectionListener implements Listener {
             event.blockList().clear();
             return;
         }
-        event.blockList().removeIf(b -> !helper.isSettingAllowedAt(b.getLocation(), setting));
+        filterExplosion(event.blockList(), event.getLocation().getWorld(), setting);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
-        event.blockList().removeIf(b -> !helper.isSettingAllowedAt(b.getLocation(), BuiltInSettings.BED_ANCHOR_EXPLOSION));
+        filterExplosion(event.blockList(), event.getBlock().getWorld(), BuiltInSettings.BED_ANCHOR_EXPLOSION);
+    }
+
+    private void filterExplosion(List<Block> blocks, World world, IslandSetting setting) {
+        var cache = new ChunkFilter(world, island -> !helper.isSettingAllowed(world, island, setting));
+        blocks.removeIf(block -> cache.remove(block.getX(), block.getZ()));
+    }
+
+    private final class ChunkFilter {
+        private final World world;
+        private final Predicate<Island> predicate;
+        private long lastChunk = Long.MIN_VALUE;
+        private boolean remove;
+
+        ChunkFilter(World world, Predicate<Island> predicate) {
+            this.world = world;
+            this.predicate = predicate;
+        }
+
+        boolean remove(int x, int z) {
+            int cx = x >> 4, cz = z >> 4;
+            long chunk = com.aether.sky.core.grid.GridMath.pack(cx, cz);
+            if (chunk != lastChunk) {
+                remove = predicate.test(helper.spatial().findIslandAtChunk(world, cx, cz));
+                lastChunk = chunk;
+            }
+            return remove;
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -116,18 +144,15 @@ public final class EnvironmentProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onStructureGrow(StructureGrowEvent event) {
         World world = event.getWorld();
-        if (!helper.isSettingAllowedAt(event.getLocation(), BuiltInSettings.TREE_GROWTH)) {
+        if (!helper.worlds().isIslandWorld(world.getName())) return;
+        var location = event.getLocation();
+        Island origin = helper.spatial().findIslandAtBlock(world, location.getBlockX(), location.getBlockZ());
+        if (!helper.isSettingAllowed(world, origin, BuiltInSettings.TREE_GROWTH)) {
             event.setCancelled(true);
             return;
         }
-        Optional<Island> isl = helper.spatial().getIslandAt(event.getLocation());
-        if (world != null && helper.worlds().isIslandWorld(world.getName())) {
-            Island origin = isl.orElse(null);
-            event.getBlocks().removeIf(bs -> {
-                Island target = helper.spatial().getIslandAt(bs.getLocation()).orElse(null);
-                return !ProtectionHelper.isSameIsland(origin, target);
-            });
-        }
+        var cache = new ChunkFilter(world, island -> !ProtectionHelper.isSameIsland(origin, island));
+        event.getBlocks().removeIf(state -> cache.remove(state.getX(), state.getZ()));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

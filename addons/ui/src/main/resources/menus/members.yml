@@ -1,9 +1,9 @@
 # 空岛成员与身份组管理
-# 数据源: sky:members (条目头颅自动绑定成员玩家)
-# 菜单占位符: {can_invite}
+# 列表数据绑定: sky:members（内置标识，请勿修改；条目头颅自动绑定成员玩家）
+# 菜单占位符: {can_invite}, {can_kick}
 # 条目占位符: {player}, {player_head}, {member.is_owner}, {role}, {member.action_lore}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: promote-member / call: kick-member / call: invite-member / open: main / page: prev / page: next
+# 动作: call: promote-member / call: kick-member / call: invite-member / back / page: prev / page: next
 title: '<lang:ui.members-title>'
 title-update: 0
 options:
@@ -46,12 +46,11 @@ icons:
       left:
       - 'sound: minecraft:ui.button.click'
       - 'call: promote-member'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: kick-member'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: kick-member'
+      shift-left,shift-right:
+      - condition: '{can_kick} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'open: confirm kick-member <lang:ui.confirm-kick-title> <lang:ui.confirm-kick-body> danger'
   'X':
     display:
       material: BARRIER

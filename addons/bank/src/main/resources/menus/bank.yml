@@ -1,85 +1,358 @@
+# 岛屿金库主菜单（4 标签页：总览 / 流水 / 贡献 / 升级）
+# 占位符: {balance}, {usage}, {capacity}, {tier}, {wallet}, {net_today}, {routing}, {can_dividend}, {layout}
+# 列表数据绑定: L (bank:ledger-async), C (bank:contributions), U (bank:upgrades)（内置标识，请勿修改）
+# 动作: layout: overview|ledger|contributions|upgrades / page: prev|next / call: bank:*
 title: '<lang:as_bank:bank.title>'
+title-update: 0
+options:
+  min-click-delay: 120
+  default-layout: overview
+events:
+  open:
+  - 'sound: minecraft:block.chest.open'
+  close:
+  - 'sound: minecraft:block.chest.close'
 layout:
-- '####I####'
-- '# T   R #'
-- '# d a D #'
-- '# w t W #'
-- '# M   L #'
-- '####B####'
+  overview:
+  - '#0#1#2#3#'
+  - '####I####'
+  - '# d a D #'
+  - '# w t W #'
+  - '# T M R #'
+  - '####B####'
+  ledger:
+  - '#0#1#2#3#'
+  - 'LLLLLLLLL'
+  - 'LLLLLLLLL'
+  - 'LLLLLLLLL'
+  - '###<#>###'
+  - '####B####'
+  contributions:
+  - '#0#1#2#3#'
+  - '####P####'
+  - 'CCCCCCCCC'
+  - 'CCCCCCCCC'
+  - '###<#>###'
+  - '####B####'
+  upgrades:
+  - '#0#1#2#3#'
+  - 'UUUUUUUUU'
+  - 'UUUUUUUUU'
+  - 'UUUUUUUUU'
+  - '###<#>###'
+  - '####B####'
 icons:
   '#':
     display:
       material: GRAY_STAINED_GLASS_PANE
+      name: ' '
       hide-tooltip: true
+  '0':
+    icons:
+    - condition: '{layout} == overview'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.tab-overview-active>'
+    display:
+      material: GOLD_BLOCK
+      name: '<lang:as_bank:bank.tab-overview>'
+      lore:
+      - '<lang:as_bank:bank.tab-overview-lore>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'layout: overview'
+  '1':
+    icons:
+    - condition: '{layout} == ledger'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.tab-ledger-active>'
+    display:
+      material: BOOK
+      name: '<lang:as_bank:bank.tab-ledger>'
+      lore:
+      - '<lang:as_bank:bank.tab-ledger-lore>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'layout: ledger'
+  '2':
+    icons:
+    - condition: '{layout} == contributions'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.tab-contributions-active>'
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:as_bank:bank.tab-contributions>'
+      lore:
+      - '<lang:as_bank:bank.tab-contributions-lore>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'layout: contributions'
+  '3':
+    icons:
+    - condition: '{layout} == upgrades'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.tab-upgrades-active>'
+    display:
+      material: NETHER_STAR
+      name: '<lang:as_bank:bank.tab-upgrades>'
+      lore:
+      - '<lang:as_bank:bank.tab-upgrades-lore>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'layout: upgrades'
   'I':
     display:
       material: GOLD_BLOCK
-      name: '{balance}'
-      lore: ['{usage}  {capacity}', '<lang:as_bank:bank.wallet-line> {wallet}', '<lang:as_bank:bank.net-today> {net_today}']
+      name: '<lang:as_bank:bank.overview-title>'
+      lore:
+      - '<lang:as_bank:bank.overview-capacity>'
+      - '<lang:as_bank:bank.wallet-line> {wallet}'
+      - '<lang:as_bank:bank.net-today> {net_today}'
+      - '<lang:as_bank:bank.routing-title> {routing}'
   'd':
     display:
       material: GOLD_INGOT
       name: '<lang:as_bank:bank.deposit-25>'
+    icons:
+    - condition: '{state} == confirm'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.confirm-inline-transfer>'
+        lore:
+        - '<lang:as_bank:bank.deposit-25>'
+        - '<lang:as_bank:bank.confirm-inline-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: bank:preset deposit 25%'
     actions:
-      all: ['call: bank:preset deposit 25%']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'state: confirm'
   'a':
     display:
       material: GOLD_INGOT
       name: '<lang:as_bank:bank.deposit-all>'
+    icons:
+    - condition: '{state} == confirm'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.confirm-inline-transfer>'
+        lore:
+        - '<lang:as_bank:bank.deposit-all>'
+        - '<lang:as_bank:bank.confirm-inline-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: bank:preset deposit all'
     actions:
-      all: ['call: bank:preset deposit all']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'state: confirm'
   'D':
     display:
       material: WRITABLE_BOOK
       name: '<lang:as_bank:bank.deposit>'
     actions:
-      all: ['call: bank:deposit']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:deposit'
   'w':
     display:
       material: GOLD_NUGGET
       name: '<lang:as_bank:bank.withdraw-25>'
+    icons:
+    - condition: '{state} == confirm'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.confirm-inline-transfer>'
+        lore:
+        - '<lang:as_bank:bank.withdraw-25>'
+        - '<lang:as_bank:bank.confirm-inline-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: bank:preset withdraw 25%'
     actions:
-      all: ['call: bank:preset withdraw 25%']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'state: confirm'
   't':
     display:
       material: GOLD_NUGGET
       name: '<lang:as_bank:bank.withdraw-all>'
+    icons:
+    - condition: '{state} == confirm'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.confirm-inline-transfer>'
+        lore:
+        - '<lang:as_bank:bank.withdraw-all>'
+        - '<lang:as_bank:bank.confirm-inline-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: bank:preset withdraw all'
     actions:
-      all: ['call: bank:preset withdraw all']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'state: confirm'
   'W':
     display:
       material: WRITABLE_BOOK
       name: '<lang:as_bank:bank.withdraw>'
     actions:
-      all: ['call: bank:withdraw']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:withdraw'
   'T':
     display:
       material: GOLDEN_CARROT
       name: '<lang:as_bank:bank.tax>'
     actions:
-      all: ['call: bank:tax']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:tax'
+  'M':
+    display:
+      material: COMPARATOR
+      name: '<lang:as_bank:bank.routing-title>'
+      lore:
+      - '{routing}'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:mode'
   'R':
     display:
       material: BRICK
       name: '<lang:as_bank:bank.rent>'
     actions:
-      all: ['call: bank:rent']
-  'M':
-    display:
-      material: COMPARATOR
-      name: '<lang:as_bank:bank.routing-title>'
-      lore: ['{routing}']
-    actions:
-      all: ['call: bank:mode']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:rent'
   'L':
+    source: 'bank:ledger-async'
+    empty-icon: 'E'
+    icons:
+    - condition: '{delta_positive} == true'
+      display:
+        material: LIME_DYE
+        name: '<green>+{amount}'
     display:
-      material: BOOK
-      name: '<lang:as_bank:bank.ledger>'
+      material: RED_DYE
+      name: '<red>{amount}'
+      lore:
+      - '<lang:as_bank:bank.ledger-source>'
+      - '<lang:as_bank:bank.ledger-actor>'
+      - '<lang:as_bank:bank.ledger-time>'
+      - '<white>{note}'
+  'P':
+    visible-if: '{can_dividend} == true'
+    empty-icon: '#'
+    display:
+      material: EMERALD_BLOCK
+      name: '<lang:as_bank:bank.dividend-btn>'
+      lore:
+      - '<lang:as_bank:bank.dividend-lore>'
     actions:
-      all: ['call: bank:open-ledger']
-  'B':
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:dividend'
+  'C':
+    source: 'bank:contributions'
+    empty-icon: 'E'
+    display:
+      material: PLAYER_HEAD
+      name: '<lang:as_bank:bank.contrib-entry-name>'
+      lore:
+      - '<lang:as_bank:bank.contrib-net>'
+      - '<lang:as_bank:bank.contrib-deposit>'
+      - '<lang:as_bank:bank.contrib-machine>'
+      - '<lang:as_bank:bank.contrib-spent>'
+      - '<lang:as_bank:bank.contrib-withdrawn>'
+  'U':
+    source: 'bank:upgrades'
+    empty-icon: 'E'
+    icons:
+    - condition: '{state} == confirm && {can_purchase} == true'
+      display:
+        glow: true
+        name: '<lang:as_bank:bank.confirm-inline-upgrade>'
+        lore:
+        - '<lang:as_bank:bank.upgrade-entry-name>'
+        - '<lang:as_bank:bank.confirm-inline-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: bank:upgrade'
+    - condition: '{can_purchase} == false'
+      display:
+        glow: true
+      actions: []
+    display:
+      material: '{upgrade_material}'
+      name: '<lang:as_bank:bank.upgrade-entry-name>'
+      lore:
+      - '<lang:as_bank:bank.upgrade-status-label>'
+      - '{cost_line}'
+    actions:
+      all:
+      - condition: '{can_purchase} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'state: confirm'
+  'E':
+    display:
+      material: BARRIER
+      name: '<lang:as_bank:bank.empty>'
+  '<':
+    icons:
+    - condition: '{page.has_prev} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+      actions: []
     display:
       material: ARROW
+      name: '<lang:as_bank:bank.nav-prev>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: prev'
+  '>':
+    icons:
+    - condition: '{page.has_next} == false'
+      display:
+        material: GRAY_STAINED_GLASS_PANE
+        name: ' '
+        hide-tooltip: true
+      actions: []
+    display:
+      material: ARROW
+      name: '<lang:as_bank:bank.nav-next>'
+    actions:
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'page: next'
+  'B':
+    display:
+      material: DARK_OAK_DOOR
       name: '<lang:as_bank:bank.back>'
     actions:
-      all: ['call: bank:main']
+      all:
+      - 'sound: minecraft:ui.button.click'
+      - 'call: bank:back'

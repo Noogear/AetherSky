@@ -1,3 +1,5 @@
+# AS-Warps 空岛地标语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 warps:
   no-island: "<red>你在当前模式下尚未加入任何空岛。"
   no-permission: "<red>你没有管理空岛地标的权限。"

@@ -9,7 +9,7 @@ import com.aether.sky.api.event.CancellableOperationEvent;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
 import com.aether.sky.api.event.IslandPreCreateEvent;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
-import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
+import com.aether.sky.api.event.IslandPreSizeChangeEvent;
 import com.aether.sky.api.event.IslandPreResetEvent;
 import com.aether.sky.api.event.IslandPreVoidRescueEvent;
 import com.aether.sky.api.hint.ActionHintRegistry;
@@ -32,7 +32,7 @@ import java.util.function.Supplier;
 
 public final class CoreEconomyChargeListener implements Listener {
     public static final String ATTR_RECEIPT = "aethersky:charge-receipt";
-    public static final String ATTR_PRICED_RADIUS = "aethersky:priced-radius";
+    public static final String ATTR_PRICED_SIZE = "aethersky:priced-size";
 
     private record CapturedCharge(EconomyService economy, ChargeReceipt receipt, AtomicBoolean refunded) {}
 
@@ -65,10 +65,10 @@ public final class CoreEconomyChargeListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onPreRadiusChange(IslandPreRadiusChangeEvent event) {
-        event.putAttribute(ATTR_PRICED_RADIUS, event.newRadius());
+    public void onPreSizeChange(IslandPreSizeChangeEvent event) {
+        event.putAttribute(ATTR_PRICED_SIZE, event.newSizeChunks());
         charge(event, "core:expand", event.island(), event.actorId(), event.adminBypass(),
-                scaled(Math.max(0, (long) event.newRadius() - event.oldRadius()) * costs().expandRadiusPerBlock()));
+                scaled(Math.max(0, (long) event.newSizeChunks() - event.oldSizeChunks()) * costs().expandBorderPerChunk()));
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -117,10 +117,10 @@ public final class CoreEconomyChargeListener implements Listener {
                 MoneyMath.addClamped(scaled(costs().createIsland()), scaled(number(ac, "cost")))));
         registry.register(ActionHintRegistry.RESET_ISLAND, "core", ac -> hint(ac, "core:reset",
                 MoneyMath.addClamped(scaled(costs().resetIsland()), scaled(number(ac, "cost")))));
-        registry.register(ActionHintRegistry.EXPAND_RADIUS, "core", ac -> {
+        registry.register(ActionHintRegistry.EXPAND_BORDER, "core", ac -> {
             double delta = number(ac, "delta");
-            if (delta <= 0) delta = number(ac, "targetRadius") - number(ac, "currentRadius");
-            return hint(ac, "core:expand", scaled(Math.max(0, delta) * costs().expandRadiusPerBlock()));
+            if (delta <= 0) delta = number(ac, "targetSize") - number(ac, "currentSize");
+            return hint(ac, "core:expand", scaled(Math.max(0, delta) * costs().expandBorderPerChunk()));
         });
         registry.register(ActionHintRegistry.SET_HOME, "core", ac -> hint(ac, "core:home", scaled(costs().createHome())));
         registry.register(ActionHintRegistry.VOID_RESCUE, "core", ac -> hint(ac, "core:void_rescue", scaled(costs().voidRescue())));

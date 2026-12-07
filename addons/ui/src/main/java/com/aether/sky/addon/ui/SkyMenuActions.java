@@ -12,7 +12,7 @@ import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandPermission;
@@ -72,7 +72,7 @@ final class SkyMenuActions implements MenuModule {
         registry.registerAction("open:permissions", ctx -> { ui.openPermissionsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND), null); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:settings", ctx -> { ui.openSettingsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:border", ctx -> { ui.openBorderMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
-        registry.registerAction("open:radius", ctx -> { ui.openRadiusMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
+        registry.registerAction("open:size", ctx -> { ui.openSizeMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:coops", ctx -> { ui.openCoopsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:visitors", ctx -> { ui.openVisitorsMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
         registry.registerAction("open:bans", ctx -> { ui.openBansMenu(ctx.player(), ctx.require(SkyMenuKeys.ISLAND)); }, SkyMenuKeys.ISLAND);
@@ -96,11 +96,22 @@ final class SkyMenuActions implements MenuModule {
                 ui.openResetMenu(p, island, gameMode);
                 return ActionResult.OK;
             }
-            final GameModeAddon gmFinal = gameMode;
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), () -> {
-                p.closeInventory();
-                ui.performReset(p, island, gmFinal, null);
-            });
+            var session = ctx.session().child().attr(SkyMenuKeys.GAME_MODE, gameMode).build();
+            ui.menuHost.prompts().openConfirm(ctx.window(), p, session, "reset-island",
+                    ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), true);
+            return ActionResult.OK;
+        }, SkyMenuKeys.ISLAND);
+
+        registry.registerAction("reset-island", ctx -> {
+            Player player = ctx.player();
+            Island island = ctx.require(SkyMenuKeys.ISLAND);
+            if (!ui.requirePermission(player, SkyPermissions.PLAYER_RESET)) return ActionResult.FAIL;
+            if (!island.owner().equals(player.getUniqueId()) && !ui.provider.isBypassing(player)) {
+                ui.messages.send(player, "addon.error-owner-only");
+                return ActionResult.FAIL;
+            }
+            player.closeInventory();
+            ui.performReset(player, island, ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.BUNDLE_ID));
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND);
 
@@ -139,10 +150,8 @@ final class SkyMenuActions implements MenuModule {
             }
             final Island targetIsland = island;
             final GameModeAddon resolvedGm = gameMode;
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), () -> {
-                p.closeInventory();
-                ui.performReset(p, targetIsland, resolvedGm, bundleId);
-            });
+            p.closeInventory();
+            ui.performReset(p, targetIsland, resolvedGm, bundleId);
             return ActionResult.OK;
         }, SkyMenuKeys.BUNDLE_ID);
 
@@ -186,12 +195,9 @@ final class SkyMenuActions implements MenuModule {
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_KICK))) {
                 return ActionResult.SKIPPED;
             }
-            String memberName = ctx.get(SkyMenuKeys.MEMBER_NAME);
             Player actor = ctx.player();
-            ui.openConfirm(actor, ui.msg(actor, "ui.confirm-kick-title"),
-                    ui.msg(actor, "ui.confirm-kick-body", Placeholder.unparsed("player", memberName != null ? memberName : "")), () ->
-                            ui.provider.membership().removeMember(island, member.playerId(), true)
-                                    .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openMembersMenu(actor, island))));
+            ui.provider.membership().removeMember(island, member.playerId(), true)
+                    .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openMembersMenu(actor, island)));
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.MEMBER);
 
@@ -339,10 +345,8 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.SKIPPED;
             }
             Player p = ctx.player();
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-delete-home-title"),
-                    ui.msg(p, "ui.confirm-delete-home-body", Placeholder.unparsed("home", homeName)),
-                    () -> ui.provider.geometry().deleteHome(island, homeName)
-                            .whenComplete((ok, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island))));
+            ui.provider.geometry().deleteHome(island, homeName)
+                    .whenComplete((ok, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island)));
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
@@ -373,9 +377,8 @@ final class SkyMenuActions implements MenuModule {
             if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_SETHOME)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-reset-homes-title"), ui.msg(p, "ui.confirm-reset-homes-body"), () ->
-                    ui.provider.geometry().resetHomesToDefault(island)
-                            .whenComplete((v, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island))));
+            ui.provider.geometry().resetHomesToDefault(island)
+                    .whenComplete((v, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island)));
         }, SkyMenuKeys.ISLAND);
     }
 
@@ -468,10 +471,10 @@ final class SkyMenuActions implements MenuModule {
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND);
 
-        registry.registerAction("apply-radius", ctx -> {
-            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RADIUS)) return ActionResult.FAIL;
+        registry.registerAction("apply-size", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_SIZE_CHUNKS)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
-            RadiusBounds bounds = ctx.require(SkyMenuKeys.RADIUS_BOUNDS);
+            SizeBounds bounds = ctx.require(SkyMenuKeys.SIZE_BOUNDS);
             Player p = ctx.player();
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
                 ui.messages.send(p, "addon.error-no-perm");
@@ -481,10 +484,10 @@ final class SkyMenuActions implements MenuModule {
             if (arg.isEmpty()) {
                 return ActionResult.SKIPPED;
             }
-            int current = island.geometry().protectionRadius();
+            int current = island.geometry().sizeChunks();
             int target;
             if ("max".equalsIgnoreCase(arg)) {
-                target = bounds.max();
+                target = bounds.maxChunks();
             } else {
                 try {
                     if (arg.startsWith("+") || arg.startsWith("-")) {
@@ -499,36 +502,36 @@ final class SkyMenuActions implements MenuModule {
             if (target == current) {
                 return ActionResult.SKIPPED;
             }
-            secondary.applyRadiusFromUi(p, island, bounds, target);
+            secondary.applySizeFromUi(p, island, bounds, target);
             return ActionResult.OK;
-        }, SkyMenuKeys.ISLAND, SkyMenuKeys.RADIUS_BOUNDS);
+        }, SkyMenuKeys.ISLAND, SkyMenuKeys.SIZE_BOUNDS);
 
-        registry.registerAction("custom-radius", ctx -> {
-            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_RADIUS)) return ActionResult.FAIL;
+        registry.registerAction("custom-size", ctx -> {
+            if (!ui.requirePermission(ctx.player(), SkyPermissions.PERK_SIZE_CHUNKS)) return ActionResult.FAIL;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
-            RadiusBounds bounds = ctx.require(SkyMenuKeys.RADIUS_BOUNDS);
+            SizeBounds bounds = ctx.require(SkyMenuKeys.SIZE_BOUNDS);
             Player p = ctx.player();
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_EDIT))) {
                 ui.messages.send(p, "addon.error-no-perm");
                 return ActionResult.FAIL;
             }
-            int current = island.geometry().protectionRadius();
-            ui.openTextInput(p, ui.msg(p, "ui.radius-custom-title"),
-                    ui.msg(p, "ui.radius-custom-prompt",
-                            Placeholder.unparsed("min", String.valueOf(bounds.min())),
-                            Placeholder.unparsed("max", String.valueOf(bounds.max()))),
+            int current = island.geometry().sizeChunks();
+            ui.openTextInput(p, ui.msg(p, "ui.size-custom-title"),
+                    ui.msg(p, "ui.size-custom-prompt",
+                            Placeholder.unparsed("min", String.valueOf(bounds.minChunks())),
+                            Placeholder.unparsed("max", String.valueOf(bounds.maxChunks()))),
                     String.valueOf(current), text -> {
                         int parsed;
                         try {
                             parsed = Integer.parseInt(text.trim());
                         } catch (NumberFormatException ex) {
-                            ui.messages.send(p, "ui.radius-invalid-number");
+                            ui.messages.send(p, "ui.size-invalid-number");
                             return;
                         }
-                        secondary.applyRadiusFromUi(p, island, bounds, parsed);
+                        secondary.applySizeFromUi(p, island, bounds, parsed);
                     });
             return ActionResult.OK;
-        }, SkyMenuKeys.ISLAND, SkyMenuKeys.RADIUS_BOUNDS);
+        }, SkyMenuKeys.ISLAND, SkyMenuKeys.SIZE_BOUNDS);
 
         registry.registerAction("extend-coop", ctx -> {
             if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_COOP)) return ActionResult.FAIL;
@@ -605,12 +608,9 @@ final class SkyMenuActions implements MenuModule {
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_BAN))) {
                 return ActionResult.SKIPPED;
             }
-            String name = ctx.get(SkyMenuKeys.BANNED_NAME);
             Player p = ctx.player();
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-unban-title"),
-                    ui.msg(p, "ui.confirm-unban-body", Placeholder.unparsed("player", name != null ? name : "")), () ->
-                            ui.provider.membership().unbanPlayer(island, bannedId)
-                                    .thenRun(() -> ui.runOnPlayer(p, () -> ui.openBansMenu(p, island))));
+            ui.provider.membership().unbanPlayer(island, bannedId)
+                    .thenRun(() -> ui.runOnPlayer(p, () -> ui.openBansMenu(p, island)));
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.BANNED_ID);
 
@@ -664,12 +664,9 @@ final class SkyMenuActions implements MenuModule {
             if (!Boolean.TRUE.equals(ctx.get(SkyMenuKeys.CAN_MANAGE_VISITORS))) {
                 return ActionResult.SKIPPED;
             }
-            String visitorName = ctx.get(SkyMenuKeys.VISITOR_NAME);
             Player actor = ctx.player();
-            ui.openConfirm(actor, ui.msg(actor, "ui.confirm-ban-title"),
-                    ui.msg(actor, "ui.confirm-ban-body", Placeholder.unparsed("player", visitorName != null ? visitorName : "")), () ->
-                            ui.provider.membership().banPlayer(island, visitorId)
-                                    .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openVisitorsMenu(actor, island))));
+            ui.provider.membership().banPlayer(island, visitorId)
+                    .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openVisitorsMenu(actor, island)));
             return ActionResult.OK;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.VISITOR_ID);
 
@@ -686,12 +683,11 @@ final class SkyMenuActions implements MenuModule {
             if (!ui.requirePermission(ctx.player(), SkyPermissions.PLAYER_BAN)) return;
             Island island = ctx.require(SkyMenuKeys.ISLAND);
             Player p = ctx.player();
-            ui.openConfirm(p, ui.msg(p, "ui.confirm-expel-all-title"), ui.msg(p, "ui.confirm-expel-all-body"), () ->
-                    ui.provider.membership().evacuateVisitors(island)
-                            .thenAccept(count -> ui.runOnPlayer(p, () -> {
-                                ui.messages.send(p, "ui.visitors-expelled-all", Placeholder.unparsed("count", String.valueOf(count)));
-                                ui.openVisitorsMenu(p, island);
-                            })));
+            ui.provider.membership().evacuateVisitors(island)
+                    .thenAccept(count -> ui.runOnPlayer(p, () -> {
+                        ui.messages.send(p, "ui.visitors-expelled-all", Placeholder.unparsed("count", String.valueOf(count)));
+                        ui.openVisitorsMenu(p, island);
+                    }));
         }, SkyMenuKeys.ISLAND);
     }
 

@@ -26,8 +26,8 @@ public final class IslandPreCreateEvent extends AetherSkyEvent implements Cancel
     private @Nullable Path schematicPath;
     private @Nullable String bundleId;
     private @Nullable Integer centerYOverride;
-    private @Nullable Integer initialRadiusOverride;
-    private @Nullable Integer maxRadiusOverride;
+    private @Nullable Integer initialSizeChunksOverride;
+    private @Nullable Integer maxSizeChunksOverride;
     private final Map<String, Object> attributes = new ConcurrentHashMap<>();
 
     private boolean cancelled;
@@ -75,11 +75,11 @@ public final class IslandPreCreateEvent extends AetherSkyEvent implements Cancel
     public @Nullable Integer centerYOverride() { return centerYOverride; }
     public void setCenterYOverride(@Nullable Integer centerYOverride) { this.centerYOverride = centerYOverride; }
 
-    public @Nullable Integer initialRadiusOverride() { return initialRadiusOverride; }
-    public void setInitialRadiusOverride(@Nullable Integer initialRadiusOverride) { this.initialRadiusOverride = initialRadiusOverride; }
+    public @Nullable Integer initialSizeChunksOverride() { return initialSizeChunksOverride; }
+    public void setInitialSizeChunksOverride(@Nullable Integer initialSizeChunksOverride) { this.initialSizeChunksOverride = initialSizeChunksOverride; }
 
-    public @Nullable Integer maxRadiusOverride() { return maxRadiusOverride; }
-    public void setMaxRadiusOverride(@Nullable Integer maxRadiusOverride) { this.maxRadiusOverride = maxRadiusOverride; }
+    public @Nullable Integer maxSizeChunksOverride() { return maxSizeChunksOverride; }
+    public void setMaxSizeChunksOverride(@Nullable Integer maxSizeChunksOverride) { this.maxSizeChunksOverride = maxSizeChunksOverride; }
 
     @Override public boolean isCancelled() { return cancelled; }
     @Override public void setCancelled(boolean cancel) { this.cancelled = cancel; }

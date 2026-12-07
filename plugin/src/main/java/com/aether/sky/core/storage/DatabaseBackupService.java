@@ -3,6 +3,7 @@ import com.aether.config.core.AetherDataLayout;
 import com.aether.database.DatabaseBackupHelper;
 
 import com.google.gson.Gson;
+import com.aether.sky.core.grid.GridMath;
 import com.google.gson.GsonBuilder;
 
 import java.io.IOException;
@@ -41,7 +42,9 @@ public final class DatabaseBackupService {
             List<Map<String, Object>> meta,
             List<Map<String, Object>> players,
             List<Map<String, Object>> playerMeta,
-            List<Map<String, Object>> systemMeta
+            List<Map<String, Object>> systemMeta,
+            List<Map<String, Object>> gridState,
+            List<Map<String, Object>> recycledSlots
     ) {
     }
 
@@ -107,31 +110,46 @@ public final class DatabaseBackupService {
         String p = storage.tablePrefix();
 
         return storage.queryAsync(conn -> {
-            List<Map<String, Object>> islands = queryRows(conn,
-                    "SELECT id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
-                            + "spacing, protection_radius, max_radius, owner_uuid, status, created_at, homes_blob, "
-                            + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob, "
-                            + "name, description, last_active_at, deleted_at FROM " + p + "islands");
-            List<Map<String, Object>> roles = queryRows(conn,
-                    "SELECT id, island_id, name, priority, linked_template_id, override_bits FROM " + p + "island_roles");
-            List<Map<String, Object>> members = queryRows(conn,
-                    "SELECT island_id, player_uuid, role_id, override_bits, joined_at FROM " + p + "island_members");
-            List<Map<String, Object>> bans = queryRows(conn,
-                    "SELECT island_id, player_uuid, banned_at FROM " + p + "island_bans");
-            List<Map<String, Object>> coops = queryRows(conn,
-                    "SELECT island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
-                            + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline FROM " + p + "island_coops");
-            List<Map<String, Object>> meta = queryRows(conn,
-                    "SELECT island_id, meta_key, payload FROM " + p + "island_meta");
-            List<Map<String, Object>> players = queryRows(conn,
-                    "SELECT player_uuid, last_name, locale, last_seen FROM " + p + "players");
-            List<Map<String, Object>> playerMeta = queryRows(conn,
-                    "SELECT owner_id, meta_key, payload FROM " + p + "player_meta");
-            List<Map<String, Object>> sys = queryRows(conn,
-                    "SELECT meta_key, payload FROM " + p + "system_meta");
+            conn.setAutoCommit(false);
+            Snapshot snap;
+            try {
+                List<Map<String, Object>> islands = queryRows(conn,
+                        "SELECT id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
+                                + "spacing_chunks, size_chunks, max_size_chunks, owner_uuid, status, created_at, homes_blob, "
+                                + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob, "
+                                + "name, description, last_active_at, deleted_at FROM " + p + "islands");
+                List<Map<String, Object>> roles = queryRows(conn,
+                        "SELECT id, island_id, name, priority, linked_template_id, override_bits FROM " + p + "island_roles");
+                List<Map<String, Object>> members = queryRows(conn,
+                        "SELECT island_id, player_uuid, role_id, override_bits, joined_at FROM " + p + "island_members");
+                List<Map<String, Object>> bans = queryRows(conn,
+                        "SELECT island_id, player_uuid, banned_at FROM " + p + "island_bans");
+                List<Map<String, Object>> coops = queryRows(conn,
+                        "SELECT island_id, player_uuid, granted_by, template_id, granted_at, expires_at, "
+                                + "revoke_owner_offline, revoke_team_offline, revoke_coop_offline FROM " + p + "island_coops");
+                List<Map<String, Object>> meta = queryRows(conn,
+                        "SELECT island_id, meta_key, payload FROM " + p + "island_meta");
+                List<Map<String, Object>> players = queryRows(conn,
+                        "SELECT player_uuid, last_name, locale, last_seen FROM " + p + "players");
+                List<Map<String, Object>> playerMeta = queryRows(conn,
+                        "SELECT owner_id, meta_key, payload FROM " + p + "player_meta");
+                List<Map<String, Object>> sys = queryRows(conn,
+                        "SELECT meta_key, payload FROM " + p + "system_meta");
 
-            Snapshot snap = new Snapshot(SkySchemaMigrations.CURRENT_VERSION, System.currentTimeMillis(),
-                    islands, roles, members, bans, coops, meta, players, playerMeta, sys);
+                List<Map<String, Object>> gridState = queryRows(conn,
+                        "SELECT game_mode, next_spiral_index FROM " + p + "grid_state");
+                List<Map<String, Object>> recycled = queryRows(conn,
+                        "SELECT game_mode, spiral_index, pending_clear_blob, dirty_biomes_worlds, recycled_at FROM "
+                                + p + "recycled_slots");
+                conn.commit();
+                snap = new Snapshot(SkySchemaMigrations.CURRENT_VERSION, System.currentTimeMillis(),
+                        islands, roles, members, bans, coops, meta, players, playerMeta, sys, gridState, recycled);
+            } catch (Throwable ex) {
+                conn.rollback();
+                throw ex;
+            } finally {
+                conn.setAutoCommit(true);
+            }
             try {
                 Files.createDirectories(target.getParent());
                 Files.writeString(target, GSON.toJson(snap), StandardCharsets.UTF_8);
@@ -160,7 +178,7 @@ public final class DatabaseBackupService {
             } catch (IOException ex) {
                 throw new RuntimeException("Failed to read backup snapshot " + source, ex);
             }
-            if (snap == null || snap.islands() == null) {
+            if (snap == null || snap.islands() == null || snap.gridState() == null || snap.recycledSlots() == null) {
                 throw new IllegalStateException("Invalid backup snapshot JSON");
             }
             conn.setAutoCommit(false);
@@ -171,11 +189,19 @@ public final class DatabaseBackupService {
                     if (id == null) {
                         continue;
                     }
+                    int gridX = asInt(row.get("grid_x"), 0);
+                    int gridZ = asInt(row.get("grid_z"), 0);
+                    int centerX = asInt(row.get("center_x"), 0);
+                    int centerZ = asInt(row.get("center_z"), 0);
+                    int spacing = asInt(row.get("spacing_chunks"), 0);
+                    int size = asInt(row.get("size_chunks"), 0);
+                    int maxSize = asInt(row.get("max_size_chunks"), 0);
+                    GridMath.validateIslandGeometry(gridX, gridZ, centerX, centerZ, spacing, size, maxSize);
                     deleteByIslandId(conn, p, id);
                     try (PreparedStatement ps = conn.prepareStatement(
                             "INSERT INTO " + p + "islands "
                                     + "(id, game_mode, primary_world, spiral_index, grid_x, grid_z, center_x, center_y, center_z, "
-                                    + "spacing, protection_radius, max_radius, owner_uuid, status, created_at, homes_blob, "
+                                    + "spacing_chunks, size_chunks, max_size_chunks, owner_uuid, status, created_at, homes_blob, "
                                     + "guest_template_id, guest_bits, setting_template_id, setting_bits, dirty_chunks_blob, "
                                     + "name, description, last_active_at, deleted_at) "
                                     + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
@@ -183,14 +209,14 @@ public final class DatabaseBackupService {
                         ps.setString(2, asStr(row.get("game_mode")));
                         ps.setString(3, asStr(row.get("primary_world")));
                         ps.setLong(4, asLong(row.get("spiral_index"), 0L));
-                        ps.setInt(5, asInt(row.get("grid_x"), 0));
-                        ps.setInt(6, asInt(row.get("grid_z"), 0));
-                        ps.setInt(7, asInt(row.get("center_x"), 0));
+                        ps.setInt(5, gridX);
+                        ps.setInt(6, gridZ);
+                        ps.setInt(7, centerX);
                         ps.setInt(8, asInt(row.get("center_y"), 100));
-                        ps.setInt(9, asInt(row.get("center_z"), 0));
-                        ps.setInt(10, asInt(row.get("spacing"), 512));
-                        ps.setInt(11, asInt(row.get("protection_radius"), 64));
-                        ps.setInt(12, asInt(row.get("max_radius"), 200));
+                        ps.setInt(9, centerZ);
+                        ps.setInt(10, spacing);
+                        ps.setInt(11, size);
+                        ps.setInt(12, maxSize);
                         ps.setString(13, asStr(row.get("owner_uuid")));
                         ps.setString(14, asStr(row.get("status")));
                         ps.setLong(15, asLong(row.get("created_at"), System.currentTimeMillis()));
@@ -339,6 +365,55 @@ public final class DatabaseBackupService {
                             ins.setString(2, v);
                             ins.executeUpdate();
                         }
+                    }
+                }
+                for (Map<String, Object> row : snap.gridState()) {
+                    String mode = asStr(row.get("game_mode"));
+                    long index = asLong(row.get("next_spiral_index"), 0);
+                    try (PreparedStatement update = conn.prepareStatement("UPDATE " + p
+                            + "grid_state SET next_spiral_index = CASE WHEN next_spiral_index < ?"
+                            + " THEN ? ELSE next_spiral_index END WHERE game_mode = ?")) {
+                        update.setLong(1, index);
+                        update.setLong(2, index);
+                        update.setString(3, mode);
+                        if (update.executeUpdate() == 0) {
+                            try (PreparedStatement insert = conn.prepareStatement("INSERT INTO " + p
+                                    + "grid_state (game_mode, next_spiral_index) VALUES (?, ?)")) {
+                                insert.setString(1, mode);
+                                insert.setLong(2, index);
+                                insert.executeUpdate();
+                            }
+                        }
+                    }
+                }
+                for (Map<String, Object> row : snap.recycledSlots()) {
+                    String mode = asStr(row.get("game_mode"));
+                    long index = asLong(row.get("spiral_index"), -1);
+                    try (PreparedStatement check = conn.prepareStatement("SELECT 1 FROM " + p
+                            + "islands WHERE game_mode = ? AND spiral_index = ?")) {
+                        check.setString(1, mode);
+                        check.setLong(2, index);
+                        try (ResultSet rs = check.executeQuery()) {
+                            if (rs.next()) {
+                                throw new IllegalStateException("Backup recycled slot overlaps an island: " + mode + "/" + index);
+                            }
+                        }
+                    }
+                    try (PreparedStatement delete = conn.prepareStatement("DELETE FROM " + p
+                            + "recycled_slots WHERE game_mode = ? AND spiral_index = ?")) {
+                        delete.setString(1, mode);
+                        delete.setLong(2, index);
+                        delete.executeUpdate();
+                    }
+                    try (PreparedStatement insert = conn.prepareStatement("INSERT INTO " + p
+                            + "recycled_slots (game_mode, spiral_index, pending_clear_blob, dirty_biomes_worlds,"
+                            + " recycled_at) VALUES (?, ?, ?, ?, ?)")) {
+                        insert.setString(1, mode);
+                        insert.setLong(2, index);
+                        insert.setBytes(3, decodeBytes(row.get("pending_clear_blob")));
+                        insert.setString(4, asStr(row.get("dirty_biomes_worlds")));
+                        insert.setLong(5, asLong(row.get("recycled_at"), 0));
+                        insert.executeUpdate();
                     }
                 }
                 conn.commit();

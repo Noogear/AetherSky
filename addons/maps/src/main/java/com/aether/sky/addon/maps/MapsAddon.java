@@ -85,7 +85,8 @@ public final class MapsAddon extends AetherAddon {
             Component info = messages.render(locale, "maps.info",
                     Placeholder.unparsed("x", String.valueOf(island.geometry().centerX())),
                     Placeholder.unparsed("z", String.valueOf(island.geometry().centerZ())),
-                    Placeholder.unparsed("radius", String.valueOf(island.geometry().protectionRadius())));
+                    Placeholder.unparsed("size", String.valueOf(island.geometry().sizeChunks())),
+                    Placeholder.unparsed("blocks", String.valueOf(island.geometry().sizeBlocks())));
             ui.openCartographyPreview(player, title, pixels, info,
                     () -> openCartographyFor(ui, player, island, zoom == 1 ? 2 : 1));
         }
@@ -93,7 +94,9 @@ public final class MapsAddon extends AetherAddon {
         private byte[] renderIslandMapPixels(Island island, Player player, int zoom) {
             byte[] pixels = new byte[128 * 128];
             Arrays.fill(pixels, (byte) 48); // Ocean/void dark blue tone
-            int radius = Math.max(8, island.geometry().protectionRadius());
+            var geometry = island.geometry();
+            double halfSize = geometry.sizeBlocks() / 2.0;
+            var position = player.getLocation();
             int halfSpan = Math.min(60, Math.max(12, (int) Math.round(48.0 / zoom)));
             int min = 64 - halfSpan;
             int max = 64 + halfSpan;
@@ -103,10 +106,10 @@ public final class MapsAddon extends AetherAddon {
                     pixels[y * 128 + x] = border ? (byte) 18 : (byte) 7; // Gold border, emerald interior
                 }
             }
-            // Mark center (spawn) and player relative position
+            // Mark the border center and the player relative to it.
             pixels[64 * 128 + 64] = (byte) 114;
-            int dx = (int) Math.round(((player.getLocation().getX() - island.geometry().centerX()) / radius) * halfSpan);
-            int dz = (int) Math.round(((player.getLocation().getZ() - island.geometry().centerZ()) / radius) * halfSpan);
+            int dx = (int) Math.round(((position.getX() - geometry.borderCenterX()) / halfSize) * halfSpan);
+            int dz = (int) Math.round(((position.getZ() - geometry.borderCenterZ()) / halfSize) * halfSpan);
             int px = Math.clamp(64 + dx, 0, 127);
             int pz = Math.clamp(64 + dz, 0, 127);
             pixels[pz * 128 + px] = (byte) 16; // Bright red marker for viewer

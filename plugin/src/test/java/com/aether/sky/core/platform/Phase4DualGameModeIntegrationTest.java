@@ -117,9 +117,9 @@ class Phase4DualGameModeIntegrationTest {
                 @Override public WorldSpec primaryWorldSpec() {
                     return new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains");
                 }
-                @Override public int islandSpacing() { return 512; }
-                @Override public int defaultProtectionRadius() { return 64; }
-                @Override public int maxProtectionRadius() { return 200; }
+                @Override public int spacingChunks() { return 32; }
+                @Override public int defaultSizeChunks() { return 8; }
+                @Override public int maxSizeChunks() { return 24; }
                 @Override public int defaultIslandY() { return 100; }
                 @Override public boolean supportsBlueprints() { return false; }
             }
@@ -149,9 +149,9 @@ class Phase4DualGameModeIntegrationTest {
                 @Override public WorldSpec primaryWorldSpec() {
                     return new WorldSpec("oneblock_world", World.Environment.NORMAL, true, 0L, "plains");
                 }
-                @Override public int islandSpacing() { return 512; }
-                @Override public int defaultProtectionRadius() { return 48; }
-                @Override public int maxProtectionRadius() { return 160; }
+                @Override public int spacingChunks() { return 32; }
+                @Override public int defaultSizeChunks() { return 6; }
+                @Override public int maxSizeChunks() { return 20; }
                 @Override public int defaultIslandY() { return 80; }
                 @Override public boolean supportsBlueprints() { return false; }
             }

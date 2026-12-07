@@ -30,7 +30,7 @@ public interface QuotaResolver {
     };
 
     /**
-     * Resolves an integer quota such as {@code members}, {@code warps}, {@code homes}, or {@code radius}.
+     * Resolves an integer quota such as {@code members}, {@code warps}, {@code homes}, or {@code size-chunks}.
      * Returning {@code <= 0} indicates unlimited when the caller treats zero as disabled.
      */
     int resolveQuota(@Nullable Player player, @Nullable Island island, String quotaKey, int defaultValue);

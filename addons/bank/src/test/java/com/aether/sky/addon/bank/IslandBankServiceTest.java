@@ -246,6 +246,46 @@ public class IslandBankServiceTest {
         }
     }
 
+    @Test void flushesMultipleBatchesWhileAccountsKeepAcceptingCredits() throws Exception {
+        Fixture fixture = fixture(false);
+        var islands = java.util.stream.IntStream.range(0, 300).mapToObj(ignored -> island(UUID.randomUUID())).toList();
+        var spatial = fixture.api().spatial();
+        for (Island island : islands) when(spatial.getIslandById(island.id())).thenReturn(Optional.of(island));
+        try (var bank = fixture.open(); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (Island island : islands) {
+                var credit = bank.depositAtomic(island.id(), null, 1, TxSource.ADMIN_ADJUST, "test", "", 100);
+                assertTrue(credit.success(), credit.errorCode());
+            }
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var flushes = workers.submit(() -> {
+                start.await();
+                for (int i = 0; i < 8; i++) bank.flush();
+                return null;
+            });
+            var deposits = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int worker = 0; worker < 8; worker++) {
+                deposits.add(workers.submit(() -> {
+                    start.await();
+                    for (Island island : islands) {
+                        var credit = bank.depositAtomic(island.id(), null, 1, TxSource.ADMIN_ADJUST, "test", "", 100);
+                        assertTrue(credit.success(), credit.errorCode());
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (var task : deposits) task.get(10, TimeUnit.SECONDS);
+            flushes.get(10, TimeUnit.SECONDS);
+            bank.flush();
+        }
+        try (var bank = fixture.open()) {
+            for (Island island : islands) {
+                assertEquals(9, bank.cachedBalanceScaled(island.id()));
+                assertEquals(9, bank.queryLedger(island.id(), 1, 20).join().stream().mapToLong(entry -> entry.deltaScaled()).sum());
+            }
+        }
+    }
+
     @Test void shutdownPersistsOutstandingAutomaticCreditsAsOneLedgerEntry() throws Exception {
         Fixture fixture = fixture(false);
         fixture.configure("treasury.ledger-coalescing.window-seconds", 300);
@@ -813,6 +853,31 @@ public class IslandBankServiceTest {
             assertTrue(journal.stream().anyMatch(entry -> entry.source() == TxSource.INTEREST && entry.deltaScaled() == 60));
             assertTrue(journal.stream().anyMatch(entry -> entry.source() == TxSource.UPKEEP_TAX && entry.deltaScaled() == -80));
         }
+    }
+
+    @Test void maintenanceMarksRankingDirtyInvalidatesPlaceholdersAndClosePreservesHeldCredit() throws Exception {
+        var fixture = fixture(false);
+        var placeholders = mock(com.aether.sky.api.placeholder.PlaceholderRegistry.class);
+        when(fixture.api().placeholders()).thenReturn(placeholders);
+        var island = fixture.island();
+        var id = island.id();
+        var bank = fixture.open();
+        assertTrue(bank.depositExact(id, null, 1000, 2000, TxSource.MANUAL_DEPOSIT, "test").success());
+        bank.flush();
+        bank.refreshRanking();
+        assertEquals(1000L, bank.topBalancesSnapshot().getFirst().balanceScaled());
+        clearInvocations(placeholders);
+
+        assertEquals(0, bank.applyMaintenance(island, 1000, 1000, 2000, true, 500, 0.1, 0.02, 100, 40, true));
+        bank.refreshRanking();
+        assertEquals(1020L, bank.topBalancesSnapshot().getFirst().balanceScaled());
+        verify(placeholders).invalidatePlayer(island.owner(), "bank");
+        verify(placeholders).invalidateGlobal("bank");
+
+        UUID txId = UUID.randomUUID();
+        assertTrue(bank.reserveMachineCredit(id, txId, null, 50, 2000, false, "test").success());
+        bank.close();
+        assertTrue(bank.finishMachineCredit(id, txId, null, 50, 0, "test", "release"));
     }
 
     @Test void commandDistinguishesBusinessErrorsAndLocalizesARejectedSettlement() throws Exception {

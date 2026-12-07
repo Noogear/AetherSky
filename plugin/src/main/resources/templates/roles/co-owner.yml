@@ -1,3 +1,6 @@
+# 空岛副岛主身份组权限预设（拥有成员管理、设置调整与金库使用等高阶权限）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Co-Owner"
 scope: ROLE
 flags:

@@ -34,7 +34,7 @@ public final class SkyPermissions {
     public static final String PLAYER_BANK_ROUTING = "aethersky.player.bank.routing";
     public static final String PERK_RENAME = "aethersky.perk.rename";
     public static final String PERK_BORDER = "aethersky.perk.border";
-    public static final String PERK_RADIUS = "aethersky.perk.radius";
+    public static final String PERK_SIZE_CHUNKS = "aethersky.perk.size-chunks";
     public static final String PERK_TEMPLATE = "aethersky.perk.template";
     public static final String PERK_FLY = "aethersky.perk.fly";
     public static final String PERK_WARP_PUBLIC = "aethersky.perk.warp.public";

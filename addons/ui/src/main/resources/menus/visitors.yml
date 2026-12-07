@@ -1,10 +1,10 @@
 # 空岛访客与访问锁管理
-# 数据源: sky:visitors (条目头颅自动绑定当前访客)
+# 列表数据绑定: sky:visitors（内置标识，请勿修改；条目头颅自动绑定当前访客）
 # 菜单占位符: {can_manage}, {can_manage_settings}, {visitors.allow}
 # 条目占位符: {player}, {visitor.action_lore}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
 # 动作: call: expel-visitor / call: ban-visitor / call: toggle-visitors-lock /
-#       call: expel-all-visitors / open: main / page: prev / page: next
+#       call: expel-all-visitors / back / page: prev / page: next
 title: '<lang:ui.visitors-title>'
 title-update: 0
 options:
@@ -36,18 +36,16 @@ icons:
       lore:
       - '{visitor.action_lore}'
     actions:
-      left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: expel-visitor'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: expel-visitor'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: ban-visitor'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: ban-visitor'
+      left,right:
+      - condition: '{can_manage} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: expel-visitor'
+      shift-left,shift-right:
+      - condition: '{can_manage} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'open: confirm ban-visitor <lang:ui.confirm-ban-title> <lang:ui.confirm-ban-body> danger'
   'X':
     display:
       material: BARRIER
@@ -128,7 +126,7 @@ icons:
       actions:
         all:
         - 'sound: minecraft:ui.button.click'
-        - 'call: expel-all-visitors'
+        - 'open: confirm expel-all-visitors <lang:ui.confirm-expel-all-title> <lang:ui.confirm-expel-all-body> danger'
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '

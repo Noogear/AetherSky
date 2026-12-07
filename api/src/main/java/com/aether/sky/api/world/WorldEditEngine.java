@@ -1,22 +1,28 @@
 package com.aether.sky.api.world;
 
 import org.bukkit.World;
+import org.bukkit.block.Biome;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Pluggable world mutation engine (FAWE primary on Paper, Folia-safe chunk-bucketed native engine on Folia).
+ * Region-thread-safe world mutation and schematic operations.
  */
 public interface WorldEditEngine {
 
     String engineId();
 
     boolean isFoliaSafe();
+
+    default Map<String, String> capabilities() {
+        return Map.of();
+    }
 
     CompletableFuture<PasteResult> paste(
             Path schematicFile,
@@ -27,13 +33,23 @@ public interface WorldEditEngine {
             SchematicPasteOptions options
     );
 
+    record BiomeFillOptions(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, Biome biome,
+                            boolean onlyLoaded, boolean generateMissing, boolean refreshClients) {}
+
+    record BiomeFillResult(String backendId, Set<Long> affectedChunks, long elapsedMillis) {}
+
+    CompletableFuture<BiomeFillResult> fillBiomes(World world, BiomeFillOptions options);
+
+    record ClearOptions(@Nullable Collection<Long> dirtyChunks, @Nullable Biome resetBiome, boolean unloadColdChunks) {}
+
+    /** Clears a rectangle of whole chunks, or the dirty chunks within it when supplied. */
     CompletableFuture<Void> clearRegion(
             World world,
             int minBlockX,
             int maxBlockX,
             int minBlockZ,
             int maxBlockZ,
-            @Nullable Collection<Long> dirtyChunks
+            ClearOptions options
     );
 
     default CompletableFuture<Void> captureRegion(

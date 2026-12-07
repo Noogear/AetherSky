@@ -4,6 +4,7 @@ import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
+import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostResetEvent;
 import com.aether.sky.api.event.IslandPreCreateEvent;
@@ -118,18 +119,16 @@ final class BlueprintBridgeListener implements Listener {
             if (usageKey != null) {
                 event.putAttribute(ATTR_USAGE_KEY, usageKey);
             }
-            if (bundle.pasteOptions() != null) {
-                event.putAttribute(IslandLifecycleService.ATTR_PASTE_OPTIONS, bundle.pasteOptions());
-            }
+            event.putAttribute(IslandLifecycleService.ATTR_PASTE_OPTIONS, pasteOptions(bundle));
             Integer h = bundle.heightFor(World.Environment.NORMAL);
             if (h != null && event.centerYOverride() == null) {
                 event.setCenterYOverride(h);
             }
-            if (bundle.initialRadius() > 0 && event.initialRadiusOverride() == null) {
-                event.setInitialRadiusOverride(bundle.initialRadius());
+            if (bundle.initialSizeChunks() > 0 && event.initialSizeChunksOverride() == null) {
+                event.setInitialSizeChunksOverride(bundle.initialSizeChunks());
             }
-            if (bundle.maxRadius() > 0 && event.maxRadiusOverride() == null) {
-                event.setMaxRadiusOverride(bundle.maxRadius());
+            if (bundle.maxSizeChunks() > 0 && event.maxSizeChunksOverride() == null) {
+                event.setMaxSizeChunksOverride(bundle.maxSizeChunks());
             }
         }
     }
@@ -187,9 +186,7 @@ final class BlueprintBridgeListener implements Listener {
             if (switchedBundle && usageKey != null) {
                 event.putAttribute(ATTR_USAGE_KEY, usageKey);
             }
-            if (bundle.pasteOptions() != null) {
-                event.putAttribute(IslandLifecycleService.ATTR_PASTE_OPTIONS, bundle.pasteOptions());
-            }
+            event.putAttribute(IslandLifecycleService.ATTR_PASTE_OPTIONS, pasteOptions(bundle));
             Integer h = bundle.heightFor(World.Environment.NORMAL);
             if (h != null && event.pasteYOverride() == null) {
                 event.setPasteYOverride(h);
@@ -206,9 +203,7 @@ final class BlueprintBridgeListener implements Listener {
                     if (prevH != null) {
                         event.putAttribute(IslandLifecycleService.ATTR_FALLBACK_Y, prevH);
                     }
-                    if (prevBundle.pasteOptions() != null) {
-                        event.putAttribute(IslandLifecycleService.ATTR_FALLBACK_PASTE_OPTIONS, prevBundle.pasteOptions());
-                    }
+                    event.putAttribute(IslandLifecycleService.ATTR_FALLBACK_PASTE_OPTIONS, pasteOptions(prevBundle));
                 }
             }
         }
@@ -348,5 +343,13 @@ final class BlueprintBridgeListener implements Listener {
             }
         }
         return gm.defaultSchematic();
+    }
+    private SchematicPasteOptions pasteOptions(BlueprintBundle bundle) {
+        if (bundle.pasteOptions() != null) {
+            return bundle.pasteOptions();
+        }
+        BlueprintsConfig cfg = configSupplier.get();
+        return new SchematicPasteOptions(cfg.defaultIgnoreAir(), cfg.defaultCopyEntities(),
+                cfg.defaultCopyBiomes(), cfg.defaultRotationDegrees(), null, java.util.Map.of());
     }
 }

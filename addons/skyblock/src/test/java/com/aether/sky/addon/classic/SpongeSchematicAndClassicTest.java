@@ -7,7 +7,7 @@ import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperCodecs;
 import com.aether.config.yaml.YamlFormat;
-import com.aether.sky.world.nativeengine.SpongeSchematicReader;
+import com.aether.world.schematic.SpongeSchematicCodec;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,7 +30,7 @@ class SpongeSchematicAndClassicTest {
         StarterSchematicWriter.ensureStarterSchematic(schem);
         assertTrue(Files.exists(schem));
 
-        SpongeSchematicReader.ParsedSchematic parsed = SpongeSchematicReader.read(schem);
+        SpongeSchematicCodec.ParsedSchematic parsed = SpongeSchematicCodec.read(schem);
         assertEquals(2, parsed.version());
         assertEquals(5, parsed.width());
         assertEquals(7, parsed.height());
@@ -55,9 +55,10 @@ class SpongeSchematicAndClassicTest {
 
         ClassicConfig cfg = manager.load(ClassicConfig.class, tempDir.resolve("config.yml")).get();
         assertEquals(100, cfg.islandCenterY());
-        assertEquals(16, cfg.minProtectionRadius());
-        assertEquals(64, cfg.defaultProtectionRadius());
-        assertEquals(200, cfg.maxProtectionRadius());
+        assertEquals(32, cfg.spacingChunks());
+        assertEquals(2, cfg.minSizeChunks());
+        assertEquals(8, cfg.defaultSizeChunks());
+        assertEquals(24, cfg.maxSizeChunks());
         assertEquals(60, cfg.inviteExpireSeconds());
         assertEquals(5, cfg.maxHomes());
         assertTrue(cfg.teleportOnCreate());
@@ -78,8 +79,8 @@ class SpongeSchematicAndClassicTest {
         assertEquals("classic_island.schem", bundles.get("default").schematics().get(org.bukkit.World.Environment.NORMAL));
         assertTrue(bundles.get("default").previewEnabled());
         assertEquals(1.0, bundles.get("default").spawnOffsetY());
-        assertEquals(0, bundles.get("default").initialRadius());
-        assertEquals(0, bundles.get("default").maxRadius());
+        assertEquals(0, bundles.get("default").initialSizeChunks());
+        assertEquals(0, bundles.get("default").maxSizeChunks());
 
         ClassicBlueprintsConfig.BundleEntry customEntry = new ClassicBlueprintsConfig.BundleEntry(
                 "<aqua>Sky Plus</aqua>", List.of("<gray>Custom"), "head:abc123", 1,

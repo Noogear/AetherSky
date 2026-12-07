@@ -27,6 +27,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -231,11 +232,12 @@ public final class ProtectionHelper {
         if (loc == null || loc.getWorld() == null) {
             return true;
         }
-        Optional<Island> isl = spatial.getIslandAt(loc);
-        if (isl.isPresent()) {
-            return isl.get().permissions().getSetting(setting);
-        }
-        if (!worlds.isIslandWorld(loc.getWorld().getName())) {
+        return isSettingAllowed(loc.getWorld(), spatial.getIslandAt(loc).orElse(null), setting);
+    }
+
+    boolean isSettingAllowed(World world, @Nullable Island island, IslandSetting setting) {
+        if (island != null) return island.permissions().getSetting(setting);
+        if (!worlds.isIslandWorld(world.getName())) {
             return true;
         }
         Boolean override = protectionConfig.get().effectiveWorldDefaultSettings().get(setting.key().getKey());

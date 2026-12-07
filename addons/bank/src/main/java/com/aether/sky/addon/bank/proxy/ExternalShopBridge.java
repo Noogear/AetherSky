@@ -47,7 +47,7 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
     private final CallerPolicyResolver policy;
     private final SmartEconomyRouter router;
     private final GlobalWalletCalls calls;
-    private final ThreadLocal<Boolean> activeWrite = new ThreadLocal<>();
+    private final ScopedValue<Boolean> activeWrite = ScopedValue.newInstance();
     private final ConcurrentHashMap<String, CallerCounter> counts = new ConcurrentHashMap<>();
     private volatile Backend backend;
     private volatile Boolean debug;
@@ -179,13 +179,10 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
 
     private EconomyResponse splitDeposit(Backend b, Destination to, long amount, long share, long cap,
                                          TxSource source, OfflinePlayer player, String name, String world) {
-        activeWrite.set(true);
-        try {
+        return ScopedValue.where(activeWrite, true).call(() -> {
             return response(router.splitDeposit(to.island(), to.actor(), amount, share, cap, to.rule(), to.caller(),
                     source, b.raw(), player, name, world), amount);
-        } finally {
-            activeWrite.remove();
-        }
+        });
     }
 
     private EconomyResponse withdraw(OfflinePlayer player, String name, String world, double value) {
@@ -216,17 +213,14 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
 
     private SmartEconomyRouter.Withdrawal splitWithdrawal(Backend b, Destination to, long amount, OfflinePlayer player,
                                                            String name, String world) {
-        if (Boolean.TRUE.equals(activeWrite.get())) {
+        if (activeWrite.isBound()) {
             return new SmartEconomyRouter.Withdrawal(new BankTxResult(false, 0, 0, 0, "wallet-busy"), 0, 0);
         }
         synchronized (walletLock(to.actor())) {
-            activeWrite.set(true);
-            try {
+            return ScopedValue.where(activeWrite, true).call(() -> {
                 return router.splitWithdrawal(to.island(), to.actor(), amount, to.rule(), to.caller(),
                         b.raw(), player, name, world);
-            } finally {
-                activeWrite.remove();
-            }
+            });
         }
     }
 
@@ -305,7 +299,7 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
     private EconomyResponse rawWrite(Backend b, OfflinePlayer player, String name, String world,
                                       boolean deposit, double value, boolean routed, boolean preventOverdraft,
                                       boolean requireCurrentBackend) {
-        if (Boolean.TRUE.equals(activeWrite.get())) return failure("wallet-busy");
+        if (activeWrite.isBound()) return failure("wallet-busy");
         boolean marshalWallet = requireCurrentBackend ? marshal(b, routed, false)
                 : marshalWallet(b, config.get().proxy(), false);
         if (marshalWallet) {
@@ -318,9 +312,8 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
 
     private EconomyResponse writeWallet(Backend b, OfflinePlayer player, String name, String world,
                                          boolean deposit, double amount, boolean preventOverdraft) {
-        if (Boolean.TRUE.equals(activeWrite.get())) return failure("wallet-busy");
-        activeWrite.set(true);
-        try {
+        if (activeWrite.isBound()) return failure("wallet-busy");
+        return ScopedValue.where(activeWrite, true).call(() -> {
             if (deposit || !preventOverdraft) return rawTransfer(b.raw(), player, name, world, deposit, amount);
             UUID uuid = player == null ? playerId(name) : player.getUniqueId();
             Object key = uuid == null ? CallerPolicyResolver.normalize(name) : uuid;
@@ -328,9 +321,7 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
                 if (!walletHas(b.raw(), player, name, world, amount, true)) return failure("insufficient-funds");
                 return rawTransfer(b.raw(), player, name, world, false, amount);
             }
-        } finally {
-            activeWrite.remove();
-        }
+        });
     }
 
     private static Object walletLock(Object key) {
@@ -351,9 +342,9 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
             case ECOSYSTEM_ASYNC_ONLY -> asyncApi;
         };
         if (!applies) return false;
-        var thread = ServerThreadClassifier.classify(api.isFolia());
-        return thread == ServerThreadClassifier.ThreadKind.ASYNC_WORKER
-                || asyncApi && thread == ServerThreadClassifier.ThreadKind.FOLIA_REGION_TICK;
+        if (Bukkit.getServer() == null || Bukkit.isGlobalTickThread()) return false;
+        if (!com.aether.runtime.PaperRuntime.isTickThread()) return true;
+        return asyncApi && api.isFolia();
     }
 
     private @Nullable Destination destination(Backend b, OfflinePlayer player, String name, boolean income,
@@ -362,7 +353,7 @@ public final class ExternalShopBridge implements Economy, VaultProxyHost.Binding
         UUID actor = player == null ? playerId(name) : player.getUniqueId();
         if (actor == null || explicitAnchor == null && !api.spatial().hasIslandContext(actor)
                 && !ShopLocationContextHook.hasActiveContext()) return null;
-        if (Boolean.TRUE.equals(activeWrite.get())) return null;
+        if (activeWrite.isBound()) return null;
         CallerPolicyResolver.Match match = explicitCaller == null
                 ? policy.resolveCaller(income) : policy.explicit(explicitCaller, income);
         String caller = match == null ? "" : match.displayName();

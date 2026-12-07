@@ -28,7 +28,7 @@ import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandResetRequest;
 import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandPermission;
@@ -164,7 +164,7 @@ public final class CoreIslandPlayerCommands {
             send(api, actor, "error.reset-blueprint-choice-disabled");
             return 0;
         }
-        ctx.confirm(15, "command.confirm-reset", true, () -> resetIsland(api, gm, actor, blueprint));
+        ctx.confirm(15, "command.confirm-reset", () -> resetIsland(api, gm, actor, blueprint));
         return 1;
     }
 
@@ -187,28 +187,28 @@ public final class CoreIslandPlayerCommands {
         return setIslandDesc(api, gm, actor, description);
     }
 
-    @Sub(value = "island radius", usage = "island radius [gui|info|<size>]", category = "island", desc = "cmd.radius")
-    @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
-    private int radiusCommand(Player actor, GameModeAddon gm) {
-        return openOrShowRadius(api, gm, actor);
+    @Sub(value = "island size", usage = "island size [gui|info|<size>]", category = "island", desc = "cmd.size")
+    @Perm(value = SkyPermissions.PERK_SIZE_CHUNKS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+    private int sizeCommand(Player actor, GameModeAddon gm) {
+        return openOrShowSize(api, gm, actor);
     }
 
-    @Sub(value = "island radius gui", hidden = true)
-    @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
-    private int radiusGuiCommand(Player actor, GameModeAddon gm) {
-        return openRadiusMenu(api, gm, actor);
+    @Sub(value = "island size gui", hidden = true)
+    @Perm(value = SkyPermissions.PERK_SIZE_CHUNKS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+    private int sizeGuiCommand(Player actor, GameModeAddon gm) {
+        return openSizeMenu(api, gm, actor);
     }
 
-    @Sub(value = "island radius info", hidden = true)
-    @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
-    private int radiusInfoCommand(Player actor, GameModeAddon gm) {
-        return showRadiusInfo(api, gm, actor);
+    @Sub(value = "island size info", hidden = true)
+    @Perm(value = SkyPermissions.PERK_SIZE_CHUNKS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+    private int sizeInfoCommand(Player actor, GameModeAddon gm) {
+        return showSizeInfo(api, gm, actor);
     }
 
-    @Sub(value = "island radius <size>", hidden = true)
-    @Perm(value = SkyPermissions.PERK_RADIUS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
-    private int radiusWithSize(Player actor, GameModeAddon gm, @Arg(min = 1, max = 2048) int size) {
-        return setRadius(api, gm, actor, size);
+    @Sub(value = "island size <size>", hidden = true)
+    @Perm(value = SkyPermissions.PERK_SIZE_CHUNKS, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PERKS, hideWithoutPerm = false)
+    private int sizeWithValue(Player actor, GameModeAddon gm, @Arg(min = 1) int size) {
+        return setSize(api, gm, actor, size);
     }
 
     @Sub(value = "island border", usage = "island border [color]", category = "island", desc = "cmd.border")
@@ -472,7 +472,7 @@ public final class CoreIslandPlayerCommands {
             api.ui().openResetMenu(p, isl.get(), gm);
             return 1;
         }
-        ctx.confirm(15, "command.confirm-reset", true, () -> resetIsland(api, gm, p, null));
+        ctx.confirm(15, "command.confirm-reset", () -> resetIsland(api, gm, p, null));
         return 1;
     }
 
@@ -638,39 +638,42 @@ public final class CoreIslandPlayerCommands {
         return 1;
     }
 
-    private static int openOrShowRadius(AetherSkyProvider api, GameModeAddon gm, Player p) {
-        return api.ui().isAvailable() ? openRadiusMenu(api, gm, p) : showRadiusInfo(api, gm, p);
+    private static int openOrShowSize(AetherSkyProvider api, GameModeAddon gm, Player p) {
+        return api.ui().isAvailable() ? openSizeMenu(api, gm, p) : showSizeInfo(api, gm, p);
     }
 
-    private static int openRadiusMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
+    private static int openSizeMenu(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
         if (api.ui().isAvailable()) {
-            api.ui().openRadiusMenu(p, own.get());
+            api.ui().openSizeMenu(p, own.get());
             return 1;
         }
-        return showRadiusInfo(api, gm, p);
+        return showSizeInfo(api, gm, p);
     }
 
-    private static int showRadiusInfo(AetherSkyProvider api, GameModeAddon gm, Player p) {
+    private static int showSizeInfo(AetherSkyProvider api, GameModeAddon gm, Player p) {
         Optional<Island> own = resolveMemberIsland(api, gm, p);
         if (own.isEmpty()) return 0;
-        RadiusBounds b = api.geometry().radiusBounds(own.get());
-        int cur = own.get().geometry().protectionRadius();
-        send(api, p, "player-cmd.radius-info", "radius", cur, "min", b.min(), "max", b.max());
+        SizeBounds b = api.geometry().sizeBounds(own.get());
+        int cur = own.get().geometry().sizeChunks();
+        send(api, p, "player-cmd.size-info", "size", cur, "blocks", cur << 4, "min", b.minChunks(), "max", b.maxChunks());
         return 1;
     }
 
-    private static int setRadius(AetherSkyProvider api, GameModeAddon gm, Player p, int size) {
+    private static int setSize(AetherSkyProvider api, GameModeAddon gm, Player p, int size) {
         Optional<Island> own = requirePermittedIsland(api, gm, p, BuiltInPermissions.MANAGE_BORDER);
         if (own.isEmpty()) return 0;
-        RadiusBounds b = api.geometry().radiusBounds(own.get());
+        SizeBounds b = api.geometry().sizeBounds(own.get());
         if (!b.contains(size)) {
-            send(api, p, "player-cmd.radius-invalid", "min", b.min(), "max", b.max());
+            send(api, p, "player-cmd.size-invalid", "min", b.minChunks(), "max", b.maxChunks());
             return 0;
         }
-        api.geometry().setProtectionRadius(own.get(), size, p.getUniqueId())
-                .thenRun(() -> send(api, p, "player-cmd.radius-updated", "radius", size));
+        api.geometry().setSizeChunks(own.get(), size, p.getUniqueId())
+                .thenRun(() -> {
+                    var geometry = own.get().geometry();
+                    send(api, p, "player-cmd.size-updated", "size", geometry.sizeChunks(), "blocks", geometry.sizeBlocks());
+                });
         return 1;
     }
 
@@ -985,7 +988,7 @@ public final class CoreIslandPlayerCommands {
             return 0;
         }
         Island isl = own.get();
-        send(api, p, "player-cmd.island-info", "id", isl.id().toString().substring(0, 8), "mode", isl.gameModeId(), "owner", api.players().resolveName(isl.owner()), "members", isl.membership().members().size(), "coops", isl.membership().coops().size(), "radius", isl.geometry().protectionRadius(), "max", isl.geometry().maxRadius());
+        send(api, p, "player-cmd.island-info", "id", isl.id().toString().substring(0, 8), "mode", isl.gameModeId(), "owner", api.players().resolveName(isl.owner()), "members", isl.membership().members().size(), "coops", isl.membership().coops().size(), "size", isl.geometry().sizeChunks(), "max", isl.geometry().maxSizeChunks(), "blocks", isl.geometry().sizeBlocks());
         return 1;
     }
 

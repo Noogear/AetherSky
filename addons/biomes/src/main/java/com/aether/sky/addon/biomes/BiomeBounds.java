@@ -40,11 +40,10 @@ public record BiomeBounds(
     }
 
     public static @Nullable BiomeBounds forChunkClipped(IslandGeometry geom, int chunkX, int chunkZ, int minY, int maxY) {
-        int rawMinX = chunkX << 4;
-        int rawMaxX = rawMinX + 15;
-        int rawMinZ = chunkZ << 4;
-        int rawMaxZ = rawMinZ + 15;
-        return clip(geom, rawMinX, rawMaxX, minY, maxY, rawMinZ, rawMaxZ);
+        if (!geom.containsChunk(chunkX, chunkZ) || minY > maxY) return null;
+        int minX = chunkX << 4;
+        int minZ = chunkZ << 4;
+        return new BiomeBounds(minX, minX | 15, minY, maxY, minZ, minZ | 15);
     }
 
     public static @Nullable BiomeBounds forRangeClipped(

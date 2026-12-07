@@ -78,7 +78,7 @@ class BankGovernanceAndUpgradesTest {
             when(island.identity()).thenReturn(identity);
             when(identity.name()).thenReturn("EmeraldIsle");
             when(island.geometry()).thenReturn(geometry);
-            when(geometry.protectionRadius()).thenReturn(50);
+            when(geometry.sizeChunks()).thenReturn(50);
             when(island.membership()).thenReturn(membership);
             when(island.meta()).thenReturn(meta);
             when(membership.owner()).thenReturn(ownerId);

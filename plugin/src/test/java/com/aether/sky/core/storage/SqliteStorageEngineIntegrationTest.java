@@ -58,7 +58,7 @@ class SqliteStorageEngineIntegrationTest {
 
             IslandImpl island = new IslandImpl(
                     islandId, "classic", Instant.now(), IslandStatus.ACTIVE,
-                    5L, "skyblock_world", -1, 1, -512, 100, 512, 512, 64, 200, ownerId, registry
+                    5L, "skyblock_world", -1, 1, -256, 100, 768, 32, 8, 24, ownerId, registry
             );
             island.setMetaChangeHook(engine::queueMetaChange);
             island.geometry().putHome("default", new IslandPoint("skyblock_world", -511.5, 101.0, 512.5, 90.0f, 0.0f));
@@ -109,8 +109,8 @@ class SqliteStorageEngineIntegrationTest {
             assertNull(reopened.consumePendingPlayerAction(offlineMember).join());
 
             // Verify v3 system_meta & pending_player_clears merge + single-consume semantics
-            reopened.setSystemMeta("spacing:classic", "512").join();
-            assertEquals("512", reopened.getSystemMeta("spacing:classic").join().orElseThrow());
+            reopened.setSystemMeta("spacing_chunks:classic", "512").join();
+            assertEquals("512", reopened.getSystemMeta("spacing_chunks:classic").join().orElseThrow());
             reopened.setSystemMeta("temp_key", "val").join();
             reopened.setSystemMeta("temp_key", null).join();
             assertTrue(reopened.getSystemMeta("temp_key").join().isEmpty());
@@ -130,18 +130,26 @@ class SqliteStorageEngineIntegrationTest {
             assertTrue(clear.resetHunger());
             assertNull(reopened.consumePendingPlayerClear(offlineCleared).join());
 
-            // Verify radius and max_radius persistence via updateRadii
-            reopened.updateRadii(islandId, 96, 150).join();
-            HikariStorageEngine.HydratedData afterRadii = reopened.hydrateAll(freshRegistry);
-            IslandImpl radiiIsland = afterRadii.islands().getFirst();
-            assertEquals(96, radiiIsland.geometry().protectionRadius());
-            assertEquals(150, radiiIsland.geometry().maxRadius());
+            // Verify size and max_size_chunks persistence via updateSizes
+            reopened.updateSizes(islandId, 12, 20).join();
+            HikariStorageEngine.HydratedData afterSizes = reopened.hydrateAll(freshRegistry);
+            IslandImpl sizedIsland = afterSizes.islands().getFirst();
+            assertEquals(12, sizedIsland.geometry().sizeChunks());
+            assertEquals(20, sizedIsland.geometry().maxSizeChunks());
 
             // Verify deletion recycles spiral slot cleanly
-            reopened.deleteIslandCompletely(loaded, true).join();
+            loaded.dirtyChunks().markBiomeDirty("skyblock_world");
+            var pending = new com.aether.sky.core.grid.PendingSlotClear(
+                    loaded.dirtyChunks().serialize(), loaded.dirtyChunks().snapshotDirtyBiomeWorlds());
+            reopened.deleteIslandCompletely(loaded, pending).join();
             HikariStorageEngine.HydratedData afterDelete = reopened.hydrateAll(freshRegistry);
             assertTrue(afterDelete.islands().isEmpty());
-            assertEquals(java.util.List.of(5L), afterDelete.recycledSlots().get("classic"));
+            var recycled = afterDelete.recycledSlots().get("classic").getFirst();
+            assertEquals(5L, recycled.spiralIndex());
+            assertEquals(pending, recycled.pendingClear());
+            assertTrue(recycled.recycledAtMillis() > 0);
+            reopened.clearPendingSlotData("classic", 5L).join();
+            assertTrue(reopened.loadSlotAllocationStateSync("classic").recycled().getFirst().pendingClear().isClean());
         }
     }
 }

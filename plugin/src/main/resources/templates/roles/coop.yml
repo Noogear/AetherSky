@@ -1,3 +1,6 @@
+# 临时协助者（Coop）默认权限预设（允许日常建造与容器交互，默认禁止破坏贵重方块及使用金库）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Temporary Coop Helper"
 scope: ROLE
 flags:

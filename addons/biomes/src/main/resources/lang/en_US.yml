@@ -1,3 +1,5 @@
+# AS-Biomes Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 biomes:
   cmd-desc: "Open biome menu or change island, chunk, or range biome"
   admin-cmd-desc: "Admin force-change island, chunk, or range biome"
@@ -39,7 +41,7 @@ biomes:
   ui-range-input-prompt: "<gray>Enter radius in blocks (<min> - <max>)"
   ui-btn-island: "<green>Scope: Full Island"
   ui-lore-island-1: "<gray>Replace the biome across your entire island."
-  ui-lore-island-2: "<gray>Coverage: <white><island_diameter>x<island_diameter></white> blocks"
+  ui-lore-island-2: "<gray>Coverage: <white><island_size_chunks>×<island_size_chunks></white> chunks (<island_diameter>×<island_diameter> blocks)"
   ui-btn-chunk: "<aqua>Scope: Current Chunk"
   ui-lore-chunk-1: "<gray>Replace only the 16x16 chunk you stand in."
   ui-lore-chunk-2: "<gray>Chunk: <white>(<chunk_x>, <chunk_z>)</white> <dark_gray>(clipped to island)"

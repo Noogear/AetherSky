@@ -19,7 +19,7 @@ import com.aether.sky.api.world.WorldManager;
 import com.aether.sky.api.world.WorldSpec;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
 import com.aether.sky.api.event.IslandPreCreateEvent;
-import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
+import com.aether.sky.api.event.IslandPreSizeChangeEvent;
 import com.aether.sky.api.event.IslandPreResetEvent;
 import com.aether.sky.api.island.IslandLifecycleService;
 import com.aether.sky.core.config.CoreConfig;
@@ -106,7 +106,7 @@ class IslandLifecycleAndSafetyTest {
         }).when(eco).refund(any(), anyString());
         return new com.aether.sky.core.economy.CoreEconomyChargeListener(
                 () -> new com.aether.sky.core.config.CoreConfig.EconomySection(true, com.aether.economy.AetherEconomySPI.FundingPolicy.WALLET_ONLY,
-                        "$", "#,##0.##", false,
+                        "$", 2, false,
                         new com.aether.sky.core.config.CoreConfig.EconomySection.Costs(0, resetCost, expandPerBlock, 0, 0)),
                 () -> eco, mock(com.aether.config.paper.MessageBundle.class));
     }
@@ -153,7 +153,9 @@ class IslandLifecycleAndSafetyTest {
         PermissionTemplateServiceImpl templates = mockTemplates();
 
         AtomicBoolean shouldFailInsert = new AtomicBoolean(true);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenAnswer(inv -> {
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenAnswer(inv -> {
             if (shouldFailInsert.get()) {
                 return CompletableFuture.failedFuture(new RuntimeException("SQLite busy"));
             }
@@ -166,14 +168,15 @@ class IslandLifecycleAndSafetyTest {
         when(gm.gameModeId()).thenReturn("classic");
         when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
         when(gm.supportsBlueprints()).thenReturn(false);
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
         when(gm.blueprintBundles()).thenReturn(Map.of());
 
         World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
         when(world.getName()).thenReturn("skyblock_world");
         when(world.getMinHeight()).thenReturn(-64);
         when(world.getMaxHeight()).thenReturn(320);
@@ -205,6 +208,97 @@ class IslandLifecycleAndSafetyTest {
             assertTrue(created.success());
             assertNotNull(created.value());
             assertEquals(successOwner, created.value().owner());
+        }
+    }
+
+    @Test
+    void permanentDeleteDefersWorldWorkAndCreationClearsFullSlotBeforePaste() throws Exception {
+        PermissionRegistryImpl registry = new PermissionRegistryImpl();
+        var spatial = new SpatialIslandIndex();
+        HikariStorageEngine storage = mock(HikariStorageEngine.class);
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.clearCoops(any())).thenReturn(CompletableFuture.completedFuture(null));
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("sky");
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+        WorldEditEngine engine = mock(WorldEditEngine.class);
+        when(engine.clearRegion(eq(world), anyInt(), anyInt(), anyInt(), anyInt(), any()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("simulated wipe failure")),
+                        CompletableFuture.completedFuture(null));
+        when(engine.paste(any(), eq(world), anyInt(), anyInt(), anyInt(), any()))
+                .thenReturn(CompletableFuture.completedFuture(new PasteResult(1, 0, 0)));
+        GameModeAddon mode = mock(GameModeAddon.class);
+        when(mode.gameModeId()).thenReturn("classic");
+        when(mode.primaryWorldSpec()).thenReturn(WorldSpec.voidWorld("sky", World.Environment.NORMAL));
+        when(mode.spacingChunks()).thenReturn(32);
+        when(mode.minSizeChunks()).thenReturn(1);
+        when(mode.defaultSizeChunks()).thenReturn(4);
+        when(mode.maxSizeChunks()).thenReturn(32);
+        when(mode.defaultIslandY()).thenReturn(100);
+        Plugin plugin = mock(Plugin.class);
+        var state = new IslandCoreState(plugin, directExecutors(), new AetherScheduler(plugin),
+                spatial, storage, registry, mockTemplates(), () -> engine, id -> mode,
+                new NoOpClusterSyncBus("test"), 1, null, null, null);
+        var lifecycle = new IslandLifecycleServiceImpl(state, new IslandGeometryServiceImpl(state));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getWorld("sky")).thenReturn(world);
+            Island original = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), mode, null)).join().value();
+            original.dirtyChunks().markDirty("sky", 30, 29);
+            assertTrue(lifecycle.hardDeleteIsland(original).join().success());
+            verifyNoInteractions(engine);
+
+            var allocator = state.allocatorFor("classic");
+            var originalPending = allocator.recycledSlots().getFirst().pendingClear();
+            when(mode.supportsBlueprints()).thenReturn(true);
+            when(mode.defaultSchematic()).thenReturn(Path.of("starter.schem"));
+            var failed = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), mode, null)).join();
+            assertEquals(SkyErrorCodes.SLOT_CLEAR_FAILED, failed.errorCode());
+            assertEquals(originalPending, allocator.recycledSlots().getFirst().pendingClear());
+            verify(engine, never()).paste(any(), any(), anyInt(), anyInt(), anyInt(), any());
+
+            assertTrue(lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), mode, null)).join().success());
+            var ordered = inOrder(engine);
+            ordered.verify(engine, times(2)).clearRegion(eq(world), eq(0), eq(511), eq(0), eq(511),
+                    argThat(options -> options.dirtyChunks().contains(com.aether.sky.core.grid.GridMath.pack(30, 29))));
+            ordered.verify(engine).paste(any(), eq(world), anyInt(), anyInt(), anyInt(), any());
+        }
+    }
+
+    @Test
+    void startupReturnsInterruptedCreationToTheRecycledPool(@TempDir Path directory) throws Exception {
+        var registry = new PermissionRegistryImpl();
+        var config = new com.aether.database.DatabaseConfig("SQLITE", "orphan.db", "", 0, "", "", "",
+                "aethersky_", false, true, 1, 1200);
+        try (var io = java.util.concurrent.Executors.newSingleThreadExecutor();
+             var storage = new HikariStorageEngine(config, directory, io)) {
+            var orphan = new IslandImpl(UUID.randomUUID(), "classic", java.time.Instant.now(),
+                    com.aether.sky.api.island.IslandStatus.CREATING, 0, "sky", 0, 0, 256, 100, 256,
+                    32, 4, 32, UUID.randomUUID(), registry);
+            orphan.dirtyChunks().markDirty("sky", 31, 30);
+            orphan.dirtyChunks().markBiomeDirty("sky");
+            storage.insertIsland(orphan, 1, false).join();
+
+            Plugin plugin = mock(Plugin.class);
+            GameModeAddon mode = mock(GameModeAddon.class);
+            when(mode.gameModeId()).thenReturn("classic");
+            when(mode.spacingChunks()).thenReturn(32);
+            var state = new IslandCoreState(plugin, directExecutors(), new AetherScheduler(plugin),
+                    new SpatialIslandIndex(), storage, registry, mockTemplates(), () -> mock(WorldEditEngine.class),
+                    id -> mode, new NoOpClusterSyncBus("test"), 1, null, null, null);
+            state.loadHydrated(storage.hydrateAll(registry), List.of(mode));
+
+            assertTrue(storage.hydrateAll(registry).islands().isEmpty());
+            var recycled = state.allocatorFor("classic").recycledSlots().getFirst();
+            var restored = new IslandImpl.DirtyChunksImpl();
+            restored.deserialize(recycled.pendingClear().dirtyChunksBlob());
+            assertEquals(0L, recycled.spiralIndex());
+            assertTrue(restored.isDirty("sky", 31, 30));
+            assertTrue(restored.isBiomeDirty("sky"));
         }
     }
 
@@ -264,13 +358,15 @@ class IslandLifecycleAndSafetyTest {
     }
 
     @Test
-    void setProtectionRadiusRefundsAndRollsBackOnStorageFailure(@TempDir Path tempDir) throws Exception {
+    void setProtectionSizeRefundsAndRollsBackOnStorageFailure(@TempDir Path tempDir) throws Exception {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         HikariStorageEngine storage = mock(HikariStorageEngine.class);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
-        when(storage.updateProtectionRadius(any(), anyInt()))
+        when(storage.updateSizeChunks(any(), anyInt()))
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("DB write error")));
 
         PermissionTemplateServiceImpl templates = mockTemplates();
@@ -280,14 +376,15 @@ class IslandLifecycleAndSafetyTest {
         when(gm.gameModeId()).thenReturn("classic");
         when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
         when(gm.supportsBlueprints()).thenReturn(false);
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
         when(gm.blueprintBundles()).thenReturn(Map.of());
 
         World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
         when(world.getName()).thenReturn("skyblock_world");
         when(world.getMinHeight()).thenReturn(-64);
         when(world.getMaxHeight()).thenReturn(320);
@@ -304,8 +401,8 @@ class IslandLifecycleAndSafetyTest {
         Listener ecoBridge = coreCharges(balance, 10.0, 0.0);
         Listener beforeCharge = new Listener() {
             @EventHandler(priority = EventPriority.HIGH)
-            public void veto(IslandPreRadiusChangeEvent event) {
-                if (event.newRadius() == 72) {
+            public void veto(IslandPreSizeChangeEvent event) {
+                if (event.newSizeChunks() == 9) {
                     assertEquals(1000.0, balance.get());
                     event.setCancelled(true);
                 }
@@ -313,9 +410,9 @@ class IslandLifecycleAndSafetyTest {
         };
         Listener afterCharge = new Listener() {
             @EventHandler(priority = EventPriority.HIGHEST)
-            public void veto(IslandPreRadiusChangeEvent event) {
-                if (event.newRadius() == 73) {
-                    assertEquals(910.0, balance.get());
+            public void veto(IslandPreSizeChangeEvent event) {
+                if (event.newSizeChunks() == 10) {
+                    assertEquals(980.0, balance.get());
                     event.setCancelled(true);
                 }
             }
@@ -331,16 +428,16 @@ class IslandLifecycleAndSafetyTest {
 
             Island island = lifecycle.createIsland(IslandCreateRequest.of(UUID.randomUUID(), gm, null)).join().value();
             assertNotNull(island);
-            assertEquals(64, island.geometry().protectionRadius());
+            assertEquals(8, island.geometry().sizeChunks());
 
-            assertThrows(CompletionException.class, () -> geometry.setProtectionRadius(island, 72).join());
+            assertThrows(CompletionException.class, () -> geometry.setSizeChunks(island, 9).join());
             assertEquals(1000.0, balance.get(), 0.001, "HIGH veto must prevent the charge");
-            assertThrows(CompletionException.class, () -> geometry.setProtectionRadius(island, 73).join());
+            assertThrows(CompletionException.class, () -> geometry.setSizeChunks(island, 10).join());
             assertEquals(1000.0, balance.get(), 0.001, "Late HIGHEST veto must refund the charge");
 
-            CompletableFuture<Void> expand = geometry.setProtectionRadius(island, 74);
+            CompletableFuture<Void> expand = geometry.setSizeChunks(island, 11);
             assertThrows(CompletionException.class, expand::join);
-            assertEquals(64, island.geometry().protectionRadius(), "Radius must roll back on DB failure");
+            assertEquals(8, island.geometry().sizeChunks(), "Size must roll back on DB failure");
             assertEquals(1000.0, balance.get(), 0.001, "Economy must refund via IslandOperationFailedEvent on DB failure");
         }
     }
@@ -350,7 +447,9 @@ class IslandLifecycleAndSafetyTest {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         HikariStorageEngine storage = mock(HikariStorageEngine.class);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         PermissionTemplateServiceImpl templates = mockTemplates();
 
@@ -369,10 +468,10 @@ class IslandLifecycleAndSafetyTest {
         when(gm.schematicsDirectory()).thenReturn(schemDir);
         when(gm.defaultSchematic()).thenReturn(netherSchem);
         when(gm.resolveSchematic(any(), eq(World.Environment.NETHER))).thenReturn(netherSchem);
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
         when(gm.blueprintBundles()).thenReturn(Map.of());
 
@@ -418,7 +517,9 @@ class IslandLifecycleAndSafetyTest {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         HikariStorageEngine storage = mock(HikariStorageEngine.class);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateHomes(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         PermissionTemplateServiceImpl templates = mockTemplates();
@@ -452,13 +553,14 @@ class IslandLifecycleAndSafetyTest {
         when(gm.blueprintBundle(isNull())).thenReturn(Optional.of(defBundle));
         when(gm.blueprintBundle("default")).thenReturn(Optional.of(defBundle));
         when(gm.blueprintBundle("broken")).thenReturn(Optional.of(brokenBundle));
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
 
         World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
         when(world.getName()).thenReturn("skyblock_world");
         when(world.getMinHeight()).thenReturn(-64);
         when(world.getMaxHeight()).thenReturn(320);
@@ -531,7 +633,9 @@ class IslandLifecycleAndSafetyTest {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         HikariStorageEngine storage = mock(HikariStorageEngine.class);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         PermissionTemplateServiceImpl templates = mockTemplates();
 
@@ -549,10 +653,10 @@ class IslandLifecycleAndSafetyTest {
         when(gm.supportsBlueprints()).thenReturn(true);
         when(gm.blueprintBundles()).thenReturn(Map.of("vip", vip));
         when(gm.blueprintBundle("vip")).thenReturn(Optional.of(vip));
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
 
         Path schemDir = tempDir.resolve("schematics");
@@ -562,6 +666,7 @@ class IslandLifecycleAndSafetyTest {
         when(gm.defaultSchematic()).thenReturn(vipSchem);
 
         World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
         when(world.getName()).thenReturn("skyblock_world");
         when(world.getMinHeight()).thenReturn(-64);
         when(world.getMaxHeight()).thenReturn(320);
@@ -614,9 +719,11 @@ class IslandLifecycleAndSafetyTest {
         PermissionRegistryImpl reg = new PermissionRegistryImpl();
         SpatialIslandIndex spatial = new SpatialIslandIndex();
         HikariStorageEngine storage = mock(HikariStorageEngine.class);
-        when(storage.insertIsland(any(), anyLong(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
-        when(storage.updateProtectionRadius(any(), anyInt())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateSizeChunks(any(), anyInt())).thenReturn(CompletableFuture.completedFuture(null));
         when(storage.updateHomes(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
         PermissionTemplateServiceImpl templates = mockTemplates();
 
@@ -631,12 +738,13 @@ class IslandLifecycleAndSafetyTest {
         when(gm.schematicsDirectory()).thenReturn(tempDir);
         when(gm.defaultSchematic()).thenReturn(schem);
         when(gm.blueprintBundles()).thenReturn(Map.of());
-        when(gm.islandSpacing()).thenReturn(512);
-        when(gm.minProtectionRadius()).thenReturn(16);
-        when(gm.defaultProtectionRadius()).thenReturn(64);
-        when(gm.maxProtectionRadius()).thenReturn(200);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
         when(gm.defaultIslandY()).thenReturn(100);
         World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
         when(world.getName()).thenReturn("skyblock_world");
         when(world.getMinHeight()).thenReturn(-64);
         when(world.getMaxHeight()).thenReturn(320);
@@ -651,12 +759,12 @@ class IslandLifecycleAndSafetyTest {
         IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
         IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
 
-        java.util.concurrent.atomic.AtomicBoolean seenRadiusBypass = new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.concurrent.atomic.AtomicBoolean seenSizeBypass = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.concurrent.atomic.AtomicBoolean seenHomeBypass = new java.util.concurrent.atomic.AtomicBoolean(false);
         Listener spyListener = new Listener() {
             @EventHandler(priority = EventPriority.NORMAL)
-            public void onPreRadius(IslandPreRadiusChangeEvent ev) {
-                seenRadiusBypass.set(ev.adminBypass());
+            public void onPreSize(IslandPreSizeChangeEvent ev) {
+                seenSizeBypass.set(ev.adminBypass());
             }
 
             @EventHandler(priority = EventPriority.NORMAL)
@@ -677,10 +785,10 @@ class IslandLifecycleAndSafetyTest {
             UUID adminId = UUID.randomUUID();
             Island island = lifecycle.createIsland(IslandCreateRequest.of(ownerId, gm, null)).join().value();
 
-            geometry.setProtectionRadius(island, 74, adminId, true).join();
-            assertTrue(seenRadiusBypass.get(), "Admin radius mutation must set adminBypass=true on IslandPreRadiusChangeEvent");
+            geometry.setSizeChunks(island, 11, adminId, true).join();
+            assertTrue(seenSizeBypass.get(), "Admin size mutation must set adminBypass=true on IslandPreSizeChangeEvent");
 
-            geometry.setHome(island, "admin_home", com.aether.sky.api.island.IslandPoint.of("skyblock_world", 1, 100, 1), adminId, true).join();
+            geometry.setHome(island, "admin_home", com.aether.sky.api.island.IslandPoint.of("skyblock_world", 257, 100, 257), adminId, true).join();
             assertTrue(seenHomeBypass.get(), "Admin/system home mutation must set adminBypass=true on IslandPreHomeSetEvent");
         }
 
@@ -719,5 +827,138 @@ class IslandLifecycleAndSafetyTest {
             loginListener.onJoin(new org.bukkit.event.player.PlayerJoinEvent(newcomer, net.kyori.adventure.text.Component.empty()));
         }
         verify(mockLifecycle).createIsland(eq(newcomerId), eq(gm), eq(null), eq(true));
+    }
+
+    @Test
+    void sizeQuotaAllowanceCanExpandBeyondPersistedMaxAndRollsBackCleanly() {
+        PermissionRegistryImpl reg = new PermissionRegistryImpl();
+        SpatialIslandIndex spatial = new SpatialIslandIndex();
+        HikariStorageEngine storage = mock(HikariStorageEngine.class);
+        when(storage.saveIslandWorldState(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.deleteIslandCompletely(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.insertIsland(any(), anyLong(), anyBoolean(), anyMap())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateIslandStatus(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateSizes(any(), eq(28), eq(28))).thenReturn(CompletableFuture.completedFuture(null));
+        when(storage.updateSizes(any(), eq(32), eq(32)))
+                .thenReturn(CompletableFuture.failedFuture(new RuntimeException("DB fail")));
+        PermissionTemplateServiceImpl templates = mockTemplates();
+        WorldEditEngine engine = mock(WorldEditEngine.class);
+
+        GameModeAddon gm = mock(GameModeAddon.class);
+        when(gm.gameModeId()).thenReturn("classic");
+        when(gm.primaryWorldSpec()).thenReturn(new WorldSpec("skyblock_world", World.Environment.NORMAL, true, 0L, "plains"));
+        when(gm.supportsBlueprints()).thenReturn(false);
+        when(gm.spacingChunks()).thenReturn(32);
+        when(gm.minSizeChunks()).thenReturn(2);
+        when(gm.defaultSizeChunks()).thenReturn(8);
+        when(gm.maxSizeChunks()).thenReturn(24);
+        when(gm.defaultIslandY()).thenReturn(100);
+        when(gm.blueprintBundles()).thenReturn(Map.of());
+
+        World world = mock(World.class);
+        when(world.getEnvironment()).thenReturn(World.Environment.NORMAL);
+        when(world.getName()).thenReturn("skyblock_world");
+        when(world.getMinHeight()).thenReturn(-64);
+        when(world.getMaxHeight()).thenReturn(320);
+
+        UUID ownerId = UUID.randomUUID();
+        Player owner = mock(Player.class);
+        when(owner.getUniqueId()).thenReturn(ownerId);
+
+        Plugin plugin = mock(Plugin.class);
+        IslandCoreState state = new IslandCoreState(
+                plugin, directExecutors(), new AetherScheduler(plugin),
+                spatial, storage, reg, templates, () -> engine, id -> gm,
+                new NoOpClusterSyncBus("test"), 2, null, null, null);
+        com.aether.sky.api.limit.QuotaResolver quotaResolver = mock(com.aether.sky.api.limit.QuotaResolver.class);
+        when(quotaResolver.resolveQuota(any(), any(), anyString(), anyInt())).thenAnswer(inv -> {
+            Player p = inv.getArgument(0);
+            String key = inv.getArgument(2);
+            int def = inv.getArgument(3);
+            return "size-chunks".equals(key) && p != null && ownerId.equals(p.getUniqueId()) ? 40 : def;
+        });
+        state.setQuotaResolver(quotaResolver);
+        IslandGeometryServiceImpl geometry = new IslandGeometryServiceImpl(state);
+        IslandLifecycleServiceImpl lifecycle = new IslandLifecycleServiceImpl(state, geometry);
+
+        Server server = mock(Server.class);
+        PluginManager pm = createEventDispatcher();
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(server);
+            bukkit.when(Bukkit::getPluginManager).thenReturn(pm);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
+            bukkit.when(() -> Bukkit.getWorld("skyblock_world")).thenReturn(world);
+
+            Island island = lifecycle.createIsland(IslandCreateRequest.of(ownerId, gm, null)).join().value();
+            assertNotNull(island);
+            assertEquals(24, island.geometry().maxSizeChunks());
+
+            bukkit.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(owner);
+            assertEquals(32, geometry.sizeBounds(island).maxChunks(),
+                    "Quota above persisted maxSizeChunks must be honored and clamped to spacingChunks");
+
+            geometry.setSizeChunks(island, 28, ownerId, false).join();
+            assertEquals(28, island.geometry().sizeChunks());
+            assertEquals(28, island.geometry().maxSizeChunks());
+            verify(storage).updateSizes(island.id(), 28, 28);
+            com.aether.sky.core.grid.GridMath.validateIslandGeometry(
+                    island.geometry().gridX(), island.geometry().gridZ(),
+                    island.geometry().centerX(), island.geometry().centerZ(),
+                    island.geometry().spacingChunks(),
+                    island.geometry().sizeChunks(), island.geometry().maxSizeChunks());
+
+            assertThrows(CompletionException.class, () -> geometry.setSizeChunks(island, 32, ownerId, false).join());
+            assertEquals(28, island.geometry().sizeChunks(), "sizeChunks must roll back on DB failure");
+            assertEquals(28, island.geometry().maxSizeChunks(), "maxSizeChunks must roll back on DB failure");
+        }
+    }
+
+    @Test
+    void documentedRootPlaceholdersAllResolveWithoutOrphanKeys() {
+        PermissionRegistryImpl reg = new PermissionRegistryImpl();
+        SpatialIslandIndex spatial = new SpatialIslandIndex();
+        UUID ownerId = UUID.randomUUID();
+        IslandImpl island = new IslandImpl(
+                UUID.randomUUID(), "classic", java.time.Instant.now(), com.aether.sky.api.island.IslandStatus.ACTIVE,
+                0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, ownerId, reg);
+        spatial.index(island);
+
+        com.aether.sky.api.AetherSkyProvider api = mock(com.aether.sky.api.AetherSkyProvider.class);
+        com.aether.sky.api.player.PlayerDataService players = mock(com.aether.sky.api.player.PlayerDataService.class);
+        com.aether.sky.api.player.PlayerMetaContainer meta = mock(com.aether.sky.api.player.PlayerMetaContainer.class);
+        com.aether.sky.api.island.IslandGeometryService geometry = mock(com.aether.sky.api.island.IslandGeometryService.class);
+        com.aether.config.paper.MessageBundle messages = mock(com.aether.config.paper.MessageBundle.class);
+
+        when(api.spatial()).thenReturn(spatial);
+        when(api.players()).thenReturn(players);
+        when(api.geometry()).thenReturn(geometry);
+        when(api.messages()).thenReturn(messages);
+        when(players.resolveName(ownerId)).thenReturn("Steve");
+        when(players.getOrDefault(ownerId)).thenReturn(com.aether.sky.api.player.PlayerProfile.defaults(ownerId, "Steve"));
+        when(players.meta(ownerId)).thenReturn(meta);
+        when(meta.getOrDefault(any(), any())).thenAnswer(inv -> inv.getArgument(1));
+        when(geometry.sizeBounds(island)).thenReturn(new com.aether.sky.api.island.SizeBounds(2, 8, 24));
+        when(messages.defaultLocale()).thenReturn(java.util.Locale.ENGLISH);
+        when(messages.hasKey(any(), anyString())).thenReturn(false);
+
+        Player player = mock(Player.class);
+        when(player.getUniqueId()).thenReturn(ownerId);
+        when(player.getPlayer()).thenReturn(player);
+        when(player.locale()).thenReturn(java.util.Locale.ENGLISH);
+        when(player.isOnline()).thenReturn(false);
+
+        var placeholders = new com.aether.sky.hook.compat.CoreRootPlaceholders(api);
+        try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getServer).thenReturn(null);
+            bukkit.when(() -> Bukkit.getPlayer(any(UUID.class))).thenReturn(null);
+            for (String token : com.aether.sky.hook.compat.CoreRootPlaceholders.documentedPlaceholders()) {
+                if (!token.startsWith("%aethersky_") || !token.endsWith("%")) {
+                    continue;
+                }
+                String key = token.substring("%aethersky_".length(), token.length() - 1);
+                assertNotNull(placeholders.resolve(player, island, key),
+                        "Documented placeholder must resolve: " + token);
+            }
+        }
     }
 }

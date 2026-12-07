@@ -1,10 +1,10 @@
 # Skyblock 管理员蓝图包列表
-# 数据源: skyblock:bundles
+# 列表数据绑定: skyblock:bundles（内置标识，请勿修改）
 # 条目占位符: {id}, {bundle.display_name}, {bundle.icon_material}, {bundle.icon_head},
 #             {overworld}, {nether}, {end}, {cost}, {slot}, {perm}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: edit-bundle / call: preview-bundle / call: new-bundle / call: reload-bundles /
-#       page: prev / page: next / close
+# 动作: call: skyblock:edit-bundle / call: skyblock:preview-bundle / call: skyblock:new-bundle /
+#       call: skyblock:reload-bundles / page: prev / page: next / close
 title: '<lang:as_skyblock:blueprint-gui.list-title>'
 title-update: 0
 options:

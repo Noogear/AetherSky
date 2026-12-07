@@ -76,9 +76,9 @@ class AddonManifestStrictValidationTest {
     @Test
     void rejectsUnknownLegacyKeysMissingAndBadApiVersions() throws Exception {
         var manager = manager(ComponentLogger.logger(getClass()));
-        String required = "id: fixture\nmain: example.Fixture\nspi-version: 2\ncore-min-version: '1.0.0-SNAPSHOT'\n";
+        String required = "id: fixture\nmain: example.Fixture\nspi-version: 2\ncore-min-version: '1.0.0'\n";
         assertNull(manager.readDescription(jar("old-spi", required.replace("spi-version: 2", "spi-version: 1") + "api-version: '1.0'\n")));
-        assertNull(manager.readDescription(jar("new-core", required.replace("1.0.0-SNAPSHOT", "1.1.0") + "api-version: '1.0'\n")));
+        assertNull(manager.readDescription(jar("new-core", required.replace("1.0.0", "1.1.0") + "api-version: '1.0'\n")));
         assertNotNull(manager.readDescription(jar("valid", required + "api-version: '1.0'\n")));
         var invalid = List.of("api-version: '1.0'\nsoftDepend: [other]\n", "apiVersion: '1.0'\n",
                 "api-version: '2.0'\n", "api-version: 'invalid'\n", "",
@@ -149,7 +149,9 @@ class AddonManifestStrictValidationTest {
     }
 
     private AddonManagerImpl manager(ComponentLogger logger) {
-        return new AddonManagerImpl(mock(Plugin.class), directory,
+        var host = mock(Plugin.class, RETURNS_DEEP_STUBS);
+        when(host.getPluginMeta().getVersion()).thenReturn("1.0.0");
+        return new AddonManagerImpl(host, directory,
                 ConfigManager.builder().format(YamlFormat.create()).build(), mock(AetherSkyProvider.class), logger);
     }
 

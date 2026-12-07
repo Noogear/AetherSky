@@ -18,100 +18,84 @@ import java.util.Map;
  * Configuration model for {@code AS-Biomes} ({@code plugins/AetherSky/addons/as_biomes/config.yml}).
  */
 @Header({
-        "AS-Biomes Configuration",
-        "Island, chunk, and range biome replacement powered by async FAWE with seamless client biome packet refresh."
+        "AS-Biomes 空岛生物群系扩展配置",
+        "支持整岛、单区块与自定义范围修改生物群系，修改后即时同步至在线玩家视野。"
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record BiomesConfig(
-        @Comment({"Biome mutation engine mode: AUTO (FAWE on Paper, Native on Folia), FAWE, or NATIVE_FOLIA."})
-        @Default("AUTO") EngineMode engineMode,
+        @Comment("整岛修改时仅处理已经加载的区块。")
+        @Default("false") boolean skipUnloadedChunks,
 
-        @Comment({"Set true ONLY when using a Folia-compatible FAWE fork."})
-        @Default("false") boolean allowFaweOnFolia,
+        @Comment("整岛修改时是否允许生成尚不存在的区块。")
+        @Default("false") boolean generateUnloadedChunks,
 
-        @Comment({"Skip unloaded/ungenerated void chunks when replacing a full island (recommended false for FAWE, true for Native)."})
-        @Default("false") boolean faweOnlyLoadedChunks,
-
-        @Comment({"Chunks processed per tick by the Native Folia fallback engine."})
-        @Range(min = 1, max = 64)
-        @Default("4") int nativeChunksPerTick,
-
-        @Comment({"Allow the Native Folia fallback engine to generate unloaded chunks during full-island changes."})
-        @Default("false") boolean nativeGenerateUnloadedChunks,
-
-        @Comment({"Immediately push seamless biome-only chunk updates to online players viewing modified chunks."})
+        @Comment({"群系修改完成后，是否立即向正在查看对应区块的在线玩家无感刷新群系外观。"})
         @Default("true") boolean seamlessClientRefresh,
 
-        @Comment({"Default scope when running /is island biome <biome> or opening the GUI for the first time: ISLAND, CHUNK, or RANGE."})
+        @Comment({"执行 /is island biome <群系> 或首次打开菜单时的默认修改范围：ISLAND（整岛）、CHUNK（当前区块）或 RANGE（指定半径）。"})
         @Default("ISLAND") BiomeScope defaultScope,
 
-        @Comment({"Default radius (in blocks) selected for RANGE mode."})
+        @Comment({"RANGE（范围）模式默认选中的半径（格）。"})
         @Range(min = 1, max = 256)
         @Default("16") int defaultRangeRadius,
 
-        @Comment({"Maximum allowed radius (in blocks) players can specify for RANGE mode."})
+        @Comment({"玩家在 RANGE（范围）模式下允许指定的最大半径（格）。"})
         @Range(min = 1, max = 512)
         @Default("64") int maxRangeRadius,
 
-        @Comment({"Restrict player biome changes strictly to the configured catalog entries below (admins always bypass)."})
+        @Comment({"是否仅允许玩家选择下方目录中配置的群系（管理员不受限制）。"})
         @Default("true") boolean enforceCatalogWhitelist,
 
-        @Comment({"Cooldown in seconds between player biome changes (0 disables cooldown)."})
+        @Comment({"玩家两次修改生物群系之间的冷却时间（秒，0 表示无冷却）。"})
         @Range(min = 0, max = 86400)
         @Default("30") int cooldownSeconds,
 
-        @Comment({"Default base cost when a catalog entry does not specify its own cost (0 = free)."})
+        @Comment({"当目录条目未单独指定价格时的默认基础费用（0.0 = 免费）。"})
         @Range(min = 0, max = 1_000_000_000)
         @Default("0.0") double defaultCost,
 
-        @Comment({"Cost multiplier applied in ISLAND scope."})
+        @Comment({"ISLAND（整岛）范围模式的费用倍率。"})
         @Range(min = 0, max = 100)
         @Default("1.0") double islandCostMultiplier,
 
-        @Comment({"Cost multiplier applied in CHUNK scope."})
+        @Comment({"CHUNK（单区块）范围模式的费用倍率。"})
         @Range(min = 0, max = 100)
         @Default("0.25") double chunkCostMultiplier,
 
-        @Comment({"Cost multiplier applied in RANGE scope."})
+        @Comment({"RANGE（范围）模式的费用倍率。"})
         @Range(min = 0, max = 100)
         @Default("0.5") double rangeCostMultiplier,
 
-        @Comment({"Automatically apply a blueprint's defaultBiome silently (free, no cooldown) after island create/reset."})
+        @Comment({"创建或重置空岛后，是否自动静默应用蓝图配置的 default-biome（免费且不计冷却）。"})
         @Default("true") boolean applyBlueprintDefaultBiome,
 
-        @Comment({"Sound played to the player when a biome change succeeds."})
+        @Comment({"修改生物群系成功时播放给玩家的音效（格式：音效ID;音量;音调，填 NONE 关闭）。"})
         @Default("minecraft:block.enchantment_table.use;0.8;1.1") SoundSpec changeSound,
 
-        @Comment({"Particle spawned around the player when a biome change succeeds."})
+        @Comment({"修改生物群系成功时在玩家周围生成的粒子特效（格式：粒子名;数量;扩散偏移;速度，填 NONE 关闭）。"})
         @Default("ENCHANT;16;0.5;0.2") ParticleSpec changeParticle,
 
-        @Comment({"Curated biome catalog (key = NamespacedKey such as plains, cherry_grove, or terralith:sakura_grove)."})
+        @Comment({"可选生物群系目录（键名为群系标识，例如 plains、cherry_grove 或数据包群系 terralith:sakura_grove）。"})
         Map<String, BiomeEntryConfig> biomes
 ) {
 
-    public enum EngineMode {
-        AUTO,
-        FAWE,
-        NATIVE_FOLIA
-    }
-
     public record BiomeEntryConfig(
-            @Comment("Optional MiniMessage display name. Leave blank to use the player's localized Minecraft biome name.")
+            @Comment("可选：MiniMessage 格式的自定义显示名称；留空则自动显示玩家客户端对应语言的原版群系名称。")
             @Default("") String displayName,
 
-            @Comment("Optional lore description lines shown in the biome GUI.")
+            @Comment("可选：在群系菜单中展示的额外说明文本（支持 MiniMessage）。")
             List<String> description,
 
-            @Comment("Bukkit Material name for the GUI icon.")
+            @Comment("菜单中该群系按钮使用的原版物品/方块材质名。")
             @Default("GRASS_BLOCK") String icon,
 
-            @Comment("Base economy cost override for this biome (-1 inherits default-cost, 0 = free).")
+            @Comment("该群系的基础费用覆写（-1 继承 default-cost，0 = 免费）。")
             @Default("-1.0") double cost,
 
-            @Comment("Optional extra Bukkit permission node required to select this biome (blank = no extra permission).")
+            @Comment("可选：选择该群系所需的额外权限节点（留空则无需额外权限）。")
             @Nullable String permission,
 
-            @Comment("Allowed world environments: NORMAL, NETHER, THE_END (empty = allowed in all dimensions).")
+            @Comment("允许应用该群系的维度环境列表：NORMAL（主世界）、NETHER（地狱）、THE_END（末地）；留空表示全维度通用。")
             List<String> environments
     ) {
         public BiomeEntryConfig {
@@ -123,10 +107,7 @@ public record BiomesConfig(
     }
 
     public static final BiomesConfig DEFAULTS = new BiomesConfig(
-            EngineMode.AUTO,
             false,
-            false,
-            4,
             false,
             true,
             BiomeScope.ISLAND,
@@ -145,17 +126,12 @@ public record BiomesConfig(
     );
 
     public BiomesConfig {
-        engineMode = engineMode != null ? engineMode : EngineMode.AUTO;
         defaultScope = defaultScope != null ? defaultScope : BiomeScope.ISLAND;
         changeSound = changeSound != null ? changeSound : SoundSpec.NONE;
         changeParticle = changeParticle != null ? changeParticle : ParticleSpec.NONE;
         if (biomes == null || biomes.isEmpty()) {
             biomes = defaultCatalog();
         }
-    }
-
-    public EngineMode effectiveEngineMode() {
-        return engineMode != null ? engineMode : EngineMode.AUTO;
     }
 
     public BiomeScope effectiveDefaultScope() {

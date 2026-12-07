@@ -11,16 +11,47 @@ public final class GridMath {
     private GridMath() {
     }
 
-    public static int blockToGridCoord(int blockCoord, int spacing) {
-        if (spacing <= 0) {
-            throw new IllegalArgumentException("spacing must be positive: " + spacing);
+    public static final int CHUNK_SHIFT = 4;
+    public static final int CHUNK_SIZE = 1 << CHUNK_SHIFT;
+    public static final int REGION_CHUNK_SHIFT = 5;
+    public static final int REGION_CHUNKS = 1 << REGION_CHUNK_SHIFT;
+
+    public static int chunkToGridCoord(int chunkCoord, int spacingChunks) {
+        if (spacingChunks <= 0) {
+            throw new IllegalArgumentException("spacingChunks must be positive: " + spacingChunks);
         }
-        int half = Math.floorDiv(spacing, 2);
-        return Math.floorDiv(blockCoord + half, spacing);
+        return Math.floorDiv(chunkCoord, spacingChunks);
     }
 
-    public static int gridToCenterBlock(int gridCoord, int spacing) {
-        return Math.multiplyExact(gridCoord, spacing);
+    public static int spacingShift(int spacingChunks) {
+        return spacingChunks > 0 && Integer.bitCount(spacingChunks) == 1
+                ? Integer.numberOfTrailingZeros(spacingChunks) : -1;
+    }
+
+    public static int gridToSlotMinChunk(int gridCoord, int spacingChunks) {
+        return Math.multiplyExact(gridCoord, spacingChunks);
+    }
+
+    public static int gridToAnchorChunk(int gridCoord, int spacingChunks) {
+        return Math.addExact(gridToSlotMinChunk(gridCoord, spacingChunks), spacingChunks >>> 1);
+    }
+
+    public static int gridToCenterBlock(int gridCoord, int spacingChunks) {
+        int min = gridToSlotMinChunk(gridCoord, spacingChunks);
+        Math.multiplyExact(min, CHUNK_SIZE);
+        Math.multiplyExact(Math.addExact(min, spacingChunks - 1), CHUNK_SIZE);
+        return gridToAnchorChunk(gridCoord, spacingChunks) << CHUNK_SHIFT;
+    }
+
+    public static void validateIslandGeometry(
+            int gridX, int gridZ, int centerX, int centerZ, int spacingChunks, int sizeChunks, int maxSizeChunks
+    ) {
+        if (spacingChunks < 1 || spacingChunks > (Integer.MAX_VALUE >> CHUNK_SHIFT)
+                || sizeChunks < 1 || sizeChunks > maxSizeChunks || maxSizeChunks > spacingChunks
+                || centerX != gridToCenterBlock(gridX, spacingChunks)
+                || centerZ != gridToCenterBlock(gridZ, spacingChunks)) {
+            throw new IllegalArgumentException("Invalid chunk-aligned island geometry");
+        }
     }
 
     public static long pack(int x, int z) {

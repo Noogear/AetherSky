@@ -24,8 +24,8 @@ import com.aether.sky.addon.ui.api.UiSessionContext;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.island.Island;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.momirealms.sparrow.ui.item.Item;
 import net.momirealms.sparrow.ui.item.ItemBuilder;
@@ -120,6 +120,25 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
     }
 
     @Override
+    public AutoCloseable registerAsyncDataSource(String id, AsyncPageFetcher fetcher, AsyncCountSupplier countSupplier) {
+        Objects.requireNonNull(fetcher, "fetcher");
+        Objects.requireNonNull(countSupplier, "countSupplier");
+        return ui.menuHost.registry().registerDataSourceHandle(
+                id,
+                MenuDataSource.ofAsync(
+                        (viewer, session) -> ui.provider.executors().io(),
+                        (viewer, session, pageIndex, pageSize) -> {
+                            List<UiEntry> rows = fetcher.fetch(viewer, new SessionBridge(viewer, session), pageIndex, pageSize);
+                            return rows != null ? rows : List.of();
+                        },
+                        (viewer, session) -> Math.max(0, countSupplier.count(viewer, new SessionBridge(viewer, session))),
+                        true,
+                        (viewer, parent, entry) -> convertEntry(parent, entry)
+                )
+        );
+    }
+
+    @Override
     public AutoCloseable registerCondition(String id, BiPredicate<Player, UiSessionContext> predicate) {
         Objects.requireNonNull(predicate, "predicate");
         return ui.menuHost.registry().registerConditionHandle(
@@ -164,11 +183,6 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
             });
         }
         return ui.menuHost.open(menuId, player, sb.build());
-    }
-
-    @Override
-    public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
-        ui.openConfirm(player, title, body, onConfirm);
     }
 
     @Override
@@ -226,7 +240,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
         }
         root.addIngredient('B', Item.builder()
                 .addClickGuard(ItemGuards.throttle(100L))
-                .setItemProviderConstant(GuiItems.button(Material.ARROW, Component.text("← Back", NamedTextColor.YELLOW)))
+                .setItemProviderConstant(GuiItems.button(Material.ARROW, ui.msg(player, "ui.nav-back")))
                 .addClickHandler(click -> {
                     if (onBack != null) {
                         onBack.run();
@@ -269,7 +283,9 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                     .dependsOn(page.page(), page.count())
                     .addClickGuard(ItemGuards.throttle(100L))
                     .setItemProvider(ctx -> GuiItems.button(Material.ARROW,
-                            Component.text("◀ Page " + (page.page().get() + 1) + "/" + Math.max(1, page.count().get()), NamedTextColor.AQUA)))
+                            ui.msg(viewer, "ui.nav-prev-page",
+                                    Placeholder.unparsed("page", String.valueOf(page.page().get() + 1)),
+                                    Placeholder.unparsed("total", String.valueOf(Math.max(1, page.count().get()))))))
                     .addClickHandler(click -> {
                         if (page.page().get() > 0) page.advance(-1);
                     }).build());
@@ -277,7 +293,9 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                     .dependsOn(page.page(), page.count())
                     .addClickGuard(ItemGuards.throttle(100L))
                     .setItemProvider(ctx -> GuiItems.button(Material.ARROW,
-                            Component.text("Page " + (page.page().get() + 1) + "/" + Math.max(1, page.count().get()) + " ▶", NamedTextColor.AQUA)))
+                            ui.msg(viewer, "ui.nav-next-page",
+                                    Placeholder.unparsed("page", String.valueOf(page.page().get() + 1)),
+                                    Placeholder.unparsed("total", String.valueOf(Math.max(1, page.count().get()))))))
                     .addClickHandler(click -> {
                         int cur = page.page().get();
                         int total = Math.max(1, page.count().get());
@@ -302,7 +320,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 .dependsOn(page.page(), page.count())
                 .addClickGuard(ItemGuards.throttle(100L))
                 .setItemProvider(ctx -> page.page().get() > 0
-                        ? GuiItems.button(Material.ARROW, Component.text("◀ Prev", NamedTextColor.AQUA))
+                        ? GuiItems.button(Material.ARROW, ui.msg(viewer, "ui.nav-prev-short"))
                         : bg)
                 .addClickHandler(click -> {
                     if (page.page().get() > 0) page.advance(-1);
@@ -311,7 +329,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 .dependsOn(page.page(), page.count())
                 .addClickGuard(ItemGuards.throttle(100L))
                 .setItemProvider(ctx -> page.page().get() + 1 < Math.max(1, page.count().get())
-                        ? GuiItems.button(Material.ARROW, Component.text("Next ▶", NamedTextColor.AQUA))
+                        ? GuiItems.button(Material.ARROW, ui.msg(viewer, "ui.nav-next-short"))
                         : bg)
                 .addClickHandler(click -> {
                     if (page.page().get() + 1 < Math.max(1, page.count().get())) page.advance(1);
@@ -344,7 +362,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 int slot = click.windowSlot();
                 if (w.frozenAt(slot)) return;
                 var prev = w.visualizerProvider(slot);
-                ItemStack working = GuiItems.button(Material.CLOCK, Component.text("Processing...", NamedTextColor.YELLOW), List.of(), false);
+                ItemStack working = GuiItems.button(Material.CLOCK, ui.msg(viewer, "ui.processing"), List.of(), false);
                 w.frozenAt(slot, true);
                 w.setVisualizerItem(slot, raw -> working);
                 tabItem.guardedAsyncClick().get().whenComplete((ok, ex) -> ui.runOnPlayer(viewer, () -> {
@@ -376,7 +394,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 .addIngredient('M', Item.simple(GuiItems.button(Material.FILLED_MAP, infoLabel)))
                 .addIngredient('Z', Item.builder()
                         .addClickGuard(ItemGuards.throttle(150L))
-                        .setItemProviderConstant(GuiItems.button(Material.SPYGLASS, Component.text("Toggle Zoom / Refresh", NamedTextColor.AQUA)))
+                        .setItemProviderConstant(GuiItems.button(Material.SPYGLASS, ui.msg(player, "ui.map-toggle-zoom")))
                         .addClickHandler(click -> {
                             if (onZoomToggle != null) onZoomToggle.run();
                         }).build())
@@ -481,7 +499,6 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 icon.glow(),
                 false,
                 null,
-                icon.customModelData(),
                 head,
                 null,
                 List.of(),
@@ -496,7 +513,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                 null,
                 null,
                 null,
-                List.of(),
+                icon.customModelFloats(),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -594,6 +611,13 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
         @Override
         public <T> CompletableFuture<T> runSlotGuarded(Supplier<CompletableFuture<T>> asyncTask) {
             return ctx.runSlotGuarded(null, asyncTask);
+        }
+
+        @Override
+        public void openConfirm(String action, Component title, Component body, boolean destructive) {
+            var parent = ctx.window();
+            ui.menuHost.prompts().openConfirm(parent != null && parent.isOpen() ? parent : null,
+                    ctx.player(), ctx.session(), action, title, body, destructive);
         }
 
         @Override

@@ -17,7 +17,7 @@ public final class SkyErrorCodes {
     public static final ErrorCode RESET_IN_PROGRESS = ErrorCode.of(NS, "reset_in_progress");
     public static final ErrorCode ISLAND_HAS_MEMBERS = ErrorCode.of(NS, "island_has_members");
     public static final ErrorCode SCHEMATIC_NOT_FOUND = ErrorCode.of(NS, "schematic_not_found");
-    public static final ErrorCode RADIUS_OUT_OF_RANGE = ErrorCode.of(NS, "radius_out_of_range");
+    public static final ErrorCode SIZE_OUT_OF_RANGE = ErrorCode.of(NS, "size_out_of_range");
     public static final ErrorCode HOME_OUT_OF_BOUNDS = ErrorCode.of(NS, "home_out_of_bounds");
     public static final ErrorCode MAX_HOMES_REACHED = ErrorCode.of(NS, "max_homes_reached");
     public static final ErrorCode INVITE_NOT_FOUND = ErrorCode.of(NS, "invite_not_found");
@@ -48,4 +48,7 @@ public final class SkyErrorCodes {
 
     private SkyErrorCodes() {
     }
+    public static final ErrorCode NO_AVAILABLE_SLOT = ErrorCode.of(NS, "no_available_slot");
+    public static final ErrorCode PERSISTENT_CHUNK_PROTECTED = ErrorCode.of(NS, "persistent_chunk_protected");
+    public static final ErrorCode SLOT_CLEAR_FAILED = ErrorCode.of(NS, "slot_clear_failed");
 }

@@ -10,6 +10,7 @@ import com.aether.gui.menu.MenuIconSpec;
 import com.aether.gui.menu.MenuParser;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.gui.menu.MenuSpec;
+import com.aether.gui.menu.MenuReactionSpec;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -37,7 +38,7 @@ class BlueprintMenusTest {
             "skyblock:cycle-end", "skyblock:clear-end",
             "skyblock:edit-cost", "skyblock:toggle-permission", "skyblock:input-permission",
             "skyblock:edit-slot", "skyblock:edit-max-uses",
-            "skyblock:edit-initial-radius", "skyblock:edit-max-radius",
+            "skyblock:edit-initial-size", "skyblock:edit-max-size",
             "skyblock:input-biome", "skyblock:clear-biome",
             "skyblock:input-paste-y", "skyblock:clear-paste-y",
             "skyblock:toggle-preview", "skyblock:toggle-bedrock-anchor", "skyblock:toggle-ignore-air",
@@ -139,13 +140,22 @@ class BlueprintMenusTest {
                 checkString(path + ".lore", line, zhKeys, enKeys, missing);
             }
         }
-        for (List<String> list : icon.actions().values()) {
-            for (String action : list) {
-                checkString(path + ".action", action, zhKeys, enKeys, missing);
-            }
-        }
+        icon.actions().values().forEach(reactions -> checkActions(path + ".action", reactions, zhKeys, enKeys, missing));
         for (MenuIconSpec sub : icon.subIcons()) {
             checkIcon(path + ".sub", sub, zhKeys, enKeys, missing);
+        }
+    }
+
+    private static void checkActions(String path, List<MenuReactionSpec> reactions,
+                                     Set<String> zhKeys, Set<String> enKeys, List<String> missing) {
+        for (MenuReactionSpec reaction : reactions) {
+            switch (reaction) {
+                case MenuReactionSpec.ActionLine line -> checkString(path, line.raw(), zhKeys, enKeys, missing);
+                case MenuReactionSpec.Conditional branch -> {
+                    checkActions(path + ".actions", branch.actions(), zhKeys, enKeys, missing);
+                    checkActions(path + ".deny", branch.deny(), zhKeys, enKeys, missing);
+                }
+            }
         }
     }
 

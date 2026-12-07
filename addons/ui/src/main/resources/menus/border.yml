@@ -1,6 +1,6 @@
 # 空岛边界颜色设置
-# 占位符: {border.color} (BLUE / GREEN / RED / OFF), {radius}, {max_radius}, {diameter}
-# 动作: call: set-border-color <blue|green|red|off> / open: radius / open: main
+# 占位符: {border.color} (BLUE / GREEN / RED / OFF), {size}, {max_size_chunks}, {diameter}
+# 动作: call: set-border-color <blue|green|red|off> / open: size / back
 title: '<lang:ui.border-title>'
 title-update: 0
 options:
@@ -88,13 +88,13 @@ icons:
   'D':
     display:
       material: PISTON
-      name: '<lang:ui.btn-radius>'
+      name: '<lang:ui.btn-size>'
       lore:
-      - '<lang:ui.lore-radius>'
+      - '<lang:ui.lore-size>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'open: radius'
+      - 'open: size'
   'B':
     display:
       material: DARK_OAK_DOOR

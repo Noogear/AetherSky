@@ -1,3 +1,5 @@
+# AS-Warps Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 warps:
   no-island: "<red>You do not belong to an island in this game mode."
   no-permission: "<red>You do not have permission to manage island warps."

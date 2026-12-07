@@ -13,13 +13,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class IslandPreRadiusChangeEvent extends IslandEvent implements CancellableOperationEvent {
+public final class IslandPreSizeChangeEvent extends IslandEvent implements CancellableOperationEvent {
 
     private static final HandlerList HANDLERS = new HandlerList();
 
     private final UUID operationId;
-    private final int oldRadius;
-    private int newRadius;
+    private final int oldSizeChunks;
+    private int newSizeChunks;
     private final @Nullable UUID actorId;
     private final boolean adminBypass;
     private final Map<String, Object> attributes = new ConcurrentHashMap<>();
@@ -30,38 +30,38 @@ public final class IslandPreRadiusChangeEvent extends IslandEvent implements Can
     private Map<String, String> errorParams = Map.of();
     private @Nullable Component cancelReason;
 
-    public IslandPreRadiusChangeEvent(
+    public IslandPreSizeChangeEvent(
             UUID operationId,
             Island island,
-            int oldRadius,
-            int newRadius,
+            int oldSizeChunks,
+            int newSizeChunks,
             @Nullable UUID actorId,
             boolean async
     ) {
-        this(operationId, island, oldRadius, newRadius, actorId, false, async);
+        this(operationId, island, oldSizeChunks, newSizeChunks, actorId, false, async);
     }
 
-    public IslandPreRadiusChangeEvent(
+    public IslandPreSizeChangeEvent(
             UUID operationId,
             Island island,
-            int oldRadius,
-            int newRadius,
+            int oldSizeChunks,
+            int newSizeChunks,
             @Nullable UUID actorId,
             boolean adminBypass,
             boolean async
     ) {
         super(island, async);
         this.operationId = Objects.requireNonNull(operationId, "operationId");
-        this.oldRadius = oldRadius;
-        this.newRadius = newRadius;
+        this.oldSizeChunks = oldSizeChunks;
+        this.newSizeChunks = newSizeChunks;
         this.actorId = actorId;
         this.adminBypass = adminBypass;
     }
 
     @Override public UUID operationId() { return operationId; }
-    public int oldRadius() { return oldRadius; }
-    public int newRadius() { return newRadius; }
-    public void setNewRadius(int newRadius) { this.newRadius = newRadius; }
+    public int oldSizeChunks() { return oldSizeChunks; }
+    public int newSizeChunks() { return newSizeChunks; }
+    public void setNewSizeChunks(int newSizeChunks) { this.newSizeChunks = newSizeChunks; }
     public @Nullable UUID actorId() { return actorId; }
     public boolean adminBypass() { return adminBypass; }
 

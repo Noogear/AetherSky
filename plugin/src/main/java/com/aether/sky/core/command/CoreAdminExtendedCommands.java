@@ -1,5 +1,6 @@
 package com.aether.sky.core.command;
 
+import com.aether.runtime.PaperMaterials;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.command.annotation.Arg;
 import com.aether.command.annotation.Perm;
@@ -620,7 +621,7 @@ final class CoreAdminExtendedCommands {
 
     static int rulesCheck(AetherSkyCore core, CommandSender sender, String rawMat) {
         Locale loc = localeOf(sender);
-        Material mat = Material.matchMaterial(rawMat.trim());
+        Material mat = PaperMaterials.find(rawMat.trim());
         if (mat == null) {
             core.messages().send(sender, loc, "admin.error-unknown-material", Placeholder.unparsed("material", rawMat));
             return 1;

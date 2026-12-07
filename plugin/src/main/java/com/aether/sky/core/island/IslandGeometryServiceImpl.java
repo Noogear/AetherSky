@@ -7,15 +7,16 @@ import com.aether.sky.api.event.IslandHomeChangeEvent;
 import com.aether.sky.api.event.IslandOperationFailedEvent;
 import com.aether.sky.core.economy.CoreEconomyChargeListener;
 import com.aether.sky.api.event.IslandPreHomeSetEvent;
-import com.aether.sky.api.event.IslandPreRadiusChangeEvent;
-import com.aether.sky.api.event.IslandRadiusChangeEvent;
+import com.aether.sky.api.event.IslandPreSizeChangeEvent;
+import com.aether.sky.api.event.IslandSizeChangeEvent;
 import com.aether.sky.api.event.IslandSchematicPasteEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.IslandGeometryService;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandOperationException;
 import com.aether.sky.api.island.IslandPoint;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.island.SkyErrorCodes;
 import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.core.config.CoreConfig;
@@ -30,16 +31,20 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
- * Pure core {@link IslandGeometryService} managing homes, protection radii, lazy dimension pasting,
+ * Pure core {@link IslandGeometryService} managing homes, chunk-aligned borders, lazy dimension pasting,
  * identity labels, and activity tracking with zero economy/blueprint/biome hardcoding.
  */
 public final class IslandGeometryServiceImpl implements IslandGeometryService {
 
     private final IslandCoreState state;
+    private final Set<UUID> resizing = ConcurrentHashMap.newKeySet();
 
     public IslandGeometryServiceImpl(IslandCoreState state) {
         this.state = Objects.requireNonNull(state, "state");
@@ -156,58 +161,98 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
     }
 
     @Override
-    public CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId, boolean adminBypass) {
+    public CompletableFuture<Void> setSizeChunks(Island island, int newSizeChunks, @Nullable UUID actorId, boolean adminBypass) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
-        int oldRadius = impl.geometry().protectionRadius();
-        RadiusBounds bounds = radiusBounds(impl);
-        if (!bounds.contains(newRadius)) {
+        return resize(impl, () -> changeSize(impl, newSizeChunks, actorId, adminBypass));
+    }
+
+    private CompletableFuture<Void> changeSize(IslandImpl impl, int newSizeChunks, @Nullable UUID actorId, boolean adminBypass) {
+        int oldSizeChunks = impl.geometry().sizeChunks();
+        int oldMaxSizeChunks = impl.geometry().maxSizeChunks();
+        SizeBounds bounds = sizeBounds(impl);
+        if (!bounds.contains(newSizeChunks)) {
             return CompletableFuture.failedFuture(new IllegalArgumentException(
-                    "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
+                    "SIZE_OUT_OF_RANGE:" + bounds.minChunks() + ":" + bounds.maxChunks()));
         }
+        var protection = newSizeChunks > oldSizeChunks
+                ? state.persistentChunks(state.gameModeLookup.apply(impl.gameModeId()), adminBypass)
+                : CompletableFuture.completedFuture(com.aether.sky.core.world.PersistentChunkGuard.Snapshot.EMPTY);
+        return protection.thenCompose(snapshot -> {
+            if (snapshot.blocksExpansion(impl.geometry(), newSizeChunks)) {
+                return CompletableFuture.failedFuture(new IslandOperationException(
+                        OperationResult.fail(SkyErrorCodes.PERSISTENT_CHUNK_PROTECTED)));
+            }
+            return applySizeChange(impl, newSizeChunks, actorId, adminBypass, oldSizeChunks, oldMaxSizeChunks,
+                    bounds, snapshot);
+        });
+    }
+
+    private CompletableFuture<Void> applySizeChange(IslandImpl impl, int newSizeChunks, @Nullable UUID actorId,
+                                                     boolean adminBypass, int oldSizeChunks, int oldMaxSizeChunks,
+                                                     SizeBounds bounds,
+                                                     com.aether.sky.core.world.PersistentChunkGuard.Snapshot snapshot) {
         UUID opId = UUID.randomUUID();
-        IslandPreRadiusChangeEvent pre = new IslandPreRadiusChangeEvent(
-                opId, impl, oldRadius, newRadius, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
+        IslandPreSizeChangeEvent pre = new IslandPreSizeChangeEvent(
+                opId, impl, oldSizeChunks, newSizeChunks, actorId, adminBypass, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
             if (pre.attributes().containsKey(CoreEconomyChargeListener.ATTR_RECEIPT)) {
-                state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
+                state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_SIZE,
                         impl, actorId, pre.errorCode() != null ? pre.errorCode() : SkyErrorCodes.CANCELLED, null, pre.attributes());
             }
             OperationResult<Void> cancelled = pre.toCancelledResult();
-            state.traceOperationDenied(actorId != null ? actorId : impl.owner(), "set-radius", cancelled);
+            state.traceOperationDenied(actorId != null ? actorId : impl.owner(), "set-size", cancelled);
             return CompletableFuture.failedFuture(new IslandOperationException(cancelled));
         }
-        int resolvedRadius = pre.attribute(CoreEconomyChargeListener.ATTR_PRICED_RADIUS, Integer.class)
-                .orElse(pre.newRadius());
-        if (!bounds.contains(resolvedRadius)) {
-            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
-                    impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.RADIUS_OUT_OF_RANGE,
+        int resolvedSize = pre.attribute(CoreEconomyChargeListener.ATTR_PRICED_SIZE, Integer.class)
+                .orElse(pre.newSizeChunks());
+        if (!bounds.contains(resolvedSize)) {
+            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_SIZE,
+                    impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.SIZE_OUT_OF_RANGE,
                     null, pre.attributes());
             return CompletableFuture.failedFuture(new IllegalArgumentException(
-                    "RADIUS_OUT_OF_RANGE:" + bounds.min() + ":" + bounds.max()));
+                    "SIZE_OUT_OF_RANGE:" + bounds.minChunks() + ":" + bounds.maxChunks()));
         }
 
-        IslandRadiusChangeEvent changeEvent = new IslandRadiusChangeEvent(
-                impl, oldRadius, resolvedRadius, PaperRuntime.isCurrentThreadAsync());
+        if (snapshot.blocksExpansion(impl.geometry(), resolvedSize)) {
+            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_SIZE, impl,
+                    actorId != null ? actorId : impl.owner(), SkyErrorCodes.PERSISTENT_CHUNK_PROTECTED, null, pre.attributes());
+            return CompletableFuture.failedFuture(new IslandOperationException(
+                    OperationResult.fail(SkyErrorCodes.PERSISTENT_CHUNK_PROTECTED)));
+        }
+        IslandSizeChangeEvent changeEvent = new IslandSizeChangeEvent(
+                impl, oldSizeChunks, resolvedSize, PaperRuntime.isCurrentThreadAsync());
         PaperRuntime.callEvent(changeEvent);
         if (changeEvent.isCancelled()) {
-            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
+            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_SIZE,
                     impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.CANCELLED,
                     null, pre.attributes());
             return CompletableFuture.completedFuture(null);
         }
-        impl.geometry().setProtectionRadius(resolvedRadius);
-        if (state.radiusChangedHook != null) {
-            state.radiusChangedHook.accept(impl);
+        boolean raisedMax = resolvedSize > oldMaxSizeChunks;
+        if (raisedMax) {
+            impl.geometry().setMaxSizeChunks(resolvedSize);
         }
-        return state.storage.updateProtectionRadius(impl.id(), impl.geometry().protectionRadius())
+        impl.geometry().setSizeChunks(resolvedSize);
+        state.spatialIndex.notifyGeometryChanged(impl);
+        if (state.sizeChangedHook != null) {
+            state.sizeChangedHook.accept(impl);
+        }
+        CompletableFuture<Void> persist = raisedMax
+                ? state.storage.updateSizes(impl.id(), impl.geometry().sizeChunks(), impl.geometry().maxSizeChunks())
+                : state.storage.updateSizeChunks(impl.id(), impl.geometry().sizeChunks());
+        return persist
                 .whenComplete((v, err) -> {
                     if (err != null) {
-                        impl.geometry().setProtectionRadius(oldRadius);
-                        if (state.radiusChangedHook != null) {
-                            state.radiusChangedHook.accept(impl);
+                        if (raisedMax) {
+                            impl.geometry().setMaxSizeChunks(oldMaxSizeChunks);
                         }
-                        state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_RADIUS,
+                        impl.geometry().setSizeChunks(oldSizeChunks);
+                        state.spatialIndex.notifyGeometryChanged(impl);
+                        if (state.sizeChangedHook != null) {
+                            state.sizeChangedHook.accept(impl);
+                        }
+                        state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.SET_SIZE,
                                 impl, actorId != null ? actorId : impl.owner(), SkyErrorCodes.INTERNAL_ERROR,
                                 err, pre.attributes());
                     } else {
@@ -215,36 +260,55 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
                         if (!adminBypass || actorId != null) {
                             CoreConfig.FeedbackSection fb = state.feedback();
                             state.playPlayerFeedback(actorId != null ? actorId : impl.owner(),
-                                    fb.radiusChangeSound(), fb.radiusChangeParticle());
+                                    fb.sizeChangeSound(), fb.sizeChangeParticle());
                         }
                     }
                 });
     }
 
     @Override
-    public RadiusBounds radiusBounds(Island island) {
+    public SizeBounds sizeBounds(Island island) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
         GameModeAddon gm = state.gameModeLookup.apply(impl.gameModeId());
-        int min = gm != null ? gm.minProtectionRadius() : 1;
-        int initial = gm != null ? gm.defaultProtectionRadius() : impl.geometry().protectionRadius();
+        int min = gm != null ? gm.minSizeChunks() : 1;
+        int initial = gm != null ? gm.defaultSizeChunks() : impl.geometry().sizeChunks();
         Player ownerPlayer = Bukkit.getServer() != null ? Bukkit.getPlayer(impl.owner()) : null;
-        int effectiveMax = state.quotaResolver.resolveQuota(ownerPlayer, impl, "radius", impl.geometry().maxRadius());
-        return RadiusBounds.resolve(min, initial, effectiveMax, impl.geometry().spacing());
+        int max = impl.geometry().maxSizeChunks();
+        int effectiveMax = state.quotaResolver.resolveQuota(ownerPlayer, impl, "size-chunks", max);
+        return SizeBounds.resolve(min, initial, effectiveMax, impl.geometry().spacingChunks());
     }
 
     @Override
-    public CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius) {
+    public CompletableFuture<Void> setMaxSizeChunks(Island island, int newMaxSizeChunks) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
-        int cap = RadiusBounds.spacingCap(impl.geometry().spacing());
-        if (newMaxRadius < 1 || newMaxRadius > cap) {
-            return CompletableFuture.failedFuture(new IllegalArgumentException("RADIUS_OUT_OF_RANGE:1:" + cap));
+        int cap = impl.geometry().spacingChunks();
+        if (newMaxSizeChunks < 1 || newMaxSizeChunks > cap) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("SIZE_OUT_OF_RANGE:1:" + cap));
         }
-        impl.geometry().setMaxRadius(newMaxRadius);
-        if (state.radiusChangedHook != null) {
-            state.radiusChangedHook.accept(impl);
+        return resize(impl, () -> {
+            int size = Math.min(impl.geometry().sizeChunks(), newMaxSizeChunks);
+            return state.storage.updateSizes(impl.id(), size, newMaxSizeChunks).thenRun(() -> {
+                impl.geometry().setMaxSizeChunks(newMaxSizeChunks);
+                state.spatialIndex.notifyGeometryChanged(impl);
+                if (state.sizeChangedHook != null) {
+                    state.sizeChangedHook.accept(impl);
+                }
+                state.syncBus.publishIslandUpdate(impl.id());
+            });
+        });
+    }
+
+    private CompletableFuture<Void> resize(IslandImpl island, Supplier<CompletableFuture<Void>> operation) {
+        UUID id = island.id();
+        if (!resizing.add(id)) {
+            return CompletableFuture.failedFuture(new IllegalStateException("SIZE_CHANGE_IN_PROGRESS"));
         }
-        state.syncBus.publishIslandUpdate(impl.id());
-        return state.storage.updateRadii(impl.id(), impl.geometry().protectionRadius(), impl.geometry().maxRadius());
+        try {
+            return operation.get().whenComplete((result, error) -> resizing.remove(id)).copy();
+        } catch (RuntimeException | Error failure) {
+            resizing.remove(id);
+            throw failure;
+        }
     }
 
     @Override
@@ -274,14 +338,20 @@ public final class IslandGeometryServiceImpl implements IslandGeometryService {
         }
         String flightKey = impl.id() + ":" + environment.name();
         CompletableFuture<Void> created = new CompletableFuture<>();
-        CompletableFuture<Void> existing = state.dimensionPasteInFlight.putIfAbsent(flightKey, created);
-        if (existing != null) {
-            return existing;
+        synchronized (impl) {
+            if (impl.identity().status() != IslandStatus.ACTIVE) {
+                return CompletableFuture.failedFuture(new IllegalStateException("Island is not active"));
+            }
+            CompletableFuture<Void> existing = state.dimensionPasteInFlight.putIfAbsent(flightKey, created);
+            if (existing != null) {
+                return existing;
+            }
         }
         try {
             int targetY = Math.max(targetWorld.getMinHeight() + 16,
                     Math.min(targetWorld.getMaxHeight() - 32, impl.geometry().centerY()));
             SchematicPasteOptions opts = state.buildPasteOptions(impl, null, bundleId, impl.owner(), targetWorld);
+            state.journalPasteFootprint(impl, targetWorldName);
             state.pasteSchematic(schem, targetWorld, impl.geometry().centerX(), targetY, impl.geometry().centerZ(), opts)
                     .thenAccept(res -> {
                         state.markPastedChunksDirty(impl, targetWorldName, res);

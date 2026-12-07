@@ -8,6 +8,8 @@ import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
 import com.aether.sky.api.event.IslandPostResetEvent;
 import com.aether.sky.api.island.Island;
+import com.aether.sky.api.island.IslandDirtyChunks;
+import com.aether.sky.api.world.WorldEditEngine;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
@@ -36,7 +38,6 @@ import java.util.function.Supplier;
  * Core biome orchestration service for {@code AS-Biomes}:
  * <ul>
  *   <li>Supports {@link BiomeScope#ISLAND}, {@link BiomeScope#CHUNK}, and {@link BiomeScope#RANGE} mutations.</li>
- *   <li>Routes mutations to async {@link FaweBiomeEngine} when available (with automatic {@link NativeFoliaBiomeEngine} fallback).</li>
  *   <li>Strictly isolates {@link BiomeChangeCause#PLAYER}, {@link BiomeChangeCause#ADMIN}, and
  *       {@link BiomeChangeCause#SYSTEM_BLUEPRINT} so system/admin operations never charge players or trigger cooldowns.</li>
  *   <li>Enforces per-island concurrency locks, cooldowns, permissions, catalog filters, economy charges + rollback refunds,
@@ -50,8 +51,6 @@ public final class BiomeService implements Listener {
 
     private final AetherSkyProvider api;
     private final Supplier<BiomesConfig> configSupplier;
-    private final BiomeMutationEngine faweEngine;
-    private final BiomeMutationEngine nativeEngine;
     private final Function<NamespacedKey, @Nullable Biome> biomeResolver;
     private final @Nullable Predicate<NamespacedKey> keyValidator;
     private final Function<String, @Nullable World> worldLookup;
@@ -59,7 +58,7 @@ public final class BiomeService implements Listener {
     private final Set<String> inFlightKeys = ConcurrentHashMap.newKeySet();
 
     public BiomeService(AetherSkyProvider api, Supplier<BiomesConfig> configSupplier) {
-        this(api, configSupplier, createFaweEngineSafe(api), new NativeFoliaBiomeEngine(api),
+        this(api, configSupplier,
                 BiomeCatalog::resolveBiome,
                 null,
                 name -> Bukkit.getServer() != null ? Bukkit.getWorld(name) : null);
@@ -68,28 +67,16 @@ public final class BiomeService implements Listener {
     BiomeService(
             AetherSkyProvider api,
             Supplier<BiomesConfig> configSupplier,
-            @Nullable BiomeMutationEngine faweEngine,
-            BiomeMutationEngine nativeEngine,
             Function<NamespacedKey, @Nullable Biome> biomeResolver,
             @Nullable Predicate<NamespacedKey> keyValidator,
             Function<String, @Nullable World> worldLookup
     ) {
         this.api = Objects.requireNonNull(api, "api");
         this.configSupplier = configSupplier != null ? configSupplier : () -> BiomesConfig.DEFAULTS;
-        this.faweEngine = faweEngine;
-        this.nativeEngine = Objects.requireNonNull(nativeEngine, "nativeEngine");
         this.biomeResolver = Objects.requireNonNull(biomeResolver, "biomeResolver");
         this.keyValidator = keyValidator;
         this.worldLookup = Objects.requireNonNull(worldLookup, "worldLookup");
         this.catalog = BiomeCatalog.fromConfig(this.configSupplier.get());
-    }
-
-    private static @Nullable BiomeMutationEngine createFaweEngineSafe(AetherSkyProvider api) {
-        try {
-            return new FaweBiomeEngine(api);
-        } catch (Throwable ignored) {
-            return null;
-        }
     }
 
     public void reloadCatalog() {
@@ -105,20 +92,8 @@ public final class BiomeService implements Listener {
         return cfg != null ? cfg : BiomesConfig.DEFAULTS;
     }
 
-    public BiomeMutationEngine activeEngine() {
-        BiomesConfig cfg = config();
-        BiomesConfig.EngineMode mode = cfg.effectiveEngineMode();
-        if (mode == BiomesConfig.EngineMode.NATIVE_FOLIA) {
-            return nativeEngine;
-        }
-        if (faweEngine != null && faweEngine.isAvailable(api.isFolia(), cfg)) {
-            return faweEngine;
-        }
-        return nativeEngine;
-    }
-
     public String activeBackendId() {
-        return activeEngine().backendId();
+        return api.worldEdit().engineId();
     }
 
     public Optional<String> recordedIslandBiome(Island island, World.Environment environment) {
@@ -339,15 +314,26 @@ public final class BiomeService implements Listener {
             return CompletableFuture.completedFuture(BiomeChangeResult.fail(status, effectiveKey, scope, charge.formattedRequired()));
         }
 
-        BiomeMutationEngine engine = activeEngine();
-
-        CompletableFuture<BiomeMutationEngine.MutationStats> mutationFuture;
+        CompletableFuture<WorldEditEngine.BiomeFillResult> mutationFuture;
+        IslandDirtyChunks.Mutation mutation = null;
         try {
-            mutationFuture = engine.applyBiome(world, bounds, effectiveBiome, effectiveKey, scope, cfg);
+            // Record the intended footprint before the first write, including partially failed mutations.
+            var dirty = island.dirtyChunks();
+            mutation = dirty.beginMutation();
+            dirty.markBiomeDirty(world.getName());
+            for (long[] chunk : bounds.chunkCoords()) {
+                dirty.markDirty(world.getName(), (int) chunk[0], (int) chunk[1]);
+            }
+            boolean onlyLoaded = scope == BiomeScope.ISLAND && cfg.skipUnloadedChunks();
+            boolean generate = !onlyLoaded && (scope != BiomeScope.ISLAND || cfg.generateUnloadedChunks());
+            mutationFuture = api.worldEdit().fillBiomes(world, new WorldEditEngine.BiomeFillOptions(
+                    bounds.minX(), bounds.minY(), bounds.minZ(), bounds.maxX(), bounds.maxY(), bounds.maxZ(),
+                    effectiveBiome, onlyLoaded, generate, cfg.seamlessClientRefresh()));
         } catch (Throwable syncErr) {
             mutationFuture = CompletableFuture.failedFuture(syncErr);
         }
 
+        IslandDirtyChunks.Mutation retained = mutation;
         return mutationFuture.handle((stats, err) -> {
             inFlightKeys.remove(lockKey);
             if (err != null) {
@@ -380,12 +366,16 @@ public final class BiomeService implements Listener {
                 if (plugin != null && plugin.isEnabled()) {
                     api.executors().io().execute(() -> Bukkit.getPluginManager().callEvent(new BiomePostChangeEvent(
                             island, env, scope, bounds, cause, actorId, effectiveKey,
-                            stats.backendId(), stats.chunksUpdated(), stats.elapsedMillis(), true
+                            stats.backendId(), stats.affectedChunks().size(), stats.elapsedMillis(), true
                     )));
                 }
             }
 
-            return BiomeChangeResult.ok(effectiveKey, scope, stats.backendId(), stats.chunksUpdated(), stats.elapsedMillis());
+            return BiomeChangeResult.ok(effectiveKey, scope, stats.backendId(), stats.affectedChunks().size(), stats.elapsedMillis());
+        }).whenComplete((result, error) -> {
+            if (retained != null) {
+                retained.close();
+            }
         });
     }
 

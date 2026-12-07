@@ -4,12 +4,7 @@ import com.aether.text.placeholder.ExternalPlaceholderBackend;
 import com.aether.hologram.HologramDisplayOptions;
 import com.aether.packet.EntityIdAllocator;
 import com.aether.packet.PacketDispatcher;
-import com.aether.sky.api.visual.BorderService;
-import com.aether.sky.api.visual.DisplayOverlayService;
-import com.aether.sky.api.visual.HologramService;
-import com.aether.sky.api.visual.NpcService;
-import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.event.PacketListenerCommon;
+import com.aether.packet.PaperChunkVisibilityBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.event.HandlerList;
@@ -31,7 +26,8 @@ public final class PacketEventsVisualBridge {
             PacketNpcService npcs,
             PacketBorderService borders,
             PacketDisplayOverlayService overlays,
-            @Nullable PacketListenerCommon interactionListener
+            PaperChunkVisibilityBridge.Handle hologramChunks,
+            PaperChunkVisibilityBridge.Handle npcChunks
     ) implements AutoCloseable {
 
         @Override
@@ -41,15 +37,8 @@ public final class PacketEventsVisualBridge {
                 HandlerList.unregisterAll(npcs);
                 HandlerList.unregisterAll(overlays);
             }
-            if (interactionListener != null) {
-                try {
-                    var api = PacketEvents.getAPI();
-                    if (api != null && api.getEventManager() != null) {
-                        api.getEventManager().unregisterListener(interactionListener);
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
+            hologramChunks.close();
+            npcChunks.close();
             try {
                 npcs.interactionRouter().close();
             } catch (Throwable ignored) {
@@ -72,7 +61,7 @@ public final class PacketEventsVisualBridge {
         try {
             VisualsConfig cfg = visualsConfig.get();
             EntityIdAllocator entityIds = new EntityIdAllocator();
-            PacketDispatcher dispatcher = new PacketDispatcher();
+            PacketDispatcher dispatcher = PacketDispatcher.sharedOrLocal(plugin);
 
             PacketHologramService holograms = new PacketHologramService(
                     plugin, entityIds, externalBackendSupplier, islandOwnerResolver
@@ -94,10 +83,11 @@ public final class PacketEventsVisualBridge {
             Bukkit.getPluginManager().registerEvents(holograms, plugin);
             Bukkit.getPluginManager().registerEvents(npcs, plugin);
             Bukkit.getPluginManager().registerEvents(overlays, plugin);
-            PacketListenerCommon peListener = PacketEvents.getAPI().getEventManager()
-                    .registerListener(npcs.interactionRouter());
-
-            return new PacketVisualServices(holograms, npcs, borders, overlays, peListener);
+            var chunks = PaperChunkVisibilityBridge.sharedOrLocal(plugin);
+            var hologramChunks = holograms.attachChunkVisibility(plugin, chunks);
+            var npcChunks = npcs.attachChunkVisibility(plugin, chunks);
+            return new PacketVisualServices(holograms, npcs, borders, overlays,
+                    hologramChunks, npcChunks);
         } catch (Throwable ex) {
             plugin.getComponentLogger().warn("Failed to initialize PacketEvents bridge: {}", ex.getMessage());
             return null;

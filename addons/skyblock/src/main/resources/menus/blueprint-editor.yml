@@ -2,18 +2,21 @@
 # 占位符: {id}, {bundle.is_default}, {bundle.icon_material}, {bundle.icon_head}, {bundle.icon},
 #         {bundle.display_name}, {bundle.overworld}, {bundle.nether}, {bundle.end},
 #         {bundle.cost}, {bundle.require_perm}, {bundle.require_perm_badge}, {bundle.perm_node},
-#         {bundle.slot}, {bundle.max_uses}, {bundle.initial_radius}, {bundle.max_radius},
+#         {bundle.slot}, {bundle.max_uses}, {bundle.initial_size_chunks}, {bundle.max_size_chunks},
 #         {bundle.default_biome}, {bundle.paste_y}, {bundle.preview_badge},
 #         {bundle.anchor_badge}, {bundle.ignore_air_badge}, {bundle.copy_entities_badge},
 #         {bundle.copy_biomes_badge}, {bundle.rotation}
-# 动作: call: edit-name / call: edit-icon-item / call: edit-icon-text / call: cycle-overworld /
-#       call: input-overworld / call: cycle-nether / call: clear-nether / call: cycle-end /
-#       call: clear-end / call: edit-cost / call: toggle-permission / call: input-permission /
-#       call: edit-slot / call: edit-max-uses / call: edit-initial-radius / call: edit-max-radius /
-#       call: input-biome / call: clear-biome / call: input-paste-y / call: clear-paste-y /
-#       call: toggle-preview / call: toggle-bedrock-anchor / call: toggle-ignore-air /
-#       call: toggle-copy-entities / call: toggle-copy-biomes / call: cycle-rotation /
-#       call: preview-bundle / call: delete-bundle / call: back-list
+# 动作: call: skyblock:edit-name / call: skyblock:edit-icon-item / call: skyblock:edit-icon-text /
+#       call: skyblock:cycle-overworld / call: skyblock:input-overworld / call: skyblock:cycle-nether /
+#       call: skyblock:clear-nether / call: skyblock:cycle-end / call: skyblock:clear-end /
+#       call: skyblock:edit-cost / call: skyblock:toggle-permission / call: skyblock:input-permission /
+#       call: skyblock:edit-slot / call: skyblock:edit-max-uses / call: skyblock:edit-initial-size /
+#       call: skyblock:edit-max-size / call: skyblock:input-biome / call: skyblock:clear-biome /
+#       call: skyblock:input-paste-y / call: skyblock:clear-paste-y / call: skyblock:toggle-preview /
+#       call: skyblock:toggle-bedrock-anchor / call: skyblock:toggle-ignore-air /
+#       call: skyblock:toggle-copy-entities / call: skyblock:toggle-copy-biomes /
+#       call: skyblock:cycle-rotation / call: skyblock:preview-bundle / call: skyblock:delete-bundle /
+#       call: skyblock:back-list
 title: '<lang:as_skyblock:blueprint-gui.editor-title>'
 title-update: 0
 options:
@@ -157,16 +160,16 @@ icons:
   'D':
     display:
       material: PISTON
-      name: '<lang:as_skyblock:blueprint-editor.btn-radius>'
+      name: '<lang:as_skyblock:blueprint-editor.btn-size>'
       lore:
-      - '<lang:as_skyblock:blueprint-editor.lore-radius>'
+      - '<lang:as_skyblock:blueprint-editor.lore-size>'
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: skyblock:edit-initial-radius'
+      - 'call: skyblock:edit-initial-size'
       right:
       - 'sound: minecraft:ui.button.click'
-      - 'call: skyblock:edit-max-radius'
+      - 'call: skyblock:edit-max-size'
   'G':
     display:
       material: OAK_SAPLING

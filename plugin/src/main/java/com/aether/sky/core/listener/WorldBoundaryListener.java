@@ -15,6 +15,8 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Directional;
+import org.bukkit.block.data.type.Chest;
+import org.bukkit.block.data.type.Crafter;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -28,7 +30,7 @@ import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.EntityBlockFormEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityPortalEvent;
-import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,7 +54,9 @@ public final class WorldBoundaryListener implements Listener {
     private final @Nullable IslandGeometryService geometryService;
     private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
     private final Map<UUID, Long> portalCooldowns = new ConcurrentHashMap<>();
-    private final Map<UUID, UUID> fallingBlockOrigins = new ConcurrentHashMap<>();
+    private record FallingOrigin(UUID world, int chunkX, int chunkZ, int epoch, UUID island) {}
+
+    private final Map<UUID, FallingOrigin> fallingBlockOrigins = new ConcurrentHashMap<>();
 
     public WorldBoundaryListener(ProtectionHelper helper) {
         this(helper, null, null, () -> CoreConfig.ProtectionSection.DEFAULTS);
@@ -84,8 +88,8 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(from.getWorld().getName())) {
             return;
         }
-        Island srcIsland = helper.spatial().getIslandAt(from.getLocation()).orElse(null);
-        Island dstIsland = helper.spatial().getIslandAt(event.getToBlock().getLocation()).orElse(null);
+        Island srcIsland = islandAt(from);
+        Island dstIsland = islandAtOtherChunk(from, event.getToBlock(), srcIsland);
         if (!ProtectionHelper.isSameIsland(srcIsland, dstIsland)) {
             event.setCancelled(true);
             return;
@@ -110,22 +114,19 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(piston.getWorld().getName())) {
             return;
         }
-        Island origin = helper.spatial().getIslandAt(piston.getLocation()).orElse(null);
+        Island origin = islandAt(piston);
         if (origin != null && !origin.permissions().getSetting(BuiltInSettings.PISTON_USE)) {
             event.setCancelled(true);
             return;
         }
         BlockFace dir = event.getDirection();
-        if (event.getBlocks().isEmpty()) {
-            Island headDst = helper.spatial().getIslandAt(piston.getRelative(dir).getLocation()).orElse(null);
-            if (!ProtectionHelper.isSameIsland(origin, headDst)) {
-                event.setCancelled(true);
-            }
+        if (!sameIslandAtOffset(piston, origin, piston, dir)) {
+            event.setCancelled(true);
             return;
         }
         for (Block moved : event.getBlocks()) {
-            Island dst = helper.spatial().getIslandAt(moved.getRelative(dir).getLocation()).orElse(null);
-            if (!ProtectionHelper.isSameIsland(origin, dst)) {
+            if (!ProtectionHelper.isSameIsland(origin, islandAtOtherChunk(piston, moved, origin))
+                    || !sameIslandAtOffset(piston, origin, moved, dir)) {
                 event.setCancelled(true);
                 return;
             }
@@ -138,14 +139,14 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(piston.getWorld().getName())) {
             return;
         }
-        Island origin = helper.spatial().getIslandAt(piston.getLocation()).orElse(null);
+        Island origin = islandAt(piston);
         if (origin != null && !origin.permissions().getSetting(BuiltInSettings.PISTON_USE)) {
             event.setCancelled(true);
             return;
         }
         for (Block pulled : event.getBlocks()) {
-            Island src = helper.spatial().getIslandAt(pulled.getLocation()).orElse(null);
-            if (!ProtectionHelper.isSameIsland(origin, src)) {
+            if (!ProtectionHelper.isSameIsland(origin, islandAtOtherChunk(piston, pulled, origin))
+                    || !sameIslandAtOffset(piston, origin, pulled, event.getDirection().getOppositeFace())) {
                 event.setCancelled(true);
                 return;
             }
@@ -158,31 +159,78 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(block.getWorld().getName())) {
             return;
         }
-        if (block.getBlockData() instanceof Directional dir) {
-            Island origin = helper.spatial().getIslandAt(block.getLocation()).orElse(null);
-            Island dst = helper.spatial().getIslandAt(block.getRelative(dir.getFacing()).getLocation()).orElse(null);
-            if (!ProtectionHelper.isSameIsland(origin, dst)) {
-                event.setCancelled(true);
-            }
+        if (block.getBlockData() instanceof Directional dir && crossesIsland(block, dir.getFacing())) {
+            event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onInventoryMoveItem(InventoryMoveItemEvent event) {
-        Location srcLoc = event.getSource().getLocation();
-        Location dstLoc = event.getDestination().getLocation();
-        if (srcLoc == null || dstLoc == null || srcLoc.getWorld() == null || dstLoc.getWorld() == null) {
-            return;
-        }
-        if (!helper.worlds().isIslandWorld(srcLoc.getWorld().getName())
-                && !helper.worlds().isIslandWorld(dstLoc.getWorld().getName())) {
-            return;
-        }
-        Island srcIsland = helper.spatial().getIslandAt(srcLoc).orElse(null);
-        Island dstIsland = helper.spatial().getIslandAt(dstLoc).orElse(null);
-        if (!ProtectionHelper.isSameIsland(srcIsland, dstIsland)) {
+    public void onBoundaryMachinePlace(BlockPlaceEvent event) {
+        Block block = event.getBlockPlaced();
+        int lx = block.getX() & 15;
+        int lz = block.getZ() & 15;
+        if (lx > 0 && lx < 15 && lz > 0 && lz < 15) return;
+
+        BlockFace face = switch (block.getType()) {
+            case HOPPER, DROPPER, DISPENSER -> block.getBlockData() instanceof Directional data
+                    ? data.getFacing() : null;
+            case CRAFTER -> block.getBlockData() instanceof Crafter data ? crafterFacing(data) : null;
+            case CHEST, TRAPPED_CHEST -> block.getBlockData() instanceof Chest chest ? chestPartner(chest) : null;
+            default -> null;
+        };
+        if (face != null && helper.worlds().isIslandWorld(block.getWorld().getName()) && crossesIsland(block, face)) {
             event.setCancelled(true);
         }
+    }
+
+    private static @Nullable BlockFace crafterFacing(Crafter crafter) {
+        return switch (crafter.getOrientation()) {
+            case NORTH_UP -> BlockFace.NORTH;
+            case EAST_UP -> BlockFace.EAST;
+            case SOUTH_UP -> BlockFace.SOUTH;
+            case WEST_UP -> BlockFace.WEST;
+            default -> null;
+        };
+    }
+
+    private static @Nullable BlockFace chestPartner(Chest chest) {
+        if (chest.getType() == Chest.Type.SINGLE) return null;
+        BlockFace facing = chest.getFacing();
+        int turn = chest.getType() == Chest.Type.LEFT ? 1 : -1;
+        return switch (facing) {
+            case NORTH -> turn == 1 ? BlockFace.EAST : BlockFace.WEST;
+            case EAST -> turn == 1 ? BlockFace.SOUTH : BlockFace.NORTH;
+            case SOUTH -> turn == 1 ? BlockFace.WEST : BlockFace.EAST;
+            case WEST -> turn == 1 ? BlockFace.NORTH : BlockFace.SOUTH;
+            default -> null;
+        };
+    }
+
+    private boolean crossesIsland(Block block, BlockFace face) {
+        int x = block.getX(), z = block.getZ();
+        int targetX = x + face.getModX(), targetZ = z + face.getModZ();
+        return !sameChunk(x, z, targetX, targetZ)
+                && !helper.spatial().isSameIsland(block.getWorld(), x, z, targetX, targetZ);
+    }
+
+    private @Nullable Island islandAt(Block block) {
+        return helper.spatial().findIslandAtBlock(block.getWorld(), block.getX(), block.getZ());
+    }
+
+    private @Nullable Island islandAtOtherChunk(Block origin, Block target, @Nullable Island originIsland) {
+        return sameChunk(origin.getX(), origin.getZ(), target.getX(), target.getZ())
+                ? originIsland : islandAt(target);
+    }
+
+    private boolean sameIslandAtOffset(Block origin, @Nullable Island originIsland, Block moved, BlockFace direction) {
+        int x = moved.getX() + direction.getModX();
+        int z = moved.getZ() + direction.getModZ();
+        return sameChunk(origin.getX(), origin.getZ(), x, z) || ProtectionHelper.isSameIsland(originIsland,
+                helper.spatial().findIslandAtBlock(origin.getWorld(), x, z));
+    }
+
+    private static boolean sameChunk(int x1, int z1, int x2, int z2) {
+        return (((x1 ^ x2) | (z1 ^ z2)) >> 4) == 0;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -194,24 +242,29 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(block.getWorld().getName())) {
             return;
         }
+        World world = block.getWorld();
+        int chunkX = block.getX() >> 4;
+        int chunkZ = block.getZ() >> 4;
+        var spatial = helper.spatial();
+        UUID entityId = fb.getUniqueId();
         if (event.getTo() == Material.AIR) {
             if (fallingBlockOrigins.size() > 8192) {
                 fallingBlockOrigins.clear();
             }
-            UUID originId = helper.spatial().getIslandAt(block.getLocation())
-                    .map(Island::id)
-                    .orElse(VOID_ORIGIN);
-            fallingBlockOrigins.put(fb.getUniqueId(), originId);
+            int epoch = spatial.worldGeometryEpoch(world);
+            Island island = spatial.findIslandAtChunk(world, chunkX, chunkZ);
+            fallingBlockOrigins.put(entityId, new FallingOrigin(world.getUID(), chunkX, chunkZ, epoch,
+                    island == null ? VOID_ORIGIN : island.id()));
             return;
         }
-        UUID originId = fallingBlockOrigins.remove(fb.getUniqueId());
-        if (originId == null) {
+        FallingOrigin origin = fallingBlockOrigins.remove(entityId);
+        if (origin == null || (java.util.Objects.equals(origin.world(), world.getUID())
+                && origin.chunkX() == chunkX && origin.chunkZ() == chunkZ
+                && origin.epoch() == spatial.worldGeometryEpoch(world))) {
             return;
         }
-        UUID landingId = helper.spatial().getIslandAt(block.getLocation())
-                .map(Island::id)
-                .orElse(VOID_ORIGIN);
-        if (!originId.equals(landingId)) {
+        Island landing = spatial.findIslandAtChunk(world, chunkX, chunkZ);
+        if (!origin.island().equals(landing == null ? VOID_ORIGIN : landing.id())) {
             event.setCancelled(true);
         }
     }
@@ -222,8 +275,8 @@ public final class WorldBoundaryListener implements Listener {
         if (!helper.worlds().isIslandWorld(source.getWorld().getName())) {
             return;
         }
-        Island srcIsland = helper.spatial().getIslandAt(source.getLocation()).orElse(null);
-        Island dstIsland = helper.spatial().getIslandAt(event.getBlock().getLocation()).orElse(null);
+        Island srcIsland = islandAt(source);
+        Island dstIsland = islandAtOtherChunk(source, event.getBlock(), srcIsland);
         if (!ProtectionHelper.isSameIsland(srcIsland, dstIsland)) {
             event.setCancelled(true);
             return;

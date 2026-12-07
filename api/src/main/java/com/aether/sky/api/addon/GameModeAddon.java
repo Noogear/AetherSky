@@ -121,17 +121,17 @@ public abstract class GameModeAddon extends AetherAddon {
         return List.of();
     }
 
-    public abstract int islandSpacing();
+    public abstract int spacingChunks();
 
-    public abstract int defaultProtectionRadius();
+    public abstract int defaultSizeChunks();
 
-    public abstract int maxProtectionRadius();
+    public abstract int maxSizeChunks();
 
     /**
-     * Smallest protection radius a player may shrink an island to (default 16).
+     * Minimum island side length in chunks (default 2).
      */
-    public int minProtectionRadius() {
-        return 16;
+    public int minSizeChunks() {
+        return 2;
     }
 
     /**

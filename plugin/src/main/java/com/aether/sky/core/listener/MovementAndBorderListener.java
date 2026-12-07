@@ -20,6 +20,8 @@ import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.WorldManager;
 import com.aether.runtime.PaperRuntime;
 import com.aether.runtime.scheduler.AetherScheduler;
+import com.aether.runtime.spatial.AsyncSpatialEngine;
+import com.aether.runtime.spatial.PlayerPose;
 import com.aether.sky.core.config.CoreConfig;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -32,7 +34,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.Plugin;
@@ -42,6 +47,7 @@ import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -68,17 +74,23 @@ public final class MovementAndBorderListener implements Listener {
     private volatile @Nullable Supplier<CoreConfig.PlayerLifecycleSection> lifecycleConfig;
     private volatile Supplier<CoreConfig.FeedbackSection> feedbackConfig = () -> CoreConfig.FeedbackSection.DEFAULTS;
     private volatile @Nullable AetherScheduler scheduler;
+    private volatile @Nullable Plugin spatialOwner;
+    private final Map<UUID, Object> checks = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> playerCurrentIsland = new ConcurrentHashMap<>();
+    private final Map<UUID, Location> lastSafePosition = new ConcurrentHashMap<>();
+    private final Map<UUID, PlayerPose> lastSafeServerSample = new ConcurrentHashMap<>();
+    private final Set<UUID> borderReturnInFlight = ConcurrentHashMap.newKeySet();
     private final Set<UUID> voidRescueInFlight = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> voidRescueDeniedAtMs = new ConcurrentHashMap<>();
 
     public void setPlugin(@Nullable Plugin plugin) {
+        this.spatialOwner = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
     }
 
     /**
      * Re-applies the visual world border for all online players currently standing inside {@code island}
-     * after its protection radius or maximum radius changes.
+     * after its protection size or maximum size changes.
      */
     public void refreshBordersForIsland(Island island) {
         if (Bukkit.getServer() == null) {
@@ -188,28 +200,127 @@ public final class MovementAndBorderListener implements Listener {
         return color != null ? color : BorderColor.BLUE;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onMove(PlayerMoveEvent event) {
-        Location from = event.getFrom();
-        Location to = event.getTo();
-        CoreConfig.ProtectionSection prot = protectionConfig.get();
-        if (prot.voidTeleportEnabled()
-                && to.getWorld() != null
-                && worlds.isIslandWorld(to.getWorld().getName())
-                && to.getY() < prot.voidTeleportY()) {
-            attemptVoidRescue(event.getPlayer(), to);
+    private record LastChunkPose(UUID worldId, long chunkKey, int epoch, @Nullable UUID islandId) {}
+    private final Map<UUID, LastChunkPose> lastChunkPoses = new ConcurrentHashMap<>();
+
+    public void onAsyncPose(AsyncSpatialEngine engine, PlayerPose pose) {
+        UUID playerId = pose.playerId();
+        UUID previous = playerCurrentIsland.get(playerId);
+        if (worlds.isIslandWorld(pose.worldKey())) {
+            var config = protectionConfig.get();
+            if ((!config.voidTeleportEnabled() || pose.y() >= config.voidTeleportY()) && !pose.authoritative()) {
+                int epoch = spatial.worldGeometryEpoch(pose.worldKey());
+                long chunkKey = pose.chunkKey();
+                LastChunkPose cached = lastChunkPoses.get(playerId);
+                if (cached != null && cached.epoch() == epoch && cached.chunkKey() == chunkKey
+                        && cached.worldId().equals(pose.worldId()) && Objects.equals(previous, cached.islandId())) {
+                    if (previous != null) lastSafeServerSample.put(playerId, pose);
+                    return;
+                }
+                var island = spatial.findIslandAtChunk(pose.worldKey(), pose.chunkX(), pose.chunkZ());
+                if (Objects.equals(previous, island == null ? null : island.id())) {
+                    lastChunkPoses.put(playerId, new LastChunkPose(pose.worldId(), chunkKey, epoch, previous));
+                    if (island != null) lastSafeServerSample.put(playerId, pose);
+                    return;
+                }
+            }
+        } else if (previous == null) {
             return;
         }
-        if (from.getBlockX() == to.getBlockX() && from.getBlockZ() == to.getBlockZ()
-                && from.getWorld() == to.getWorld()) {
+        lastChunkPoses.remove(playerId);
+        Plugin owner = spatialOwner;
+        if (owner == null) return;
+        Object check = new Object();
+        if (checks.putIfAbsent(playerId, check) != null) return;
+        engine.runOnPlayer(owner, playerId, player -> evaluatePosition(player, player.getLocation()),
+                () -> checks.remove(playerId, check));
+    }
+
+    public boolean evaluatePosition(Player player, Location position) {
+        if (position == null) {
+            return true;
+        }
+        World world = position.getWorld();
+        if (shouldRescue(world, position.getY())) {
+            attemptVoidRescue(player, position);
+            return false;
+        }
+        if (handleTransition(player, world, position.getBlockX(), position.getBlockZ())) {
+            recordSafePosition(player.getUniqueId(), world, position.getX(), position.getY(), position.getZ(),
+                    position.getYaw(), position.getPitch());
+            return true;
+        }
+        returnBorderFallback(player);
+        return false;
+    }
+
+    private void recordSafePosition(UUID id, @Nullable World world, double x, double y, double z, float yaw, float pitch) {
+        if (world == null) {
             return;
         }
-        if (!handleTransition(event.getPlayer(), to)) {
-            event.setCancelled(true);
+        lastSafeServerSample.remove(id);
+        Location cached = lastSafePosition.get(id);
+        if (cached != null) {
+            cached.setWorld(world);
+            cached.setX(x);
+            cached.setY(y);
+            cached.setZ(z);
+            cached.setYaw(yaw);
+            cached.setPitch(pitch);
+        } else {
+            lastSafePosition.put(id, new Location(world, x, y, z, yaw, pitch));
         }
     }
 
-    private void attemptVoidRescue(Player player, Location to) {
+    private void returnBorderFallback(Player player) {
+        UUID id = player.getUniqueId();
+        Location fallback = lastSafePosition.get(id);
+        var sample = lastSafeServerSample.get(id);
+        World world = player.getWorld();
+        UUID islandId = playerCurrentIsland.get(id);
+        if (sample != null && world != null && world.getUID().equals(sample.worldId()) && islandId != null
+                && spatial.getIslandAt(sample.worldKey(), sample.blockX(), sample.blockZ())
+                        .map(Island::id).filter(islandId::equals).isPresent()) {
+            boolean trusted = (sample.flags() & PlayerPose.FLAG_SERVER_SAMPLE) != 0;
+            if (!trusted) {
+                Location current = player.getLocation();
+                double dx = current.getX() - sample.x();
+                double dy = current.getY() - sample.y();
+                double dz = current.getZ() - sample.z();
+                trusted = (dx * dx + dy * dy + dz * dz) <= 64.0;
+            }
+            if (trusted) {
+                fallback = new Location(world, sample.x(), sample.y(), sample.z(), sample.yaw(), sample.pitch());
+            }
+        }
+        if ((fallback != null || teleports != null) && borderReturnInFlight.add(id)) {
+            try {
+                var transfer = fallback != null ? player.teleportAsync(fallback.clone()) : teleports.teleportToSpawn(player);
+                transfer.whenComplete((ok, error) -> borderReturnInFlight.remove(id));
+            } catch (RuntimeException error) {
+                borderReturnInFlight.remove(id);
+                throw error;
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onVoidDamage(EntityDamageEvent event) {
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID && event.getEntity() instanceof Player player) {
+            Location position = player.getLocation();
+            if (shouldRescue(position.getWorld(), position.getY()) && attemptVoidRescue(player, position)) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    private boolean shouldRescue(@Nullable World world, double y) {
+        CoreConfig.ProtectionSection config = protectionConfig.get();
+        return config.voidTeleportEnabled() && world != null
+                && worlds.isIslandWorld(world.getName()) && y < config.voidTeleportY();
+    }
+
+    private boolean attemptVoidRescue(Player player, Location to) {
         CoreConfig.ProtectionSection prot = protectionConfig.get();
         Optional<Island> hereOpt = spatial.getIslandAt(to);
         Optional<Island> ownOpt = contextResolver != null
@@ -219,11 +330,11 @@ public final class MovementAndBorderListener implements Listener {
         if (prot.voidRescueMembersOnly()
                 && !hasBypass(player)
                 && hereOpt.map(i -> !i.membership().isTrusted(player.getUniqueId())).orElse(ownOpt.isEmpty())) {
-            return;
+            return false;
         }
         UUID pid = player.getUniqueId();
         if (!voidRescueInFlight.add(pid)) {
-            return;
+            return true;
         }
         IslandPreVoidRescueEvent preRescue = new IslandPreVoidRescueEvent(
                 UUID.randomUUID(),
@@ -239,7 +350,7 @@ public final class MovementAndBorderListener implements Listener {
             voidRescueInFlight.remove(pid);
             rescueFailed(preRescue, null, SkyErrorCodes.CANCELLED);
             notifyVoidRescueDenied(player, preRescue);
-            return;
+            return false;
         }
         voidRescueDeniedAtMs.remove(pid);
         player.setFallDistance(0f);
@@ -277,7 +388,9 @@ public final class MovementAndBorderListener implements Listener {
         } catch (RuntimeException error) {
             voidRescueInFlight.remove(pid);
             rescueFailed(preRescue, error, SkyErrorCodes.INTERNAL_ERROR);
+            return false;
         }
+        return true;
     }
 
     private void rescueFailed(IslandPreVoidRescueEvent pre, Throwable cause, com.aether.extension.ErrorCode code) {
@@ -288,19 +401,45 @@ public final class MovementAndBorderListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        if (!handleTransition(event.getPlayer(), event.getTo())) {
+        if (event.getTo() != null && !handleTransition(event.getPlayer(), event.getTo())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPortal(PlayerPortalEvent event) {
+        Location to = event.getTo();
+        if (to != null && !handleTransition(event.getPlayer(), to)) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        handleTransition(event.getPlayer(), event.getPlayer().getLocation());
+        evaluatePosition(event.getPlayer(), event.getPlayer().getLocation());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onWorldChange(PlayerChangedWorldEvent event) {
+        evaluatePosition(event.getPlayer(), event.getPlayer().getLocation());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        if (scheduler != null) {
+            scheduler.runForEntityLater(player, () -> evaluatePosition(player, player.getLocation()), null, 1L);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         UUID pid = event.getPlayer().getUniqueId();
+        checks.remove(pid);
+        lastChunkPoses.remove(pid);
+        lastSafeServerSample.remove(pid);
+        lastSafePosition.remove(pid);
+        borderReturnInFlight.remove(pid);
         playerCurrentIsland.remove(pid);
         spatial.updatePlayerPresence(pid, null);
         voidRescueInFlight.remove(pid);
@@ -330,7 +469,11 @@ public final class MovementAndBorderListener implements Listener {
     }
 
     private boolean handleTransition(Player player, Location to) {
-        if (to.getWorld() == null || !worlds.isIslandWorld(to.getWorld().getName())) {
+        return handleTransition(player, to.getWorld(), to.getBlockX(), to.getBlockZ());
+    }
+
+    private boolean handleTransition(Player player, @Nullable World world, int blockX, int blockZ) {
+        if (world == null || !worlds.isIslandWorld(world.getName())) {
             UUID prevId = playerCurrentIsland.remove(player.getUniqueId());
             spatial.updatePlayerPresence(player.getUniqueId(), null);
             if (prevId != null) {
@@ -340,7 +483,7 @@ public final class MovementAndBorderListener implements Listener {
             return true;
         }
 
-        Optional<Island> nextOpt = spatial.getIslandAt(to);
+        Optional<Island> nextOpt = Optional.ofNullable(spatial.findIslandAtBlock(world, blockX, blockZ));
         UUID prevId = playerCurrentIsland.get(player.getUniqueId());
         UUID nextId = nextOpt.map(Island::id).orElse(null);
 

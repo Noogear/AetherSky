@@ -144,8 +144,8 @@ final class SkyblockBlueprintUiIntegration {
         vars.put("bundle.perm_node", nonNullOr(entry.permission(), "aethersky.blueprint.classic." + bundleId));
         vars.put("bundle.slot", entry.slot());
         vars.put("bundle.max_uses", entry.maxUses());
-        vars.put("bundle.initial_radius", entry.initialRadius());
-        vars.put("bundle.max_radius", entry.maxRadius());
+        vars.put("bundle.initial_size_chunks", entry.initialSizeChunks());
+        vars.put("bundle.max_size_chunks", entry.maxSizeChunks());
         vars.put("bundle.default_biome", nonNullOr(entry.defaultBiome(), inheritLbl));
         vars.put("bundle.paste_y", entry.overworldY() != null ? String.valueOf(entry.overworldY()) : defaultLbl);
         vars.put("bundle.preview_badge", boolBadge(loc, entry.previewEnabled()));
@@ -239,7 +239,7 @@ final class SkyblockBlueprintUiIntegration {
                 promptText(p, id, "blueprint-editor.field-display-name", entry.displayName(),
                         val -> saveAndReopen(p, id, copyWith(entry, val, entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                                 entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                                entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                                entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                                 entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()))));
 
         regBundle("skyblock:edit-icon-item", this::handleEditIconFromHand);
@@ -249,7 +249,7 @@ final class SkyblockBlueprintUiIntegration {
             String next = cycleSchematic(entry.overworld(), false);
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), next, entry.nether(), entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         });
         regBundle("skyblock:input-overworld", this::handleOverworldPrompt);
@@ -258,26 +258,26 @@ final class SkyblockBlueprintUiIntegration {
             String next = cycleSchematic(entry.nether(), true);
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), next, entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         });
         regBundle("skyblock:clear-nether", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), null, entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
 
         regBundle("skyblock:cycle-end", (p, id, entry) -> {
             String next = cycleSchematic(entry.end(), true);
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), next,
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         });
         regBundle("skyblock:clear-end", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), null,
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
 
         regBundle("skyblock:edit-cost", (p, id, entry) ->
@@ -285,20 +285,20 @@ final class SkyblockBlueprintUiIntegration {
                     double cost = parseDoubleOr(val, entry.cost());
                     saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                             entry.requirePermission(), entry.permission(), Math.max(0.0, cost), entry.maxUses(), entry.slot(),
-                            entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                            entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                             entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
                 }));
 
         regBundle("skyblock:toggle-permission", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         !entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:input-permission", (p, id, entry) ->
                 promptText(p, id, "blueprint-editor.field-permission-node", nonNullOr(entry.permission(), "aethersky.blueprint.classic." + id),
                         val -> saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                                 entry.requirePermission(), val.isBlank() ? null : val.trim(), entry.cost(), entry.maxUses(), entry.slot(),
-                                entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                                entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                                 entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()))));
 
         regBundle("skyblock:edit-slot", (p, id, entry) ->
@@ -306,7 +306,7 @@ final class SkyblockBlueprintUiIntegration {
                     int s = parseIntOr(val, entry.slot());
                     saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                             entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), Math.max(-1, s),
-                            entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                            entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                             entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
                 }));
 
@@ -315,24 +315,24 @@ final class SkyblockBlueprintUiIntegration {
                     int uses = Math.max(0, parseIntOr(val, entry.maxUses()));
                     saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                             entry.requirePermission(), entry.permission(), entry.cost(), uses, entry.slot(),
-                            entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                            entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                             entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
                 }));
 
-        regBundle("skyblock:edit-initial-radius", (p, id, entry) ->
-                promptText(p, id, "blueprint-editor.field-initial-radius", String.valueOf(entry.initialRadius()), val -> {
-                    int ir = Math.max(0, parseIntOr(val, entry.initialRadius()));
+        regBundle("skyblock:edit-initial-size", (p, id, entry) ->
+                promptText(p, id, "blueprint-editor.field-initial-size", String.valueOf(entry.initialSizeChunks()), val -> {
+                    int ir = Math.max(0, parseIntOr(val, entry.initialSizeChunks()));
                     saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                             entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                            ir, entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                            ir, entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                             entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
                 }));
-        regBundle("skyblock:edit-max-radius", (p, id, entry) ->
-                promptText(p, id, "blueprint-editor.field-max-radius", String.valueOf(entry.maxRadius()), val -> {
-                    int mr = Math.max(0, parseIntOr(val, entry.maxRadius()));
+        regBundle("skyblock:edit-max-size", (p, id, entry) ->
+                promptText(p, id, "blueprint-editor.field-max-size", String.valueOf(entry.maxSizeChunks()), val -> {
+                    int mr = Math.max(0, parseIntOr(val, entry.maxSizeChunks()));
                     saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                             entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                            entry.initialRadius(), mr, entry.defaultBiome(), entry.overworldY(),
+                            entry.initialSizeChunks(), mr, entry.defaultBiome(), entry.overworldY(),
                             entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
                 }));
 
@@ -340,72 +340,74 @@ final class SkyblockBlueprintUiIntegration {
                 promptText(p, id, "blueprint-editor.field-default-biome", nonNullOr(entry.defaultBiome(), "plains"),
                         val -> saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                                 entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                                entry.initialRadius(), entry.maxRadius(), val.isBlank() ? null : val.trim(), entry.overworldY(),
+                                entry.initialSizeChunks(), entry.maxSizeChunks(), val.isBlank() ? null : val.trim(), entry.overworldY(),
                                 entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()))));
         regBundle("skyblock:clear-biome", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), null, entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), null, entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
 
         regBundle("skyblock:input-paste-y", (p, id, entry) ->
                 promptText(p, id, "blueprint-editor.field-paste-y", entry.overworldY() != null ? String.valueOf(entry.overworldY()) : "100",
                         val -> saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                                 entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                                entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), parseNullableInt(val),
+                                entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), parseNullableInt(val),
                                 entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()))));
         regBundle("skyblock:clear-paste-y", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), null,
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), null,
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
 
         regBundle("skyblock:toggle-preview", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         !entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:toggle-bedrock-anchor", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), !entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:toggle-ignore-air", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), !entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:toggle-copy-entities", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), !entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:toggle-copy-biomes", (p, id, entry) ->
                 saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), !entry.copyBiomes(), entry.rotation())));
         regBundle("skyblock:cycle-rotation", (p, id, entry) -> {
             int nextRot = (entry.rotation() + 90) % 360;
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), entry.overworld(), entry.nether(), entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), nextRot));
         });
 
-        regBundle("skyblock:delete-bundle", (p, id, entry) -> {
-            if (!"default".equalsIgnoreCase(id)) {
-                Locale loc = playerLocale(p);
-                ui.openConfirm(
-                        p,
-                        addon.messages().render(loc, "blueprint-gui.confirm-delete-title"),
-                        addon.messages().render(loc, "blueprint-gui.confirm-delete-body", Placeholder.unparsed("id", id)),
-                        () -> {
-                            addon.saveBlueprintsConfigAsync(addon.blueprintsConfig().withoutBundle(id));
-                            openList(p);
-                        }
-                );
-            }
+        reg("skyblock:delete-bundle", action -> {
+            Player player = action.viewer();
+            String id = action.attr(ATTR_BUNDLE_ID, String.class);
+            if (player == null || !player.hasPermission(SkyPermissions.ADMIN_BLUEPRINT)
+                    || id == null || "default".equalsIgnoreCase(id)) return;
+            Locale locale = playerLocale(player);
+            action.openConfirm("skyblock:delete-bundle-confirmed",
+                    addon.messages().render(locale, "blueprint-gui.confirm-delete-title"),
+                    addon.messages().render(locale, "blueprint-gui.confirm-delete-body", Placeholder.unparsed("id", id)),
+                    true);
+        });
+        regBundle("skyblock:delete-bundle-confirmed", (player, id, entry) -> {
+            if ("default".equalsIgnoreCase(id)) return;
+            addon.saveBlueprintsConfigAsync(addon.blueprintsConfig().withoutBundle(id));
+            openList(player);
         });
     }
 
@@ -444,12 +446,12 @@ final class SkyblockBlueprintUiIntegration {
         if (cursor.getType() != Material.AIR) {
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), cursor.getType().name(), entry.overworld(), entry.nether(), entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         } else if (hand.getType() != Material.AIR) {
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), hand.getType().name(), entry.overworld(), entry.nether(), entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         } else {
             handleEditIconPrompt(p, id, entry);
@@ -460,7 +462,7 @@ final class SkyblockBlueprintUiIntegration {
         promptText(p, id, "blueprint-editor.field-gui-icon", entry.icon(),
                 val -> saveAndReopen(p, id, copyWith(entry, entry.displayName(), val.trim(), entry.overworld(), entry.nether(), entry.end(),
                         entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                        entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                        entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                         entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation())));
     }
 
@@ -476,7 +478,7 @@ final class SkyblockBlueprintUiIntegration {
             }
             saveAndReopen(p, id, copyWith(entry, entry.displayName(), entry.icon(), trimmed, entry.nether(), entry.end(),
                     entry.requirePermission(), entry.permission(), entry.cost(), entry.maxUses(), entry.slot(),
-                    entry.initialRadius(), entry.maxRadius(), entry.defaultBiome(), entry.overworldY(),
+                    entry.initialSizeChunks(), entry.maxSizeChunks(), entry.defaultBiome(), entry.overworldY(),
                     entry.previewEnabled(), entry.detectBedrockAnchor(), entry.ignoreAir(), entry.copyEntities(), entry.copyBiomes(), entry.rotation()));
         });
     }
@@ -586,8 +588,8 @@ final class SkyblockBlueprintUiIntegration {
             double cost,
             int maxUses,
             int slot,
-            int initialRadius,
-            int maxRadius,
+            int initialSizeChunks,
+            int maxSizeChunks,
             @Nullable String defaultBiome,
             @Nullable Integer overworldY,
             boolean previewEnabled,
@@ -622,8 +624,8 @@ final class SkyblockBlueprintUiIntegration {
                 copyBiomes,
                 rotation,
                 cur.postPasteCommands(),
-                initialRadius,
-                maxRadius,
+                initialSizeChunks,
+                maxSizeChunks,
                 overworldY,
                 cur.netherY(),
                 cur.endY()

@@ -91,11 +91,11 @@ public final class DefaultVisualService implements VisualService {
             scheduler.runForEntity(player, () -> {
                 var prot = protectionConfig.get();
                 WorldBorder border = Bukkit.createWorldBorder();
-                border.setCenter(island.geometry().centerX() + 0.5, island.geometry().centerZ() + 0.5);
-                double diameter = (island.geometry().protectionRadius() * 2.0) + 1.0;
+                border.setCenter(island.geometry().borderCenterX(), island.geometry().borderCenterZ());
+                double diameter = island.geometry().sizeBlocks();
                 border.setSize(diameter);
                 border.setWarningDistance(Math.max(0, prot.borderWarningDistance()));
-                border.setWarningTime(Math.max(0, prot.borderWarningTime()));
+                border.setWarningTimeTicks(Math.max(0, prot.borderWarningTime()) * 20);
                 player.setWorldBorder(border);
             }, null);
         }

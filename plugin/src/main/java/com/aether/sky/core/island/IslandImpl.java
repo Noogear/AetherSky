@@ -1,5 +1,6 @@
 package com.aether.sky.core.island;
 
+import com.aether.sky.core.grid.GridMath;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandDirtyChunks;
@@ -76,18 +77,19 @@ public final class IslandImpl implements Island {
             int centerX,
             int centerY,
             int centerZ,
-            int spacing,
-            int protectionRadius,
-            int maxRadius,
+            int spacingChunks,
+            int sizeChunks,
+            int maxSizeChunks,
             UUID owner,
             PermissionRegistryImpl registry
     ) {
         this.spiralIndex = spiralIndex;
         this.identity = new IdentityImpl(id, gameModeId, createdAt, status);
-        this.geometry = new GeometryImpl(primaryWorld, gridX, gridZ, centerX, centerY, centerZ, spacing, protectionRadius, maxRadius);
+        this.geometry = new GeometryImpl(primaryWorld, gridX, gridZ, centerX, centerY, centerZ, spacingChunks, sizeChunks, maxSizeChunks);
         this.membership = new MembershipImpl(owner);
         this.permissions = new CompiledIslandPermissions(registry, this.membership);
         this.dirtyChunks = new DirtyChunksImpl();
+        this.dirtyChunks.canMutate = () -> identity.status() == IslandStatus.ACTIVE;
         this.meta = new MetaContainerImpl(id, change -> {
             var hook = this.metaChangeHook;
             if (hook != null) {
@@ -330,9 +332,9 @@ public final class IslandImpl implements Island {
         private final int centerX;
         private final int centerY;
         private final int centerZ;
-        private final int spacing;
-        private volatile int protectionRadius;
-        private volatile int maxRadius;
+        private final int spacingChunks;
+        private volatile ChunkBounds bounds;
+        private volatile int maxSizeChunks;
         private final ConcurrentHashMap<String, IslandPoint> homes = new ConcurrentHashMap<>();
 
         GeometryImpl(
@@ -342,9 +344,9 @@ public final class IslandImpl implements Island {
                 int centerX,
                 int centerY,
                 int centerZ,
-                int spacing,
-                int protectionRadius,
-                int maxRadius
+                int spacingChunks,
+                int sizeChunks,
+                int maxSizeChunks
         ) {
             this.primaryWorld = primaryWorld;
             this.gridX = gridX;
@@ -352,9 +354,10 @@ public final class IslandImpl implements Island {
             this.centerX = centerX;
             this.centerY = centerY;
             this.centerZ = centerZ;
-            this.spacing = spacing;
-            this.protectionRadius = protectionRadius;
-            this.maxRadius = maxRadius;
+            this.spacingChunks = spacingChunks;
+            GridMath.validateIslandGeometry(gridX, gridZ, centerX, centerZ, spacingChunks, sizeChunks, maxSizeChunks);
+            this.bounds = boundsFor(sizeChunks);
+            this.maxSizeChunks = maxSizeChunks;
         }
 
         @Override
@@ -388,29 +391,46 @@ public final class IslandImpl implements Island {
         }
 
         @Override
-        public int spacing() {
-            return spacing;
+        public int spacingChunks() {
+            return spacingChunks;
+        }
+
+        private record ChunkBounds(int minChunkX, int minChunkZ, int sizeChunks) {
+            boolean contains(int chunkX, int chunkZ) {
+                return Integer.compareUnsigned(chunkX - minChunkX, sizeChunks) < 0
+                        && Integer.compareUnsigned(chunkZ - minChunkZ, sizeChunks) < 0;
+            }
+        }
+
+        private ChunkBounds boundsFor(int size) {
+            int half = size >>> 1;
+            return new ChunkBounds(anchorChunkX() - half, anchorChunkZ() - half, size);
         }
 
         @Override
-        public int protectionRadius() {
-            return protectionRadius;
+        public int sizeChunks() {
+            return bounds.sizeChunks();
         }
 
-        public void setProtectionRadius(int protectionRadius) {
-            this.protectionRadius = Math.max(1, Math.min(maxRadius, protectionRadius));
+        @Override
+        public boolean containsChunk(int chunkX, int chunkZ) {
+            return bounds.contains(chunkX, chunkZ);
         }
 
-        public void setMaxRadius(int newMax) {
-            this.maxRadius = Math.max(1, newMax);
-            if (this.protectionRadius > this.maxRadius) {
-                this.protectionRadius = this.maxRadius;
+        public void setSizeChunks(int sizeChunks) {
+            bounds = boundsFor(Math.clamp(sizeChunks, 1, maxSizeChunks));
+        }
+
+        public void setMaxSizeChunks(int newMax) {
+            this.maxSizeChunks = Math.clamp(newMax, 1, spacingChunks);
+            if (sizeChunks() > this.maxSizeChunks) {
+                setSizeChunks(this.maxSizeChunks);
             }
         }
 
         @Override
-        public int maxRadius() {
-            return maxRadius;
+        public int maxSizeChunks() {
+            return maxSizeChunks;
         }
 
         @Override
@@ -539,7 +559,51 @@ public final class IslandImpl implements Island {
     }
 
     public static final class DirtyChunksImpl implements IslandDirtyChunks {
+        private static final int MAGIC = 0x32445341;
         private final ConcurrentHashMap<String, Set<Long>> byWorld = new ConcurrentHashMap<>();
+        private final Set<String> biomeWorlds = ConcurrentHashMap.newKeySet();
+        private volatile Runnable onChange = () -> {};
+        private java.util.function.BooleanSupplier canMutate = () -> true;
+        private int mutationCount;
+        private java.util.concurrent.CompletableFuture<Void> idle =
+                java.util.concurrent.CompletableFuture.completedFuture(null);
+
+        @Override
+        public synchronized Mutation beginMutation() {
+            if (!canMutate.getAsBoolean()) {
+                throw new IllegalStateException("Island is not active");
+            }
+            if (mutationCount++ == 0) {
+                idle = new java.util.concurrent.CompletableFuture<>();
+            }
+            var closed = new java.util.concurrent.atomic.AtomicBoolean();
+            return () -> {
+                if (closed.compareAndSet(false, true)) {
+                    endMutation();
+                }
+            };
+        }
+
+        private void endMutation() {
+            java.util.concurrent.CompletableFuture<Void> completed = null;
+            synchronized (this) {
+                if (--mutationCount == 0) {
+                    completed = idle;
+                }
+            }
+            if (completed != null) {
+                completed.complete(null);
+            }
+        }
+
+        synchronized java.util.concurrent.CompletableFuture<Void> whenIdle() {
+            return idle;
+        }
+
+        public void setChangeHook(Runnable onChange) {
+            this.onChange = onChange;
+        }
+
 
         @Override
         public boolean isDirty(String worldName, int chunkX, int chunkZ) {
@@ -549,18 +613,48 @@ public final class IslandImpl implements Island {
 
         @Override
         public void markDirty(String worldName, int chunkX, int chunkZ) {
-            byWorld.computeIfAbsent(worldName, w -> ConcurrentHashMap.newKeySet())
-                    .add(GridMath.pack(chunkX, chunkZ));
+            if (byWorld.computeIfAbsent(worldName, w -> ConcurrentHashMap.newKeySet())
+                    .add(GridMath.pack(chunkX, chunkZ))) {
+                onChange.run();
+            }
+        }
+
+        @Override
+        public void markBiomeDirty(String worldName) {
+            if (biomeWorlds.add(worldName)) {
+                onChange.run();
+            }
+        }
+
+        @Override
+        public boolean isBiomeDirty(String worldName) {
+            return biomeWorlds.contains(worldName);
+        }
+
+        @Override
+        public Set<String> snapshotDirtyBiomeWorlds() {
+            return Set.copyOf(biomeWorlds);
+        }
+
+        @Override
+        public Set<String> dirtyWorldNames() {
+            Set<String> worlds = new java.util.HashSet<>(byWorld.keySet());
+            worlds.addAll(biomeWorlds);
+            return Set.copyOf(worlds);
         }
 
         @Override
         public void clearWorld(String worldName) {
-            byWorld.remove(worldName);
+            if ((byWorld.remove(worldName) != null) | biomeWorlds.remove(worldName)) {
+                onChange.run();
+            }
         }
 
         @Override
         public void clearAll() {
             byWorld.clear();
+            biomeWorlds.clear();
+            onChange.run();
         }
 
         @Override
@@ -570,52 +664,59 @@ public final class IslandImpl implements Island {
         }
 
         public byte[] serialize() {
-            if (byWorld.isEmpty()) {
+            Set<String> worlds = dirtyWorldNames();
+            if (worlds.isEmpty()) {
                 return new byte[0];
             }
-            Map<String, List<Long>> snap = new LinkedHashMap<>();
-            int size = 4;
-            for (Map.Entry<String, Set<Long>> e : byWorld.entrySet()) {
-                List<Long> list = List.copyOf(e.getValue());
-                if (list.isEmpty()) {
-                    continue;
+            try {
+                var bytes = new java.io.ByteArrayOutputStream();
+                try (var out = new java.io.DataOutputStream(bytes)) {
+                    out.writeInt(Integer.reverseBytes(MAGIC));
+                    out.writeInt(worlds.size());
+                    for (String world : worlds) {
+                        out.writeUTF(world);
+                        out.writeBoolean(biomeWorlds.contains(world));
+                        List<Long> dirty = snapshotDirtyChunks(world);
+                        out.writeInt(dirty.size());
+                        for (long chunk : dirty) {
+                            out.writeLong(chunk);
+                        }
+                    }
                 }
-                snap.put(e.getKey(), list);
-                byte[] nameBytes = e.getKey().getBytes(StandardCharsets.UTF_8);
-                size += 4 + nameBytes.length + 4 + (list.size() * 8);
+                return bytes.toByteArray();
+            } catch (java.io.IOException ex) {
+                throw new java.io.UncheckedIOException(ex);
             }
-            ByteBuffer buf = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
-            buf.putInt(snap.size());
-            for (Map.Entry<String, List<Long>> e : snap.entrySet()) {
-                byte[] nameBytes = e.getKey().getBytes(StandardCharsets.UTF_8);
-                buf.putInt(nameBytes.length);
-                buf.put(nameBytes);
-                buf.putInt(e.getValue().size());
-                for (long chunkKey : e.getValue()) {
-                    buf.putLong(chunkKey);
-                }
-            }
-            return buf.array();
         }
 
         public void deserialize(byte[] bytes) {
             byWorld.clear();
-            if (bytes == null || bytes.length < 4) {
+            biomeWorlds.clear();
+            if (bytes == null || bytes.length == 0) {
                 return;
             }
-            ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-            int worldCount = buf.getInt();
-            for (int i = 0; i < worldCount && buf.remaining() >= 8; i++) {
-                int len = buf.getInt();
-                byte[] nameBytes = new byte[len];
-                buf.get(nameBytes);
-                String world = new String(nameBytes, StandardCharsets.UTF_8);
-                int chunkCount = buf.getInt();
-                Set<Long> set = ConcurrentHashMap.newKeySet(chunkCount);
-                for (int c = 0; c < chunkCount && buf.remaining() >= 8; c++) {
-                    set.add(buf.getLong());
+            try (var in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                if (in.readInt() != Integer.reverseBytes(MAGIC)) {
+                    throw new IllegalArgumentException("Invalid dirty chunk format");
                 }
-                byWorld.put(world, set);
+                int worlds = in.readInt();
+                for (int i = 0; i < worlds; i++) {
+                    String world = in.readUTF();
+                    if (in.readBoolean()) {
+                        biomeWorlds.add(world);
+                    }
+                    int count = in.readInt();
+                    if (count < 0 || count > in.available() / Long.BYTES) {
+                        throw new IllegalArgumentException("Invalid dirty chunk count");
+                    }
+                    Set<Long> chunks = ConcurrentHashMap.newKeySet(count);
+                    for (int j = 0; j < count; j++) {
+                        chunks.add(in.readLong());
+                    }
+                    byWorld.put(world, chunks);
+                }
+            } catch (java.io.IOException ex) {
+                throw new java.io.UncheckedIOException(ex);
             }
         }
     }

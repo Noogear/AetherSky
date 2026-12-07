@@ -15,7 +15,7 @@ import org.bukkit.entity.Player;
 import java.util.Locale;
 
 /**
- * {@code AS-Biomes} modular addon providing fast async FAWE (and Folia-native fallback)
+ * {@code AS-Biomes} modular addon providing region-safe
  * island, chunk, and range biome replacement, seamless client biome packet refresh,
  * declarative {@code AS-UI} integration, per-biome pricing &amp; permissions, and
  * {@code %aethersky_biomes_*%} placeholders.

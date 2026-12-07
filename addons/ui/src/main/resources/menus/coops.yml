@@ -1,9 +1,9 @@
 # 空岛临时协助者 (Coop) 管理
-# 数据源: sky:coops (条目头颅自动绑定协助玩家)
+# 列表数据绑定: sky:coops（内置标识，请勿修改；条目头颅自动绑定协助玩家）
 # 菜单占位符: {can_edit}
 # 条目占位符: {player}, {remaining}, {coop.action_lore}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: extend-coop / call: revoke-coop / call: add-coop / open: main / page: prev / page: next
+# 动作: call: extend-coop / call: revoke-coop / call: add-coop / back / page: prev / page: next
 title: '<lang:ui.coops-title>'
 title-update: 0
 options:
@@ -36,18 +36,16 @@ icons:
       - '{remaining}'
       - '{coop.action_lore}'
     actions:
-      left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: extend-coop'
-      right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: extend-coop'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: revoke-coop'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: revoke-coop'
+      left,right:
+      - condition: '{can_edit} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: extend-coop'
+      shift-left,shift-right:
+      - condition: '{can_edit} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: revoke-coop'
   'X':
     display:
       material: BARRIER

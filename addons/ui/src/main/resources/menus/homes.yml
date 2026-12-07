@@ -1,10 +1,10 @@
 # 空岛回家点管理
-# 数据源: sky:homes
+# 列表数据绑定: sky:homes（内置标识，请勿修改）
 # 菜单占位符: {can_manage}
 # 条目占位符: {home}, {home.is_default}, {world}, {x}, {y}, {z}, {home.action_lore}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
 # 动作: call: teleport-named-home / call: rename-home / call: delete-home /
-#       call: add-home / call: reset-homes / open: main / page: prev / page: next
+#       call: add-home / call: reset-homes / back / page: prev / page: next
 title: '<lang:ui.homes-title>'
 title-update: 0
 options:
@@ -31,6 +31,26 @@ icons:
     source: 'sky:homes'
     empty-icon: 'X'
     icons:
+    - condition: '{state} == delete && {can_manage} == true'
+      display:
+        glow: true
+        name: '<lang:ui.inline-confirm-delete-home>'
+        lore:
+        - '<lang:ui.confirm-delete-home-body>'
+        - '<lang:ui.inline-confirm-lore>'
+      actions:
+        left:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: teleport-named-home'
+        right:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: rename-home'
+        shift-left,shift-right:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: delete-home'
     - condition: '{home.is_default} == true'
       display:
         material: RED_BED
@@ -54,14 +74,15 @@ icons:
       - 'sound: minecraft:ui.button.click'
       - 'call: teleport-named-home'
       right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: rename-home'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-home'
-      shift-right:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: delete-home'
+      - condition: '{can_manage} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'call: rename-home'
+      shift-left,shift-right:
+      - condition: '{can_manage} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'state: delete'
   'X':
     display:
       material: BARRIER
@@ -132,7 +153,7 @@ icons:
       actions:
         all:
         - 'sound: minecraft:ui.button.click'
-        - 'call: reset-homes'
+        - 'open: confirm reset-homes <lang:ui.confirm-reset-homes-title> <lang:ui.confirm-reset-homes-body> danger'
     display:
       material: GRAY_STAINED_GLASS_PANE
       name: ' '

@@ -1,11 +1,11 @@
-# 空岛保护半径调整
-# 占位符: {radius}, {diameter}, {min}, {initial}, {max}, {remaining}, {cost},
-#         {radius.has_unit_cost}, {edit_hint},
+# 空岛保护边长调整
+# 占位符: {size}, {diameter}, {min}, {initial}, {max}, {remaining}, {cost},
+#         {size.has_unit_cost}, {edit_hint},
 #         {step.<k>.target}, {step.<k>.diameter}, {step.<k>.unchanged},
 #         {step.<k>.cost_lore}, {step.<k>.edit_lore}
-#         (k = sub16 / sub5 / sub1 / add1 / add5 / add16 / max)
-# 动作: call: apply-radius <-16|-5|-1|+1|+5|+16|max|数值> / call: custom-radius / open: main
-title: '<lang:ui.radius-title>'
+#         (k = sub4 / sub2 / sub1 / add1 / add2 / add4 / max)
+# 动作: call: apply-size <-4|-2|-1|+1|+2|+4|max|数值> / call: custom-size / back
+title: '<lang:ui.size-title>'
 title-update: 0
 options:
   min-click-delay: 100
@@ -27,179 +27,179 @@ icons:
       hide-tooltip: true
   'I':
     icons:
-    - condition: '{radius.has_unit_cost} == true'
+    - condition: '{size.has_unit_cost} == true'
       display:
         lore:
-        - '<lang:ui.radius-info-current>'
-        - '<lang:ui.radius-info-bounds>'
-        - '<lang:ui.radius-info-remaining>'
-        - '<lang:ui.radius-info-cost>'
+        - '<lang:ui.size-info-current>'
+        - '<lang:ui.size-info-bounds>'
+        - '<lang:ui.size-info-remaining>'
+        - '<lang:ui.size-info-cost>'
     display:
       material: BEACON
       glow: true
-      name: '<lang:ui.radius-info-title>'
+      name: '<lang:ui.size-info-title>'
       lore:
-      - '<lang:ui.radius-info-current>'
-      - '<lang:ui.radius-info-bounds>'
-      - '<lang:ui.radius-info-remaining>'
-      - '<lang:ui.radius-info-free>'
+      - '<lang:ui.size-info-current>'
+      - '<lang:ui.size-info-bounds>'
+      - '<lang:ui.size-info-remaining>'
+      - '<lang:ui.size-info-free>'
   '1':
     icons:
-    - condition: '{step.sub16.unchanged} == true'
+    - condition: '{step.sub4.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-sub16>'
-        - '{step.sub16.cost_lore}'
-        - '<lang:ui.radius-limit-sub16>'
+        - '<lang:ui.size-target-sub4>'
+        - '{step.sub4.cost_lore}'
+        - '<lang:ui.size-limit-sub4>'
       actions: []
     display:
       material: RED_CONCRETE
-      name: '<lang:ui.radius-step-sub16>'
+      name: '<lang:ui.size-step-sub4>'
       lore:
-      - '<lang:ui.radius-target-sub16>'
-      - '{step.sub16.cost_lore}'
-      - '{step.sub16.edit_lore}'
+      - '<lang:ui.size-target-sub4>'
+      - '{step.sub4.cost_lore}'
+      - '{step.sub4.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius -16'
+      - 'call: apply-size -4'
   '2':
     icons:
-    - condition: '{step.sub5.unchanged} == true'
+    - condition: '{step.sub2.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-sub5>'
-        - '{step.sub5.cost_lore}'
-        - '<lang:ui.radius-limit-sub5>'
+        - '<lang:ui.size-target-sub2>'
+        - '{step.sub2.cost_lore}'
+        - '<lang:ui.size-limit-sub2>'
       actions: []
     display:
       material: ORANGE_CONCRETE
-      name: '<lang:ui.radius-step-sub5>'
+      name: '<lang:ui.size-step-sub2>'
       lore:
-      - '<lang:ui.radius-target-sub5>'
-      - '{step.sub5.cost_lore}'
-      - '{step.sub5.edit_lore}'
+      - '<lang:ui.size-target-sub2>'
+      - '{step.sub2.cost_lore}'
+      - '{step.sub2.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius -5'
+      - 'call: apply-size -2'
   '3':
     icons:
     - condition: '{step.sub1.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-sub1>'
+        - '<lang:ui.size-target-sub1>'
         - '{step.sub1.cost_lore}'
-        - '<lang:ui.radius-limit-sub1>'
+        - '<lang:ui.size-limit-sub1>'
       actions: []
     display:
       material: YELLOW_CONCRETE
-      name: '<lang:ui.radius-step-sub1>'
+      name: '<lang:ui.size-step-sub1>'
       lore:
-      - '<lang:ui.radius-target-sub1>'
+      - '<lang:ui.size-target-sub1>'
       - '{step.sub1.cost_lore}'
       - '{step.sub1.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius -1'
+      - 'call: apply-size -1'
   '4':
     icons:
     - condition: '{step.add1.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-add1>'
+        - '<lang:ui.size-target-add1>'
         - '{step.add1.cost_lore}'
-        - '<lang:ui.radius-limit-add1>'
+        - '<lang:ui.size-limit-add1>'
       actions: []
     display:
       material: LIME_CONCRETE
-      name: '<lang:ui.radius-step-add1>'
+      name: '<lang:ui.size-step-add1>'
       lore:
-      - '<lang:ui.radius-target-add1>'
+      - '<lang:ui.size-target-add1>'
       - '{step.add1.cost_lore}'
       - '{step.add1.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius +1'
+      - 'call: apply-size +1'
   '5':
     icons:
-    - condition: '{step.add5.unchanged} == true'
+    - condition: '{step.add2.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-add5>'
-        - '{step.add5.cost_lore}'
-        - '<lang:ui.radius-limit-add5>'
+        - '<lang:ui.size-target-add2>'
+        - '{step.add2.cost_lore}'
+        - '<lang:ui.size-limit-add2>'
       actions: []
     display:
       material: GREEN_CONCRETE
-      name: '<lang:ui.radius-step-add5>'
+      name: '<lang:ui.size-step-add2>'
       lore:
-      - '<lang:ui.radius-target-add5>'
-      - '{step.add5.cost_lore}'
-      - '{step.add5.edit_lore}'
+      - '<lang:ui.size-target-add2>'
+      - '{step.add2.cost_lore}'
+      - '{step.add2.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius +5'
+      - 'call: apply-size +2'
   '6':
     icons:
-    - condition: '{step.add16.unchanged} == true'
+    - condition: '{step.add4.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-add16>'
-        - '{step.add16.cost_lore}'
-        - '<lang:ui.radius-limit-add16>'
+        - '<lang:ui.size-target-add4>'
+        - '{step.add4.cost_lore}'
+        - '<lang:ui.size-limit-add4>'
       actions: []
     display:
       material: EMERALD_BLOCK
-      name: '<lang:ui.radius-step-add16>'
+      name: '<lang:ui.size-step-add4>'
       lore:
-      - '<lang:ui.radius-target-add16>'
-      - '{step.add16.cost_lore}'
-      - '{step.add16.edit_lore}'
+      - '<lang:ui.size-target-add4>'
+      - '{step.add4.cost_lore}'
+      - '{step.add4.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius +16'
+      - 'call: apply-size +4'
   'C':
     display:
       material: ANVIL
-      name: '<lang:ui.radius-custom-btn>'
+      name: '<lang:ui.size-custom-btn>'
       lore:
       - '{edit_hint}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: custom-radius'
+      - 'call: custom-size'
   'M':
     icons:
     - condition: '{step.max.unchanged} == true'
       display:
         material: GRAY_DYE
         lore:
-        - '<lang:ui.radius-target-max>'
+        - '<lang:ui.size-target-max>'
         - '{step.max.cost_lore}'
-        - '<lang:ui.radius-limit-max>'
+        - '<lang:ui.size-limit-max>'
       actions: []
     display:
       material: GOLD_BLOCK
-      name: '<lang:ui.radius-max-btn>'
+      name: '<lang:ui.size-max-btn>'
       lore:
-      - '<lang:ui.radius-target-max>'
+      - '<lang:ui.size-target-max>'
       - '{step.max.cost_lore}'
       - '{step.max.edit_lore}'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'call: apply-radius max'
+      - 'call: apply-size max'
   'B':
     display:
       material: DARK_OAK_DOOR

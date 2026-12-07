@@ -1,7 +1,7 @@
 # AS-Biomes 生物群系管理菜单
-# 数据源: biomes:catalog
+# 列表数据绑定: biomes:catalog（内置标识，请勿修改）
 # 窗口占位符: {scope.island}, {scope.chunk}, {scope.range}, {range.radius}, {range.diameter}, {range.max},
-#             {island.diameter}, {chunk.x}, {chunk.z}, {biome.dimension}, {biome.here}, {biome.recorded},
+#             {island.size_chunks}, {island.diameter}, {chunk.x}, {chunk.z}, {biome.dimension}, {biome.here}, {biome.recorded},
 #             {biome.backend}, {biome.cooldown}
 # 条目占位符: {biome.key}, {biome.material}, {biome.is_current}, {biome.locked}, {biome.name}, {biome.lore}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}

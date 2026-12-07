@@ -35,7 +35,7 @@ final class ClassicMechanicsListener implements Listener {
             String gameModeId,
             Supplier<ClassicConfig> configSupplier
     ) {
-        this(api, gameModeId, configSupplier, () -> new ItemStack(Material.LAVA_BUCKET));
+        this(api, gameModeId, configSupplier, () -> ItemStack.of(Material.LAVA_BUCKET));
     }
 
     ClassicMechanicsListener(

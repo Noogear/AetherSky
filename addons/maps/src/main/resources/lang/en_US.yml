@@ -1,6 +1,8 @@
+# AS-Maps Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 maps:
   cmd-preview: "Open live island Cartography map preview"
   title: "<aqua>Island Map: <white><island> <gray>(x<zoom>)</gray>"
-  info: "<gold>Center (<x>, <z>) • Radius <radius>"
+  info: "<gold>Center (<x>, <z>) • Size <size>×<size> chunks (<blocks>×<blocks> blocks)"
   no-island: "<red>You do not belong to an island here."
   ui-unavailable: "<red>AS-UI is required to open the Cartography preview."

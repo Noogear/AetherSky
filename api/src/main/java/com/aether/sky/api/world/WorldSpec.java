@@ -10,7 +10,8 @@ public record WorldSpec(
         World.Environment environment,
         boolean voidGenerator,
         long seed,
-        @Nullable String defaultBiome
+        @Nullable String defaultBiome,
+        boolean generateStructures
 ) {
     public WorldSpec {
         Objects.requireNonNull(worldName, "worldName");
@@ -18,14 +19,19 @@ public record WorldSpec(
     }
 
     public WorldSpec(String worldName, World.Environment environment, boolean voidGenerator, long seed) {
-        this(worldName, environment, voidGenerator, seed, null);
+        this(worldName, environment, voidGenerator, seed, null, false);
+    }
+
+    public WorldSpec(String worldName, World.Environment environment, boolean voidGenerator, long seed,
+                     @Nullable String defaultBiome) {
+        this(worldName, environment, voidGenerator, seed, defaultBiome, false);
     }
 
     public static WorldSpec voidWorld(String worldName, World.Environment environment) {
-        return new WorldSpec(worldName, environment, true, 0L, null);
+        return new WorldSpec(worldName, environment, true, 0L, null, false);
     }
 
     public static WorldSpec voidWorld(String worldName, World.Environment environment, @Nullable String defaultBiome) {
-        return new WorldSpec(worldName, environment, true, 0L, defaultBiome);
+        return new WorldSpec(worldName, environment, true, 0L, defaultBiome, false);
     }
 }

@@ -220,7 +220,7 @@ final class BiomesUiIntegration {
                     BiomeScope scope = selectedScope(api, player, cfg);
                     int radius = selectedRadius(api, player, cfg);
                     int diameter = radius * 2 + 1;
-                    int islandDiameter = island.geometry().protectionRadius() * 2 + 1;
+                    int islandDiameter = island.geometry().sizeBlocks();
                     Location loc = player.getLocation();
                     World world = loc.getWorld();
                     World.Environment env = world != null ? world.getEnvironment() : World.Environment.NORMAL;
@@ -248,6 +248,7 @@ final class BiomesUiIntegration {
                     vars.put("range.diameter", diameter);
                     vars.put("range.max", cfg.maxRangeRadius());
                     vars.put("island.diameter", islandDiameter);
+                    vars.put("island.size_chunks", island.geometry().sizeChunks());
                     vars.put("chunk.x", loc.getBlockX() >> 4);
                     vars.put("chunk.z", loc.getBlockZ() >> 4);
                     vars.put("biome.dimension", env.name());

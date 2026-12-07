@@ -7,14 +7,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Non-blocking distributed lock coordinator extracted from {@link IslandManagerImpl}.
+ * Non-blocking distributed lock coordinator used by island lifecycle operations.
  */
-final class ClusterLockCoordinator {
+public final class ClusterLockCoordinator {
 
     private ClusterLockCoordinator() {
     }
 
-    static CompletableFuture<Boolean> acquireWithRetry(
+    public static CompletableFuture<Boolean> acquireWithRetry(
             ClusterSyncBus syncBus,
             String lockKey,
             Duration ttl,

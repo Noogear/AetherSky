@@ -7,7 +7,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandCoop;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandRole;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.TriState;
@@ -46,7 +46,7 @@ final class SkyMenuKeys {
     static final ContextKey<String> BANNED_NAME = ContextKey.of("bannedName", String.class);
     static final ContextKey<UUID> VISITOR_ID = ContextKey.of("visitorId", UUID.class);
     static final ContextKey<String> VISITOR_NAME = ContextKey.of("visitorName", String.class);
-    static final ContextKey<RadiusBounds> RADIUS_BOUNDS = ContextKey.of("bounds", RadiusBounds.class);
+    static final ContextKey<SizeBounds> SIZE_BOUNDS = ContextKey.of("bounds", SizeBounds.class);
     static final ContextKey<Boolean> CAN_EDIT = ContextKey.of("canEdit", Boolean.class);
     static final ContextKey<Boolean> CAN_ROLES = ContextKey.of("canRoles", Boolean.class);
     static final ContextKey<Boolean> CAN_KICK = ContextKey.of("canKick", Boolean.class);

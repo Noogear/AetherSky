@@ -67,7 +67,7 @@ class OutboundPlaceholderPerformanceTest {
 
         IslandImpl island = new IslandImpl(
                 UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
-                1L, "world_sky", 0, 0, 0, 64, 0, 512, 50, 100, owner, new PermissionRegistryImpl()
+                1L, "world_sky", 0, 0, 256, 64, 256, 32, 8, 24, owner, new PermissionRegistryImpl()
         );
         index.index(island);
 
@@ -110,7 +110,7 @@ class OutboundPlaceholderPerformanceTest {
     private static Island mockIsland(UUID islandId, UUID ownerId, String gameModeId, String name) {
         IslandImpl impl = new IslandImpl(
                 islandId, gameModeId, Instant.now(), IslandStatus.ACTIVE,
-                1L, "world_" + gameModeId, 0, 0, 0, 64, 0, 512, 50, 100, ownerId, new PermissionRegistryImpl()
+                1L, "world_" + gameModeId, 0, 0, 256, 64, 256, 32, 8, 24, ownerId, new PermissionRegistryImpl()
         );
         impl.identity().setName(name);
         return impl;

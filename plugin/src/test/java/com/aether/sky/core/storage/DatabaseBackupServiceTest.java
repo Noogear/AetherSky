@@ -41,14 +41,22 @@ class DatabaseBackupServiceTest {
         UUID helperId = UUID.randomUUID();
 
         Path snapshotFile;
+        var dirty = new IslandImpl.DirtyChunksImpl();
+        dirty.markDirty("sky", 62, 28);
+        dirty.markBiomeDirty("sky");
+        var pending = new com.aether.sky.core.grid.PendingSlotClear(dirty.serialize(), dirty.snapshotDirtyBiomeWorlds());
         try (var io = Executors.newSingleThreadExecutor();
              HikariStorageEngine source = new HikariStorageEngine(dbCfg, db1Dir, io)) {
             source.persistRegistryEntries(reg.snapshotEntries()).join();
             IslandImpl island = new IslandImpl(
                     islandId, "classic", Instant.now(), IslandStatus.ACTIVE,
-                    0L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, ownerId, reg);
+                    0L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, ownerId, reg);
             island.geometry().putHome("default", IslandPoint.of("sky", 0.5, 101.0, 0.5));
             source.insertIsland(island, 1L, false).join();
+            IslandImpl deleted = new IslandImpl(UUID.randomUUID(), "classic", Instant.now(), IslandStatus.ACTIVE,
+                    1L, "sky", 1, 0, 768, 100, 256, 32, 8, 24, UUID.randomUUID(), reg);
+            source.insertIsland(deleted, 2L, false).join();
+            source.deleteIslandCompletely(deleted, pending).join();
             source.updateIslandIdentityMeta(islandId, "BackupIsle", "Desc", Instant.now(), null).join();
             source.upsertCoop(islandId, new IslandCoop(
                     helperId, ownerId, null, Instant.now(), Instant.now().plusSeconds(3600),
@@ -76,6 +84,8 @@ class DatabaseBackupServiceTest {
 
             HikariStorageEngine.HydratedData hydrated = target.hydrateAll(new PermissionRegistryImpl());
             assertEquals(1, hydrated.islands().size());
+            assertEquals(2L, hydrated.gridNextIndices().get("classic"));
+            assertEquals(pending, hydrated.recycledSlots().get("classic").getFirst().pendingClear());
             IslandImpl restored = hydrated.islands().getFirst();
             assertEquals(islandId, restored.id());
             assertEquals("BackupIsle", restored.identity().name());

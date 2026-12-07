@@ -1,7 +1,13 @@
-# Base sale prices in cents, shared by seller minions and automatic sale chests.
+# AetherSky 物品统一基准收购价配置（供自动售卖箱与售卖型仆从共享）
+# 价格采用缩放整数“分”表示：100 = 1.00，例如 50 = 0.50，4500 = 45.00，0 = 不可出售。
 config-version: 2
-# Custom item base prices in cents (CraftEngine / ItemsAdder / Nexo / Oraxen IDs, e.g. 'craftengine:ruby': 25000).
+
+# 自定义物品基准收购价（支持 CraftEngine / ItemsAdder / Nexo / Oraxen；
+# 对应插件简称 ce: / ia: / nexo: / oraxen:，此处键名使用标准前缀 craftengine: / itemsadder: / nexo: / oraxen:，
+# 例如 'craftengine:ruby': 25000 表示 250.00）
 custom-prices-scaled: {}
+
+# 原版物品基准收购价（原版物品材质名: 价格整数，100 = 1.00）
 prices-scaled:
   COBBLESTONE: 50
   STONE: 100

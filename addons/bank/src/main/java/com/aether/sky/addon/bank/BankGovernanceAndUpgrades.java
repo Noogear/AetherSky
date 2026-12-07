@@ -33,13 +33,13 @@ import java.util.function.Supplier;
 
 /**
  * Team fiscal governance (role daily budgets, member contribution ledger &amp; one-click dividend),
- * treasury-driven island public upgrade tree (capacity tiers, radius, minion/chest quotas, periodic
+ * treasury-driven island public upgrade tree (capacity tiers, size, minion/chest quotas, periodic
  * upkeep buffs), and default {@link IslandValuationSPI} backed by Schema v4 tables.
  */
 public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
 
     public static final String UPGRADE_CAPACITY = "capacity_tier";
-    public static final String UPGRADE_RADIUS = "radius_tier";
+    public static final String UPGRADE_SIZE = "size_tier";
     public static final String UPGRADE_MINION_SLOTS = "minion_slots";
     public static final String UPGRADE_SELL_CHEST_SLOTS = "sell_chest_slots";
     public static final String UPGRADE_BUFF_FLY = "buff_fly";
@@ -47,7 +47,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
 
     public static final List<String> ALL_UPGRADE_KEYS = List.of(
             UPGRADE_CAPACITY,
-            UPGRADE_RADIUS,
+            UPGRADE_SIZE,
             UPGRADE_MINION_SLOTS,
             UPGRADE_SELL_CHEST_SLOTS,
             UPGRADE_BUFF_FLY,
@@ -556,7 +556,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
                 var next = cfg.nextCapacityTier(capacityTier(islandId));
                 yield next != null ? MoneyMath.toScaled(next.cost()) : -1L;
             }
-            case UPGRADE_RADIUS -> stepCost(upgradeLevel(islandId, key), ups.radius());
+            case UPGRADE_SIZE -> stepCost(upgradeLevel(islandId, key), ups.size());
             case UPGRADE_MINION_SLOTS -> stepCost(upgradeLevel(islandId, key), ups.minionSlots());
             case UPGRADE_SELL_CHEST_SLOTS -> stepCost(upgradeLevel(islandId, key), ups.sellChestSlots());
             case UPGRADE_BUFF_FLY -> isUpgradeActive(islandId, key) ? -1L : MoneyMath.toScaled(ups.buffUpkeep().islandFlyCostPerCycle());
@@ -607,10 +607,10 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         BankConfig.Upgrades ups = config.get().upgrades();
         switch (key) {
             case UPGRADE_CAPACITY -> bank.invalidateCapacity(island.id());
-            case UPGRADE_RADIUS -> {
-                int targetRadius = island.geometry().protectionRadius() + ups.radius().bonusPerLevel();
+            case UPGRADE_SIZE -> {
+                int targetSize = island.geometry().sizeChunks() + ups.size().bonusPerLevel();
                 try {
-                    api.geometry().setProtectionRadius(island, targetRadius, actorId, true);
+                    api.geometry().setSizeChunks(island, targetSize, actorId, true);
                 } catch (Throwable ignored) {
                 }
             }
@@ -672,7 +672,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     @Override
     public long valuationPoints(Island island) {
         if (island == null) return 0L;
-        long pts = Math.max(0L, island.geometry().protectionRadius());
+        long pts = Math.max(0L, island.geometry().sizeChunks());
         Map<String, UpgradeState> map = upgrades.get(island.id());
         if (map != null) {
             for (UpgradeState st : map.values()) {

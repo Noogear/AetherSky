@@ -15,6 +15,8 @@ import org.bukkit.GameRule;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
+import org.bukkit.WorldType;
+
 import org.bukkit.block.Biome;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -68,7 +70,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
 
     @Override
     public void registerGameModeWorld(String worldName, String gameModeId) {
-        worldToGameMode.put(worldName, gameModeId);
+        worldToGameMode.put(worldName.toLowerCase(java.util.Locale.ROOT), gameModeId);
         gameModeToWorlds.computeIfAbsent(gameModeId, k -> ConcurrentHashMap.newKeySet()).add(worldName);
     }
 
@@ -80,12 +82,12 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
 
     @Override
     public boolean isIslandWorld(String worldName) {
-        return worldToGameMode.containsKey(worldName);
+        return worldToGameMode.containsKey(worldName.toLowerCase(java.util.Locale.ROOT));
     }
 
     @Override
     public Optional<String> gameModeForWorld(String worldName) {
-        return Optional.ofNullable(worldToGameMode.get(worldName));
+        return Optional.ofNullable(worldToGameMode.get(worldName.toLowerCase(java.util.Locale.ROOT)));
     }
 
     @Override
@@ -113,7 +115,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
     @EventHandler(priority = EventPriority.MONITOR)
     public void onWorldLoad(WorldLoadEvent event) {
         String name = event.getWorld().getName();
-        String gm = worldToGameMode.get(name);
+        String gm = worldToGameMode.get(name.toLowerCase(java.util.Locale.ROOT));
         if (gm != null) {
             logger.info("Detected Skyblock world '{}' ({}) for game mode '{}'.",
                     name, event.getWorld().getEnvironment(), gm);
@@ -129,13 +131,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
             return CompletableFuture.completedFuture(existing);
         }
         if (PaperRuntime.isFolia()) {
-            WorldCreator forkCreator = new WorldCreator(spec.worldName())
-                    .environment(spec.environment())
-                    .seed(spec.seed());
-            if (spec.voidGenerator()) {
-                Biome biome = resolveBiome(spec.defaultBiome());
-                forkCreator.generator(biome != null ? new VoidChunkGenerator(biome) : voidGenerator);
-            }
+            WorldCreator forkCreator = buildWorldCreator(spec);
             CompletableFuture<World> forkFuture = FoliaWorldForkBridge.tryCreateWorldAsync(forkCreator);
             if (forkFuture != null) {
                 logger.info("Creating Skyblock world '{}' via Folia fork dynamic world API.", spec.worldName());
@@ -160,13 +156,7 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
                     future.complete(already);
                     return;
                 }
-                WorldCreator creator = new WorldCreator(spec.worldName())
-                        .environment(spec.environment())
-                        .seed(spec.seed());
-                if (spec.voidGenerator()) {
-                    Biome biome = resolveBiome(spec.defaultBiome());
-                    creator.generator(biome != null ? new VoidChunkGenerator(biome) : voidGenerator);
-                }
+                WorldCreator creator = buildWorldCreator(spec);
                 World created = Bukkit.createWorld(creator);
                 if (created == null) {
                     future.completeExceptionally(new IllegalStateException("Failed to create world " + spec.worldName()));
@@ -183,6 +173,11 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void applyWorldDefaults(@Nullable World world) {
+        applyWorldDefaults(world, key -> RegistryAccess.registryAccess().getRegistry(RegistryKey.GAME_RULE).get(key));
+    }
+
+    @SuppressWarnings("unchecked")
+    void applyWorldDefaults(@Nullable World world, java.util.function.Function<NamespacedKey, @Nullable GameRule<?>> ruleLookup) {
         if (world == null) {
             return;
         }
@@ -199,24 +194,50 @@ public final class WorldManagerImpl implements WorldManager, WorldProvisioner, L
             if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null) {
                 continue;
             }
-            GameRule<?> rule = GameRule.getByName(entry.getKey().trim());
+            String rawKey = entry.getKey().trim();
+            var key = NamespacedKey.fromString(rawKey.toLowerCase(Locale.ROOT));
+            GameRule<?> rule = key != null ? ruleLookup.apply(key) : null;
             if (rule == null) {
+                logger.warn("Unknown game rule '{}' in island-defaults.default-world-game-rules "
+                        + "(Paper 26.3 uses snake_case keys such as 'fire_spread_radius_around_player' or 'spawn_phantoms')", rawKey);
                 continue;
             }
             String val = entry.getValue().trim();
             if (rule.getType() == Boolean.class) {
                 world.setGameRule((GameRule<Boolean>) rule, Boolean.parseBoolean(val));
             } else if (rule.getType() == Integer.class) {
-                try {
-                    world.setGameRule((GameRule<Integer>) rule, Integer.parseInt(val));
-                } catch (NumberFormatException ignored) {
+                Integer parsed = parseIntegerGameRuleValue(val, rawKey, logger);
+                if (parsed != null) {
+                    world.setGameRule((GameRule<Integer>) rule, parsed);
                 }
             }
         }
     }
 
+    static @Nullable Integer parseIntegerGameRuleValue(String value, String rawKey, ComponentLogger logger) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException ignored) {
+            logger.warn("Invalid integer value '{}' for game rule '{}' in island-defaults.default-world-game-rules", value, rawKey);
+            return null;
+        }
+    }
+
+    WorldCreator buildWorldCreator(WorldSpec spec) {
+        WorldCreator creator = new WorldCreator(spec.worldName())
+                .environment(spec.environment())
+                .type(WorldType.NORMAL)
+                .seed(spec.seed())
+                .generateStructures(spec.generateStructures());
+        if (spec.voidGenerator()) {
+            Biome biome = resolveBiome(spec.defaultBiome());
+            creator.generator(biome != null ? new VoidChunkGenerator(biome) : voidGenerator);
+        }
+        return creator;
+    }
+
     @SuppressWarnings("UnstableApiUsage")
-    private static @Nullable Biome resolveBiome(@Nullable String raw) {
+    public static @Nullable Biome resolveBiome(@Nullable String raw) {
         if (raw == null || raw.isBlank() || Bukkit.getServer() == null) {
             return null;
         }

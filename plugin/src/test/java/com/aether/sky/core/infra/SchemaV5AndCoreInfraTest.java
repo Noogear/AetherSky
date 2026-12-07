@@ -16,12 +16,11 @@ import com.aether.sky.core.spi.DefaultIslandModifierService;
 import com.aether.sky.core.storage.HikariStorageEngine;
 import com.aether.sky.core.sync.SqlClusterSyncBus;
 import com.aether.sky.core.world.IslandSnapshotServiceImpl;
-import com.aether.sky.core.world.RegionPurgeService;
 import com.aether.sky.core.maintenance.HousekeepingService;
 import com.aether.sky.core.sync.ClusterPresenceService;
 import com.aether.sky.core.sync.NoOpClusterSyncBus;
 import com.aether.sky.core.island.SpatialIslandIndex;
-import com.aether.sky.api.island.IslandGeometry;
+import com.aether.sky.core.permission.PermissionRegistryImpl;
 import com.aether.sky.api.backup.IslandSnapshotService;
 import com.aether.sky.api.world.WorldEditEngine;
 import java.nio.file.Files;
@@ -203,34 +202,6 @@ class SchemaV5AndCoreInfraTest {
         assertTrue(svc.deleteSnapshot(islandId, "snap-1"));
         assertEquals(1, svc.listSnapshots(islandId).size());
         assertFalse(svc.deleteSnapshot(islandId, "nonexistent"));
-    }
-
-    @Test
-    void regionPurgeDeletesOnlyUnoccupiedMcaFiles(@TempDir Path tempDir) throws Exception {
-        Path regionDir = tempDir.resolve("region");
-        Files.createDirectories(regionDir);
-        Files.writeString(regionDir.resolve("r.0.0.mca"), "occupied-region-data");
-        Files.writeString(regionDir.resolve("r.5.5.mca"), "empty-region-data");
-
-        Island occupied = mock(Island.class);
-        IslandGeometry geo = mock(IslandGeometry.class);
-        when(occupied.id()).thenReturn(UUID.randomUUID());
-        when(occupied.gameModeId()).thenReturn("classic");
-        when(occupied.geometry()).thenReturn(geo);
-        when(geo.primaryWorld()).thenReturn("skyblock");
-        when(geo.centerX()).thenReturn(0);
-        when(geo.centerZ()).thenReturn(0);
-        when(geo.maxRadius()).thenReturn(100);
-
-        SpatialIslandIndex spatial = mock(SpatialIslandIndex.class);
-        when(spatial.allActiveIslands()).thenReturn(List.of(occupied));
-
-        RegionPurgeService purge = new RegionPurgeService(spatial);
-        RegionPurgeService.PurgeReport report = purge.purgeEmptyRegionsInDir(regionDir, "skyblock", null, List.of());
-        assertEquals(2, report.scannedRegions());
-        assertEquals(1, report.deletedRegions());
-        assertTrue(Files.exists(regionDir.resolve("r.0.0.mca")));
-        assertFalse(Files.exists(regionDir.resolve("r.5.5.mca")));
     }
 
     @Test

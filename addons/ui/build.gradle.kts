@@ -1,9 +1,10 @@
 plugins {
     `java-library`
-    id("com.gradleup.shadow")
 }
 
 dependencies {
+    compileOnly(libs.aether.runtime)
+    testImplementation(libs.aether.runtime)
     compileOnly(project(":api"))
     compileOnly(libs.paper.api)
 
@@ -25,32 +26,29 @@ dependencies {
         exclude(group = "org.yaml")
         exclude(group = "org.jetbrains")
     }
-    implementation(libs.sparrow.ui) {
+    compileOnly(libs.sparrow.ui) {
         exclude(group = "net.kyori")
         exclude(group = "org.jetbrains")
     }
 
     testImplementation(project(":api"))
     testImplementation(libs.paper.api)
+    testImplementation(libs.sparrow.ui) {
+        exclude(group = "net.kyori")
+        exclude(group = "org.jetbrains")
+    }
     testImplementation(libs.aether.config.yaml)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }
 
 extra["aetherAddonArchiveName"] = "AS-ui"
-extra["aetherAddonIncludeRuntime"] = true
-extra["aetherAddonRelocatePrefix"] = "com.aether.sky.addon.ui.libs"
-extra["aetherAddonRelocateMap"] = mapOf(
-    "com.aether.gui" to "gui",
-    "com.aether.item" to "item",
-    "com.aether.common" to "common",
-    "com.aether.runtime" to "runtime",
-    "com.aether.loop" to "loop",
-    "com.aether.hook" to "hook",
-    "net.momirealms.sparrow.ui" to "sparrow"
-)
 
-val addonPackagingScript = rootProject.projectDir.parentFile.resolve("AetherLib/gradle/aether-addon-packaging.gradle")
-    .takeIf { it.exists() }
-    ?: file("${System.getProperty("user.home")}/.m2/repository/com/aether/aether-bom/1.0.0-SNAPSHOT/aether-addon-packaging.gradle")
+val aetherLibVersion = libs.versions.aetherLib.get()
+val addonPackagingScript = listOf(
+    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
+    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
+).first { it.isFile }
 apply(from = addonPackagingScript)

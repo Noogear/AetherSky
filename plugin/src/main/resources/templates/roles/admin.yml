@@ -1,3 +1,6 @@
+# 空岛管理员身份组权限预设（拥有完整管理与破坏/建造覆写权限）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Admin"
 scope: ROLE
 flags:

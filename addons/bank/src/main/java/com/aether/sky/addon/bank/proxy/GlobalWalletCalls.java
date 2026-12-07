@@ -8,7 +8,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,17 +15,11 @@ import java.util.function.Supplier;
 
 public final class GlobalWalletCalls implements AutoCloseable {
     private final Plugin plugin;
-    private final ScheduledThreadPoolExecutor deadlines = new ScheduledThreadPoolExecutor(1, task -> {
-        var thread = new Thread(task, "AS-Bank-wallet-queue");
-        thread.setDaemon(true);
-        return thread;
-    });
     private final Set<Queued<?>> pending = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
     public GlobalWalletCalls(Plugin plugin) {
         this.plugin = plugin;
-        deadlines.setRemoveOnCancelPolicy(true);
     }
 
     <T> T await(Supplier<T> call, T failure, long timeout) {
@@ -57,14 +50,9 @@ public final class GlobalWalletCalls implements AutoCloseable {
 
     public <T> CompletableFuture<T> submit(Supplier<T> call, T failure, long timeout) {
         var queued = enqueue(call, failure);
-        if (!queued.result.isDone()) {
-            try {
-                var timeoutTask = deadlines.schedule(queued::abort, timeout, TimeUnit.MILLISECONDS);
-                queued.result.whenComplete((value, error) -> timeoutTask.cancel(false));
-            } catch (java.util.concurrent.RejectedExecutionException ex) {
-                queued.abort();
-            }
-        }
+        queued.result.copy().orTimeout(timeout, TimeUnit.MILLISECONDS).whenComplete((_, error) -> {
+            if (error instanceof TimeoutException) queued.abort();
+        });
         return queued.result;
     }
 
@@ -118,6 +106,5 @@ public final class GlobalWalletCalls implements AutoCloseable {
     @Override public void close() {
         closed = true;
         pending.forEach(Queued::abort);
-        deadlines.shutdownNow();
     }
 }

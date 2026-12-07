@@ -1,3 +1,10 @@
+# 空岛地标管理菜单
+# 列表数据绑定: warps:island（内置标识，请勿修改）
+# 菜单占位符: {can_manage}
+# 条目占位符: {warp}, {world}, {x}, {y}, {z}, {warp.badge}, {warp.manage_lore}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: warps:create / call: warps:open-public / call: warps:teleport /
+#       call: warps:toggle-public / call: warps:delete / call: warps:back-main / page: prev / page: next
 title: '<lang:as_warps:warps.ui-title>'
 title-update: 0
 options:
@@ -62,10 +69,7 @@ icons:
       right:
       - 'sound: minecraft:ui.button.click'
       - 'call: warps:toggle-public'
-      shift-left:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: warps:delete'
-      shift-right:
+      shift-left,shift-right:
       - 'sound: minecraft:ui.button.click'
       - 'call: warps:delete'
   'X':
@@ -84,7 +88,6 @@ icons:
     display:
       material: ARROW
       name: '<lang:ui.btn-prev-page>'
-      actions-ignore: false
     actions:
       all:
       - 'sound: minecraft:ui.button.click'

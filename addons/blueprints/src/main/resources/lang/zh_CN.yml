@@ -1,3 +1,5 @@
+# AS-Blueprints 蓝图管理语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 blueprint:
   preview-started: "<aqua>正在预览蓝图 <white><bundle></white>（持续 <yellow><seconds>秒</yellow>）。执行 <yellow>/<command> preview stop</yellow> 可提前结束预览。"
   preview-actions: "<click:run_command:'/<command> create <id>'><green>[选择并创建空岛]</green></click> <click:run_command:'/<command> preview stop'><red>[退出预览]</red></click>"

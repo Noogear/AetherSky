@@ -19,8 +19,8 @@ public record IslandCreateRequest(
         @Nullable String blueprintKey,
         @Nullable Path schematicPath,
         @Nullable Integer centerYOverride,
-        @Nullable Integer initialRadiusOverride,
-        @Nullable Integer maxRadiusOverride,
+        @Nullable Integer initialSizeChunksOverride,
+        @Nullable Integer maxSizeChunksOverride,
         boolean adminBypass,
         Map<String, Object> attributes
 ) {

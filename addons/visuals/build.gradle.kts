@@ -1,6 +1,5 @@
 plugins {
     `java-library`
-    id("com.gradleup.shadow")
 }
 
 dependencies {
@@ -11,19 +10,19 @@ dependencies {
     implementation(libs.aether.hologram) {
         isTransitive = false
     }
-    implementation(libs.aether.packet) {
+    compileOnly(libs.aether.packet) {
         isTransitive = false
     }
-    implementation(libs.aether.loop) {
+    compileOnly(libs.aether.loop) {
         isTransitive = false
     }
-    implementation(libs.aether.runtime) {
+    compileOnly(libs.aether.runtime) {
         isTransitive = false
     }
-    implementation(libs.aether.common) {
+    compileOnly(libs.aether.common) {
         isTransitive = false
     }
-    implementation(libs.aether.hook) {
+    compileOnly(libs.aether.hook) {
         isTransitive = false
     }
 
@@ -43,18 +42,12 @@ dependencies {
 }
 
 extra["aetherAddonArchiveName"] = "AS-visuals"
-extra["aetherAddonIncludeRuntime"] = true
-extra["aetherAddonRelocatePrefix"] = "com.aether.sky.addon.visuals.libs"
-extra["aetherAddonRelocateMap"] = mapOf(
-    "com.aether.common" to "common",
-    "com.aether.loop" to "loop",
-    "com.aether.runtime" to "runtime",
-    "com.aether.hook" to "hook",
-    "com.aether.packet" to "packet",
-    "com.aether.hologram" to "hologram"
-)
 
-val addonPackagingScript = rootProject.projectDir.parentFile.resolve("AetherLib/gradle/aether-addon-packaging.gradle")
-    .takeIf { it.exists() }
-    ?: file("${System.getProperty("user.home")}/.m2/repository/com/aether/aether-bom/1.0.0-SNAPSHOT/aether-addon-packaging.gradle")
+val aetherLibVersion = libs.versions.aetherLib.get()
+val addonPackagingScript = listOf(
+    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
+    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
+    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
+).first { it.isFile }
 apply(from = addonPackagingScript)

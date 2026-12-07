@@ -1,3 +1,6 @@
+# 空岛普通成员默认权限预设（允许日常建造、收集与向金库存款，禁止管理操作与金库提现）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Member"
 scope: ROLE
 flags:

@@ -1,10 +1,10 @@
 # 重置空岛蓝图选择
-# 数据源: sky:reset
+# 列表数据绑定: sky:reset（内置标识，请勿修改）
 # 条目占位符: {bundle.id}, {bundle.name}, {bundle.is_default}, {bundle.icon_material},
 #             {bundle.icon_head}, {bundle.description}, {bundle.meta_lore}, {bundle.preview_lore},
 #             {initial}, {max}, {cost}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: reset-blueprint / call: preview-blueprint / open: main / page: prev / page: next
+# 动作: call: reset-blueprint / call: preview-blueprint / back / page: prev / page: next
 title: '<lang:ui.reset-title>'
 title-update: 0
 options:
@@ -46,7 +46,7 @@ icons:
     actions:
       left:
       - 'sound: minecraft:ui.button.click'
-      - 'call: reset-blueprint'
+      - 'open: confirm reset-blueprint <lang:ui.confirm-reset-title> <lang:ui.confirm-reset-body> danger'
       right:
       - 'sound: minecraft:ui.button.click'
       - 'call: preview-blueprint'

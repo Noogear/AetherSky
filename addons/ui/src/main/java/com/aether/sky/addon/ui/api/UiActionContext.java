@@ -1,5 +1,6 @@
 package com.aether.sky.addon.ui.api;
 
+import net.kyori.adventure.text.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -27,6 +28,8 @@ public interface UiActionContext extends UiSessionContext {
     default <T> CompletableFuture<T> runSlotGuarded(Supplier<CompletableFuture<T>> asyncTask) {
         return asyncTask.get();
     }
+
+    void openConfirm(String action, Component title, Component body, boolean destructive);
 
     default void playSuccessRipple() {
     }

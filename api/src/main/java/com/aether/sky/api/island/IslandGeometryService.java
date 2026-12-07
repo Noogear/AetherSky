@@ -7,7 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Domain service managing island homes, protection radii, lazy extra dimensions,
+ * Domain service managing island homes, chunk-aligned borders, lazy extra dimensions,
  * identity labels, and activity timestamps.
  */
 public interface IslandGeometryService {
@@ -28,19 +28,19 @@ public interface IslandGeometryService {
 
     CompletableFuture<Void> resetHomesToDefault(Island island);
 
-    CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId, boolean adminBypass);
+    CompletableFuture<Void> setSizeChunks(Island island, int newSizeChunks, @Nullable UUID actorId, boolean adminBypass);
 
-    default CompletableFuture<Void> setProtectionRadius(Island island, int newRadius, @Nullable UUID actorId) {
-        return setProtectionRadius(island, newRadius, actorId, false);
+    default CompletableFuture<Void> setSizeChunks(Island island, int newSizeChunks, @Nullable UUID actorId) {
+        return setSizeChunks(island, newSizeChunks, actorId, false);
     }
 
-    default CompletableFuture<Void> setProtectionRadius(Island island, int newRadius) {
-        return setProtectionRadius(island, newRadius, null, false);
+    default CompletableFuture<Void> setSizeChunks(Island island, int newSizeChunks) {
+        return setSizeChunks(island, newSizeChunks, null, false);
     }
 
-    CompletableFuture<Void> setMaxRadius(Island island, int newMaxRadius);
+    CompletableFuture<Void> setMaxSizeChunks(Island island, int newMaxSizeChunks);
 
-    RadiusBounds radiusBounds(Island island);
+    SizeBounds sizeBounds(Island island);
 
     CompletableFuture<Void> ensureDimensionPasted(Island island, World.Environment environment);
 

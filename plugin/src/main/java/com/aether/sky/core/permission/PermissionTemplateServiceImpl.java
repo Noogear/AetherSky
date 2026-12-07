@@ -103,6 +103,7 @@ public final class PermissionTemplateServiceImpl implements PermissionTemplateSe
                     .bind(TemplatePresetFile.class)
                     .recursive()
                     .fileAsEntry(true)
+                    .supportInheritance()
                     .resourcePrefix("templates/");
             if (resourceProvider != null) {
                 builder.defaults(

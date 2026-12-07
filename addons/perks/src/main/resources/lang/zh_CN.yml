@@ -1,3 +1,5 @@
+# AS-Perks 空岛特权语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 perks:
   fly-enabled: "<green>空岛飞行已开启。"
   fly-disabled: "<yellow>空岛飞行已关闭。"

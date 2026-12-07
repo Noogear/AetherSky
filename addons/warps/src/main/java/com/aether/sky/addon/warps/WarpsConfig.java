@@ -10,19 +10,19 @@ import com.aether.config.annotation.Version;
  * Configuration record for {@code AS-Warps} island and public warps.
  */
 @Header({
-        "AS-Warps Configuration",
-        "Island warps, public warp directory, per-island warp quotas, and warp creation economy settings"
+        "AS-Warps 空岛地标扩展配置",
+        "控制空岛私有/公开地标目录、每岛地标数量上限以及创建地标的经济费用。"
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record WarpsConfig(
-        @Comment({"Default maximum warps per island (overrideable via aethersky.limit.warps.<n>, 0 = unlimited)."})
+        @Comment({"每座空岛默认允许创建的最大地标数量（可通过权限节点 aethersky.limit.warps.<数值> 覆写，0 = 无限制）。"})
         @Range(min = 0, max = 100)
         @Default("3") int maxWarpsPerIsland,
 
-        @Comment({"Allow players to publish island warps to the cross-island public directory."})
+        @Comment({"是否允许玩家将空岛地标公开至全服公共地标目录。"})
         @Default("true") boolean allowPublicWarps,
 
-        @Comment({"Vault economy cost to create a new island warp (0.0 disables fee; updating an existing warp is free)."})
+        @Comment({"新建空岛地标时扣除的经济费用（0.0 = 免费；更新已有地标位置不收费）。"})
         @Range(min = 0, max = 1_000_000_000)
         @Default("0.0") double createWarpCost
 ) {

@@ -1,3 +1,5 @@
+# AS-Limits Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 limits:
   reached: "<red>This island has reached the block limit for this material."
   admin-setresets-desc: "Set a player's used island reset count"

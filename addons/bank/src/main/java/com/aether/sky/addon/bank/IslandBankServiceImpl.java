@@ -1,5 +1,7 @@
 package com.aether.sky.addon.bank;
 
+import com.aether.database.SchemaMigrator;
+import com.aether.database.SqlDialect;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.MoneyMath;
@@ -24,7 +26,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 public final class IslandBankServiceImpl implements IslandBankService, AutoCloseable {
     public static final org.bukkit.NamespacedKey SYNC = BankFlags.key("balance");
@@ -63,6 +67,30 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         }
     }
     private record Ranking(List<TopBankEntry> top, Map<UUID, Integer> ranks) {}
+    private static final class AccountSlot {
+        final AtomicReference<State> state;
+        final ReentrantLock lock = new ReentrantLock();
+
+        AccountSlot(State initial) {
+            this.state = new AtomicReference<>(initial);
+        }
+
+        State get() {
+            return state.get();
+        }
+
+        void set(State value) {
+            state.set(value);
+        }
+
+        boolean compareAndSet(State expected, State update) {
+            return state.compareAndSet(expected, update);
+        }
+
+        State updateAndGet(UnaryOperator<State> fn) {
+            return state.updateAndGet(fn);
+        }
+    }
 
     private static final int FLUSH_BATCH_SIZE = 256;
     private static final int TOP_RANKING_SIZE = 10;
@@ -74,11 +102,12 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     private final String accountsTable;
     private final String ledgerTable;
     private final String pendingTable;
-    private final ConcurrentHashMap<UUID, AtomicReference<State>> accounts = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, AccountSlot> accounts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> cachedCapacities = new ConcurrentHashMap<>();
     private volatile @Nullable BankConfig lastCapacityConfig;
     private final Set<UUID> dirty = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, State> retry = new HashMap<>();
+    private final Map<UUID, State> retry = new ConcurrentHashMap<>();
+    private final ReentrantLock flushLock = new ReentrantLock();
     private final AtomicBoolean rankingDirty = new AtomicBoolean(true);
     private volatile @Nullable BankGovernanceAndUpgrades governance;
     private volatile Ranking ranking = new Ranking(List.of(), Map.of());
@@ -132,48 +161,21 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                             plugin_tag VARCHAR(48) NOT NULL, note VARCHAR(160) NOT NULL, created_at BIGINT NOT NULL,\n                            tx_key VARCHAR(36) UNIQUE)
                             """);
                     String index = "idx_" + prefix + "bank_ledger_island_time";
-                    try (var indexes = c.getMetaData().getIndexInfo(c.getCatalog(), null, ledgerTable, false, false)) {
-                        while (indexes.next()) {
-                            if (index.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return;
-                        }
-                    }
-                    statement.executeUpdate("CREATE INDEX " + index + " ON " + ledgerTable + " (island_id, id)");
-                }
-            }
-        }, new DatabaseService.SchemaMigrationStep() {
-            @Override public int version() { return 2; }
-
-            @Override public void apply(Connection c, DatabaseService.SqlDialectKind dialect, String prefix) throws SQLException {
-                try (var statement = c.createStatement()) {
+                    SchemaMigrator.ensureIndex(c, SqlDialect.valueOf(dialect.name()), ledgerTable, index, false, "island_id", "id");
                     statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + pendingTable + """
                             (tx_key VARCHAR(36) PRIMARY KEY, island_id VARCHAR(36) NOT NULL,
-                             amount BIGINT NOT NULL, delta BIGINT NOT NULL, actor_id VARCHAR(36), created_at BIGINT NOT NULL)
+                             amount BIGINT NOT NULL, delta BIGINT NOT NULL, actor_id VARCHAR(36), created_at BIGINT NOT NULL,
+                             wallet_before_scaled BIGINT)
                             """);
-                    String index = "idx_" + prefix + "bank_pending_island";
-                    try (var indexes = c.getMetaData().getIndexInfo(c.getCatalog(), null, pendingTable, false, false)) {
-                        while (indexes.next()) {
-                            if (index.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) return;
-                        }
-                    }
-                    statement.executeUpdate("CREATE INDEX " + index + " ON " + pendingTable + " (island_id)");
-                }
-            }
-        }, new DatabaseService.SchemaMigrationStep() {
-            @Override public int version() { return 3; }
-
-            @Override public void apply(Connection c, DatabaseService.SqlDialectKind dialect, String prefix) throws SQLException {
-                try (var columns = c.getMetaData().getColumns(c.getCatalog(), null, pendingTable, "wallet_before_scaled")) {
-                    if (columns.next()) return;
-                }
-                try (var statement = c.createStatement()) {
-                    statement.executeUpdate("ALTER TABLE " + pendingTable + " ADD COLUMN wallet_before_scaled BIGINT");
+                    SchemaMigrator.ensureIndex(c, SqlDialect.valueOf(dialect.name()), pendingTable,
+                            "idx_" + prefix + "bank_pending_island", false, "island_id");
                 }
             }
         }));
         try (var c = db.getConnection(); var statement = c.createStatement();
              var rows = statement.executeQuery("SELECT island_id, balance_scaled, total_deposited, total_withdrawn FROM " + accountsTable)) {
             while (rows.next()) {
-                accounts.put(UUID.fromString(rows.getString(1)), new AtomicReference<>(
+                accounts.put(UUID.fromString(rows.getString(1)), new AccountSlot(
                         new State(rows.getLong(2), rows.getLong(3), rows.getLong(4), null, false, false)));
             }
         }
@@ -271,13 +273,16 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 || !compensation && api.spatial().getIslandById(id).isEmpty()) {
             return new BankTxResult(false, 0, cachedBalanceScaled(id), Math.max(delta, 0), "economy-unavailable");
         }
-        var account = accounts.computeIfAbsent(id, key -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
+        var account = accounts.computeIfAbsent(id, key -> new AccountSlot(new State(0, 0, 0, null, false, false)));
         BankTxResult result;
         if (distributed) {
             result = changeSql(account, id, actor, delta, cap, source, plugin, note, settlement, absolute, exact);
         } else if (settlement != null || compensation) {
-            synchronized (account) {
+            account.lock.lock();
+            try {
                 result = changeLocal(account, id, actor, delta, cap, source, plugin, note, settlement, absolute, exact);
+            } finally {
+                account.lock.unlock();
             }
         } else {
             result = changeLocal(account, id, actor, delta, cap, source, plugin, note, null, absolute, exact);
@@ -303,30 +308,36 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         if (gov != null) {
             gov.recordContribution(islandId, actor, source, deltaScaled);
         }
+        invalidatePlaceholders(actor);
+    }
+
+    private void invalidatePlaceholders(@Nullable UUID actor) {
         try {
             var placeholders = api.placeholders();
+            if (placeholders == null) return;
             if (actor != null) {
                 placeholders.invalidatePlayer(actor, "bank");
                 placeholders.invalidatePlayer(actor, "spendable");
             }
             placeholders.invalidateGlobal("bank");
+            placeholders.invalidateGlobal("spendable");
         } catch (Throwable ignored) {
         }
     }
 
-    private BankTxResult changeLocal(AtomicReference<State> account, UUID id, UUID actor, long delta, long cap,
+    private BankTxResult changeLocal(AccountSlot account, UUID id, UUID actor, long delta, long cap,
                                      TxSource source, String plugin, String note,
                                      Settlement settlement, boolean absolute, boolean exact) {
         while (open) {
             State before = account.get();
             if (before.closed()) break;
             if (before.reserved()) {
-                if (Thread.holdsLock(account)) {
+                if (account.lock.isHeldByCurrentThread()) {
                     return new BankTxResult(false, 0, before.balance(), Math.max(delta, 0), "bank-busy");
                 }
-                synchronized (account) {
-                    // The reservation owner clears the provisional state before releasing this monitor.
-                }
+                // The reservation owner clears the provisional state before releasing this lock.
+                account.lock.lock();
+                account.lock.unlock();
                 continue;
             }
             BankTxResult result = apply(before.balance(), calculateDelta(before, delta, absolute, settlement), Math.max(0, cap - before.heldCredit()));
@@ -363,9 +374,10 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         if (!isAvailable() || api.spatial().getIslandById(id).isEmpty()) {
             return new BankTxResult(false, 0, 0, 0, "economy-unavailable");
         }
-        var account = accounts.computeIfAbsent(id, key -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
+        var account = accounts.computeIfAbsent(id, key -> new AccountSlot(new State(0, 0, 0, null, false, false)));
         if (distributed) {
-            synchronized (account) {
+            account.lock.lock();
+            try {
                 if (existsSqlKey(ledgerTable, txId.toString()) || existsSqlKey(pendingTable, txId.toString())) {
                     return new BankTxResult(false, 0, account.get().balance(), 0, "duplicate-transaction");
                 }
@@ -373,6 +385,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                         new Settlement(result -> true), false, rejectOverflow, txId.toString(), null);
                 account.set(prepared.state());
                 return prepared.result();
+            } finally {
+                account.lock.unlock();
             }
         }
         while (open) {
@@ -398,13 +412,17 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         var account = accounts.get(id);
         if (account == null) return false;
         if (distributed) {
-            synchronized (account) {
+            account.lock.lock();
+            try {
                 boolean finished = finishMachineCreditSql(account, id, txId.toString(), actor, held, actual, plugin, note, source);
                 if (finished && actual > 0) api.syncBus().publishCustom(SYNC, id, null, null);
                 return finished;
+            } finally {
+                account.lock.unlock();
             }
         }
-        synchronized (account) {
+        account.lock.lock();
+        try {
             while (true) {
                 State before = account.get();
                 if (before.reserved() || before.heldCredit() < held) return false;
@@ -425,10 +443,12 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                     return true;
                 }
             }
+        } finally {
+            account.lock.unlock();
         }
     }
 
-    private boolean finishMachineCreditSql(AtomicReference<State> account, UUID id, String key, UUID actor,
+    private boolean finishMachineCreditSql(AccountSlot account, UUID id, String key, UUID actor,
                                            long held, long actual, String plugin, String note, TxSource source) throws SQLException {
         boolean committing = false;
         try (var connection = db.getConnection()) {
@@ -468,7 +488,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
 
     record MachineCredit(UUID islandId, UUID txId, long held, long actual, TxSource source) {}
 
-    synchronized boolean finishMachineSplit(MachineCredit one, MachineCredit two, UUID actor,
+    boolean finishMachineSplit(MachineCredit one, MachineCredit two, UUID actor,
                                             String plugin, String note) throws SQLException {
         if (one.held() == 0) return finishMachineCredit(two.islandId(), two.txId(), actor,
                 two.held(), two.actual(), plugin, note, two.source());
@@ -480,8 +500,11 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         var first = accounts.get(credits.getFirst().islandId());
         var second = accounts.get(credits.getLast().islandId());
         if (first == null || second == null) return false;
-        synchronized (first) {
-            synchronized (second) {
+        first.lock.lock();
+        try {
+            second.lock.lock();
+            try {
+                if (!open) return false;
                 if (distributed) return finishMachineSplitSql(credits, actor, plugin, note);
                 var beforeFirst = lockCredit(first);
                 if (beforeFirst == null) return false;
@@ -504,11 +527,15 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                     notifyMutation(credit.islandId(), actor, credit.source(), credit.actual());
                 });
                 return true;
+            } finally {
+                second.lock.unlock();
             }
+        } finally {
+            first.lock.unlock();
         }
     }
 
-    private static @Nullable State lockCredit(AtomicReference<State> account) {
+    private static @Nullable State lockCredit(AccountSlot account) {
         for (;;) {
             State state = account.get();
             if (state.closed() || state.reserved()) return null;
@@ -618,14 +645,15 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         return value == null ? "" : value.substring(0, value.offsetByCodePoints(0, Math.min(max, value.codePointCount(0, value.length()))));
     }
 
-    private BankTxResult changeSql(AtomicReference<State> account, UUID id, UUID actor, long delta, long cap,
+    private BankTxResult changeSql(AccountSlot account, UUID id, UUID actor, long delta, long cap,
                                   TxSource source, String plugin, String note, Settlement settlement,
                                   boolean absolute, boolean exact) {
         String key = UUID.randomUUID().toString();
         var economy = settlement != null && actor != null ? api.economy() : null;
         Long walletBefore = economy != null && economy.isAvailable() ? economy.balanceScaled(actor) : null;
         SqlChange prepared;
-        synchronized (account) {
+        account.lock.lock();
+        try {
             if (!open) return new BankTxResult(false, 0, account.get().balance(), Math.max(delta, 0), "economy-unavailable");
             try {
                 prepared = prepareSql(id, actor, delta, cap, source, plugin, note, settlement, absolute, exact, key, walletBefore);
@@ -633,6 +661,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             } catch (SQLException ex) {
                 return sqlFailure(id, actor, key, delta, account.get().balance(), ex);
             }
+        } finally {
+            account.lock.unlock();
         }
         var result = prepared.result();
         if (!result.success()) return result;
@@ -654,7 +684,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         if (result.deltaScaled() == 0) {
             return accepted ? result : rejectedSettlement(prepared.state(), result, settlement);
         }
-        synchronized (account) {
+        account.lock.lock();
+        try {
             try {
                 State settled = finishSql(id, actor, result.deltaScaled(), source, plugin, key, accepted);
                 account.set(settled);
@@ -664,6 +695,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             } catch (SQLException ex) {
                 return sqlFailure(id, actor, key, result.deltaScaled(), account.get().balance(), ex);
             }
+        } finally {
+            account.lock.unlock();
         }
     }
 
@@ -804,9 +837,12 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     public void invalidate(UUID id) {
         if (!distributed || id == null || !open) return;
         db.executeAsync(c -> {
-            var account = accounts.computeIfAbsent(id, key -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
-            synchronized (account) {
+            var account = accounts.computeIfAbsent(id, key -> new AccountSlot(new State(0, 0, 0, null, false, false)));
+            account.lock.lock();
+            try {
                 account.set(readAccount(c, id, false));
+            } finally {
+                account.lock.unlock();
             }
         }).exceptionally(error -> {
             api.plugin().getLogger().log(java.util.logging.Level.WARNING, "Bank cache refresh failed for " + id, error);
@@ -856,28 +892,37 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         ps.setString(9, null);
     }
 
-    public synchronized void flush() throws SQLException { flush(false); }
+    public void flush() throws SQLException { flush(false); }
 
     private void flush(boolean closing) throws SQLException {
         if (distributed) return;
-        writeBatch();
-        for (UUID id : List.copyOf(dirty)) {
-            dirty.remove(id);
-            var account = accounts.get(id);
-            if (account == null) continue;
-            State state = account.get();
-            if (state.journal() == null) continue;
-            if (state.reserved() || !closing && hasOpenWindow(state.journal())) {
-                dirty.add(id);
-                continue;
-            }
-            if (account.compareAndSet(state, new State(state.balance(), state.deposited(), state.withdrawn(), null, state.closed(), false, state.heldCredit()))) {
+        flushLock.lock();
+        try {
+            writeBatch();
+            for (UUID id : List.copyOf(dirty)) {
+                dirty.remove(id);
+                var account = accounts.get(id);
+                if (account == null) continue;
+                State state = account.get();
+                if (state.journal() == null) continue;
+                if (state.reserved() || !closing && hasOpenWindow(state.journal())) {
+                    dirty.add(id);
+                    continue;
+                }
+
+                // Publish the pending write before detaching the journal so maintenance cannot overtake it.
                 retry.put(id, state);
-            } else {
-                dirty.add(id);
+                var detached = new State(state.balance(), state.deposited(), state.withdrawn(), null,
+                        state.closed(), false, state.heldCredit());
+                if (!account.compareAndSet(state, detached)) {
+                    retry.remove(id, state);
+                    dirty.add(id);
+                }
             }
+            writeBatch();
+        } finally {
+            flushLock.unlock();
         }
-        writeBatch();
     }
 
     private static boolean hasOpenWindow(Journal journal) {
@@ -891,10 +936,10 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     private void writeBatch() throws SQLException {
         if (retry.isEmpty()) return;
         // Plan 2 P15: Chunked batch commits (<=256 accounts per transaction) to prevent flush stalls
-        List<UUID> keys = new ArrayList<>(retry.keySet());
-        for (int offset = 0; offset < keys.size(); offset += FLUSH_BATCH_SIZE) {
-            int end = Math.min(offset + FLUSH_BATCH_SIZE, keys.size());
-            List<UUID> chunk = keys.subList(offset, end);
+        var chunks = List.copyOf(retry.keySet()).stream()
+                .gather(java.util.stream.Gatherers.windowFixed(FLUSH_BATCH_SIZE)).iterator();
+        while (chunks.hasNext()) {
+            List<UUID> chunk = chunks.next();
             try (var c = db.getConnection(); var update = c.prepareStatement(upsertSql()); var ledger = c.prepareStatement(ledgerSql())) {
                 c.setAutoCommit(false);
                 try {
@@ -1096,14 +1141,16 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         }, api.executors().io());
     }
 
-    private synchronized void deleteEmptyAccount(UUID id) throws SQLException {
+    private void deleteEmptyAccount(UUID id) throws SQLException {
         if (!open || api.spatial().getIslandById(id).isPresent()) return;
         if (!distributed) flush(true);
         var account = accounts.get(id);
         if (account == null) return;
-        synchronized (account) {
+        account.lock.lock();
+        try {
+            if (!open || api.spatial().getIslandById(id).isPresent()) return;
             var state = account.get();
-            if (state.balance() != 0 || state.journal() != null || state.reserved() || state.heldCredit() != 0) return;
+            if (state.balance() != 0 || state.journal() != null || state.reserved() || state.heldCredit() != 0 || retry.containsKey(id)) return;
             try (var c = db.getConnection(); var ps = c.prepareStatement(
                     "DELETE FROM " + accountsTable + " WHERE island_id=? AND balance_scaled=0 AND NOT EXISTS"
                             + " (SELECT tx_key FROM " + pendingTable + " WHERE island_id=?)")) {
@@ -1111,6 +1158,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 ps.setString(2, id.toString());
                 ps.executeUpdate();
             }
+        } finally {
+            account.lock.unlock();
         }
     }
 
@@ -1166,14 +1215,18 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         PendingTx pending = pending(key);
         if (pending == null) return false;
         UUID islandId = pending.islandId();
-        var account = accounts.computeIfAbsent(islandId, id -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
-        synchronized (account) {
+        var account = accounts.computeIfAbsent(islandId, id -> new AccountSlot(new State(0, 0, 0, null, false, false)));
+        account.lock.lock();
+        try {
             State settled = finishSql(islandId, pending.actor(), pending.deltaScaled(),
                     TxSource.ADMIN_ADJUST, "AetherSky", key.toString(), accept);
             if (distributed) account.set(settled);
             else account.set(settled.withHeldCredit(Math.max(0L, account.get().heldCredit() - pending.reservedScaled())));
+        } finally {
+            account.lock.unlock();
         }
         rankingDirty.set(true);
+        invalidatePlaceholders(pending.actor());
         api.syncBus().publishCustom(SYNC, islandId, null, null);
         return true;
     }
@@ -1191,8 +1244,9 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 islandId = UUID.fromString(rows.getString(1));
             }
         }
-        var account = accounts.computeIfAbsent(islandId, id -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
-        synchronized (account) {
+        var account = accounts.computeIfAbsent(islandId, id -> new AccountSlot(new State(0, 0, 0, null, false, false)));
+        account.lock.lock();
+        try {
             try (var c = db.getConnection()) {
                 c.setAutoCommit(false);
                 if (db.isSqlite()) ensureAccount(c, islandId);
@@ -1208,6 +1262,8 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 c.commit();
                 if (distributed) account.set(state);
             }
+        } finally {
+            account.lock.unlock();
         }
         api.syncBus().publishCustom(SYNC, islandId, null, null);
         if (api.spatial().getIslandById(islandId).isEmpty()) cleanEmptyAccount(islandId);
@@ -1218,7 +1274,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         return System.currentTimeMillis() - Math.max(0, ageMs);
     }
 
-    public synchronized void pruneLedger() throws SQLException {
+    public void pruneLedger() throws SQLException {
         int days = Math.max(1, config.get().settings().treasury().ledgerRetentionDays());
         int limit = Math.max(1, config.get().settings().treasury().ledgerMaxEntriesPerIsland());
         try (var c = db.getConnection(); var delete = c.prepareStatement("DELETE FROM " + ledgerTable + " WHERE created_at < ?")) {
@@ -1226,30 +1282,36 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
             delete.executeUpdate();
             try (var boundary = c.prepareStatement("SELECT id FROM " + ledgerTable + " WHERE island_id=? ORDER BY id DESC LIMIT 1 OFFSET ?");
                  var older = c.prepareStatement("DELETE FROM " + ledgerTable + " WHERE island_id=? AND id<=?")) {
-                for (UUID id : accounts.keySet()) {
-                    boundary.setString(1, id.toString());
-                    boundary.setInt(2, limit);
-                    try (var rows = boundary.executeQuery()) {
-                        if (!rows.next()) continue;
-                        older.setString(1, id.toString());
-                        older.setLong(2, rows.getLong(1));
-                        older.addBatch();
+                var windows = accounts.keySet().stream()
+                        .gather(java.util.stream.Gatherers.windowFixed(FLUSH_BATCH_SIZE)).iterator();
+                while (windows.hasNext()) {
+                    for (UUID id : windows.next()) {
+                        boundary.setString(1, id.toString());
+                        boundary.setInt(2, limit);
+                        try (var rows = boundary.executeQuery()) {
+                            if (!rows.next()) continue;
+                            older.setString(1, id.toString());
+                            older.setLong(2, rows.getLong(1));
+                            older.addBatch();
+                        }
                     }
+                    older.executeBatch();
                 }
-                older.executeBatch();
             }
         }
     }
 
-    synchronized long applyMaintenance(Island island, long now, long interval, long cap, boolean active,
+    long applyMaintenance(Island island, long now, long interval, long cap, boolean active,
                                        long threshold, double firstRate, double excessRate,
                                        long maxInterest, long upkeep, boolean carryDebt) throws SQLException {
         UUID id = island.id();
         if (!open) return 0;
-        var account = accounts.computeIfAbsent(id, key -> new AtomicReference<>(new State(0, 0, 0, null, false, false)));
-        synchronized (account) {
+        var account = accounts.computeIfAbsent(id, key -> new AccountSlot(new State(0, 0, 0, null, false, false)));
+        account.lock.lock();
+        try {
+            if (!open) return 0;
             State initial = account.get();
-            if (initial.journal() != null || initial.closed() || initial.reserved()) return 0;
+            if (initial.journal() != null || initial.closed() || initial.reserved() || retry.containsKey(id)) return 0;
             State reserved = new State(initial.balance(), initial.deposited(), initial.withdrawn(), null, false, true, initial.heldCredit());
             if (!account.compareAndSet(initial, reserved)) return 0;
             try (var c = db.getConnection()) {
@@ -1299,11 +1361,15 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
                 }
                 c.commit();
                 account.set(current.withHeldCredit(initial.heldCredit()));
+                rankingDirty.set(true);
+                invalidatePlaceholders(island.owner());
                 if (distributed) api.syncBus().publishCustom(SYNC, id, null, null);
                 return due - paid;
             } finally {
                 account.compareAndSet(reserved, initial);
             }
+        } finally {
+            account.lock.unlock();
         }
     }
 
@@ -1314,17 +1380,25 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
         }
     }
 
-    @Override public synchronized void close() throws SQLException {
-        open = false;
-        if (!distributed) {
-            accounts.forEach((id, account) -> {
-                synchronized (account) {
-                    State state = account.updateAndGet(previous -> new State(previous.balance(), previous.deposited(),
-                            previous.withdrawn(), previous.journal(), true, false));
-                    if (state.journal() != null) dirty.add(id);
-                }
-            });
-            flush(true);
+    @Override public void close() throws SQLException {
+        flushLock.lock();
+        try {
+            open = false;
+            if (!distributed) {
+                accounts.forEach((id, account) -> {
+                    account.lock.lock();
+                    try {
+                        State state = account.updateAndGet(previous -> new State(previous.balance(), previous.deposited(),
+                                previous.withdrawn(), previous.journal(), true, previous.reserved(), previous.heldCredit()));
+                        if (state.journal() != null) dirty.add(id);
+                    } finally {
+                        account.lock.unlock();
+                    }
+                });
+                flush(true);
+            }
+        } finally {
+            flushLock.unlock();
         }
     }
 }

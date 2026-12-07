@@ -1,5 +1,6 @@
 package com.aether.sky.addon.blueprints;
 
+import com.aether.runtime.PaperMaterials;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.paper.PaperCodecs;
@@ -29,9 +30,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
@@ -100,32 +99,28 @@ final class SchematicCaptureService implements Listener {
 
     ItemStack createWandItem(Locale locale) {
         BlueprintsConfig cfg = configSupplier.get();
-        Material mat = Material.matchMaterial(cfg.selectionWandMaterial());
+        Material mat = PaperMaterials.find(cfg.selectionWandMaterial());
         if (mat == null || !mat.isItem()) {
             mat = Material.GOLDEN_HOE;
         }
-        ItemStack stack = new ItemStack(mat);
-        ItemMeta meta = stack.getItemMeta();
-        if (meta != null) {
-            if (messages != null) {
-                meta.displayName(messages.render(locale, "admin.schem-wand-name"));
-                meta.lore(List.of(messages.render(locale, "admin.schem-wand-lore")));
-            } else {
-                meta.displayName(Component.text("AetherSky Schematic Wand", NamedTextColor.AQUA));
-            }
-            meta.setEnchantmentGlintOverride(true);
-            meta.addItemFlags(ItemFlag.values());
-            meta.getPersistentDataContainer().set(wandKey, PersistentDataType.BYTE, (byte) 1);
-            stack.setItemMeta(meta);
+        ItemStack stack = ItemStack.of(mat);
+        var name = messages != null ? messages.render(locale, "admin.schem-wand-name")
+                : Component.text("AetherSky Schematic Wand", NamedTextColor.AQUA);
+        com.aether.item.ItemComponents.setCustomName(stack, name);
+        if (messages != null) {
+            com.aether.item.ItemComponents.setLore(stack, List.of(messages.render(locale, "admin.schem-wand-lore")));
         }
+        com.aether.item.ItemComponents.setGlintOverride(stack, true);
+        stack.setData(io.papermc.paper.datacomponent.DataComponentTypes.TOOLTIP_DISPLAY,
+                io.papermc.paper.datacomponent.item.TooltipDisplay.tooltipDisplay()
+                        .hiddenComponents(java.util.Set.of(io.papermc.paper.datacomponent.DataComponentTypes.ATTRIBUTE_MODIFIERS)));
+        stack.editPersistentDataContainer(pdc -> pdc.set(wandKey, PersistentDataType.BYTE, (byte) 1));
         return stack;
     }
 
     boolean isWandItem(@Nullable ItemStack stack) {
-        if (stack == null || stack.getType() == Material.AIR || !stack.hasItemMeta()) {
-            return false;
-        }
-        return stack.getItemMeta().getPersistentDataContainer().has(wandKey, PersistentDataType.BYTE);
+        return stack != null && !stack.getType().isAir()
+                && stack.getPersistentDataContainer().has(wandKey, PersistentDataType.BYTE);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -312,7 +307,7 @@ final class SchematicCaptureService implements Listener {
         int maxY = Math.max(p1.getBlockY(), p2.getBlockY()) + 1;
         int maxZ = Math.max(p1.getBlockZ(), p2.getBlockZ()) + 1;
 
-        Material wallMat = Material.matchMaterial(configSupplier.get().selectionWallMaterial());
+        Material wallMat = PaperMaterials.find(configSupplier.get().selectionWallMaterial());
         if (wallMat == null || !wallMat.isBlock()) {
             wallMat = Material.LIGHT_BLUE_STAINED_GLASS;
         }

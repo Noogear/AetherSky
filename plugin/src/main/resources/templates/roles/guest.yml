@@ -1,3 +1,6 @@
+# 空岛默认访客权限预设（仅允许安全基础交互，如开关门、工作台、末影箱、交易与钓鱼）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Guest"
 scope: GUEST
 flags:

@@ -1,5 +1,7 @@
 package com.aether.sky.addon.warps;
 
+import com.aether.database.SchemaMigrator;
+import com.aether.database.SqlDialect;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.database.DatabaseService;
@@ -89,8 +91,8 @@ public final class WarpService implements Listener {
                             + "created_at BIGINT NOT NULL,"
                             + "PRIMARY KEY (island_id, warp_name)"
                             + ")");
-                    st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_" + prefix + "warps_public "
-                            + "ON " + prefix + "island_warps (is_public)");
+                    SchemaMigrator.ensureIndex(conn, SqlDialect.valueOf(dialect.name()), prefix + "island_warps",
+                            "idx_" + prefix + "warps_public", false, "is_public");
                 }
             }
         }));

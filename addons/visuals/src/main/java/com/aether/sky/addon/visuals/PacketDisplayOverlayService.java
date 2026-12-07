@@ -84,11 +84,11 @@ public final class PacketDisplayOverlayService implements DisplayOverlayService,
     private final Map<UUID, Map<String, OverlayGroup>> activeOverlays = new ConcurrentHashMap<>();
 
     public PacketDisplayOverlayService(Plugin plugin) {
-        this(plugin, new EntityIdAllocator(), new PacketDispatcher());
+        this(plugin, new EntityIdAllocator(), PacketDispatcher.sharedOrLocal(plugin));
     }
 
     public PacketDisplayOverlayService(Plugin plugin, EntityIdAllocator entityIds) {
-        this(plugin, entityIds, new PacketDispatcher());
+        this(plugin, entityIds, PacketDispatcher.sharedOrLocal(plugin));
     }
 
     public PacketDisplayOverlayService(Plugin plugin, EntityIdAllocator entityIds, PacketDispatcher dispatcher) {

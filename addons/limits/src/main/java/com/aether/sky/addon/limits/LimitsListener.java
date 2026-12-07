@@ -31,9 +31,6 @@ import org.bukkit.event.block.BlockGrowEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockRedstoneEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 import org.jetbrains.annotations.Nullable;
@@ -58,7 +55,9 @@ public final class LimitsListener implements Listener {
     private final MessageBundle messages;
     private final Supplier<LimitsConfig> configSupplier;
     private final @Nullable LimitsQuotaResolver quotaResolver;
-    private final ConcurrentHashMap<UUID, Long> lastActivityMs = new ConcurrentHashMap<>();
+
+    private record TeamActivity(boolean active, long expiresAt) {}
+    private final ConcurrentHashMap<UUID, TeamActivity> redstoneActivity = new ConcurrentHashMap<>();
 
     public LimitsListener(
             AetherSkyProvider api,
@@ -78,12 +77,6 @@ public final class LimitsListener implements Listener {
         this.messages = messages;
         this.configSupplier = configSupplier;
         this.quotaResolver = quotaResolver;
-        if (Bukkit.getServer() != null) {
-            long now = System.currentTimeMillis();
-            for (Player online : Bukkit.getOnlinePlayers()) {
-                lastActivityMs.put(online.getUniqueId(), now);
-            }
-        }
     }
 
     private static IslandMetaKey<Integer> blockLimitMetaKey(Material type) {
@@ -93,28 +86,8 @@ public final class LimitsListener implements Listener {
     // ==================== Native Player Activity Tracking ====================
 
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerJoin(PlayerJoinEvent event) {
-        lastActivityMs.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onPlayerMove(PlayerMoveEvent event) {
-        Location from = event.getFrom();
-        Location to = event.getTo();
-        if (from.getBlockX() != to.getBlockX() || from.getBlockY() != to.getBlockY() || from.getBlockZ() != to.getBlockZ()) {
-            lastActivityMs.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onPlayerInteract(PlayerInteractEvent event) {
-        lastActivityMs.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID pid = event.getPlayer().getUniqueId();
-        lastActivityMs.remove(pid);
         if (quotaResolver != null) {
             quotaResolver.invalidatePlayer(pid);
         }
@@ -161,14 +134,15 @@ public final class LimitsListener implements Listener {
         if (event.getNewCurrent() <= 0 || event.getOldCurrent() > 0) {
             return;
         }
-        Location loc = event.getBlock().getLocation();
-        if (loc.getWorld() == null || !api.worlds().isIslandWorld(loc.getWorld().getName())) {
+        var block = event.getBlock();
+        String world = block.getWorld().getName();
+        if (!api.worlds().isIslandWorld(world)) {
             return;
         }
-        Optional<Island> island = api.spatial().getIslandAt(loc);
+        Optional<Island> island = api.spatial().getIslandAt(world, block.getX(), block.getZ());
         if (island.isPresent()
                 && !island.get().permissions().getSetting(LimitsFlags.OFFLINE_REDSTONE)
-                && !isTeamActiveOnline(island.get())) {
+                && !isRedstoneTeamActive(island.get())) {
             event.setNewCurrent(0);
         }
     }
@@ -220,23 +194,19 @@ public final class LimitsListener implements Listener {
             return;
         }
         Island island = islandOpt.get();
-        boolean countStacked = cfg.countStackedEntities();
-        if (maxTotal > 0) {
-            int current = countLoadedEntities(loc.getWorld(), island, null, countStacked);
-            if (current >= maxTotal && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, "ALL", current, maxTotal, null)) {
-                event.setCancelled(true);
-                return;
-            }
+        EntityType entityType = event.getEntityType();
+        int typeLimit = hasTypedLimits ? api.quotas().resolveEntityLimit(island, null, entityType) : 0;
+        if (maxTotal <= 0 && typeLimit <= 0) {
+            return;
         }
-        if (hasTypedLimits) {
-            EntityType entityType = event.getEntityType();
-            int typeLimit = api.quotas().resolveEntityLimit(island, null, entityType);
-            if (typeLimit > 0) {
-                int typeCount = countLoadedEntities(loc.getWorld(), island, entityType, countStacked);
-                if (typeCount >= typeLimit && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, entityType.name(), typeCount, typeLimit, null)) {
-                    event.setCancelled(true);
-                }
-            }
+        var counts = countLoadedEntities(loc.getWorld(), island, entityType, cfg.countStackedEntities());
+        if (maxTotal > 0 && counts.total() >= maxTotal
+                && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, "ALL", counts.total(), maxTotal, null)) {
+            event.setCancelled(true);
+        } else if (typeLimit > 0 && counts.typed() >= typeLimit
+                && fireLimitReached(island, IslandLimitReachedEvent.LimitKind.ENTITY, entityType.name(),
+                        counts.typed(), typeLimit, null)) {
+            event.setCancelled(true);
         }
     }
 
@@ -302,6 +272,22 @@ public final class LimitsListener implements Listener {
         });
     }
 
+    private boolean isRedstoneTeamActive(Island island) {
+        long now = System.currentTimeMillis();
+        TeamActivity cached = redstoneActivity.get(island.id());
+        if (cached != null && cached.expiresAt() > now) {
+            return cached.active();
+        }
+        if (redstoneActivity.size() >= 4096) {
+            redstoneActivity.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+        }
+        boolean active = isTeamActiveOnline(island);
+        if (redstoneActivity.size() < 4096 || cached != null) {
+            redstoneActivity.put(island.id(), new TeamActivity(active, now + 1000L));
+        }
+        return active;
+    }
+
     private boolean isTeamActiveOnline(Island island) {
         if (isOnlineNonAfk(island.owner())) {
             return true;
@@ -323,9 +309,8 @@ public final class LimitsListener implements Listener {
         if (idleSeconds <= 0) {
             return true;
         }
-        long now = System.currentTimeMillis();
-        long last = lastActivityMs.getOrDefault(playerId, now);
-        return (now - last) < (idleSeconds * 1000L);
+        var idle = online.getIdleDuration();
+        return idle == null || idle.toSeconds() < idleSeconds;
     }
 
     private boolean fireLimitReached(
@@ -350,17 +335,20 @@ public final class LimitsListener implements Listener {
         return true;
     }
 
-    private static int countLoadedEntities(
+    private record EntityCounts(int total, int typed) {}
+
+    private static EntityCounts countLoadedEntities(
             World world,
             Island island,
-            @Nullable EntityType filterType,
+            EntityType entityType,
             boolean countStacked
     ) {
-        int minCx = island.geometry().minBlockX() >> 4;
-        int maxCx = island.geometry().maxBlockX() >> 4;
-        int minCz = island.geometry().minBlockZ() >> 4;
-        int maxCz = island.geometry().maxBlockZ() >> 4;
-        int count = 0;
+        int minCx = island.geometry().minChunkX();
+        int maxCx = island.geometry().maxChunkX();
+        int minCz = island.geometry().minChunkZ();
+        int maxCz = island.geometry().maxChunkZ();
+        int total = 0;
+        int typed = 0;
         for (int cx = minCx; cx <= maxCx; cx++) {
             for (int cz = minCz; cz <= maxCz; cz++) {
                 if (!world.isChunkLoaded(cx, cz) || !Bukkit.isOwnedByCurrentRegion(world, cx, cz)) {
@@ -371,24 +359,23 @@ public final class LimitsListener implements Listener {
                     if (entity instanceof Player) {
                         continue;
                     }
-                    if (filterType == null || entity.getType() == filterType) {
-                        if (countStacked && entity instanceof LivingEntity living) {
-                            count += Math.max(1, RoseStackerBridge.getEntityStackSize(living));
-                        } else {
-                            count++;
-                        }
+                    int count = countStacked && entity instanceof LivingEntity living
+                            ? Math.max(1, RoseStackerBridge.getEntityStackSize(living)) : 1;
+                    total += count;
+                    if (entity.getType() == entityType) {
+                        typed += count;
                     }
                 }
             }
         }
-        return count;
+        return new EntityCounts(total, typed);
     }
 
     private static int countTileEntities(World world, Island island, Class<? extends BlockState> type) {
-        int minCx = island.geometry().minBlockX() >> 4;
-        int maxCx = island.geometry().maxBlockX() >> 4;
-        int minCz = island.geometry().minBlockZ() >> 4;
-        int maxCz = island.geometry().maxBlockZ() >> 4;
+        int minCx = island.geometry().minChunkX();
+        int maxCx = island.geometry().maxChunkX();
+        int minCz = island.geometry().minChunkZ();
+        int maxCz = island.geometry().maxChunkZ();
         int count = 0;
         for (int cx = minCx; cx <= maxCx; cx++) {
             for (int cz = minCz; cz <= maxCz; cz++) {
@@ -397,7 +384,7 @@ public final class LimitsListener implements Listener {
                 }
                 Chunk chunk = world.getChunkAt(cx, cz);
                 for (BlockState state : chunk.getTileEntities(false)) {
-                    if (type.isInstance(state) && island.geometry().contains(state.getX(), state.getZ())) {
+                    if (type.isInstance(state)) {
                         count++;
                     }
                 }

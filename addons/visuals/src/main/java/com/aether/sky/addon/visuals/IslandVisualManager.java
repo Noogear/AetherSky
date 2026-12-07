@@ -403,7 +403,7 @@ public final class IslandVisualManager implements Listener {
             case "settings" -> { if (island != null) ui.openSettingsMenu(p, island); }
             case "permissions", "perms" -> { if (island != null) ui.openPermissionsMenu(p, island, null); }
             case "border" -> { if (island != null) ui.openBorderMenu(p, island); }
-            case "radius" -> { if (island != null) ui.openRadiusMenu(p, island); }
+            case "size" -> { if (island != null) ui.openSizeMenu(p, island); }
             case "homes" -> { if (island != null) ui.openHomesMenu(p, island); }
             case "coops" -> { if (island != null) ui.openCoopsMenu(p, island); }
             case "templates" -> { if (island != null) ui.openTemplatesMenu(p, island); }

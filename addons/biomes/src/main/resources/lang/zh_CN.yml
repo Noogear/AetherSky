@@ -1,3 +1,5 @@
+# AS-Biomes 空岛群系语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 biomes:
   cmd-desc: "打开群系界面或修改整岛/区块/范围的生物群系"
   admin-cmd-desc: "管理员强制修改玩家空岛、区块或范围的生物群系"
@@ -39,7 +41,7 @@ biomes:
   ui-range-input-prompt: "<gray>请输入群系替换半径（<min> - <max> 格）"
   ui-btn-island: "<green>模式：整岛替换"
   ui-lore-island-1: "<gray>将整个空岛保护区域替换为目标群系。"
-  ui-lore-island-2: "<gray>覆盖直径：<white><island_diameter>×<island_diameter></white> 格"
+  ui-lore-island-2: "<gray>覆盖范围：<white><island_size_chunks>×<island_size_chunks></white> 区块 (<island_diameter>×<island_diameter> 格)"
   ui-btn-chunk: "<aqua>模式：当前区块"
   ui-lore-chunk-1: "<gray>仅替换你脚下所在的单个区块（16×16）。"
   ui-lore-chunk-2: "<gray>当前区块：<white>(<chunk_x>, <chunk_z>)</white> <dark_gray>(自动裁剪至岛界内)"

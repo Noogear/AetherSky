@@ -216,13 +216,19 @@ final class WarpsUiIntegration {
                 return;
             }
             Locale loc = viewer.locale();
-            ui.openConfirm(
-                    viewer,
+            ac.openConfirm("warps:delete-confirmed",
                     messages.render(loc, "warps.ui-confirm-delete-title"),
                     messages.render(loc, "warps.ui-confirm-delete-body", Placeholder.unparsed("warp", warpName)),
-                    () -> warps.deleteWarp(isl.id(), warpName).thenRun(() ->
-                            ac.runOnViewer(() -> openWarpsMenu(ctx.api(), viewer, isl, ac.gameMode())))
-            );
+                    true);
+        }));
+
+        ctx.onCleanup(ui.registerAction("warps:delete-confirmed", ac -> {
+            Player viewer = ac.viewer();
+            Island island = ac.island();
+            String warp = ac.attr("warpName", String.class);
+            if (viewer == null || island == null || warp == null || !canManage(viewer, island)) return;
+            warps.deleteWarp(island.id(), warp).thenRun(() ->
+                    ac.runOnViewer(() -> openWarpsMenu(ctx.api(), viewer, island, ac.gameMode())));
         }));
 
         ctx.onCleanup(ui.registerAction("warps:create", ac -> {

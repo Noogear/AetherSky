@@ -23,7 +23,7 @@ public final class IslandOperationFailedEvent extends AetherSkyEvent {
         CREATE,
         RESET,
         DELETE,
-        SET_RADIUS,
+        SET_SIZE,
         SET_HOME,
         VOID_RESCUE
     }

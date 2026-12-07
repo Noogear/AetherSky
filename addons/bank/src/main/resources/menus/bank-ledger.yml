@@ -1,3 +1,8 @@
+# 岛屿金库分类流水菜单（支持按全部/收入/支出/机器/个人筛选）
+# 列表数据绑定: bank:ledger（内置标识，请勿修改）
+# 条目占位符: {amount}, {source}, {actor}, {plugin}, {note}, {time}, {exact_time}
+# 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
+# 动作: call: bank:open-ledger <ALL|INCOME|EXPENSE|MACHINE|MINE> / call: bank:back / page: prev / page: next
 title: '<lang:as_bank:bank.ledger>'
 layout:
 - '#########'

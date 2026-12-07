@@ -1,18 +1,19 @@
 [versions]
-paper = "1.21.4-R0.1-SNAPSHOT"
+paper = "26.3.build.273-stable"
 sparrowUi = "beta.38"
-aetherLib = "1.0.0-SNAPSHOT"
-fawe = "2.13.2"
+aetherLib = "1.0.0"
 packetevents = "2.14.0"
 bluemap = "2.7.4"
 hikaricp = "6.2.1"
-fastutil = "8.5.15"
+fastutil = "8.5.18"
 sqlite = "3.49.1.0"
 mariadb = "3.5.1"
 postgresql = "42.7.5"
 jetbrainsAnnotations = "24.1.0"
 junit = "5.11.4"
-mockito = "5.14.2"
+mockito = "5.23.0"
+caffeine = "3.2.3"
+jedis = "6.2.0"
 
 [libraries]
 aether-economy = { module = "com.aether:aether-economy", version.ref = "aetherLib" }
@@ -36,8 +37,6 @@ aether-item = { module = "com.aether:aether-item", version.ref = "aetherLib" }
 aether-gui = { module = "com.aether:aether-gui", version.ref = "aetherLib" }
 aether-packet = { module = "com.aether:aether-packet", version.ref = "aetherLib" }
 aether-hologram = { module = "com.aether:aether-hologram", version.ref = "aetherLib" }
-fawe-core = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Core", version.ref = "fawe" }
-fawe-bukkit = { module = "com.fastasyncworldedit:FastAsyncWorldEdit-Bukkit", version.ref = "fawe" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 bluemap-api = { module = "de.bluecolored:bluemap-api", version.ref = "bluemap" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }
@@ -48,3 +47,7 @@ postgresql-jdbc = { module = "org.postgresql:postgresql", version.ref = "postgre
 jetbrains-annotations = { module = "org.jetbrains:annotations", version.ref = "jetbrainsAnnotations" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
+
+aether-world = { module = "com.aether:aether-world", version.ref = "aetherLib" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
+jedis = { module = "redis.clients:jedis", version.ref = "jedis" }

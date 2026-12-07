@@ -11,20 +11,20 @@ import com.aether.config.annotation.Version;
  * Configuration record for {@code AS-Perks} island flight and client time/weather lock perks.
  */
 @Header({
-        "AS-Perks Configuration",
-        "Island flight toggle and per-island client time/weather locks"
+        "AS-Perks 空岛特权扩展配置",
+        "控制空岛飞行权限与单岛客户端时间/天气锁定特权。"
 })
 @Version(value = 1, key = "config-version", autoBackup = true)
 public record PerksConfig(
-        @Comment({"Client time ticks applied when time_lock_day setting is enabled (0-24000, default 6000)."})
+        @Comment({"开启白昼时间锁定（time_lock_day）时应用的客户端时间刻（范围 0-24000；参考：0 = 日出，6000 = 正午，18000 = 午夜）。"})
         @Range(min = 0, max = 24000)
         @Default("6000") long timeLockDayTicks,
 
-        @Comment({"Client time ticks applied when time_lock_night setting is enabled (0-24000, default 18000)."})
+        @Comment({"开启黑夜时间锁定（time_lock_night）时应用的客户端时间刻（范围 0-24000；参考：0 = 日出，6000 = 正午，18000 = 午夜）。"})
         @Range(min = 0, max = 24000)
         @Default("18000") long timeLockNightTicks,
 
-        @Comment({"Permission node allowing players to fly inside islands regardless of island permission."})
+        @Comment({"拥有该权限节点的玩家可在任意空岛内开启飞行，无视岛屿自身飞行权限设置。"})
         @Default(SkyPermissions.BYPASS_FLY) String flyBypassPermission
 ) {
     public static final PerksConfig DEFAULTS = new PerksConfig(6000L, 18000L, SkyPermissions.BYPASS_FLY);

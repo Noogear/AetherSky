@@ -1,8 +1,8 @@
 # 空岛环境规则开关
-# 数据源: sky:settings
+# 列表数据绑定: sky:settings（内置标识，请勿修改）
 # 条目占位符: {setting}, {state}, {setting.enabled}, {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: toggle-setting / open: main / page: prev / page: next
+# 动作: call: toggle-setting / back / page: prev / page: next
 title: '<lang:ui.settings-title>'
 title-update: 0
 options:

@@ -1,5 +1,5 @@
 # 创建空岛蓝图选择
-# 数据源: sky:create
+# 列表数据绑定: sky:create（内置标识，请勿修改）
 # 条目占位符: {bundle.id}, {bundle.name}, {bundle.is_default}, {bundle.icon_material},
 #             {bundle.icon_head}, {bundle.description}, {bundle.meta_lore}, {bundle.preview_lore},
 #             {initial}, {max}, {cost}

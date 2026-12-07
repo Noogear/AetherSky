@@ -1,3 +1,5 @@
+# AS-Blueprints Language File (English)
+# Messages support MiniMessage formatting; please keep <...> and {...} placeholders intact.
 blueprint:
   preview-started: "<aqua>Previewing blueprint <white><bundle></white> for <yellow><seconds>s</yellow>. Run <yellow>/<command> preview stop</yellow> to exit."
   preview-actions: "<click:run_command:'/<command> create <id>'><green>[Create Island]</green></click> <click:run_command:'/<command> preview stop'><red>[Exit Preview]</red></click>"

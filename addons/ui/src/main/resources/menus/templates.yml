@@ -1,8 +1,8 @@
 # 权限模板列表
-# 数据源: sky:templates
+# 列表数据绑定: sky:templates（内置标识，请勿修改）
 # 条目占位符: {key}, {name}, {scope}, {entries}, {template.is_server}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: inspect-template / open: main / page: prev / page: next
+# 动作: call: inspect-template / back / page: prev / page: next
 title: '<lang:ui.templates-title>'
 title-update: 0
 options:

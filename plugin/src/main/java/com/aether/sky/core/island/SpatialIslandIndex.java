@@ -4,11 +4,13 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandStatus;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.core.grid.GridMath;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Locale;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -17,68 +19,151 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.StampedLock;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
- * Lock-free optimistic-read O(1) spatial index mapping packed grid coordinates to {@link IslandImpl}.
+ * Sharded immutable spatial index mapping packed grid coordinates to {@link IslandImpl}.
  */
 public final class SpatialIslandIndex implements SpatialIndex {
 
-    private static final class WorldGrid {
-        final StampedLock lock = new StampedLock();
-        final Long2ObjectOpenHashMap<IslandImpl> cells = new Long2ObjectOpenHashMap<>();
-        volatile int spacing;
+    private record Cell(long key, IslandImpl island) {}
 
-        WorldGrid(int spacing) {
-            this.spacing = spacing;
+    private static final class CellShard {
+        private volatile Cell[] cells = new Cell[0];
+
+        private static int find(Cell[] snapshot, long key) {
+            int low = 0;
+            int high = snapshot.length - 1;
+            while (low <= high) {
+                int mid = (low + high) >>> 1;
+                long found = snapshot[mid].key();
+                if (found < key) low = mid + 1;
+                else if (found > key) high = mid - 1;
+                else return mid;
+            }
+            return ~low;
         }
 
-        IslandImpl getAt(int blockX, int blockZ) {
-            long stamp = lock.tryOptimisticRead();
-            int sp = this.spacing;
-            long key = GridMath.pack(GridMath.blockToGridCoord(blockX, sp), GridMath.blockToGridCoord(blockZ, sp));
-            IslandImpl candidate = cells.get(key);
-            if (!lock.validate(stamp)) {
-                stamp = lock.readLock();
-                try {
-                    sp = this.spacing;
-                    key = GridMath.pack(GridMath.blockToGridCoord(blockX, sp), GridMath.blockToGridCoord(blockZ, sp));
-                    candidate = cells.get(key);
-                } finally {
-                    lock.unlockRead(stamp);
-                }
-            }
-            if (candidate != null
-                    && candidate.identity().status() == IslandStatus.ACTIVE
-                    && candidate.geometry().contains(blockX, blockZ)) {
-                return candidate;
-            }
-            return null;
+        IslandImpl get(long key) {
+            Cell[] snapshot = cells;
+            int at = find(snapshot, key);
+            return at < 0 ? null : snapshot[at].island();
         }
 
-        void put(IslandImpl island) {
-            long stamp = lock.writeLock();
-            try {
-                this.spacing = island.geometry().spacing();
-                long key = GridMath.pack(island.geometry().gridX(), island.geometry().gridZ());
-                cells.put(key, island);
-            } finally {
-                lock.unlockWrite(stamp);
+        synchronized void put(long key, IslandImpl island) {
+            Cell[] previous = cells;
+            int at = find(previous, key);
+            Cell[] updated;
+            if (at >= 0) {
+                updated = previous.clone();
+            } else {
+                at = ~at;
+                updated = Arrays.copyOf(previous, previous.length + 1);
+                System.arraycopy(previous, at, updated, at + 1, previous.length - at);
             }
+            updated[at] = new Cell(key, island);
+            cells = updated;
         }
 
-        void remove(IslandImpl island) {
-            long stamp = lock.writeLock();
-            try {
-                long key = GridMath.pack(island.geometry().gridX(), island.geometry().gridZ());
-                cells.remove(key, island);
-            } finally {
-                lock.unlockWrite(stamp);
-            }
+        synchronized void remove(long key, IslandImpl island) {
+            Cell[] previous = cells;
+            int at = find(previous, key);
+            if (at < 0 || previous[at].island() != island) return;
+            Cell[] updated = Arrays.copyOf(previous, previous.length - 1);
+            System.arraycopy(previous, at + 1, updated, at, updated.length - at);
+            cells = updated;
         }
     }
 
-    private final Map<String, WorldGrid> worlds = new ConcurrentHashMap<>();
+    private static final class WorldGrid {
+        private final CellShard[] shards = new CellShard[64];
+        private record Spacing(int chunks, int shift) {}
+        private record ChunkCacheEntry(long key, int epoch, @Nullable IslandImpl island) {}
+        private final AtomicReferenceArray<ChunkCacheEntry> cache = new AtomicReferenceArray<>(2048);
+        private final AtomicInteger epoch = new AtomicInteger(1);
+        private volatile @Nullable Spacing spacing;
+
+        WorldGrid() {
+            Arrays.setAll(shards, index -> new CellShard());
+        }
+
+        synchronized void initializeSpacing(int chunks) {
+            if (spacing == null) {
+                spacing = new Spacing(chunks, GridMath.spacingShift(chunks));
+            } else if (spacing.chunks() != chunks) {
+                throw new IllegalArgumentException("Conflicting island spacing in one world: " + chunks);
+            }
+        }
+
+        private static int hash(long key) {
+            long mixed = (key ^ (key >>> 33)) * 0xff51afd7ed558ccdL;
+            mixed = (mixed ^ (mixed >>> 33)) * 0xc4ceb9fe1a85ec53L;
+            return (int) (mixed ^ (mixed >>> 33));
+        }
+
+        private CellShard shard(long key) {
+            return shards[hash(key) & (shards.length - 1)];
+        }
+
+        IslandImpl getAtChunk(int chunkX, int chunkZ) {
+            Spacing sp = spacing;
+            if (sp == null) return null;
+            int revision = epoch.get();
+            long chunkKey = GridMath.pack(chunkX, chunkZ);
+            int slot = hash(chunkKey) & (cache.length() - 1);
+            ChunkCacheEntry cached = cache.get(slot);
+            if (cached != null && cached.epoch() == revision && cached.key() == chunkKey) {
+                return cached.island();
+            }
+            int shift = sp.shift();
+            int gx = shift >= 0 ? chunkX >> shift : Math.floorDiv(chunkX, sp.chunks());
+            int gz = shift >= 0 ? chunkZ >> shift : Math.floorDiv(chunkZ, sp.chunks());
+            long key = GridMath.pack(gx, gz);
+            IslandImpl candidate = shard(key).get(key);
+            IslandImpl hit = candidate != null && candidate.identity().status() == IslandStatus.ACTIVE
+                    && candidate.geometry().containsChunk(chunkX, chunkZ) ? candidate : null;
+            if (epoch.get() == revision) {
+                cache.lazySet(slot, new ChunkCacheEntry(chunkKey, revision, hit));
+            }
+            return hit;
+        }
+
+        void put(IslandImpl island) {
+            var geometry = island.geometry();
+            long key = GridMath.pack(geometry.gridX(), geometry.gridZ());
+            shard(key).put(key, island);
+        }
+
+        void remove(IslandImpl island) {
+            var geometry = island.geometry();
+            long key = GridMath.pack(geometry.gridX(), geometry.gridZ());
+            shard(key).remove(key, island);
+            epoch.incrementAndGet();
+        }
+    }
+
+    private static String worldKey(String name) { return name.toLowerCase(Locale.ROOT); }
+
+    private final Map<String, WorldGrid> worldsByLowerName = new ConcurrentHashMap<>();
+    private final Map<String, WorldGrid> worldsByExactName = new ConcurrentHashMap<>();
+    private final Map<UUID, WorldGrid> worldsByUid = new ConcurrentHashMap<>();
+
+    private WorldGrid worldGrid(String name) {
+        WorldGrid exact = worldsByExactName.get(name);
+        return exact != null ? exact : worldsByLowerName.get(worldKey(name));
+    }
+
+    private WorldGrid worldGrid(World world) {
+        UUID uid = world.getUID();
+        WorldGrid grid = uid == null ? null : worldsByUid.get(uid);
+        if (grid != null) return grid;
+        grid = worldGrid(world.getName());
+        if (grid != null && uid != null) {
+            worldsByUid.putIfAbsent(uid, grid);
+        }
+        return grid;
+    }
     private final Map<UUID, IslandImpl> byId = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> byMember = new ConcurrentHashMap<>();
     private final Set<UUID> activeIslandIds = ConcurrentHashMap.newKeySet();
@@ -90,15 +175,27 @@ public final class SpatialIslandIndex implements SpatialIndex {
         if (primaryWorld == null || aliasWorld == null || primaryWorld.equals(aliasWorld)) {
             return;
         }
-        WorldGrid grid = worlds.computeIfAbsent(primaryWorld, w -> new WorldGrid(512));
-        worlds.put(aliasWorld, grid);
+        WorldGrid grid = worldsByLowerName.computeIfAbsent(worldKey(primaryWorld), w -> new WorldGrid());
+        WorldGrid existing = worldsByLowerName.putIfAbsent(worldKey(aliasWorld), grid);
+        if (existing != null && existing != grid) {
+            throw new IllegalArgumentException("Island world alias already registered: " + aliasWorld);
+        }
+        worldsByExactName.put(primaryWorld, grid);
+        worldsByExactName.put(aliasWorld, grid);
+    }
+
+    void initializeWorldSpacing(String world, int spacingChunks) {
+        WorldGrid grid = worldsByLowerName.computeIfAbsent(worldKey(world), ignored -> new WorldGrid());
+        grid.initializeSpacing(spacingChunks);
+        worldsByExactName.put(world, grid);
     }
 
     public void index(IslandImpl island) {
+        String world = island.geometry().primaryWorld();
+        initializeWorldSpacing(world, island.geometry().spacingChunks());
         byId.put(island.id(), island);
+        worldsByExactName.get(world).put(island);
         syncActiveStatus(island);
-        worlds.computeIfAbsent(island.geometry().primaryWorld(), w -> new WorldGrid(island.geometry().spacing()))
-                .put(island);
         indexMember(island.owner(), island.id());
         island.membership().members().forEach(m -> indexMember(m.playerId(), island.id()));
     }
@@ -112,6 +209,12 @@ public final class SpatialIslandIndex implements SpatialIndex {
         } else {
             activeIslandIds.remove(island.id());
         }
+        notifyGeometryChanged(island);
+    }
+
+    public void notifyGeometryChanged(IslandImpl island) {
+        WorldGrid grid = worldGrid(island.geometry().primaryWorld());
+        if (grid != null) grid.epoch.incrementAndGet();
     }
 
     public void unindex(IslandImpl island) {
@@ -123,7 +226,7 @@ public final class SpatialIslandIndex implements SpatialIndex {
                 playerCurrentIsland.remove(pid, island.id());
             }
         }
-        WorldGrid grid = worlds.get(island.geometry().primaryWorld());
+        WorldGrid grid = worldGrid(island.geometry().primaryWorld());
         if (grid != null) {
             grid.remove(island);
         }
@@ -158,16 +261,36 @@ public final class SpatialIslandIndex implements SpatialIndex {
         if (location == null || location.getWorld() == null) {
             return Optional.empty();
         }
-        return getIslandAt(location.getWorld().getName(), location.getBlockX(), location.getBlockZ());
+        return Optional.ofNullable(findIslandAtBlock(location.getWorld(), location.getBlockX(), location.getBlockZ()));
     }
 
     @Override
     public Optional<Island> getIslandAt(String worldName, int blockX, int blockZ) {
-        WorldGrid grid = worlds.get(worldName);
-        if (grid == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(grid.getAt(blockX, blockZ));
+        return Optional.ofNullable(findIslandAtChunk(worldName, blockX >> 4, blockZ >> 4));
+    }
+
+    @Override
+    public @Nullable Island findIslandAtChunk(String worldName, int chunkX, int chunkZ) {
+        WorldGrid grid = worldGrid(worldName);
+        return grid == null ? null : grid.getAtChunk(chunkX, chunkZ);
+    }
+
+    @Override
+    public @Nullable Island findIslandAtChunk(World world, int chunkX, int chunkZ) {
+        WorldGrid grid = worldGrid(world);
+        return grid == null ? null : grid.getAtChunk(chunkX, chunkZ);
+    }
+
+    @Override
+    public int worldGeometryEpoch(String worldName) {
+        WorldGrid grid = worldGrid(worldName);
+        return grid == null ? 0 : grid.epoch.get();
+    }
+
+    @Override
+    public int worldGeometryEpoch(World world) {
+        WorldGrid grid = worldGrid(world);
+        return grid == null ? 0 : grid.epoch.get();
     }
 
     @Override

@@ -1,3 +1,6 @@
+# 公开商业岛访客权限预设（允许访客传送、开关门、按钮、工作台与村民交易，禁止开箱与破坏）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（允许）/ DENY（拒绝）/ INHERIT（继承），亦兼容 true / false
 display-name: "Public Shop Visitor"
 scope: GUEST
 flags:

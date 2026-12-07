@@ -1,6 +1,7 @@
 package com.aether.sky.api.island;
 
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
@@ -16,6 +17,27 @@ public interface SpatialIndex {
     Optional<Island> getIslandAt(Location location);
 
     Optional<Island> getIslandAt(String worldName, int blockX, int blockZ);
+
+    default Optional<Island> getIslandAtChunk(String worldName, int chunkX, int chunkZ) {
+        return Optional.ofNullable(findIslandAtChunk(worldName, chunkX, chunkZ));
+    }
+
+    @Nullable Island findIslandAtChunk(String worldName, int chunkX, int chunkZ);
+
+    @Nullable Island findIslandAtChunk(World world, int chunkX, int chunkZ);
+
+    default @Nullable Island findIslandAtBlock(World world, int blockX, int blockZ) {
+        return findIslandAtChunk(world, blockX >> 4, blockZ >> 4);
+    }
+
+    default boolean isSameIsland(World world, int bx1, int bz1, int bx2, int bz2) {
+        return (((bx1 ^ bx2) | (bz1 ^ bz2)) >> 4) == 0
+                || findIslandAtBlock(world, bx1, bz1) == findIslandAtBlock(world, bx2, bz2);
+    }
+
+    int worldGeometryEpoch(String worldName);
+
+    int worldGeometryEpoch(World world);
 
     Optional<Island> getIslandById(UUID islandId);
 

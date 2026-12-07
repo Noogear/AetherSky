@@ -1,9 +1,9 @@
-# 空岛主控制面板 (AS-UI 模块化扩展槽位)
+# 空岛主菜单（支持扩展插件自动挂载功能按钮）
 # 占位符: {island}, {display_name}, {description}, {members_count},
 #         {border_color}, {coops_count}, {bans_count},
-#         {radius}, {max_radius}, {diameter}
+#         {size}, {max_size_chunks}, {diameter}
 # 固定扩展槽位: W (@ext:as_warps:main), G (@ext:as_biomes:main), F (@ext:as_perks:fly)
-# 流式扩展槽位: + (source: extensions -> 自动接收其他功能/模式插件注入的菜单按钮)
+# 动态扩展槽位: +（列表数据绑定: extensions，自动接收其他扩展插件挂载的功能按钮；内置标识请勿修改）
 title: '<lang:ui.main-title>'
 title-update: 0
 options:
@@ -151,13 +151,13 @@ icons:
   'D':
     display:
       material: PISTON
-      name: '<lang:ui.btn-radius>'
+      name: '<lang:ui.btn-size>'
       lore:
-      - '<lang:ui.lore-radius>'
+      - '<lang:ui.lore-size>'
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'open: radius'
+      - 'open: size'
   'R':
     display:
       material: TNT

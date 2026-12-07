@@ -12,6 +12,7 @@ import com.aether.gui.menu.MenuIconSpec;
 import com.aether.gui.menu.MenuParser;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.gui.menu.MenuSpec;
+import com.aether.gui.menu.MenuReactionSpec;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -33,8 +34,9 @@ class DeclarativeMenusTest {
     private static final Pattern LANG_PATTERN = Pattern.compile("[<{]lang:([a-zA-Z0-9._-]+)[>}]");
 
     private static final List<String> ALL_MENUS = List.of(
+            "confirm",
             "main", "create", "reset", "members", "permissions", "settings",
-            "border", "radius", "homes",
+            "border", "size", "homes",
             "coops", "templates", "bans", "visitors"
     );
 
@@ -45,7 +47,7 @@ class DeclarativeMenusTest {
 
     private static final List<String> REGISTERED_ACTIONS = List.of(
             "teleport-home", "open:main", "open:homes", "open:members", "open:permissions",
-            "open:settings", "open:border", "open:radius",
+            "open:settings", "open:border", "open:size",
             "open:coops", "open:visitors", "open:bans", "open:templates", "open:reset",
             "promote-member", "kick-member", "toggle-permission",
             "toggle-setting",
@@ -54,7 +56,7 @@ class DeclarativeMenusTest {
             "inspect-template", "extend-coop", "revoke-coop",
             "unban-player", "expel-visitor", "ban-visitor",
             "rename-island", "describe-island",
-            "set-border-color", "apply-radius", "custom-radius",
+            "set-border-color", "apply-size", "custom-size",
             "invite-member", "switch-permission-role", "add-home",
             "reset-homes", "add-coop", "add-ban", "toggle-visitors-lock", "expel-all-visitors"
     );
@@ -97,7 +99,11 @@ class DeclarativeMenusTest {
                 assertFalse(diag.hasErrors(), () -> "YAML errors in " + id + ": " + diag.formatAll());
                 MenuSpec spec = MenuParser.parse(id, section);
                 assertNotNull(spec, "Failed to parse menu " + id);
-                assertFalse(spec.layout().isEmpty(), "Empty layout for menu " + id);
+                if (spec.renderType() == MenuSpec.RenderType.DIALOG) {
+                    assertTrue(spec.layouts().isEmpty(), "Pure dialog menu " + id + " should not define chest layout");
+                } else {
+                    assertFalse(spec.layout().isEmpty(), "Empty layout for menu " + id);
+                }
                 specs.put(id, spec);
 
                 allWarnings.addAll(registry.validateMenuSpec(spec, knownMenus));
@@ -190,13 +196,22 @@ class DeclarativeMenusTest {
                 checkString(path + ".lore", line, zhKeys, enKeys, missing);
             }
         }
-        for (List<String> list : icon.actions().values()) {
-            for (String action : list) {
-                checkString(path + ".action", action, zhKeys, enKeys, missing);
-            }
-        }
+        icon.actions().values().forEach(reactions -> checkActions(path + ".action", reactions, zhKeys, enKeys, missing));
         for (MenuIconSpec sub : icon.subIcons()) {
             checkIcon(path + ".sub", sub, zhKeys, enKeys, missing);
+        }
+    }
+
+    private static void checkActions(String path, List<MenuReactionSpec> reactions,
+                                     Set<String> zhKeys, Set<String> enKeys, List<String> missing) {
+        for (MenuReactionSpec reaction : reactions) {
+            switch (reaction) {
+                case MenuReactionSpec.ActionLine line -> checkString(path, line.raw(), zhKeys, enKeys, missing);
+                case MenuReactionSpec.Conditional branch -> {
+                    checkActions(path + ".actions", branch.actions(), zhKeys, enKeys, missing);
+                    checkActions(path + ".deny", branch.deny(), zhKeys, enKeys, missing);
+                }
+            }
         }
     }
 

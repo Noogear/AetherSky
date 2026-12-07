@@ -78,16 +78,61 @@ public final class CoreAdminCommands {
         return runHousekeeping(core, sender);
     }
 
-    @Sub(value = "regions scan <world>", usage = "regions <scan|purge> <world>", category = "admin", desc = "cmd.admin.regions")
+    @Sub(value = "slots status <gameMode>", usage = "slots <status|drain|stop> ...", category = "admin", desc = "cmd.admin.slots")
     @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-    private int regionsScanCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
-        return regionsAction(core, sender, world, false);
+    private int slotStatusCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") String gameMode) {
+        return withSlotGameMode(sender, gameMode, mode -> core.slotDrain().status(mode).whenComplete((status, error) -> {
+            if (error != null) {
+                sendSlotFailure(sender, error);
+                return;
+            }
+            core.messages().send(sender, localeOf(sender), "admin.slots-status",
+                    Placeholder.unparsed("backend", status.backend()),
+                    Placeholder.unparsed("capabilities", status.capabilities().toString()),
+                    Placeholder.unparsed("next", Long.toString(status.nextIndex())),
+                    Placeholder.unparsed("recycled", Integer.toString(status.recycled())),
+                    Placeholder.unparsed("pending", Integer.toString(status.pending())),
+                    Placeholder.unparsed("chunks", Long.toString(status.dirtyChunks())),
+                    Placeholder.unparsed("blocked", Integer.toString(status.blocked())));
+        }));
     }
 
-    @Sub(value = "regions purge <world>", hidden = true)
+    @Sub(value = "slots drain <gameMode> [maxSlots]", hidden = true)
     @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-    private int regionsPurgeCommand(CommandSender sender, @Arg(suggest = "sky:worlds") String world) {
-        return regionsAction(core, sender, world, true);
+    private int slotDrainCommand(CommandSender sender, @Arg(suggest = "sky:gamemodes") String gameMode,
+                                 @Arg(min = 1, max = 500) @Nullable Integer maxSlots) {
+        return withSlotGameMode(sender, gameMode, mode -> core.slotDrain().drain(mode, maxSlots == null ? 10 : maxSlots)
+                .whenComplete((count, error) -> {
+                    if (error != null) {
+                        sendSlotFailure(sender, error);
+                    } else {
+                        core.messages().send(sender, localeOf(sender), "admin.slots-drained",
+                                Placeholder.unparsed("count", Integer.toString(count)));
+                    }
+                }));
+    }
+
+    @Sub(value = "slots stop", hidden = true)
+    @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
+    private int slotStopCommand(CommandSender sender) {
+        core.messages().send(sender, localeOf(sender),
+                core.slotDrain().stop() ? "admin.slots-stopping" : "admin.slots-idle");
+        return 1;
+    }
+
+    private int withSlotGameMode(CommandSender sender, String id, java.util.function.Consumer<GameModeAddon> task) {
+        var mode = core.addons().getGameMode(id);
+        if (mode.isPresent()) {
+            task.accept(mode.get());
+        } else {
+            core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", id));
+        }
+        return 1;
+    }
+
+    private void sendSlotFailure(CommandSender sender, Throwable error) {
+        core.messages().send(sender, localeOf(sender), "admin.slots-failed",
+                Placeholder.unparsed("error", String.valueOf(error.getMessage())));
     }
 
     @Sub(value = "pregen status", usage = "pregen <start|status|stop>", category = "admin", desc = "cmd.admin.pregen")
@@ -349,24 +394,24 @@ public final class CoreAdminCommands {
         return adminKickMember(core, sender, player, target);
     }
 
-    @Sub(value = "setradius <player> <radius>", category = "admin", desc = "cmd.admin.setradius")
+    @Sub(value = "setsize <player> <size>", category = "admin", desc = "cmd.admin.setsize")
     @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
-    private int setradiusCommand(
+    private int setsizeCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
-            @Arg(min = 1, max = 2048) int radius
+            @Arg(min = 1) int size
     ) {
-        return adminSetRadius(core, sender, player, radius);
+        return adminSetSize(core, sender, player, size);
     }
 
-    @Sub(value = "setmaxradius <player> <maxRadius>", category = "admin", desc = "cmd.admin.setmaxradius")
+    @Sub(value = "setmaxsize <player> <maxSizeChunks>", category = "admin", desc = "cmd.admin.setmaxsize")
     @Perm(SkyPermissions.ADMIN_ISLAND_EDIT)
-    private int setmaxradiusCommand(
+    private int setmaxsizeCommand(
             CommandSender sender,
             @Arg(suggest = "online_players") String player,
-            @Arg(min = 1, max = 2048) int maxRadius
+            @Arg(min = 1) int maxSizeChunks
     ) {
-        return adminSetMaxRadius(core, sender, player, maxRadius);
+        return adminSetMaxSize(core, sender, player, maxSizeChunks);
     }
 
     @Sub(value = "setting <player> <setting> <value>", category = "admin", desc = "cmd.admin.setting")
@@ -594,32 +639,7 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    static int regionsAction(AetherSkyCore core, CommandSender sender, String worldName, boolean purge) {
-        World world = Bukkit.getWorld(worldName);
-        if (world == null) {
-            core.messages().send(sender, localeOf(sender), "admin.world-not-loaded", Placeholder.unparsed("world", worldName));
-            return 1;
-        }
-        var extra = core.lifecycle().softDeletedSnapshot();
-        if (!purge) {
-            var candidates = core.regionPurge().scanPurgeableRegions(world, extra);
-            long bytes = candidates.stream().mapToLong(c -> c.sizeBytes()).sum();
-            core.messages().send(sender, localeOf(sender), "admin.regions-scan",
-                    Placeholder.unparsed("world", worldName),
-                    Placeholder.unparsed("count", String.valueOf(candidates.size())),
-                    Placeholder.unparsed("kb", String.valueOf(bytes / 1024L)));
-        } else {
-            var report = core.regionPurge().purgeEmptyRegions(world, extra);
-            core.messages().send(sender, localeOf(sender), "admin.regions-purge",
-                    Placeholder.unparsed("world", worldName),
-                    Placeholder.unparsed("deleted", String.valueOf(report.deletedRegions())),
-                    Placeholder.unparsed("scanned", String.valueOf(report.scannedRegions())),
-                    Placeholder.unparsed("kb", String.valueOf(report.reclaimedBytes() / 1024L)));
-        }
-        return 1;
-    }
-
-    static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkRadius) {
+    static int pregenStart(AetherSkyCore core, CommandSender sender, String gmId, int slots, int chunkSize) {
         Optional<GameModeAddon> gm = core.addons().getGameMode(gmId);
         if (gm.isEmpty()) {
             core.messages().send(sender, localeOf(sender), "admin.gamemode-unknown", Placeholder.unparsed("gamemode", gmId));
@@ -628,7 +648,7 @@ public final class CoreAdminCommands {
         core.messages().send(sender, localeOf(sender), "admin.pregen-started",
                 Placeholder.unparsed("gamemode", gmId),
                 Placeholder.unparsed("slots", String.valueOf(slots)));
-        core.chunkPregen().pregenUpcomingSlots(gm.get(), core.islandState().allocatorFor(gmId), slots, chunkRadius)
+        core.chunkPregen().pregenUpcomingSlots(gm.get(), core.islandState().allocatorFor(gmId), slots, chunkSize)
                 .whenComplete((st, err) -> {
                     if (err != null) {
                         core.messages().send(sender, localeOf(sender), "admin.pregen-failed", Placeholder.unparsed("error", String.valueOf(err.getMessage())));
@@ -791,10 +811,10 @@ public final class CoreAdminCommands {
                 Placeholder.unparsed("cx", String.valueOf(isl.geometry().centerX())),
                 Placeholder.unparsed("cy", String.valueOf(isl.geometry().centerY())),
                 Placeholder.unparsed("cz", String.valueOf(isl.geometry().centerZ())),
-                Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
-                Placeholder.unparsed("min_radius", String.valueOf(core.geometry().radiusBounds(isl).min())),
-                Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())),
-                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().protectionRadius() * 2 + 1)),
+                Placeholder.unparsed("size", String.valueOf(isl.geometry().sizeChunks())),
+                Placeholder.unparsed("min_size", String.valueOf(core.geometry().sizeBounds(isl).minChunks())),
+                Placeholder.unparsed("max_size_chunks", String.valueOf(isl.geometry().maxSizeChunks())),
+                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().sizeBlocks())),
                 Placeholder.unparsed("members", String.valueOf(isl.membership().members().size() + 1)),
                 Placeholder.unparsed("coops", String.valueOf(isl.membership().coops().size())),
                 Placeholder.unparsed("bans", String.valueOf(isl.membership().banned().size())),
@@ -910,29 +930,29 @@ public final class CoreAdminCommands {
         return 1;
     }
 
-    static int adminSetRadius(AetherSkyCore core, CommandSender sender, String playerName, int radius) {
+    static int adminSetSize(AetherSkyCore core, CommandSender sender, String playerName, int size) {
         UUID adminId = sender instanceof Player p ? p.getUniqueId() : null;
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runRadiusAsync(core, sender, core.geometry().setProtectionRadius(isl, radius, adminId, true), () ->
-                        core.messages().send(sender, localeOf(sender), "admin.radius-updated",
+                runSizeAsync(core, sender, core.geometry().setSizeChunks(isl, size, adminId, true), () ->
+                        core.messages().send(sender, localeOf(sender), "admin.size-updated",
                                 Placeholder.unparsed("player", playerName),
-                                Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
-                                Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())),
-                                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().protectionRadius() * 2 + 1)))));
+                                Placeholder.unparsed("size", String.valueOf(isl.geometry().sizeChunks())),
+                                Placeholder.unparsed("max_size_chunks", String.valueOf(isl.geometry().maxSizeChunks())),
+                                Placeholder.unparsed("diameter", String.valueOf(isl.geometry().sizeBlocks())))));
         return 1;
     }
 
-    static int adminSetMaxRadius(AetherSkyCore core, CommandSender sender, String playerName, int maxRadius) {
+    static int adminSetMaxSize(AetherSkyCore core, CommandSender sender, String playerName, int maxSizeChunks) {
         resolveIslandByPlayer(core, sender, playerName).ifPresent(isl ->
-                runRadiusAsync(core, sender, core.geometry().setMaxRadius(isl, maxRadius), () ->
-                        core.messages().send(sender, localeOf(sender), "admin.max-radius-updated",
+                runSizeAsync(core, sender, core.geometry().setMaxSizeChunks(isl, maxSizeChunks), () ->
+                        core.messages().send(sender, localeOf(sender), "admin.max-size-updated",
                                 Placeholder.unparsed("player", playerName),
-                                Placeholder.unparsed("radius", String.valueOf(isl.geometry().protectionRadius())),
-                                Placeholder.unparsed("max_radius", String.valueOf(isl.geometry().maxRadius())))));
+                                Placeholder.unparsed("size", String.valueOf(isl.geometry().sizeChunks())),
+                                Placeholder.unparsed("max_size_chunks", String.valueOf(isl.geometry().maxSizeChunks())))));
         return 1;
     }
 
-    static void runRadiusAsync(AetherSkyCore core, CommandSender sender, CompletableFuture<Void> future, Runnable onSuccess) {
+    static void runSizeAsync(AetherSkyCore core, CommandSender sender, CompletableFuture<Void> future, Runnable onSuccess) {
         Locale locale = localeOf(sender);
         future.whenComplete((v, err) -> {
             if (err == null) {
@@ -941,11 +961,11 @@ public final class CoreAdminCommands {
             }
             Throwable root = err instanceof java.util.concurrent.CompletionException && err.getCause() != null ? err.getCause() : err;
             String msg = root.getMessage();
-            if (msg != null && msg.startsWith("RADIUS_OUT_OF_RANGE:")) {
-                String[] parts = msg.substring("RADIUS_OUT_OF_RANGE:".length()).split(":");
+            if (msg != null && msg.startsWith("SIZE_OUT_OF_RANGE:")) {
+                String[] parts = msg.substring("SIZE_OUT_OF_RANGE:".length()).split(":");
                 String min = parts.length > 0 ? parts[0] : "1";
                 String max = parts.length > 1 ? parts[1] : "?";
-                core.messages().send(sender, locale, "admin.radius-out-of-range",
+                core.messages().send(sender, locale, "admin.size-out-of-range",
                         Placeholder.unparsed("min", min),
                         Placeholder.unparsed("max", max));
             } else {

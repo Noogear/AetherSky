@@ -22,7 +22,7 @@ public enum AuditAction {
     BAN,
     UNBAN,
     OWNER_TRANSFER,
-    RADIUS_CHANGE,
+    SIZE_CHANGE,
     COOP_GRANT,
     COOP_REVOKE,
     WARP_CREATE,

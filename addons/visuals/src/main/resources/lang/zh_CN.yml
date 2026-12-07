@@ -1,3 +1,5 @@
+# AS-Visuals 空岛视觉语言文件（简体中文）
+# 文本支持 MiniMessage 格式标签，修改文案时请保留 <...> 与 {...} 占位符不变。
 visual:
   unavailable: "<red>全息与 NPC 可视化服务不可用（未启用 PacketEvents）。"
   no-island: "<red>你尚未加入任何空岛。"

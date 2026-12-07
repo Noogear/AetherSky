@@ -23,7 +23,7 @@ import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.island.IslandResetRequest;
 import com.aether.sky.api.island.IslandRole;
 import com.aether.sky.api.island.IslandStatus;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.island.SkyErrorCodes;
 import com.aether.sky.api.permission.TriState;
 import com.aether.sky.api.world.PasteResult;
@@ -31,6 +31,8 @@ import com.aether.sky.api.world.SchematicPasteOptions;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.grid.GridMath;
+import com.aether.sky.core.grid.PendingSlotClear;
+import com.aether.sky.core.grid.NoAvailableSlotException;
 import com.aether.sky.core.grid.SpiralSlotAllocator;
 import com.aether.sky.core.permission.TriStateBitSet;
 import org.bukkit.Bukkit;
@@ -114,11 +116,11 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         if (request.centerYOverride() != null) {
             pre.setCenterYOverride(request.centerYOverride());
         }
-        if (request.initialRadiusOverride() != null) {
-            pre.setInitialRadiusOverride(request.initialRadiusOverride());
+        if (request.initialSizeChunksOverride() != null) {
+            pre.setInitialSizeChunksOverride(request.initialSizeChunksOverride());
         }
-        if (request.maxRadiusOverride() != null) {
-            pre.setMaxRadiusOverride(request.maxRadiusOverride());
+        if (request.maxSizeChunksOverride() != null) {
+            pre.setMaxSizeChunksOverride(request.maxSizeChunksOverride());
         }
         PaperRuntime.callEvent(pre);
         if (pre.isCancelled()) {
@@ -147,14 +149,14 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         Path resolvedSchem = pre.schematicPath() != null
                 ? pre.schematicPath()
                 : (gameMode.supportsBlueprints() ? gameMode.defaultSchematic() : null);
-        int initRadius = pre.initialRadiusOverride() != null && pre.initialRadiusOverride() > 0
-                ? pre.initialRadiusOverride()
-                : gameMode.defaultProtectionRadius();
-        int maxRadius = pre.maxRadiusOverride() != null && pre.maxRadiusOverride() > 0
-                ? pre.maxRadiusOverride()
-                : gameMode.maxProtectionRadius();
-        RadiusBounds radiusPolicy = RadiusBounds.resolve(
-                gameMode.minProtectionRadius(), initRadius, maxRadius, gameMode.islandSpacing());
+        int initSize = pre.initialSizeChunksOverride() != null && pre.initialSizeChunksOverride() > 0
+                ? pre.initialSizeChunksOverride()
+                : gameMode.defaultSizeChunks();
+        int maxSizeChunks = pre.maxSizeChunksOverride() != null && pre.maxSizeChunksOverride() > 0
+                ? pre.maxSizeChunksOverride()
+                : gameMode.maxSizeChunks();
+        int spacingChunks = gameMode.spacingChunks();
+        SizeBounds sizePolicy = SizeBounds.resolve(gameMode.minSizeChunks(), initSize, maxSizeChunks, spacingChunks);
 
         SpiralSlotAllocator allocator = state.allocatorFor(gameMode.gameModeId());
         AtomicBoolean permitAcquired = new AtomicBoolean(false);
@@ -165,12 +167,13 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             }
         };
 
-        return CompletableFuture.supplyAsync(() -> {
+        return state.persistentChunks(gameMode, request.adminBypass()).thenCompose(protectedChunks ->
+                CompletableFuture.supplyAsync(() -> {
             state.creationLimiter.acquireUninterruptibly();
             permitAcquired.set(true);
             SpiralSlotAllocator.ClaimedSlot slot = null;
             IslandImpl island = null;
-            boolean indexed = false;
+            boolean persisted = false;
             String clusterLockKey = "slot:" + gameMode.gameModeId();
             boolean clusterLockHeld = false;
             try {
@@ -181,16 +184,18 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                         throw new IllegalStateException("CLUSTER_LOCK_BUSY:" + clusterLockKey);
                     }
                     clusterLockHeld = true;
+                    state.refreshAllocator(gameMode.gameModeId(), allocator);
                 }
-                slot = allocator.claimNext();
-                int spacing = gameMode.islandSpacing();
-                int centerX = GridMath.gridToCenterBlock(slot.gridX(), spacing);
+                state.spatialIndex.initializeWorldSpacing(worldName, spacingChunks);
+                slot = allocator.claimNext(key -> !protectedChunks.blockedGridKeys().contains(key),
+                        protectedChunks.maxSlotSkip());
+                int centerX = GridMath.gridToCenterBlock(slot.gridX(), spacingChunks);
                 int centerY = pre.centerYOverride() != null
                         ? Math.max(world.getMinHeight() + 1, Math.min(world.getMaxHeight() - 1, pre.centerYOverride()))
                         : (gameMode.defaultIslandY() != Integer.MIN_VALUE
                                 ? gameMode.defaultIslandY()
                                 : defaults.defaultCenterY());
-                int centerZ = GridMath.gridToCenterBlock(slot.gridZ(), spacing);
+                int centerZ = GridMath.gridToCenterBlock(slot.gridZ(), spacingChunks);
 
                 IslandImpl createdIsland = new IslandImpl(
                         UUID.randomUUID(),
@@ -204,43 +209,40 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                         centerX,
                         centerY,
                         centerZ,
-                        spacing,
-                        radiusPolicy.initial(),
-                        radiusPolicy.max(),
+                        spacingChunks,
+                        sizePolicy.initialChunks(),
+                        sizePolicy.maxChunks(),
                         ownerId,
                         state.permissionRegistry
                 );
                 island = createdIsland;
-                island.setMetaChangeHook(state.storage::queueMetaChange);
+                island.dirtyChunks().deserialize(slot.pendingClear().dirtyChunksBlob());
+                slot.pendingClear().dirtyBiomeWorlds().forEach(island.dirtyChunks()::markBiomeDirty);
+                Map<String, String> creationMeta = new LinkedHashMap<>();
+                creationMeta.put(IslandCoreState.KEY_CREATION_NODE.key().asString(), state.syncBus.nodeId());
+                island.meta().set(IslandCoreState.KEY_CREATION_NODE, state.syncBus.nodeId());
+                if (!slot.pendingClear().dirtyBiomeWorlds().isEmpty()) {
+                    creationMeta.put(IslandCoreState.KEY_PENDING_BIOME_WORLDS.key().asString(),
+                            String.join("\n", slot.pendingClear().dirtyBiomeWorlds()));
+                }
                 if (pre.bundleId() != null && !pre.bundleId().isBlank()) {
                     island.meta().set(KEY_BUNDLE_ID, pre.bundleId());
+                    creationMeta.put(KEY_BUNDLE_ID.key().asString(), pre.bundleId());
                 }
                 island.geometry().putHome("default", IslandPoint.of(worldName, centerX + 0.5, centerY + 1.0, centerZ + 0.5));
 
                 attachDefaultRolesAndTemplates(createdIsland, defaults);
-                state.storage.insertIsland(island, allocator.currentNextIndex(), slot.recycled()).join();
-                if (clusterLockHeld) {
-                    clusterLockHeld = false;
-                    state.syncBus.releaseLock(clusterLockKey);
-                }
+                state.storage.insertIsland(island, allocator.currentNextIndex(), slot.recycled(), creationMeta).join();
+                persisted = true;
                 state.spatialIndex.index(island);
-                indexed = true;
                 return new Object[]{island, slot};
             } catch (Throwable ex) {
-                if (clusterLockHeld) {
-                    clusterLockHeld = false;
-                    state.syncBus.releaseLock(clusterLockKey);
+                if (slot != null && !persisted) {
+                    allocator.releaseSlot(slot.spiralIndex(), slot.pendingClear());
                 }
-                releasePermit.run();
-                if (indexed && island != null) {
-                    state.spatialIndex.unindex(island);
-                }
-                if (slot != null) {
-                    allocator.releaseSlot(slot.spiralIndex(), slot.gridX(), slot.gridZ());
-                }
-                var code = ex.getMessage() != null && ex.getMessage().startsWith("CLUSTER_LOCK_BUSY")
-                        ? SkyErrorCodes.CLUSTER_LOCK_BUSY
-                        : SkyErrorCodes.INTERNAL_ERROR;
+                var code = ex instanceof NoAvailableSlotException ? SkyErrorCodes.NO_AVAILABLE_SLOT
+                        : ex.getMessage() != null && ex.getMessage().startsWith("CLUSTER_LOCK_BUSY")
+                        ? SkyErrorCodes.CLUSTER_LOCK_BUSY : SkyErrorCodes.INTERNAL_ERROR;
                 state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.CREATE,
                         island, ownerId, code, ex, pre.attributes());
                 if (state.plugin != null && state.plugin.getComponentLogger() != null) {
@@ -248,8 +250,12 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 }
                 return OperationResult.<Island>fail(code, null,
                         Map.of("detail", String.valueOf(ex.getMessage())), null);
+            } finally {
+                if (clusterLockHeld) {
+                    state.syncBus.releaseLock(clusterLockKey);
+                }
             }
-        }, state.executors.io()).thenCompose(stepResult -> {
+        }, state.executors.io())).thenCompose(stepResult -> {
             if (stepResult instanceof OperationResult<?> failRes) {
                 @SuppressWarnings("unchecked")
                 OperationResult<Island> typed = (OperationResult<Island>) failRes;
@@ -259,50 +265,63 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             IslandImpl island = (IslandImpl) pair[0];
             SpiralSlotAllocator.ClaimedSlot slot = (SpiralSlotAllocator.ClaimedSlot) pair[1];
 
-            if (!gameMode.supportsBlueprints() || resolvedSchem == null) {
-                releasePermit.run();
-                return finishIslandCreate(opId, island, gameMode, ownerId, world, null, null, pre, defaults);
-            }
-            CompletableFuture<PasteResult> pasteFuture;
-            try {
-                SchematicPasteOptions overrideOpts = pre.attribute(ATTR_PASTE_OPTIONS, SchematicPasteOptions.class).orElse(null);
-                SchematicPasteOptions pasteOpts = state.buildPasteOptions(island, overrideOpts, pre.bundleId(), ownerId, world);
-                pasteFuture = state.pasteSchematic(
-                        resolvedSchem, world,
-                        island.geometry().centerX(), island.geometry().centerY(), island.geometry().centerZ(),
-                        pasteOpts);
-            } catch (Throwable syncErr) {
-                pasteFuture = CompletableFuture.failedFuture(syncErr);
-            }
-            return pasteFuture.handle((res, err) -> {
-                releasePermit.run();
-                if (err != null) {
-                    state.spatialIndex.unindex(island);
-                    allocator.releaseSlot(slot.spiralIndex(), slot.gridX(), slot.gridZ());
-                    state.storage.deleteIslandCompletely(island, slot.recycled());
-                    state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.CREATE,
-                            island, ownerId, SkyErrorCodes.PASTE_FAILED, err, pre.attributes());
-                    return OperationResult.<Island>fail(SkyErrorCodes.PASTE_FAILED, null,
-                            Map.of("detail", String.valueOf(err.getMessage())), null);
+            CompletableFuture<Void> clear = CompletableFuture.completedFuture(null).thenCompose(ignored ->
+                    state.clearRecycledSlotWorlds(gameMode, slot.gridX(), slot.gridZ(), slot.pendingClear()));
+            return clear.handle((ignored, error) -> error).thenCompose(clearError -> {
+                if (clearError != null) {
+                    return rollbackCreation(opId, island, pre, allocator, slot.pendingClear(),
+                            SkyErrorCodes.SLOT_CLEAR_FAILED, clearError);
                 }
-                return finishIslandCreateSync(opId, island, gameMode, ownerId, world, resolvedSchem, res, pre, defaults);
+                CompletableFuture<PasteResult> paste;
+                if (!gameMode.supportsBlueprints() || resolvedSchem == null) {
+                    paste = CompletableFuture.completedFuture(null);
+                } else {
+                    state.journalPasteFootprint(island, worldName);
+                    paste = state.storage.saveIslandWorldState(island, IslandStatus.CREATING).thenCompose(ignored -> {
+                        SchematicPasteOptions override = pre.attribute(ATTR_PASTE_OPTIONS, SchematicPasteOptions.class)
+                                .orElse(null);
+                        SchematicPasteOptions options = state.buildPasteOptions(island, override, pre.bundleId(), ownerId, world);
+                        return state.pasteSchematic(resolvedSchem, world,
+                                island.geometry().centerX(), island.geometry().centerY(), island.geometry().centerZ(), options);
+                    });
+                }
+                PendingSlotClear fallback = IslandCoreState.pendingClear(island);
+                return paste.thenCompose(result -> {
+                    island.dirtyChunks().clearAll();
+                    state.markPastedChunksDirty(island, worldName, result);
+                    if (result != null && (pre.attribute(ATTR_PASTE_OPTIONS, SchematicPasteOptions.class)
+                            .orElse(SchematicPasteOptions.DEFAULT)).copyBiomes()) {
+                        island.dirtyChunks().markBiomeDirty(worldName);
+                    }
+                    return state.storage.saveIslandWorldState(island, IslandStatus.ACTIVE).thenApply(ignored ->
+                            finishIslandCreateSync(opId, island, gameMode, ownerId, world, resolvedSchem, result, pre, defaults));
+                }).handle((result, error) -> {
+                    if (error == null) {
+                        return CompletableFuture.completedFuture(result);
+                    }
+                    if (island.identity().status() == IslandStatus.ACTIVE) {
+                        return CompletableFuture.<OperationResult<Island>>failedFuture(error);
+                    }
+                    return rollbackCreation(opId, island, pre, allocator, fallback, SkyErrorCodes.PASTE_FAILED, error);
+                }).thenCompose(java.util.function.Function.identity());
             });
         }).whenComplete((v, err) -> releasePermit.run());
     }
 
-    private CompletableFuture<OperationResult<Island>> finishIslandCreate(
-            UUID opId,
-            IslandImpl island,
-            GameModeAddon gameMode,
-            UUID ownerId,
-            World world,
-            @Nullable Path schem,
-            @Nullable PasteResult pasteResult,
-            IslandPreCreateEvent pre,
-            CoreConfig.IslandDefaultsSection defaults
-    ) {
-        return CompletableFuture.completedFuture(
-                finishIslandCreateSync(opId, island, gameMode, ownerId, world, schem, pasteResult, pre, defaults));
+    private CompletableFuture<OperationResult<Island>> rollbackCreation(
+            UUID opId, IslandImpl island, IslandPreCreateEvent pre, SpiralSlotAllocator allocator,
+            PendingSlotClear pending, com.aether.extension.ErrorCode code, Throwable error) {
+        return state.storage.deleteIslandCompletely(island, pending).handle((ignored, rollbackError) -> {
+            if (rollbackError == null) {
+                state.spatialIndex.unindex(island);
+                allocator.releaseSlot(island.spiralIndex(), pending);
+            } else {
+                error.addSuppressed(rollbackError);
+            }
+            state.fireOperationFailed(opId, IslandOperationFailedEvent.OperationType.CREATE,
+                    island, island.owner(), code, error, pre.attributes());
+            return OperationResult.<Island>fail(code, null, Map.of("detail", String.valueOf(error.getMessage())), null);
+        });
     }
 
     private OperationResult<Island> finishIslandCreateSync(
@@ -316,11 +335,11 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
             IslandPreCreateEvent pre,
             CoreConfig.IslandDefaultsSection defaults
     ) {
-        state.markPastedChunksDirty(island, world.getName(), pasteResult);
         island.identity().setStatus(IslandStatus.ACTIVE);
+        state.bindIslandWrites(island);
         state.spatialIndex.syncActiveStatus(island);
-        state.storage.updateIslandStatus(island.id(), IslandStatus.ACTIVE);
-        state.storage.queueDirtyChunksWrite(island);
+        state.storage.queueMetaChange(new IslandImpl.IslandMetaChange(
+                island.id(), IslandCoreState.KEY_PENDING_BIOME_WORLDS.key().asString(), null));
         if (!pre.adminBypass() && gameMode.createCooldownSeconds() > 0) {
             state.cooldowns().setCooldown(ownerId, cooldownKey(gameMode.gameModeId(), "create"),
                     Duration.ofSeconds(gameMode.createCooldownSeconds()));
@@ -420,7 +439,11 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
     public CompletableFuture<OperationResult<Void>> resetIsland(IslandResetRequest request) {
         Objects.requireNonNull(request, "request");
         IslandImpl impl = IslandCoreState.requireImpl(request.island());
-        if (!state.resetInFlight.add(impl.id())) {
+        boolean acquired;
+        synchronized (impl) {
+            acquired = impl.identity().status() == IslandStatus.ACTIVE && state.resetInFlight.add(impl.id());
+        }
+        if (!acquired) {
             OperationResult<Void> busy = OperationResult.fail(SkyErrorCodes.RESET_IN_PROGRESS);
             state.traceOperationDenied(request.actor(), "reset", busy);
             return CompletableFuture.completedFuture(busy);
@@ -561,6 +584,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                                     SkyErrorCodes.INTERNAL_ERROR, null,
                                     Map.of("detail", String.valueOf(clearErr.getMessage())), null));
                         }
+                        state.journalPasteFootprint(impl, world.getName());
                         CompletableFuture<PasteResult> pasteFuture;
                         try {
                             pasteFuture = state.pasteSchematic(
@@ -636,6 +660,10 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         impl.recompilePermissions(state.templateService::getInternal);
         impl.dirtyChunks().clearAll();
         state.markPastedChunksDirty(impl, world.getName(), pasteResult);
+        if (pasteResult != null && pre.attribute(ATTR_PASTE_OPTIONS, SchematicPasteOptions.class)
+                .orElse(SchematicPasteOptions.DEFAULT).copyBiomes()) {
+            impl.dirtyChunks().markBiomeDirty(world.getName());
+        }
         state.storage.queueDirtyChunksWrite(impl);
         geometryService.touchActivity(impl);
 
@@ -710,6 +738,7 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
         }
         Instant now = Instant.now();
         impl.identity().setStatus(IslandStatus.SOFT_DELETED);
+        state.spatialIndex.syncActiveStatus(impl);
         impl.identity().setDeletedAt(now);
         impl.membership().clearCoops();
         state.storage.clearCoops(impl.id());
@@ -744,7 +773,11 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
     @Override
     public CompletableFuture<OperationResult<Void>> hardDeleteIsland(Island island) {
         IslandImpl impl = IslandCoreState.requireImpl(island);
-        boolean alreadySoftDeleted = impl.identity().status() == IslandStatus.SOFT_DELETED;
+        IslandStatus before = impl.identity().status();
+        if (before != IslandStatus.ACTIVE && before != IslandStatus.SOFT_DELETED) {
+            return CompletableFuture.completedFuture(OperationResult.fail(SkyErrorCodes.CANCELLED));
+        }
+        boolean alreadySoftDeleted = before == IslandStatus.SOFT_DELETED;
         if (!alreadySoftDeleted) {
             if (state.islandDefaults.get().preventDeletionWithMembers() && !impl.membership().members().isEmpty()) {
                 OperationResult<Void> fail = OperationResult.fail(SkyErrorCodes.ISLAND_HAS_MEMBERS);
@@ -759,6 +792,15 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 state.traceOperationDenied(impl.owner(), "hard-delete", cancelled);
                 return CompletableFuture.completedFuture(cancelled);
             }
+        }
+        synchronized (impl) {
+            if (impl.identity().status() != before || state.resetInFlight.contains(impl.id())) {
+                return CompletableFuture.completedFuture(OperationResult.fail(SkyErrorCodes.CANCELLED));
+            }
+            impl.identity().setStatus(IslandStatus.DELETING);
+        }
+        state.spatialIndex.syncActiveStatus(impl);
+        if (!alreadySoftDeleted) {
             state.evacuateOnlinePlayersInside(impl);
             state.applyClearPolicyToTeam(impl, state.lifecycleConfig.get().onDelete());
             state.queueOfflineEvacuation(impl, impl.owner());
@@ -766,20 +808,19 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 state.queueOfflineEvacuation(impl, m.playerId());
             }
         }
-        impl.identity().setStatus(IslandStatus.DELETING);
-        state.spatialIndex.syncActiveStatus(impl);
-        state.storage.updateIslandStatus(impl.id(), IslandStatus.DELETING);
-        state.softDeletedIslands.remove(impl.id());
-
-        CompletableFuture<Void> clearFuture = state.clearAllIslandWorlds(impl, state.worldEditSupplier.get());
-
-        return clearFuture.thenCompose(v -> {
-            impl.identity().setStatus(IslandStatus.DELETED);
-            impl.membership().clearCoops();
-            state.spatialIndex.unindex(impl);
-            state.allocatorFor(impl.gameModeId()).releaseSlot(
-                    impl.spiralIndex(), impl.geometry().gridX(), impl.geometry().gridZ());
-            return state.storage.deleteIslandCompletely(impl, true).thenApply(ignored -> {
+        CompletableFuture<?>[] pastes = state.dimensionPasteInFlight.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(impl.id() + ":"))
+                .map(Map.Entry::getValue).toArray(CompletableFuture[]::new);
+        return CompletableFuture.allOf(pastes).handle((ignored, error) -> null)
+                .thenCompose(ignored -> impl.dirtyChunks().whenIdle()).thenCompose(ignored -> {
+            state.storage.cancelPendingDirtyWrite(impl.id());
+            PendingSlotClear pending = state.pendingForDeletion(impl);
+            return state.storage.deleteIslandCompletely(impl, pending).thenApply(v -> {
+                impl.identity().setStatus(IslandStatus.DELETED);
+                impl.membership().clearCoops();
+                state.spatialIndex.unindex(impl);
+                state.softDeletedIslands.remove(impl.id(), impl);
+                state.allocatorFor(impl.gameModeId()).releaseSlot(impl.spiralIndex(), pending);
                 state.syncBus.publishIslandDelete(impl.id());
                 if (!alreadySoftDeleted) {
                     if (Bukkit.getServer() != null) {
@@ -794,6 +835,12 @@ public final class IslandLifecycleServiceImpl implements IslandLifecycleService 
                 }
                 return OperationResult.ok();
             });
+        }).whenComplete((result, error) -> {
+            if (error != null && impl.identity().status() == IslandStatus.DELETING) {
+                impl.identity().setStatus(before);
+                state.spatialIndex.syncActiveStatus(impl);
+                state.storage.queueDirtyChunksWrite(impl);
+            }
         });
     }
 

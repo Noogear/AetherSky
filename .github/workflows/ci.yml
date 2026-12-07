@@ -31,11 +31,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -52,22 +52,20 @@ jobs:
         shell: bash
         run: |
           (cd .ci-aetherlib && chmod +x gradlew && ./gradlew publishToMavenLocal --no-daemon --stacktrace)
-          rm -rf .ci-aetherlib
 
       - name: Run tests and build plugin jar
         run: |
           chmod +x gradlew
-          ./gradlew check :plugin:shadowJar :plugin:slimShadowJar \
+          ./gradlew check bundle \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             --no-daemon --stacktrace
 
       - name: Upload plugin artifact
         uses: actions/upload-artifact@v7
         with:
-          name: AetherSky-jar
+          name: AetherSky-v2-Bundle
           path: |
-            plugin/build/libs/AetherSky-*.jar
-            !plugin/build/libs/*-plain.jar
+            build/distributions/AetherSky-v2-Bundle.zip
           if-no-files-found: error
           retention-days: 7
 

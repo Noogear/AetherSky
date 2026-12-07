@@ -64,7 +64,7 @@ class SchemaV4AndPlayerDataTest {
 
             IslandImpl island = new IslandImpl(
                     islandId, "classic", Instant.now(), IslandStatus.SOFT_DELETED,
-                    1L, "sky", 0, 0, 0, 100, 0, 512, 64, 200, ownerId, reg);
+                    1L, "sky", 0, 0, 256, 100, 256, 32, 8, 24, ownerId, reg);
             engine.insertIsland(island, 2L, false).join();
             engine.updateIslandIdentityMeta(islandId, "Sky Haven", "A peaceful island", Instant.now(), deletedAt).join();
 

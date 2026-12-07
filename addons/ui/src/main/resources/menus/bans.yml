@@ -1,9 +1,9 @@
 # 空岛黑名单管理
-# 数据源: sky:bans (条目头颅自动绑定被封禁玩家)
+# 列表数据绑定: sky:bans（内置标识，请勿修改；条目头颅自动绑定被封禁玩家）
 # 菜单占位符: {can_ban}
 # 条目占位符: {player}, {edit_hint}
 # 分页占位符: {page.current}, {page.total}, {page.has_prev}, {page.has_next}
-# 动作: call: unban-player / call: add-ban / open: main / page: prev / page: next
+# 动作: call: unban-player / call: add-ban / back / page: prev / page: next
 title: '<lang:ui.bans-title>'
 title-update: 0
 options:
@@ -34,10 +34,25 @@ icons:
       name: '<lang:ui.ban-item-name>'
       lore:
       - '{edit_hint}'
+    icons:
+    - condition: '{state} == unban && {can_ban} == true'
+      display:
+        glow: true
+        name: '<lang:ui.inline-confirm-unban>'
+        lore:
+        - '<lang:ui.confirm-unban-body>'
+        - '<lang:ui.inline-confirm-lore>'
+      actions:
+        all:
+        - 'clear-state'
+        - 'sound: minecraft:ui.button.click'
+        - 'call: unban-player'
     actions:
       all:
-      - 'sound: minecraft:ui.button.click'
-      - 'call: unban-player'
+      - condition: '{can_ban} == true'
+        actions:
+        - 'sound: minecraft:ui.button.click'
+        - 'state: unban'
   'X':
     display:
       material: BARRIER

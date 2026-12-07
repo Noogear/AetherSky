@@ -1,5 +1,6 @@
 package com.aether.sky.addon.classic;
 
+import com.aether.runtime.PaperMaterials;
 import com.aether.config.annotation.Comment;
 import com.aether.config.annotation.Default;
 import com.aether.config.annotation.Header;
@@ -15,138 +16,146 @@ import java.util.List;
 import java.util.Map;
 
 @Header({
-        "Classic Skyblock GameMode Addon Configuration"
+        "AS-Skyblock 经典空岛玩法配置文件",
+        "控制空岛世界参数、网格间距、保护边长、成员/回家点上限、冷却时间、维度开启与基础玩法机制。"
 })
 @Version(value = 2, key = "config-version", autoBackup = true)
 public record ClassicConfig(
-        @Comment({"Primary Skyblock world name."})
-        @RequiresRestart("Primary Skyblock world name")
+        @Comment({"主空岛世界名称（修改后需重启服务器生效）。"})
+        @RequiresRestart("经典空岛主世界名称")
         @Default("skyblock_world") String worldName,
 
-        @RequiresRestart("Primary Skyblock world environment")
+        @Comment({"主空岛世界维度环境类型：NORMAL（主世界）、NETHER（地狱）或 THE_END（末地）；修改后需重启生效。"})
+        @RequiresRestart("经典空岛主世界维度环境")
         @Default("NORMAL") World.Environment environment,
 
-        @Comment({"Distance between island centers in blocks."})
-        @RequiresRestart("Island grid spacing")
-        @Range(min = 128, max = 4096)
-        @Default("512") int islandSpacing,
+        @Comment({"网格槽位边长（区块，32 区块对应一个 Region 文件；修改后需重启，已有世界须保持原值）。"})
+        @RequiresRestart("空岛网格间距")
+        @Range(min = 1, max = 4096)
+        @Default("32") int spacingChunks,
 
-        @Comment({"Center Y coordinate at which newly created classic islands are pasted."})
+        @Comment({"新建经典空岛粘贴时的默认中心 Y 坐标。"})
         @Range(min = -32, max = 280)
         @Default("100") int islandCenterY,
 
-        @Comment({"Minimum protection radius in blocks a player may shrink their island to (1 <= min <= default <= max <= (islandSpacing - 1) / 2)."})
-        @Range(min = 1, max = 512)
-        @Default("16") int minProtectionRadius,
+        @Comment({"玩家可将空岛保护边长缩小的最小值（区块；需满足 1 <= 最小 <= 默认 <= 最大 <= spacing-chunks）。"})
+        @Range(min = 1, max = 4096)
+        @Default("2") int minSizeChunks,
 
-        @Comment({"Initial protection radius in blocks assigned to newly created islands (can be expanded up to maxProtectionRadius)."})
-        @Range(min = 1, max = 1024)
-        @Default("64") int defaultProtectionRadius,
+        @Comment({"新建空岛的初始保护边长（区块；最高可扩展至 max-size-chunks）。"})
+        @Range(min = 1, max = 4096)
+        @Default("8") int defaultSizeChunks,
 
-        @Comment({"Maximum protection radius in blocks an island can be expanded to (clamped to grid spacing cap)."})
-        @Range(min = 16, max = 2048)
-        @Default("200") int maxProtectionRadius,
+        @Comment({"单座空岛允许扩展到的最大保护边长（区块；自动受 spacing-chunks 网格间距上限约束）。"})
+        @Range(min = 1, max = 4096)
+        @Default("24") int maxSizeChunks,
 
-        @Comment({"Maximum total team size including the island owner."})
+        @Comment({"单座空岛的团队总人数上限（包含岛主本人）。"})
         @Range(min = 1, max = 100)
         @Default("8") int maxMembers,
 
-        @Comment({"Maximum number of named homes (/is home set <name>) per island."})
+        @Comment({"每座空岛允许创建的自定义回家点数量上限（/is home set <名称>）。"})
         @Range(min = 1, max = 50)
         @Default("5") int maxHomes,
 
-        @Comment({"Expiration time in seconds for pending /is invite requests."})
+        @Comment({"玩家发起 /is team invite 组队邀请后的有效等待时间（秒）。"})
         @Range(min = 10, max = 600)
         @Default("60") int inviteExpireSeconds,
 
-        @Comment({"Cooldown in seconds between /is island create attempts (0 disables cooldown)."})
+        @Comment({"两次执行 /is island create 建岛之间的冷却时间（秒，0 表示无冷却）。"})
         @Range(min = 0, max = 86400)
         @Default("300") int createCooldownSeconds,
 
-        @Comment({"Cooldown in seconds between /is island reset attempts (0 disables cooldown)."})
+        @Comment({"两次执行 /is island reset 重置空岛之间的冷却时间（秒，0 表示无冷却）。"})
         @Range(min = 0, max = 86400)
         @Default("300") int resetCooldownSeconds,
 
-        @Comment({"Automatically teleport the owner to their new island when /is island create completes."})
+        @Comment({"执行 /is island create 建岛完成后，是否自动将岛主传送至新空岛。"})
         @Default("true") boolean teleportOnCreate,
 
-        @Comment({"Automatically teleport the owner to their island home when /is island reset completes."})
+        @Comment({"执行 /is island reset 重置完成后，是否自动将岛主传送回空岛回家点。"})
         @Default("true") boolean teleportOnReset,
 
-        @Comment({"Automatically teleport the invited player to the island when running /is accept."})
+        @Comment({"被邀请玩家执行 /is team accept 加入团队后，是否自动传送至该空岛。"})
         @Default("true") boolean teleportOnAccept,
 
-        @Comment({"Default schematic filename inside plugins/AetherSky/addons/as-skyblock/schematics/."})
+        @Comment({"默认开局结构文件名（存放于 plugins/AetherSky/addons/as_skyblock/schematics/ 目录中）。"})
         @Default("classic_island.schem") String defaultSchematic,
 
-        @Comment({"Additional named schematics available for /is island create <schematic> (key: filename)."})
+        @Comment({"可供 /is island create <名称> 使用的额外结构文件映射（格式：结构名称: 文件名）。"})
         Map<String, String> schematics,
 
-        @Comment({"Spawn a PacketEvents TextDisplay welcome hologram above newly created islands when available."})
+        @Comment({"启用 AS-Visuals 与 PacketEvents 时，是否在新空岛上方自动生成欢迎悬浮全息文字。"})
         @Default("true") boolean welcomeHologramEnabled,
 
-        @Comment({"Vertical offset above the island center Y for the welcome hologram."})
+        @Comment({"欢迎全息文字相对于空岛中心 Y 坐标的垂直高度偏移（区块）。"})
         @Default("3.0") double welcomeHologramOffsetY,
 
-        @Comment({"Custom MiniMessage hologram lines (supports <owner>). Leave empty for default lines."})
+        @Comment({"自定义欢迎全息文字内容（支持 MiniMessage 格式与 <owner> 占位符；留空使用内置默认文本）。"})
         List<String> welcomeHologramLines,
 
-        @Comment({"Primary player command label registered for Classic Skyblock (without leading slash)."})
-        @RequiresRestart("Classic primary player command")
+        @Comment({"经典空岛玩家主指令名称（不带斜杠，默认 is；修改后需重启生效）。"})
+        @RequiresRestart("经典空岛玩家主指令")
         @Default("is") String primaryCommand,
 
-        @Comment({"Command description shown in /help for the Classic Skyblock command."})
-        @RequiresRestart("Classic command description")
+        @Comment({"在 /help 中显示的经典空岛指令简介（修改后需重启生效）。"})
+        @RequiresRestart("经典空岛指令简介")
         @Default("Classic Skyblock island command") String commandDescription,
 
-        @Comment({"Additional command aliases registered alongside primaryCommand. Leave empty for [island, skyblock]."})
-        @RequiresRestart("Classic command aliases")
+        @Comment({"经典空岛主指令 primary-command 的额外别名列表（留空默认注册 island、skyblock；修改后需重启生效）。"})
+        @RequiresRestart("经典空岛指令别名")
         List<String> commandAliases,
 
-        @Comment({"Enable Skyblock Nether dimension (requires bukkit.yml pre-config on Folia)."})
+        @Comment({"是否启用空岛地狱维度（Folia 服务端需在 bukkit.yml 中预先配置对应世界生成器）。"})
         @Default("false") boolean netherEnabled,
 
+        @Comment({"空岛地狱维度对应的世界名称。"})
         @Default("skyblock_world_nether") String netherWorldName,
 
+        @Comment({"空岛地狱维度使用的默认结构文件名（位于 schematics/ 目录中）。"})
         @Default("classic_nether.schem") String netherSchematic,
 
+        @Comment({"空岛地狱维度新生成虚空区块的默认生物群系标识。"})
         @Default("nether_wastes") String netherDefaultBiome,
 
-        @Comment({"Enable Skyblock End dimension (requires bukkit.yml pre-config on Folia)."})
+        @Comment({"是否启用空岛末地维度（Folia 服务端需在 bukkit.yml 中预先配置对应世界生成器）。"})
         @Default("false") boolean endEnabled,
 
+        @Comment({"空岛末地维度对应的世界名称。"})
         @Default("skyblock_world_the_end") String endWorldName,
 
+        @Comment({"空岛末地维度使用的默认结构文件名（位于 schematics/ 目录中）。"})
         @Default("classic_end.schem") String endSchematic,
 
+        @Comment({"空岛末地维度新生成虚空区块的默认生物群系标识。"})
         @Default("the_end") String endDefaultBiome,
 
-        @Comment({"World seed used when creating the primary Skyblock world (0 for random/default)."})
+        @Comment({"创建主空岛世界时使用的世界种子（0 表示随机/使用默认种子）。"})
         @Default("0") long worldSeed,
 
-        @Comment({"Default biome key applied to newly generated chunks in the primary Skyblock void world."})
+        @Comment({"主空岛世界新生成虚空区块的默认生物群系标识。"})
         @Default("plains") String primaryDefaultBiome,
 
-        @Comment({"World seed for the Skyblock Nether dimension (0 for random/default)."})
+        @Comment({"创建空岛地狱维度时使用的世界种子（0 表示随机/使用默认种子）。"})
         @Default("0") long netherSeed,
 
-        @Comment({"World seed for the Skyblock End dimension (0 for random/default)."})
+        @Comment({"创建空岛末地维度时使用的世界种子（0 表示随机/使用默认种子）。"})
         @Default("0") long endSeed,
 
-        @Comment({"Allow players to specify a blueprint when running /is island reset <blueprint>."})
+        @Comment({"执行 /is island reset <蓝图> 时，是否允许玩家重新选择其他开局蓝图。"})
         @Default("true") boolean resetAllowBlueprintChoice,
 
-        @Comment({"Center anchor block generated in the default starter schematic when none exists on disk (e.g. BEDROCK)."})
+        @Comment({"当磁盘中缺失默认结构文件时，自动生成的初始岛屿中心锚点方块材质名（如 BEDROCK）。"})
         @Default("BEDROCK") String starterAnchorBlock,
 
-        @Comment({"Allow players with lava-bucket or break permission on Classic Skyblock islands to right-click obsidian with an empty bucket to recover lava."})
+        @Comment({"是否允许拥有岩浆桶或破坏权限的玩家在经典空岛上用空桶右键黑曜石将其还原为岩浆。"})
         @Default("true") boolean enableObsidianToLava
 ) {
     public Material effectiveStarterAnchorBlock() {
         if (starterAnchorBlock == null || starterAnchorBlock.isBlank()) {
             return Material.BEDROCK;
         }
-        Material matched = Material.matchMaterial(starterAnchorBlock.trim().toUpperCase(java.util.Locale.ROOT));
+        Material matched = PaperMaterials.find(starterAnchorBlock.trim().toUpperCase(java.util.Locale.ROOT));
         return (matched != null && (org.bukkit.Bukkit.getServer() == null || matched.isBlock())) ? matched : Material.BEDROCK;
     }
 
@@ -179,7 +188,7 @@ public record ClassicConfig(
             String cmd = effectivePrimaryCommand();
             return List.of(
                     "<gradient:#55FFFF:#55AAFF><bold><owner>'s Island</bold></gradient>",
-                    "<gray>Use <yellow>/" + cmd + " info</yellow> to manage members & templates"
+                    "<gray>Use <yellow>/" + cmd + " island info</yellow> to manage members & templates"
             );
         }
         return welcomeHologramLines;

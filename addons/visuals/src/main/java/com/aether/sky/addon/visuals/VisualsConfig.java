@@ -14,93 +14,105 @@ import java.util.Locale;
  * Configuration record for {@code AS-Visuals} PacketEvents holograms, NPCs, borders, and display overlays.
  */
 @Header({
-        "AS-Visuals Configuration",
-        "PacketEvents holograms, island NPCs, client borders, and Text/Block display overlays"
+        "AS-Visuals 空岛视觉扩展配置",
+        "控制空岛全息文字、岛屿向导 NPC、客户端边界提示与 3D 蓝图/选区预览（需配合 PacketEvents 使用）。"
 })
 @Version(value = 2, key = "config-version", autoBackup = true)
 public record VisualsConfig(
-        @Comment({"Enable packet-based island holograms (requires PacketEvents)."})
+        @Comment({"是否启用空岛悬浮全息文字功能（需安装 PacketEvents）。"})
         @Default("true") boolean hologramsEnabled,
 
-        @Comment({"Maximum custom holograms allowed per island."})
+        @Comment({"每座空岛允许玩家自定义创建的全息文字数量上限。"})
         @Range(min = 0, max = 100)
         @Default("5") int maxHologramsPerIsland,
 
-        @Comment({"View distance in blocks for packet-based holograms."})
+        @Comment({"空岛全息文字的客户端可视距离（格）。"})
         @Range(min = 8, max = 128)
         @Default("48.0") double hologramViewDistance,
 
-        @Comment({"Periodic refresh interval in ticks for island holograms containing dynamic PlaceholderAPI tokens (0 disables periodic refresh)."})
+        @Comment({"包含动态 PlaceholderAPI 变量的空岛全息文字定时刷新间隔（tick，20 tick = 1 秒；0 表示关闭定时刷新）。"})
         @Range(min = 0, max = 1200)
         @Default("20") int hologramPlaceholderRefreshTicks,
 
-        @Comment({"Line separator string used when creating multi-line holograms via commands."})
+        @Comment({"通过指令创建多行全息文字时使用的换行分隔符。"})
         @Default("|") String hologramLineDelimiter,
 
-        @Comment({"Enable packet-based island NPCs (requires PacketEvents)."})
+        @Comment({"是否启用空岛 NPC 功能（需安装 PacketEvents）。"})
         @Default("true") boolean npcsEnabled,
 
-        @Comment({"Maximum custom NPCs allowed per island."})
+        @Comment({"每座空岛允许玩家自定义创建的 NPC 数量上限。"})
         @Range(min = 0, max = 50)
         @Default("3") int maxNpcsPerIsland,
 
-        @Comment({"View distance in blocks for packet-based NPCs."})
+        @Comment({"空岛 NPC 的客户端可视距离（格）。"})
         @Range(min = 8, max = 128)
         @Default("48.0") double npcViewDistance,
 
-        @Comment({"Default player command dispatched when clicking an NPC without an explicit command."})
-        @Default("is panel") String npcDefaultClickCommand,
+        @Comment({"玩家右键点击未单独指定指令的 NPC 时默认执行的玩家指令（不带斜杠，例如 is）。"})
+        @Default("is") String npcDefaultClickCommand,
 
-        @Comment({"Spawn a default guide NPC on newly created islands when PacketEvents is active."})
+        @Comment({"启用 PacketEvents 时，是否在新创建的空岛上自动生成一个默认向导 NPC。"})
         @Default("false") boolean defaultIslandNpcEnabled,
 
+        @Comment({"新建空岛默认向导 NPC 头顶显示的自定义名称（支持 MiniMessage 格式）。"})
         @Default("<gold><bold>Island Guide</bold></gold>") String defaultIslandNpcName,
+        @Comment({"新建空岛默认向导 NPC 的玩家皮肤名（留空则使用岛主皮肤或默认生物外观）。"})
         @Default("") String defaultIslandNpcSkin,
+        @Comment({"新建空岛默认向导 NPC 相对空岛中心锚点的 X 轴偏移（格）。"})
         @Default("2.5") double defaultIslandNpcOffsetX,
+        @Comment({"新建空岛默认向导 NPC 相对空岛中心锚点的 Y 轴高度偏移（格）。"})
         @Default("1.0") double defaultIslandNpcOffsetY,
+        @Comment({"新建空岛默认向导 NPC 相对空岛中心锚点的 Z 轴偏移（格）。"})
         @Default("0.5") double defaultIslandNpcOffsetZ,
-        @Default("is panel") String defaultIslandNpcCommand,
+        @Comment({"玩家点击新建空岛默认向导 NPC 时执行的玩家指令（不带斜杠，例如 is）。"})
+        @Default("is") String defaultIslandNpcCommand,
 
-        @Comment({"Fallback PacketEvents EntityType spawned when an NPC has no player skin (e.g. VILLAGER, WANDERING_TRADER, ALLAY)."})
+        @Comment({"当 NPC 未配置玩家皮肤时回退生成的原版实体类型名（例如 VILLAGER、WANDERING_TRADER、ALLAY）。"})
         @Default("VILLAGER") String npcDefaultEntityType,
 
-        @Comment({"Default skin strategy for player /is island npc spawn without explicit skin: OWNER or NONE."})
+        @Comment({"玩家执行 /is island npc spawn 且未指定皮肤时的默认外观策略：OWNER（使用岛主皮肤）或 NONE（使用上方默认生物类型）。"})
         @Default("OWNER") String npcDefaultSkinMode,
 
-        @Comment({"Hologram billboard mode: FIXED, VERTICAL, HORIZONTAL, or CENTER."})
+        @Comment({"全息文字朝向模式：FIXED（固定朝向）、VERTICAL（仅水平跟随玩家）、HORIZONTAL（仅垂直跟随）或 CENTER（始终正对玩家）。"})
         @Default("CENTER") String hologramBillboard,
 
-        @Comment({"Hologram background ARGB hex color (#40000000), 'transparent', or 'default'."})
+        @Comment({"全息文字背景颜色：支持 ARGB 十六进制色值（如 #40000000）、transparent（完全透明）或 default（原版默认黑底）。"})
         @Default("#40000000") String hologramBackgroundColor,
 
+        @Comment({"全息文字不透明度（默认 -1 表示完全不透明/系统默认；取值范围 -128 ~ 127，对应 0~255 的有符号字节透明度值）。"})
         @Range(min = -128, max = 127)
         @Default("-1") byte hologramTextOpacity,
 
+        @Comment({"全息文字单行最大渲染宽度（像素，超出后自动换行）。"})
         @Range(min = 40, max = 512)
         @Default("220") int hologramLineWidth,
 
+        @Comment({"全息文字是否渲染文字阴影。"})
         @Default("true") boolean hologramShadow,
+        @Comment({"全息文字是否允许隔墙透视可见。"})
         @Default("false") boolean hologramSeeThrough,
 
+        @Comment({"全息文字的整体显示缩放倍率（1.0 为原版标准大小）。"})
         @Range(min = 0.1, max = 5.0)
         @Default("1.0") float hologramScale,
 
+        @Comment({"全息文字移动或更新时的平滑插值过渡时长（tick，0 表示立即切换）。"})
         @Range(min = 0, max = 20)
         @Default("2") int hologramInterpolationDuration,
 
-        @Comment({"Client world-border warning distance in blocks (0 disables red tint edge warning)."})
+        @Comment({"客户端世界边界红屏预警距离（格，0 为关闭；启用 AS-Visuals + PacketEvents 时将覆盖核心 config.yml 中的同名设置）。"})
         @Range(min = 0, max = 64)
         @Default("0") int borderWarningDistance,
 
-        @Comment({"Client world-border warning time in seconds (0 disables)."})
+        @Comment({"客户端世界边界红屏预警时间（秒，0 为关闭；启用 AS-Visuals + PacketEvents 时将覆盖核心 config.yml 中的同名设置）。"})
         @Range(min = 0, max = 300)
         @Default("0") int borderWarningTime
 ) {
 
     public static final VisualsConfig DEFAULTS = new VisualsConfig(
             true, 5, 48.0, 20, "|",
-            true, 3, 48.0, "is panel",
-            false, "<gold><bold>Island Guide</bold></gold>", "", 2.5, 1.0, 0.5, "is panel",
+            true, 3, 48.0, "is",
+            false, "<gold><bold>Island Guide</bold></gold>", "", 2.5, 1.0, 0.5, "is",
             "VILLAGER", "OWNER", "CENTER", "#40000000", (byte) -1, 220, true, false, 1.0f, 2,
             0, 0
     );

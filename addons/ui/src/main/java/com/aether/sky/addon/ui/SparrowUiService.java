@@ -1,10 +1,12 @@
 package com.aether.sky.addon.ui;
 
 import com.aether.sky.api.permission.SkyPermissions;
+import com.aether.config.core.AetherDataLayout;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
 import com.aether.gui.dialog.InteractionPromptService.TextPromptSpec;
+import com.aether.gui.dialog.PromptThemeSpec;
 import com.aether.gui.menu.DeclarativeMenuHost;
 import com.aether.gui.menu.MenuSession;
 import com.aether.gui.menu.MenuSpec;
@@ -52,7 +54,7 @@ final class SparrowUiService implements UiService {
     private static final List<String> DEFAULT_MENU_RESOURCES = List.of(
             "menus/main.yml", "menus/create.yml", "menus/reset.yml", "menus/members.yml",
             "menus/settings.yml", "menus/permissions.yml", "menus/border.yml",
-            "menus/radius.yml", "menus/homes.yml",
+            "menus/size.yml", "menus/homes.yml", "menus/confirm.yml",
             "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml"
     );
 
@@ -79,7 +81,7 @@ final class SparrowUiService implements UiService {
         this.messages = messages;
         this.uiConfig = uiConfig != null ? uiConfig : () -> UiConfig.DEFAULTS;
         this.secondaryMenus = new SparrowSecondaryMenus(this);
-        GuiItems.setExternalPlaceholderBackend(messages.externalPlaceholderBackend());
+        GuiItems.setExternalPlaceholderBackend(plugin, messages.externalPlaceholderBackend());
 
         DeclarativeMenuHost.Builder hostBuilder = DeclarativeMenuHost.builder(plugin)
                 .setupSparrowUi()
@@ -88,12 +90,19 @@ final class SparrowUiService implements UiService {
                         new SkyMenuDataSources(this),
                         new SkyMenuActions(this)
                 );
+        hostBuilder.promptThemeOverride(base -> {
+            UiConfig cfg = uiConfig();
+            return base.withSlotStateTimeoutSeconds(cfg.ui().slotStateTimeoutSeconds());
+        });
         if (configManager != null && menusDir != null) {
             hostBuilder.menusDirectory(menusDir, configManager, resources, DEFAULT_MENU_RESOURCES);
+            Path addonRoot = menusDir.getParent() != null ? menusDir.getParent() : menusDir;
+            Path optionalSettingsPrompts = AetherDataLayout.of(addonRoot).settingFile("prompts");
+            hostBuilder.promptsFile(optionalSettingsPrompts, configManager, resources, null);
         }
         this.menuHost = hostBuilder.buildAndLoad();
         registerBuiltinConditions();
-        this.skinService = new SkinService(provider.executors().io());
+        this.skinService = SkinService.sharedOrLocal(plugin);
         this.mountBridge = new UiMountServiceImpl(this);
     }
 
@@ -143,7 +152,7 @@ final class SparrowUiService implements UiService {
     }
 
     void shutdown() {
-        GuiItems.setExternalPlaceholderBackend(null);
+        GuiItems.setExternalPlaceholderBackend(plugin, null);
         try {
             menuHost.registry().clearMenus();
         } catch (Throwable ignored) {
@@ -152,7 +161,7 @@ final class SparrowUiService implements UiService {
 
     @Override
     public void reload() {
-        GuiItems.setExternalPlaceholderBackend(messages.externalPlaceholderBackend());
+        GuiItems.setExternalPlaceholderBackend(plugin, messages.externalPlaceholderBackend());
         try {
             menuHost.reload();
         } catch (Throwable ex) {
@@ -165,11 +174,6 @@ final class SparrowUiService implements UiService {
     @Override
     public boolean isAvailable() {
         return true;
-    }
-
-    @Override
-    public boolean isDialogSupported() {
-        return menuHost.isDialogSupported();
     }
 
     UiConfig uiConfig() {
@@ -241,10 +245,10 @@ final class SparrowUiService implements UiService {
             messages.send(player, "ui.insufficient-funds", Placeholder.unparsed("cost", cost != null ? cost : ""));
             return;
         }
-        if (SkyErrorCodes.RADIUS_OUT_OF_RANGE.equals(res.errorCode())) {
+        if (SkyErrorCodes.SIZE_OUT_OF_RANGE.equals(res.errorCode())) {
             String min = res.paramString("min");
             String max = res.paramString("max");
-            messages.send(player, "ui.radius-out-of-range",
+            messages.send(player, "ui.size-out-of-range",
                     Placeholder.unparsed("min", min != null ? min : "1"),
                     Placeholder.unparsed("max", max != null ? max : "?"));
             return;
@@ -274,9 +278,9 @@ final class SparrowUiService implements UiService {
         if (text != null && text.contains("INSUFFICIENT_FUNDS:")) {
             messages.send(player, "ui.insufficient-funds",
                     Placeholder.unparsed("cost", text.substring(text.indexOf("INSUFFICIENT_FUNDS:") + "INSUFFICIENT_FUNDS:".length())));
-        } else if (text != null && text.contains("RADIUS_OUT_OF_RANGE:")) {
-            String[] parts = text.substring(text.indexOf("RADIUS_OUT_OF_RANGE:") + "RADIUS_OUT_OF_RANGE:".length()).split(":");
-            messages.send(player, "ui.radius-out-of-range",
+        } else if (text != null && text.contains("SIZE_OUT_OF_RANGE:")) {
+            String[] parts = text.substring(text.indexOf("SIZE_OUT_OF_RANGE:") + "SIZE_OUT_OF_RANGE:".length()).split(":");
+            messages.send(player, "ui.size-out-of-range",
                     Placeholder.unparsed("min", parts.length > 0 ? parts[0] : "1"),
                     Placeholder.unparsed("max", parts.length > 1 ? parts[1] : "?"));
         } else {
@@ -320,8 +324,8 @@ final class SparrowUiService implements UiService {
                 : "-";
         long activeCoops = island.membership().coops().stream()
                 .filter(c -> !c.isExpired(Instant.now())).count();
-        int curRadius = island.geometry().protectionRadius();
-        int maxRadius = island.geometry().maxRadius();
+        int curSize = island.geometry().sizeChunks();
+        int maxSizeChunks = island.geometry().maxSizeChunks();
 
         MenuSession.Builder sb = MenuSession.builder()
                 .contextTag("island")
@@ -336,9 +340,9 @@ final class SparrowUiService implements UiService {
                 .var("border_color", effectiveBorderColor(player).name())
                 .var("coops_count", activeCoops)
                 .var("bans_count", island.membership().banned().size())
-                .var("radius", curRadius)
-                .var("max_radius", maxRadius)
-                .var("diameter", curRadius * 2 + 1);
+                .var("size", curSize)
+                .var("max_size_chunks", maxSizeChunks)
+                .var("diameter", (curSize << 4));
         if (gameMode != null) {
             sb.attr(SkyMenuKeys.GAME_MODE, gameMode);
         }
@@ -356,7 +360,9 @@ final class SparrowUiService implements UiService {
                             messages.deserialize(bundle.displayName()))).toList();
             Component title = msg(player, "ui.create-title");
             if (choices.isEmpty()) {
-                openConfirm(player, title, msg(player, "ui.create-dialog-body"), () -> performCreate(player, gameMode, null));
+                MenuSession session = MenuSession.builder().attr(SkyMenuKeys.GAME_MODE, gameMode).build();
+                menuHost.prompts().openConfirm(null, player, session, "create-blueprint",
+                        title, msg(player, "ui.create-dialog-body"), false);
             } else {
                 dialog.showChoiceList(plugin, player, title, msg(player, "ui.create-dialog-body"), choices,
                         selected -> performCreate(player, gameMode, selected));
@@ -406,10 +412,14 @@ final class SparrowUiService implements UiService {
                 : List.of();
         if (rawBundles.size() <= 1) {
             String blueprintId = (!allowChoice || rawBundles.isEmpty()) ? null : rawBundles.iterator().next().id();
-            openConfirm(player, msg(player, "ui.confirm-reset-title"), msg(player, "ui.confirm-reset-body"), () -> {
-                player.closeInventory();
-                performReset(player, island, gm, blueprintId);
-            });
+            MenuSession session = MenuSession.builder()
+                    .contextTag("reset")
+                    .attr(SkyMenuKeys.ISLAND, island)
+                    .attr(SkyMenuKeys.GAME_MODE, gm)
+                    .attr(SkyMenuKeys.BUNDLE_ID, blueprintId)
+                    .build();
+            menuHost.prompts().openConfirm(null, player, session, "reset-island",
+                    msg(player, "ui.confirm-reset-title"), msg(player, "ui.confirm-reset-body"), true);
             return;
         }
         MenuSession session = MenuSession.builder()
@@ -462,6 +472,7 @@ final class SparrowUiService implements UiService {
                 .attr(SkyMenuKeys.CAN_ROLES, canRoles)
                 .attr(SkyMenuKeys.CAN_KICK, canKick)
                 .var("can_invite", canInvite)
+                .var("can_kick", canKick)
                 .build();
         menuHost.open("members", player, session);
     }
@@ -498,8 +509,8 @@ final class SparrowUiService implements UiService {
         if (requirePermission(player, SkyPermissions.PERK_BORDER)) secondaryMenus.openBorderMenu(player, island);
     }
     @Override
-    public void openRadiusMenu(Player player, Island island) {
-        if (requirePermission(player, SkyPermissions.PERK_RADIUS)) secondaryMenus.openRadiusMenu(player, island);
+    public void openSizeMenu(Player player, Island island) {
+        if (requirePermission(player, SkyPermissions.PERK_SIZE_CHUNKS)) secondaryMenus.openSizeMenu(player, island);
     }
     @Override
     public void openHomesMenu(Player player, Island island) {
@@ -521,7 +532,7 @@ final class SparrowUiService implements UiService {
     public void openVisitorsMenu(Player player, Island island) {
         if (requirePermission(player, SkyPermissions.PLAYER_VISITORS)) secondaryMenus.openVisitorsMenu(player, island);
     }
-    @Override public void openConfirm(Player player, Component title, Component body, Runnable onConfirm) { secondaryMenus.openConfirm(player, title, body, onConfirm); }
+
 
     @Override
     public void openTextInput(Player player, Component title, Component prompt, String initial, Consumer<String> onSubmit) {

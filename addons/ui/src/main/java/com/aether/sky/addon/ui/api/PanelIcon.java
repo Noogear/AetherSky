@@ -19,11 +19,12 @@ public record PanelIcon(
         boolean glow,
         @Nullable String skullOwnerName,
         @Nullable UUID skullOwnerId,
-        @Nullable Integer customModelData
+        List<Float> customModelFloats
 ) {
     public PanelIcon {
         material = material != null ? material : Material.STONE;
         lore = lore != null ? List.copyOf(lore) : List.of();
+        customModelFloats = customModelFloats != null ? List.copyOf(customModelFloats) : List.of();
     }
 
     public static Builder builder(Material material) {
@@ -37,7 +38,7 @@ public record PanelIcon(
         private boolean glow;
         private @Nullable String skullOwnerName;
         private @Nullable UUID skullOwnerId;
-        private @Nullable Integer customModelData;
+        private List<Float> customModelFloats = List.of();
 
         private Builder(Material material) {
             this.material = Objects.requireNonNull(material, "material");
@@ -78,13 +79,13 @@ public record PanelIcon(
             return this;
         }
 
-        public Builder customModelData(@Nullable Integer customModelData) {
-            this.customModelData = customModelData;
+        public Builder customModelFloats(List<Float> customModelFloats) {
+            this.customModelFloats = List.copyOf(customModelFloats);
             return this;
         }
 
         public PanelIcon build() {
-            return new PanelIcon(material, name, lore, glow, skullOwnerName, skullOwnerId, customModelData);
+            return new PanelIcon(material, name, lore, glow, skullOwnerName, skullOwnerId, customModelFloats);
         }
     }
 }

@@ -4,7 +4,7 @@ import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
-import com.aether.sky.api.event.IslandRadiusChangeEvent;
+import com.aether.sky.api.event.IslandSizeChangeEvent;
 import com.aether.sky.api.island.Island;
 import de.bluecolored.bluemap.api.BlueMapAPI;
 import de.bluecolored.bluemap.api.BlueMapMap;
@@ -92,7 +92,7 @@ public final class BlueMapHook implements Listener, AutoCloseable {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onRadiusChange(IslandRadiusChangeEvent event) {
+    public void onSizeChange(IslandSizeChangeEvent event) {
         BlueMapAPI.getInstance().ifPresent(bmApi -> upsertMarker(bmApi, event.island()));
     }
 

@@ -4,6 +4,9 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import com.aether.sky.api.permission.IslandPermission;
+import io.papermc.paper.event.entity.EntityBreakByEntityEvent;
+import io.papermc.paper.event.entity.EntityBreakEvent;
+import io.papermc.paper.event.entity.EntityConstructEvent;
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -52,7 +55,7 @@ import java.util.Optional;
 
 /**
  * Protects entities, villagers, armor stands, item frames, hanging decorations, vehicles, riding,
- * breeding, taming, shearing, leashing, milking, fishing, potions, and projectiles across Paper 1.21.4 – 26.3.
+ * breeding, taming, shearing, leashing, milking, fishing, potions, and projectiles.
  */
 public final class EntityProtectionListener implements Listener {
 
@@ -60,6 +63,33 @@ public final class EntityProtectionListener implements Listener {
 
     public EntityProtectionListener(ProtectionHelper helper) {
         this.helper = helper;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityBreak(EntityBreakEvent event) {
+        var location = event.getEntity().getLocation();
+        if (event instanceof EntityBreakByEntityEvent byEntity) {
+            Player remover = ProtectionHelper.resolvePlayerAttacker(byEntity.getRemover());
+            if (remover != null) {
+                helper.checkPlayerAction(event, remover, location, BuiltInPermissions.BLOCK_BREAK);
+                return;
+            }
+        }
+        if (event.getCause() == EntityBreakEvent.RemoveCause.EXPLOSION
+                && !helper.isSettingAllowedAt(location, BuiltInSettings.EXPLOSION_ENTITY_DAMAGE)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onEntityConstruct(EntityConstructEvent event) {
+        var location = event.getEntity().getLocation();
+        if (!helper.worlds().isIslandWorld(location.getWorld().getName())) return;
+        var island = helper.spatial().getIslandAt(location);
+        if (island.isEmpty() || event.getBlocks().stream()
+                .anyMatch(block -> !helper.spatial().getIslandAt(block.getLocation()).equals(island))) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

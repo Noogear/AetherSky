@@ -1,18 +1,15 @@
 name: AetherSky
 version: '${version}'
 main: com.aether.sky.dist.AetherSkyPlugin
-api-version: '1.21.4'
+api-version: '26.3'
 folia-supported: true
 load: STARTUP
-description: 适配 Paper & Folia 1.21.4+ 的原生高性能模块化空岛核心与扩展框架
+description: 适配 Paper & Folia 26.3+ 的原生高性能模块化空岛核心与扩展框架
 authors:
   - AetherSky
 dependencies:
   server:
-    FastAsyncWorldEdit:
-      load: BEFORE
-      required: false
-      join-classpath: true
+    AetherLib: {load: BEFORE, required: true, join-classpath: true}
     packetevents:
       load: BEFORE
       required: false
@@ -98,7 +95,7 @@ permissions:
     default: false
   aethersky.perk.border:
     default: false
-  aethersky.perk.radius:
+  aethersky.perk.size-chunks:
     default: false
   aethersky.perk.template:
     default: false
@@ -167,7 +164,7 @@ permissions:
     children:
       aethersky.perk.rename: true
       aethersky.perk.border: true
-      aethersky.perk.radius: true
+      aethersky.perk.size-chunks: true
       aethersky.perk.template: true
   aethersky.bundle.bypass:
     default: op

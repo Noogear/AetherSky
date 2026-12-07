@@ -1,3 +1,6 @@
+# 商业岛环境规则预设（开放访客访问，开启金库收入代理并关闭金库支出代理）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（开启）/ DENY（关闭）/ INHERIT（继承默认），亦兼容 true / false
 display-name: "Commercial Island"
 scope: SETTING
 flags:

@@ -11,7 +11,7 @@ import com.aether.sky.api.event.IslandSchematicPasteEvent;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMetaKey;
 import com.aether.sky.api.island.IslandPoint;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.world.WorldSpec;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.NamespacedKey;
@@ -49,9 +49,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     private volatile @Nullable SkyblockBlueprintUiIntegration blueprintUi;
 
     private final AtomicReference<ClassicBlueprintsConfig> cachedBlueprints = new AtomicReference<>();
-    private final Object blueprintsIoLock = new Object();
-    private final AtomicReference<CompletableFuture<Void>> blueprintsSaveChain =
-            new AtomicReference<>(CompletableFuture.completedFuture(null));
+    private CompletableFuture<Void> blueprintsIo = CompletableFuture.completedFuture(null);
 
     @Override
     public void onLoad(AddonContext ctx) {
@@ -69,7 +67,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         this.schematicDir = ctx.dataFolder().resolve("schematics");
         try {
             ClassicConfig cfg = configHandle.get();
-            validateRadiusConfig(cfg);
+            validateSizeConfig(cfg);
             Path defSchem = resolveSafeSchematic(schematicDir, cfg.defaultSchematic());
             if (defSchem != null) {
                 StarterSchematicWriter.ensureStarterSchematic(defSchem, cfg.effectiveStarterAnchorBlock());
@@ -151,48 +149,28 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         return ui != null && ui.openList(player);
     }
 
-    public boolean saveBlueprintsConfig(ClassicBlueprintsConfig updated) {
-        if (blueprintsHandle == null) {
-            return false;
-        }
-        try {
-            synchronized (blueprintsIoLock) {
-                blueprintsHandle.save(updated);
-                blueprintsHandle.reload();
-                cachedBlueprints.set(blueprintsHandle.get());
-            }
-            context().api().blueprints().reloadBundles();
-            return true;
-        } catch (Exception ex) {
-            context().logger().warn("Failed to save blueprints.yml: {}", ex.getMessage());
-            return false;
-        }
-    }
-
-    public CompletableFuture<Boolean> saveBlueprintsConfigAsync(ClassicBlueprintsConfig updated) {
+    public synchronized CompletableFuture<Boolean> saveBlueprintsConfigAsync(ClassicBlueprintsConfig updated) {
         if (blueprintsHandle == null) {
             return CompletableFuture.completedFuture(false);
         }
         cachedBlueprints.set(updated);
+        var saved = enqueueBlueprintIo(() -> {
+            try {
+                blueprintsHandle.save(updated);
+                return true;
+            } catch (Exception ex) {
+                context().logger().warn("Failed to save blueprints.yml: {}", ex.getMessage());
+                return false;
+            }
+        });
         context().api().blueprints().reloadBundles();
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        synchronized (blueprintsSaveChain) {
-            CompletableFuture<Void> prev = blueprintsSaveChain.get();
-            CompletableFuture<Void> next = prev.handle((v, e) -> null)
-                    .thenRunAsync(() -> {
-                        try {
-                            synchronized (blueprintsIoLock) {
-                                blueprintsHandle.save(updated);
-                            }
-                            result.complete(true);
-                        } catch (Exception ex) {
-                            context().logger().warn("Failed to save blueprints.yml async: {}", ex.getMessage());
-                            result.complete(false);
-                        }
-                    }, context().api().executors().io());
-            blueprintsSaveChain.set(next);
-        }
-        return result;
+        return saved;
+    }
+
+    private synchronized <T> CompletableFuture<T> enqueueBlueprintIo(java.util.function.Supplier<T> operation) {
+        var next = blueprintsIo.thenApplyAsync(_ -> operation.get(), context().api().executors().io());
+        blueprintsIo = next.handle((_, _) -> null);
+        return next;
     }
 
     public ClassicConfig config() {
@@ -222,19 +200,18 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         CompletableFuture<Void> configStage = configHandle != null
                 ? configHandle.reloadAsync(io).thenRun(() -> {
                     context().reportConfigDiagnostics(configHandle.lastDiagnostics());
-                    validateRadiusConfig(configHandle.get());
+                    validateSizeConfig(configHandle.get());
                 })
                 : CompletableFuture.completedFuture(null);
 
-        CompletableFuture<Void> blueprintsStage = configStage.thenRunAsync(() -> {
-            synchronized (blueprintsIoLock) {
-                if (blueprintsHandle != null) {
-                    blueprintsHandle.reload();
-                    context().reportConfigDiagnostics(blueprintsHandle.lastDiagnostics());
-                    cachedBlueprints.set(blueprintsHandle.get());
-                }
+        CompletableFuture<Void> blueprintsStage = configStage.thenCompose(_ -> enqueueBlueprintIo(() -> {
+            if (blueprintsHandle != null) {
+                blueprintsHandle.reload();
+                context().reportConfigDiagnostics(blueprintsHandle.lastDiagnostics());
+                cachedBlueprints.set(blueprintsHandle.get());
             }
-        }, io);
+            return null;
+        }));
 
         CompletableFuture<Void> messagesStage;
         if (messages != null) {
@@ -249,19 +226,19 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
                 .thenApply(count -> null);
     }
 
-    private void validateRadiusConfig(ClassicConfig cfg) {
-        int spacingCap = RadiusBounds.spacingCap(cfg.islandSpacing());
-        if (cfg.defaultProtectionRadius() < cfg.minProtectionRadius()) {
-            context().logger().warn("Classic config defaultProtectionRadius ({}) < minProtectionRadius ({}); clamping initial radius to {}.",
-                    cfg.defaultProtectionRadius(), cfg.minProtectionRadius(), cfg.minProtectionRadius());
+    private void validateSizeConfig(ClassicConfig cfg) {
+        int spacingCap = cfg.spacingChunks();
+        if (cfg.defaultSizeChunks() < cfg.minSizeChunks()) {
+            context().logger().warn("Classic config defaultSizeChunks ({}) < minSizeChunks ({}); clamping initial size to {}.",
+                    cfg.defaultSizeChunks(), cfg.minSizeChunks(), cfg.minSizeChunks());
         }
-        if (cfg.defaultProtectionRadius() > cfg.maxProtectionRadius()) {
-            context().logger().warn("Classic config defaultProtectionRadius ({}) > maxProtectionRadius ({}); clamping initial radius.",
-                    cfg.defaultProtectionRadius(), cfg.maxProtectionRadius());
+        if (cfg.defaultSizeChunks() > cfg.maxSizeChunks()) {
+            context().logger().warn("Classic config defaultSizeChunks ({}) > maxSizeChunks ({}); clamping initial size.",
+                    cfg.defaultSizeChunks(), cfg.maxSizeChunks());
         }
-        if (cfg.maxProtectionRadius() > spacingCap) {
-            context().logger().warn("Classic config maxProtectionRadius ({}) exceeds non-overlapping islandSpacing cap ({}); clamping to {}.",
-                    cfg.maxProtectionRadius(), spacingCap, spacingCap);
+        if (cfg.maxSizeChunks() > spacingCap) {
+            context().logger().warn("Classic config maxSizeChunks ({}) exceeds non-overlapping spacingChunks cap ({}); clamping to {}.",
+                    cfg.maxSizeChunks(), spacingCap, spacingCap);
         }
     }
 
@@ -333,7 +310,7 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
     @Override
     public WorldSpec primaryWorldSpec() {
         ClassicConfig cfg = configHandle.get();
-        return new WorldSpec(cfg.worldName(), cfg.environment(), true, cfg.worldSeed(), cfg.primaryDefaultBiome());
+        return new WorldSpec(cfg.worldName(), cfg.environment(), true, cfg.worldSeed(), cfg.primaryDefaultBiome(), false);
     }
 
     @Override
@@ -341,32 +318,32 @@ public final class ClassicSkyblockAddon extends GameModeAddon {
         ClassicConfig cfg = configHandle.get();
         List<WorldSpec> specs = new ArrayList<>();
         if (cfg.netherEnabled()) {
-            specs.add(new WorldSpec(cfg.netherWorldName(), World.Environment.NETHER, true, cfg.netherSeed(), cfg.netherDefaultBiome()));
+            specs.add(new WorldSpec(cfg.netherWorldName(), World.Environment.NETHER, true, cfg.netherSeed(), cfg.netherDefaultBiome(), false));
         }
         if (cfg.endEnabled()) {
-            specs.add(new WorldSpec(cfg.endWorldName(), World.Environment.THE_END, true, cfg.endSeed(), cfg.endDefaultBiome()));
+            specs.add(new WorldSpec(cfg.endWorldName(), World.Environment.THE_END, true, cfg.endSeed(), cfg.endDefaultBiome(), false));
         }
         return Collections.unmodifiableList(specs);
     }
 
     @Override
-    public int islandSpacing() {
-        return configHandle.get().islandSpacing();
+    public int spacingChunks() {
+        return configHandle.get().spacingChunks();
     }
 
     @Override
-    public int minProtectionRadius() {
-        return configHandle.get().minProtectionRadius();
+    public int minSizeChunks() {
+        return configHandle.get().minSizeChunks();
     }
 
     @Override
-    public int defaultProtectionRadius() {
-        return configHandle.get().defaultProtectionRadius();
+    public int defaultSizeChunks() {
+        return configHandle.get().defaultSizeChunks();
     }
 
     @Override
-    public int maxProtectionRadius() {
-        return configHandle.get().maxProtectionRadius();
+    public int maxSizeChunks() {
+        return configHandle.get().maxSizeChunks();
     }
 
     @Override

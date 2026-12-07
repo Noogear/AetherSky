@@ -1,3 +1,6 @@
+# 和平空岛环境规则预设（禁用 PVP 与敌对生物自然生成，保护农田与建筑安全）
+# scope: ROLE（团队身份组）/ GUEST（访客）/ SETTING（环境规则）
+# flags 取值：ALLOW（开启）/ DENY（关闭）/ INHERIT（继承默认），亦兼容 true / false
 display-name: "Peaceful Island"
 scope: SETTING
 flags:

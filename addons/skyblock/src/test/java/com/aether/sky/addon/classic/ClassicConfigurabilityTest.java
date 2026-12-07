@@ -209,7 +209,8 @@ class ClassicConfigurabilityTest {
         verify(mount).mountMenus(eq("as_skyblock"), eq(tempDir.resolve("menus")), any(), any(),
                 eq(List.of("menus/blueprint-manager.yml", "menus/blueprint-editor.yml")), any());
         verify(mount).registerDataSource(eq("skyblock:bundles"), any());
-        verify(mount, times(32)).registerAction(startsWith("skyblock:"), any());
+        verify(mount, times(33)).registerAction(startsWith("skyblock:"), any());
+        verify(mount).registerAction(eq("skyblock:delete-bundle-confirmed"), any());
 
         Player admin = mock(Player.class);
         when(admin.hasPermission(com.aether.sky.api.permission.SkyPermissions.ADMIN_BLUEPRINT)).thenReturn(true);

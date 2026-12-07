@@ -1,10 +1,9 @@
 package com.aether.sky.addon.ui;
 
 import com.aether.gui.menu.MenuSession;
-import com.aether.gui.dialog.InteractionPromptService.ConfirmPromptSpec;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.island.Island;
-import com.aether.sky.api.island.RadiusBounds;
+import com.aether.sky.api.island.SizeBounds;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
 import net.kyori.adventure.text.Component;
@@ -18,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Secondary island management menu openers and radius preview helper for {@link SparrowUiService}.
+ * Secondary island management menu openers and size preview helper for {@link SparrowUiService}.
  */
 final class SparrowSecondaryMenus {
 
@@ -40,41 +39,41 @@ final class SparrowSecondaryMenus {
 
     void openBorderMenu(Player player, Island island) {
         String activeColor = ui.effectiveBorderColor(player).name();
-        int curRadius = island.geometry().protectionRadius();
-        int maxRadius = island.geometry().maxRadius();
+        int curSize = island.geometry().sizeChunks();
+        int maxSizeChunks = island.geometry().maxSizeChunks();
         MenuSession session = MenuSession.builder()
                 .contextTag("border")
                 .attr(SkyMenuKeys.ISLAND, island)
                 .var("border.color", activeColor)
-                .var("radius", curRadius)
-                .var("max_radius", maxRadius)
-                .var("diameter", curRadius * 2 + 1)
+                .var("size", curSize)
+                .var("max_size_chunks", maxSizeChunks)
+                .var("diameter", (curSize << 4))
                 .build();
         ui.menuHost.open("border", player, session);
     }
 
-    void openRadiusMenu(Player player, Island island) {
-        RadiusBounds bounds = ui.provider.geometry().radiusBounds(island);
-        int current = island.geometry().protectionRadius();
+    void openSizeMenu(Player player, Island island) {
+        SizeBounds bounds = ui.provider.geometry().sizeBounds(island);
+        int current = island.geometry().sizeChunks();
         boolean canEdit = ui.canManage(player, island, BuiltInPermissions.MANAGE_BORDER);
 
         MenuSession.Builder sb = MenuSession.builder()
-                .contextTag("radius")
+                .contextTag("size")
                 .attr(SkyMenuKeys.ISLAND, island)
-                .attr(SkyMenuKeys.RADIUS_BOUNDS, bounds)
+                .attr(SkyMenuKeys.SIZE_BOUNDS, bounds)
                 .attr(SkyMenuKeys.CAN_EDIT, canEdit)
-                .var("radius", current)
-                .var("diameter", current * 2 + 1)
-                .var("min", bounds.min())
-                .var("initial", bounds.initial())
-                .var("max", bounds.max())
-                .var("remaining", Math.max(0, bounds.max() - current))
+                .var("size", current)
+                .var("diameter", (current << 4))
+                .var("min", bounds.minChunks())
+                .var("initial", bounds.initialChunks())
+                .var("max", bounds.maxChunks())
+                .var("remaining", Math.max(0, bounds.maxChunks() - current))
                 .componentVar("edit_hint", ui.msg(player, canEdit ? "ui.lore-click-toggle" : "ui.lore-read-only"));
 
         List<ActionHintRegistry.ActionHint> unitHints = ui.provider.actionHints().collect(
                 new ActionHintRegistry.ActionContext(
-                        ActionHintRegistry.EXPAND_RADIUS, player, island, ui.resolveGameMode(island),
-                        Map.of("currentRadius", current, "targetRadius", bounds.clamp(current + 1), "delta", 1)
+                        ActionHintRegistry.EXPAND_BORDER, player, island, ui.resolveGameMode(island),
+                        Map.of("currentSize", current, "targetSize", bounds.clamp(current + 1), "delta", 1)
                 )
         );
         String unitCostLabel = "";
@@ -91,20 +90,20 @@ final class SparrowSecondaryMenus {
                 break;
             }
         }
-        sb.var("cost", unitCostLabel).var("radius.has_unit_cost", hasUnitCost);
+        sb.var("cost", unitCostLabel).var("size.has_unit_cost", hasUnitCost);
 
-        putRadiusStepVars(sb, player, island, "sub16", bounds.clamp(current - 16), canEdit);
-        putRadiusStepVars(sb, player, island, "sub5", bounds.clamp(current - 5), canEdit);
-        putRadiusStepVars(sb, player, island, "sub1", bounds.clamp(current - 1), canEdit);
-        putRadiusStepVars(sb, player, island, "add1", bounds.clamp(current + 1), canEdit);
-        putRadiusStepVars(sb, player, island, "add5", bounds.clamp(current + 5), canEdit);
-        putRadiusStepVars(sb, player, island, "add16", bounds.clamp(current + 16), canEdit);
-        putRadiusStepVars(sb, player, island, "max", bounds.max(), canEdit);
+        putSizeStepVars(sb, player, island, "sub4", bounds.clamp(current - 4), canEdit);
+        putSizeStepVars(sb, player, island, "sub2", bounds.clamp(current - 2), canEdit);
+        putSizeStepVars(sb, player, island, "sub1", bounds.clamp(current - 1), canEdit);
+        putSizeStepVars(sb, player, island, "add1", bounds.clamp(current + 1), canEdit);
+        putSizeStepVars(sb, player, island, "add2", bounds.clamp(current + 2), canEdit);
+        putSizeStepVars(sb, player, island, "add4", bounds.clamp(current + 4), canEdit);
+        putSizeStepVars(sb, player, island, "max", bounds.maxChunks(), canEdit);
 
-        ui.menuHost.open("radius", player, sb.build());
+        ui.menuHost.open("size", player, sb.build());
     }
 
-    private void putRadiusStepVars(
+    private void putSizeStepVars(
             MenuSession.Builder sb,
             Player viewer,
             Island island,
@@ -112,14 +111,14 @@ final class SparrowSecondaryMenus {
             int target,
             boolean canEdit
     ) {
-        int current = island.geometry().protectionRadius();
+        int current = island.geometry().sizeChunks();
         boolean unchanged = target == current;
         String formattedCost = "";
         if (!unchanged && target > current) {
             List<ActionHintRegistry.ActionHint> hints = ui.provider.actionHints().collect(
                     new ActionHintRegistry.ActionContext(
-                            ActionHintRegistry.EXPAND_RADIUS, viewer, island, ui.resolveGameMode(island),
-                            Map.of("currentRadius", current, "targetRadius", target, "delta", target - current)
+                            ActionHintRegistry.EXPAND_BORDER, viewer, island, ui.resolveGameMode(island),
+                            Map.of("currentSize", current, "targetSize", target, "delta", target - current)
                     )
             );
             for (ActionHintRegistry.ActionHint h : hints) {
@@ -134,10 +133,10 @@ final class SparrowSecondaryMenus {
             }
         }
         sb.var("step." + key + ".target", target)
-                .var("step." + key + ".diameter", target * 2 + 1)
+                .var("step." + key + ".diameter", (target << 4))
                 .var("step." + key + ".unchanged", unchanged);
         if (!formattedCost.isEmpty()) {
-            String costLine = ui.messages.raw(ui.locale(viewer), "ui.radius-cost-lore")
+            String costLine = ui.messages.raw(ui.locale(viewer), "ui.size-cost-lore")
                     .replace("<cost>", formattedCost);
             sb.loreVar("step." + key + ".cost_lore", List.of(costLine));
         } else {
@@ -146,45 +145,44 @@ final class SparrowSecondaryMenus {
         sb.loreVar("step." + key + ".edit_lore", !canEdit ? List.of("<lang:ui.lore-read-only>") : List.of());
     }
 
-    void applyRadiusFromUi(Player player, Island island, RadiusBounds bounds, int target) {
+    void applySizeFromUi(Player player, Island island, SizeBounds bounds, int target) {
         if (!bounds.contains(target)) {
-            ui.messages.send(player, "ui.radius-out-of-range",
-                    Placeholder.unparsed("min", String.valueOf(bounds.min())),
-                    Placeholder.unparsed("max", String.valueOf(bounds.max())));
+            ui.messages.send(player, "ui.size-out-of-range",
+                    Placeholder.unparsed("min", String.valueOf(bounds.minChunks())),
+                    Placeholder.unparsed("max", String.valueOf(bounds.maxChunks())));
             return;
         }
-        ui.provider.geometry().setProtectionRadius(island, target, player.getUniqueId()).whenComplete((v, err) -> {
+        ui.provider.geometry().setSizeChunks(island, target, player.getUniqueId()).whenComplete((v, err) -> {
             if (err != null) {
                 ui.runOnPlayer(player, () -> ui.sendAsyncError(player, err));
                 return;
             }
             ui.runOnPlayer(player, () -> {
-                int applied = island.geometry().protectionRadius();
-                ui.messages.send(player, "ui.radius-updated",
-                        Placeholder.unparsed("radius", String.valueOf(applied)),
-                        Placeholder.unparsed("max", String.valueOf(bounds.max())),
-                        Placeholder.unparsed("diameter", String.valueOf(applied * 2 + 1)));
+                int applied = island.geometry().sizeChunks();
+                ui.messages.send(player, "ui.size-updated",
+                        Placeholder.unparsed("size", String.valueOf(applied)),
+                        Placeholder.unparsed("max", String.valueOf(bounds.maxChunks())),
+                        Placeholder.unparsed("diameter", String.valueOf((applied << 4))));
                 if (ui.provider.visuals().overlays().isAvailable() && player.getLocation().getWorld() != null) {
                     var w = player.getLocation().getWorld();
-                    int cx = island.geometry().centerX();
-                    int cz = island.geometry().centerZ();
+                    var geom = island.geometry();
                     int py = player.getLocation().getBlockY();
                     UiConfig cfg = ui.uiConfig();
-                    int minOffY = cfg.radiusPreviewMinOffsetY();
-                    int maxOffY = cfg.radiusPreviewMaxOffsetY();
-                    long previewTicks = Math.max(20L, cfg.radiusPreviewDurationTicks());
+                    int minOffY = cfg.sizePreviewMinOffsetY();
+                    int maxOffY = cfg.sizePreviewMaxOffsetY();
+                    long previewTicks = Math.max(20L, cfg.sizePreviewDurationTicks());
                     ui.provider.visuals().overlays().showCuboid(
                             player,
-                            "radius_preview",
-                            new Location(w, cx - applied, py + minOffY, cz - applied),
-                            new Location(w, cx + applied + 1, py + maxOffY, cz + applied + 1),
-                            cfg.effectiveRadiusPreviewMaterial(),
+                            "size_preview",
+                            new Location(w, geom.minBlockX(), py + minOffY, geom.minBlockZ()),
+                            new Location(w, geom.maxBlockX() + 1.0, py + maxOffY, geom.maxBlockZ() + 1.0),
+                            cfg.effectiveSizePreviewMaterial(),
                             null,
-                            Component.text((applied * 2 + 1) + "x" + (applied * 2 + 1), NamedTextColor.GREEN),
+                            Component.text(((applied << 4)) + "x" + ((applied << 4)), NamedTextColor.GREEN),
                             previewTicks
                     );
                 }
-                openRadiusMenu(player, island);
+                openSizeMenu(player, island);
             });
         });
     }
@@ -245,10 +243,5 @@ final class SparrowSecondaryMenus {
                 .var("visitors.allow", allowVisitors)
                 .build();
         ui.menuHost.open("visitors", player, session);
-    }
-
-    void openConfirm(Player player, Component title, Component body, Runnable onConfirm) {
-        ui.menuHost.prompts().openConfirm(null, player, new ConfirmPromptSpec(title, body,
-                ui.msg(player, "ui.confirm-yes"), ui.msg(player, "ui.confirm-no"), onConfirm, null));
     }
 }
