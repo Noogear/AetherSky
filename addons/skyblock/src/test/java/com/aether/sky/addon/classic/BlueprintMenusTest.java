@@ -10,7 +10,7 @@ import com.aether.gui.menu.MenuIconSpec;
 import com.aether.gui.menu.MenuParser;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.gui.menu.MenuSpec;
-import com.aether.gui.menu.MenuReactionSpec;
+import com.aether.action.ReactionSpec;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -146,12 +146,12 @@ class BlueprintMenusTest {
         }
     }
 
-    private static void checkActions(String path, List<MenuReactionSpec> reactions,
+    private static void checkActions(String path, List<ReactionSpec> reactions,
                                      Set<String> zhKeys, Set<String> enKeys, List<String> missing) {
-        for (MenuReactionSpec reaction : reactions) {
+        for (ReactionSpec reaction : reactions) {
             switch (reaction) {
-                case MenuReactionSpec.ActionLine line -> checkString(path, line.raw(), zhKeys, enKeys, missing);
-                case MenuReactionSpec.Conditional branch -> {
+                case ReactionSpec.ActionLine line -> checkString(path, line.raw(), zhKeys, enKeys, missing);
+                case ReactionSpec.Conditional branch -> {
                     checkActions(path + ".actions", branch.actions(), zhKeys, enKeys, missing);
                     checkActions(path + ".deny", branch.deny(), zhKeys, enKeys, missing);
                 }

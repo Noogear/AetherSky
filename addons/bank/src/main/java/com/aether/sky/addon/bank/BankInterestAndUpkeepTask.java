@@ -25,11 +25,6 @@ final class BankInterestAndUpkeepTask implements Runnable {
         if (!running.compareAndSet(false, true)) return;
         try {
             BankConfig settings = config.get();
-            for (var pending : bank.findStalePending(settings.stalePendingMillis())) {
-                context.logger().error("Stale bank settlement: key={}, island={}, delta={}, actor={}, created={}. "
-                                + "Reconcile the Vault result before clearing the reservation.",
-                        pending.key(), pending.islandId(), pending.deltaScaled(), pending.actor(), pending.createdAtMs());
-            }
             if (!bank.isAvailable()) return;
             var terms = settings.settings().interest();
             var costs = settings.settings().upkeep();

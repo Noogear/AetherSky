@@ -1,5 +1,11 @@
 package com.aether.sky.addon.bank;
 
+import com.aether.database.SchemaMigration;
+import com.aether.database.TableRepo;
+import com.aether.sky.addon.bank.BankTables.BankDailyUsageRow;
+import com.aether.sky.addon.bank.BankTables.BankMemberStatRow;
+import com.aether.sky.addon.bank.BankTables.BankRoleBudgetRow;
+import com.aether.sky.addon.bank.BankTables.IslandUpgradeRow;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.database.DatabaseService;
 import com.aether.sky.api.economy.EconomyService;
@@ -7,7 +13,6 @@ import com.aether.sky.api.economy.MoneyMath;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.IslandMember;
 import com.aether.sky.api.island.IslandMetaKey;
-import com.aether.sky.api.spi.IslandBankService;
 import com.aether.sky.api.spi.IslandBankService.MemberContribution;
 import com.aether.sky.api.spi.IslandBankService.RoleBudget;
 import com.aether.sky.api.spi.IslandBankService.TxSource;
@@ -16,7 +21,6 @@ import com.aether.sky.api.spi.IslandValuationSPI;
 import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -34,7 +38,7 @@ import java.util.function.Supplier;
 /**
  * Team fiscal governance (role daily budgets, member contribution ledger &amp; one-click dividend),
  * treasury-driven island public upgrade tree (capacity tiers, size, minion/chest quotas, periodic
- * upkeep buffs), and default {@link IslandValuationSPI} backed by Schema v4 tables.
+ * upkeep buffs), and default {@link IslandValuationSPI} backed by AetherDatabase v2 tables.
  */
 public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
 
@@ -90,10 +94,10 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     private final IslandBankServiceImpl bank;
     private final Supplier<BankConfig> config;
 
-    private final String roleBudgetsTable;
-    private final String dailyUsageTable;
-    private final String memberStatsTable;
-    private final String upgradesTable;
+    private final TableRepo<BankRoleBudgetRow, BankRoleBudgetRowTable.Key> roleBudgetsRepo;
+    private final TableRepo<BankDailyUsageRow, BankDailyUsageRowTable.Key> dailyUsageRepo;
+    private final TableRepo<BankMemberStatRow, BankMemberStatRowTable.Key> memberStatsRepo;
+    private final TableRepo<IslandUpgradeRow, IslandUpgradeRowTable.Key> upgradesRepo;
 
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<String, RoleBudget>> roleBudgets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<DailyKey, DailyUsage> dailyUsage = new ConcurrentHashMap<>();
@@ -109,105 +113,55 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         this.db = api.database();
         this.bank = bank;
         this.config = config;
-        String prefix = db.tablePrefix();
-        this.roleBudgetsTable = prefix + "island_bank_role_budgets";
-        this.dailyUsageTable = prefix + "island_bank_daily_usage";
-        this.memberStatsTable = prefix + "island_bank_member_stats";
-        this.upgradesTable = prefix + "island_upgrades";
+        this.roleBudgetsRepo = db.repo(BankRoleBudgetRowTable.INSTANCE);
+        this.dailyUsageRepo = db.repo(BankDailyUsageRowTable.INSTANCE);
+        this.memberStatsRepo = db.repo(BankMemberStatRowTable.INSTANCE);
+        this.upgradesRepo = db.repo(IslandUpgradeRowTable.INSTANCE);
 
         migrateTables();
         hydrateAll();
     }
 
     private void migrateTables() throws SQLException {
-        db.migrate("as_bank_v3_gov", List.of(new DatabaseService.SchemaMigrationStep() {
-            @Override public int version() { return 1; }
-
-            @Override public void apply(Connection c, DatabaseService.SqlDialectKind dialect, String prefix) throws SQLException {
-                try (var st = c.createStatement()) {
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS " + roleBudgetsTable + """
-                            (island_id VARCHAR(36) NOT NULL,
-                             role_id VARCHAR(48) NOT NULL,
-                             daily_spend_limit BIGINT NOT NULL DEFAULT 0,
-                             daily_withdraw_limit BIGINT NOT NULL DEFAULT 0,
-                             PRIMARY KEY (island_id, role_id))
-                            """);
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS " + dailyUsageTable + """
-                            (island_id VARCHAR(36) NOT NULL,
-                             player_id VARCHAR(36) NOT NULL,
-                             reset_day VARCHAR(10) NOT NULL,
-                             spent_scaled BIGINT NOT NULL DEFAULT 0,
-                             withdrawn_scaled BIGINT NOT NULL DEFAULT 0,
-                             PRIMARY KEY (island_id, player_id, reset_day))
-                            """);
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS " + memberStatsTable + """
-                            (island_id VARCHAR(36) NOT NULL,
-                             player_id VARCHAR(36) NOT NULL,
-                             manual_deposited BIGINT NOT NULL DEFAULT 0,
-                             machine_revenue BIGINT NOT NULL DEFAULT 0,
-                             public_spent BIGINT NOT NULL DEFAULT 0,
-                             manual_withdrawn BIGINT NOT NULL DEFAULT 0,
-                             updated_at BIGINT NOT NULL,
-                             PRIMARY KEY (island_id, player_id))
-                            """);
-                    st.executeUpdate("CREATE TABLE IF NOT EXISTS " + upgradesTable + """
-                            (island_id VARCHAR(36) NOT NULL,
-                             upgrade_key VARCHAR(64) NOT NULL,
-                             level INT NOT NULL DEFAULT 0,
-                             active BOOLEAN NOT NULL DEFAULT TRUE,
-                             expires_at BIGINT NOT NULL DEFAULT 0,
-                             updated_at BIGINT NOT NULL,
-                             PRIMARY KEY (island_id, upgrade_key))
-                            """);
-                }
-            }
-        }));
+        db.migrate("as_bank_v3_gov", List.of(SchemaMigration.of(1, tx -> tx.ensureTables(
+                BankRoleBudgetRowTable.INSTANCE,
+                BankDailyUsageRowTable.INSTANCE,
+                BankMemberStatRowTable.INSTANCE,
+                IslandUpgradeRowTable.INSTANCE
+        ))));
     }
 
     private void hydrateAll() throws SQLException {
-        try (var c = db.getConnection(); var st = c.createStatement()) {
-            try (var rs = st.executeQuery("SELECT island_id, role_id, daily_spend_limit, daily_withdraw_limit FROM " + roleBudgetsTable)) {
-                while (rs.next()) {
-                    UUID islandId = UUID.fromString(rs.getString(1));
-                    String role = rs.getString(2).toLowerCase(Locale.ROOT);
-                    roleBudgets.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>())
-                            .put(role, new RoleBudget(role, rs.getLong(3), rs.getLong(4)));
-                }
-            }
-            String today = currentResetDay();
-            try (var ps = c.prepareStatement("SELECT island_id, player_id, spent_scaled, withdrawn_scaled FROM "
-                    + dailyUsageTable + " WHERE reset_day=?")) {
-                ps.setString(1, today);
-                try (var rs = ps.executeQuery()) {
-                    while (rs.next()) {
+        String today = currentResetDay();
+        db.read(s -> {
+            s.repo(BankRoleBudgetRowTable.INSTANCE).findAll(row -> {
+                String role = row.roleId().toLowerCase(Locale.ROOT);
+                roleBudgets.computeIfAbsent(row.islandId(), k -> new ConcurrentHashMap<>())
+                        .put(role, new RoleBudget(role, row.dailySpendLimit(), row.dailyWithdrawLimit()));
+            });
+            s.select(BankDailyUsageRowTable.INSTANCE)
+                    .where(BankDailyUsageRowTable.RESET_DAY.eq(today))
+                    .forEach(row -> {
                         DailyUsage u = new DailyUsage();
-                        u.spentScaled = rs.getLong(3);
-                        u.withdrawnScaled = rs.getLong(4);
-                        dailyUsage.put(new DailyKey(UUID.fromString(rs.getString(1)), UUID.fromString(rs.getString(2)), today), u);
-                    }
-                }
-            }
-            try (var rs = st.executeQuery("SELECT island_id, player_id, manual_deposited, machine_revenue, public_spent, manual_withdrawn FROM " + memberStatsTable)) {
-                while (rs.next()) {
-                    UUID islandId = UUID.fromString(rs.getString(1));
-                    UUID playerId = UUID.fromString(rs.getString(2));
-                    MutableContrib mc = new MutableContrib();
-                    mc.manualDeposited = rs.getLong(3);
-                    mc.machineRevenue = rs.getLong(4);
-                    mc.publicSpent = rs.getLong(5);
-                    mc.manualWithdrawn = rs.getLong(6);
-                    memberStats.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>()).put(playerId, mc);
-                }
-            }
-            try (var rs = st.executeQuery("SELECT island_id, upgrade_key, level, active, expires_at FROM " + upgradesTable)) {
-                while (rs.next()) {
-                    UUID islandId = UUID.fromString(rs.getString(1));
-                    String key = rs.getString(2).toLowerCase(Locale.ROOT);
-                    upgrades.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>())
-                            .put(key, new UpgradeState(key, rs.getInt(3), rs.getBoolean(4), rs.getLong(5)));
-                }
-            }
-        }
+                        u.spentScaled = row.spentScaled();
+                        u.withdrawnScaled = row.withdrawnScaled();
+                        dailyUsage.put(new DailyKey(row.islandId(), row.playerId(), today), u);
+                    });
+            s.repo(BankMemberStatRowTable.INSTANCE).findAll(row -> {
+                MutableContrib mc = new MutableContrib();
+                mc.manualDeposited = row.manualDeposited();
+                mc.machineRevenue = row.machineRevenue();
+                mc.publicSpent = row.publicSpent();
+                mc.manualWithdrawn = row.manualWithdrawn();
+                memberStats.computeIfAbsent(row.islandId(), k -> new ConcurrentHashMap<>()).put(row.playerId(), mc);
+            });
+            s.repo(IslandUpgradeRowTable.INSTANCE).findAll(row -> {
+                String key = row.upgradeKey().toLowerCase(Locale.ROOT);
+                upgrades.computeIfAbsent(row.islandId(), k -> new ConcurrentHashMap<>())
+                        .put(key, new UpgradeState(key, row.level(), row.active(), row.expiresAt()));
+            });
+            return null;
+        });
     }
 
     public String currentResetDay() {
@@ -221,24 +175,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         RoleBudget budget = new RoleBudget(normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled);
         roleBudgets.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>()).put(normRole, budget);
         api.placeholders().invalidateIsland(islandId, "bank");
-        db.executeAsync(c -> {
-            String base = " INTO " + roleBudgetsTable + " (island_id, role_id, daily_spend_limit, daily_withdraw_limit) VALUES (?,?,?,?)";
-            String sql = switch (db.dialectKind()) {
-                case SQLITE, POSTGRESQL -> "INSERT" + base
-                        + " ON CONFLICT(island_id, role_id) DO UPDATE SET daily_spend_limit=excluded.daily_spend_limit,"
-                        + " daily_withdraw_limit=excluded.daily_withdraw_limit";
-                case MYSQL, MARIADB -> "INSERT" + base
-                        + " ON DUPLICATE KEY UPDATE daily_spend_limit=VALUES(daily_spend_limit),"
-                        + " daily_withdraw_limit=VALUES(daily_withdraw_limit)";
-            };
-            try (var ps = c.prepareStatement(sql)) {
-                ps.setString(1, islandId.toString());
-                ps.setString(2, normRole);
-                ps.setLong(3, dailySpendLimitScaled);
-                ps.setLong(4, dailyWithdrawLimitScaled);
-                ps.executeUpdate();
-            }
-        });
+        roleBudgetsRepo.upsertAsync(new BankRoleBudgetRow(islandId, normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled));
     }
 
     public RoleBudget resolveRoleBudget(Island island, UUID playerId) {
@@ -268,7 +205,6 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         return member != null ? "member" : "coop";
     }
 
-    /** Returns remaining daily budget in scaled cents, or {@code -1L} when unlimited. */
     public long remainingDailyBudget(Island island, UUID playerId, boolean withdraw) {
         RoleBudget budget = resolveRoleBudget(island, playerId);
         long limit = withdraw ? budget.dailyWithdrawLimitScaled() : budget.dailySpendLimitScaled();
@@ -286,10 +222,6 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         return Math.max(0L, limit - used);
     }
 
-    /**
-     * Atomically checks and reserves daily role budget before executing a treasury spend/withdrawal.
-     * Returns {@code true} if within budget (or unlimited).
-     */
     public boolean tryConsumeDailyBudget(Island island, UUID playerId, long amountScaled, boolean withdraw) {
         if (amountScaled <= 0L) return true;
         RoleBudget budget = resolveRoleBudget(island, playerId);
@@ -315,7 +247,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             nextSpent = usage.spentScaled;
             nextWithdrawn = usage.withdrawnScaled;
         }
-        persistDailyUsage(island.id(), playerId, day, nextSpent, nextWithdrawn);
+        dailyUsageRepo.upsertAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
         api.placeholders().invalidatePlayer(playerId, "bank");
         return true;
     }
@@ -336,29 +268,8 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             nextSpent = usage.spentScaled;
             nextWithdrawn = usage.withdrawnScaled;
         }
-        persistDailyUsage(island.id(), playerId, day, nextSpent, nextWithdrawn);
+        dailyUsageRepo.upsertAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
         api.placeholders().invalidatePlayer(playerId, "bank");
-    }
-
-    private void persistDailyUsage(UUID islandId, UUID playerId, String day, long spent, long withdrawn) {
-        db.executeAsync(c -> {
-            String base = " INTO " + dailyUsageTable + " (island_id, player_id, reset_day, spent_scaled, withdrawn_scaled) VALUES (?,?,?,?,?)";
-            String sql = switch (db.dialectKind()) {
-                case SQLITE, POSTGRESQL -> "INSERT" + base
-                        + " ON CONFLICT(island_id, player_id, reset_day) DO UPDATE SET spent_scaled=excluded.spent_scaled,"
-                        + " withdrawn_scaled=excluded.withdrawn_scaled";
-                case MYSQL, MARIADB -> "INSERT" + base
-                        + " ON DUPLICATE KEY UPDATE spent_scaled=VALUES(spent_scaled), withdrawn_scaled=VALUES(withdrawn_scaled)";
-            };
-            try (var ps = c.prepareStatement(sql)) {
-                ps.setString(1, islandId.toString());
-                ps.setString(2, playerId.toString());
-                ps.setString(3, day);
-                ps.setLong(4, spent);
-                ps.setLong(5, withdrawn);
-                ps.executeUpdate();
-            }
-        });
     }
 
     // ==================== 2. Member Contributions & One-Click Dividend ====================
@@ -374,13 +285,13 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
                 case MANUAL_DEPOSIT -> {
                     if (deltaScaled > 0) mc.manualDeposited = MoneyMath.addClamped(mc.manualDeposited, deltaScaled);
                 }
-                case ECOSYSTEM_DIRECT, TENANT_RENT, VAULT_PROXY_INCOME -> {
+                case ECOSYSTEM_DIRECT, TENANT_RENT, SHOP_INCOME -> {
                     if (deltaScaled > 0) mc.machineRevenue = MoneyMath.addClamped(mc.machineRevenue, deltaScaled);
                 }
                 case MANUAL_WITHDRAW -> {
                     if (deltaScaled < 0) mc.manualWithdrawn = MoneyMath.addClamped(mc.manualWithdrawn, -deltaScaled);
                 }
-                case ISLAND_CORE_ACTION, ISLAND_ADDON_ACTION, VAULT_PROXY_EXPENSE, ISLAND_UPGRADE -> {
+                case ISLAND_CORE_ACTION, ISLAND_ADDON_ACTION, SHOP_EXPENSE, ISLAND_UPGRADE -> {
                     if (deltaScaled < 0) mc.publicSpent = MoneyMath.addClamped(mc.publicSpent, -deltaScaled);
                 }
                 default -> {
@@ -389,35 +300,10 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             }
             snap = mc.snapshot(actorId);
         }
-        persistMemberContribution(islandId, snap);
-    }
-
-    private void persistMemberContribution(UUID islandId, MemberContribution snap) {
-        long now = System.currentTimeMillis();
-        db.executeAsync(c -> {
-            String base = " INTO " + memberStatsTable
-                    + " (island_id, player_id, manual_deposited, machine_revenue, public_spent, manual_withdrawn, updated_at) VALUES (?,?,?,?,?,?,?)";
-            String sql = switch (db.dialectKind()) {
-                case SQLITE, POSTGRESQL -> "INSERT" + base
-                        + " ON CONFLICT(island_id, player_id) DO UPDATE SET manual_deposited=excluded.manual_deposited,"
-                        + " machine_revenue=excluded.machine_revenue, public_spent=excluded.public_spent,"
-                        + " manual_withdrawn=excluded.manual_withdrawn, updated_at=excluded.updated_at";
-                case MYSQL, MARIADB -> "INSERT" + base
-                        + " ON DUPLICATE KEY UPDATE manual_deposited=VALUES(manual_deposited),"
-                        + " machine_revenue=VALUES(machine_revenue), public_spent=VALUES(public_spent),"
-                        + " manual_withdrawn=VALUES(manual_withdrawn), updated_at=VALUES(updated_at)";
-            };
-            try (var ps = c.prepareStatement(sql)) {
-                ps.setString(1, islandId.toString());
-                ps.setString(2, snap.playerId().toString());
-                ps.setLong(3, snap.manualDepositedScaled());
-                ps.setLong(4, snap.machineRevenueScaled());
-                ps.setLong(5, snap.publicSpentScaled());
-                ps.setLong(6, snap.manualWithdrawnScaled());
-                ps.setLong(7, now);
-                ps.executeUpdate();
-            }
-        });
+        memberStatsRepo.upsertAsync(new BankMemberStatRow(
+                islandId, snap.playerId(), snap.manualDepositedScaled(), snap.machineRevenueScaled(),
+                snap.publicSpentScaled(), snap.manualWithdrawnScaled(), System.currentTimeMillis()
+        ));
     }
 
     public List<MemberContribution> memberContributions(UUID islandId) {
@@ -450,8 +336,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         if (recipients.isEmpty()) {
             return new DividendResult(false, "no-recipients", 0, 0L, 0L);
         }
-        EconomyService wallet = api.economy();
-        if (!wallet.isAvailable()) {
+        if (!bank.isAvailable()) {
             return new DividendResult(false, "economy-unavailable", 0, 0L, 0L);
         }
         Map<UUID, Long> shares = computeDividendShares(island.id(), List.copyOf(recipients), totalAmountScaled, byContribution);
@@ -459,28 +344,14 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         if (plannedTotal <= 0L) {
             return new DividendResult(false, "invalid-amount", 0, 0L, 0L);
         }
-        var debit = bank.withdrawAtomic(island.id(), actorId, plannedTotal, TxSource.DIVIDEND, "AetherSky",
+        var res = bank.distributeDividendAtomic(island.id(), actorId, shares,
                 byContribution ? "dividend:contribution" : "dividend:equal");
-        if (!debit.success()) {
-            return new DividendResult(false, debit.errorCode(), 0, 0L, 0L);
+        if (!res.success()) {
+            return new DividendResult(false, res.errorCode(), 0, 0L, 0L);
         }
-        long distributed = 0L;
-        int paidCount = 0;
-        for (var entry : shares.entrySet()) {
-            long part = entry.getValue();
-            if (part <= 0L) continue;
-            if (wallet.depositScaled(entry.getKey(), part)) {
-                distributed += part;
-                paidCount++;
-            }
-        }
-        long undelivered = plannedTotal - distributed;
-        if (undelivered > 0L) {
-            bank.depositAtomic(island.id(), actorId, undelivered, TxSource.REFUND, "AetherSky",
-                    "dividend-partial-refund", Long.MAX_VALUE);
-        }
+        int paidCount = (int) shares.values().stream().filter(v -> v > 0L).count();
         api.placeholders().invalidateIsland(island.id(), "bank");
-        return new DividendResult(paidCount > 0, paidCount > 0 ? null : "wallet-deposit-failed", paidCount, distributed, undelivered);
+        return new DividendResult(paidCount > 0, null, paidCount, -res.deltaScaled(), 0L);
     }
 
     private Map<UUID, Long> computeDividendShares(UUID islandId, List<UUID> recipients, long total, boolean byContribution) {
@@ -620,10 +491,6 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         }
     }
 
-    /**
-     * Charges periodic buff upkeep from island treasury. On insufficient funds when policy is
-     * {@code SUSPEND_BUFFS}, smoothly suspends active buffs without spamming errors.
-     */
     public void processBuffUpkeep(Island island, BankConfig.InsufficientFunds policy) {
         BankConfig.BuffUpkeepSpec spec = config.get().upgrades().buffUpkeep();
         chargeSingleBuff(island, UPGRADE_BUFF_FLY, MoneyMath.toScaled(spec.islandFlyCostPerCycle()), policy);
@@ -642,27 +509,9 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     }
 
     private void persistUpgrade(UUID islandId, UpgradeState st) {
-        long now = System.currentTimeMillis();
-        db.executeAsync(c -> {
-            String base = " INTO " + upgradesTable + " (island_id, upgrade_key, level, active, expires_at, updated_at) VALUES (?,?,?,?,?,?)";
-            String sql = switch (db.dialectKind()) {
-                case SQLITE, POSTGRESQL -> "INSERT" + base
-                        + " ON CONFLICT(island_id, upgrade_key) DO UPDATE SET level=excluded.level,"
-                        + " active=excluded.active, expires_at=excluded.expires_at, updated_at=excluded.updated_at";
-                case MYSQL, MARIADB -> "INSERT" + base
-                        + " ON DUPLICATE KEY UPDATE level=VALUES(level), active=VALUES(active),"
-                        + " expires_at=VALUES(expires_at), updated_at=VALUES(updated_at)";
-            };
-            try (var ps = c.prepareStatement(sql)) {
-                ps.setString(1, islandId.toString());
-                ps.setString(2, st.upgradeKey());
-                ps.setInt(3, st.level());
-                ps.setBoolean(4, st.active());
-                ps.setLong(5, st.expiresAtMs());
-                ps.setLong(6, now);
-                ps.executeUpdate();
-            }
-        });
+        upgradesRepo.upsertAsync(new IslandUpgradeRow(
+                islandId, st.upgradeKey(), st.level(), st.active(), st.expiresAtMs(), System.currentTimeMillis()
+        ));
     }
 
     // ==================== 4. Default IslandValuationSPI ====================

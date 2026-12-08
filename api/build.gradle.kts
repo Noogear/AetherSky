@@ -5,6 +5,7 @@ plugins {
 dependencies {
     compileOnlyApi(libs.paper.api)
     api(libs.aether.economy)
+    api(libs.aether.database)
     api(libs.aether.config.core)
     api(libs.aether.config.paper)
     api(libs.aether.text)

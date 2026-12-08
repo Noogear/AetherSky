@@ -4,9 +4,10 @@ import com.aether.sky.core.audit.AuditLogServiceImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.diagnostics.CoreProfiler;
 import com.aether.sky.core.player.CooldownServiceImpl;
+import com.aether.sky.core.storage.ClusterLockRowTable;
+import com.aether.sky.core.storage.CrossServerTpRowTable;
 import com.aether.sky.core.storage.HikariStorageEngine;
 
-import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -17,8 +18,7 @@ import java.util.function.Supplier;
  */
 public final class HousekeepingService {
 
-    public record RunResult(int purgedAuditRows, int purgedCooldownRows, int purgedStaleTpRows) {
-    }
+    public record RunResult(int purgedAuditRows, int purgedCooldownRows, int purgedStaleTpRows) {}
 
     private final HikariStorageEngine storage;
     private final AuditLogServiceImpl auditLog;
@@ -56,18 +56,15 @@ public final class HousekeepingService {
     }
 
     private CompletableFuture<Integer> purgeStaleCrossServerTeleports(long cutoffMs) {
-        String p = storage.tablePrefix();
-        return storage.queryAsync(conn -> {
-            int deleted = 0;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM " + p + "cross_server_tp WHERE created_at < ?")) {
-                ps.setLong(1, cutoffMs);
-                deleted = ps.executeUpdate();
-            }
-            try (PreparedStatement lockPs = conn.prepareStatement(
-                    "DELETE FROM " + p + "cluster_locks WHERE expires_at <= ?")) {
-                lockPs.setLong(1, System.currentTimeMillis());
-                lockPs.executeUpdate();
+        long now = System.currentTimeMillis();
+        return storage.writeAsync(tx -> {
+            int deleted = tx.delete(CrossServerTpRowTable.INSTANCE)
+                    .where(CrossServerTpRowTable.CREATED_AT.lt(cutoffMs))
+                    .execute();
+            try {
+                tx.delete(ClusterLockRowTable.INSTANCE)
+                        .where(ClusterLockRowTable.EXPIRES_AT.lte(now))
+                        .execute();
             } catch (Throwable ignored) {
             }
             return deleted;

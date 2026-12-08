@@ -56,10 +56,17 @@ class AetherSkyProtectionProviderTest {
 
         Island island = mock(Island.class);
         IslandPermissionView permView = mock(IslandPermissionView.class);
+        com.aether.sky.api.island.IslandMembership membership = mock(com.aether.sky.api.island.IslandMembership.class);
         when(island.id()).thenReturn(islandId);
         when(island.permissions()).thenReturn(permView);
+        when(island.membership()).thenReturn(membership);
         when(permView.hasPermission(ownerId, BuiltInPermissions.BLOCK_BREAK)).thenReturn(true);
         when(permView.hasPermission(strangerId, BuiltInPermissions.BLOCK_BREAK)).thenReturn(false);
+        when(permView.hasPermission(ownerId, BuiltInPermissions.BLOCK_PLACE)).thenReturn(true);
+        when(permView.hasPermission(strangerId, BuiltInPermissions.BLOCK_PLACE)).thenReturn(false);
+        UUID bannedId = UUID.randomUUID();
+        when(membership.isBanned(strangerId)).thenReturn(false);
+        when(membership.isBanned(bannedId)).thenReturn(true);
 
         Location islandLoc = new Location(islandWorld, 10, 100, 10);
         Location normalLoc = new Location(normalWorld, 10, 100, 10);
@@ -89,6 +96,12 @@ class AetherSkyProtectionProviderTest {
         assertEquals(ProviderDecision.DENY, provider.check(ProtectionAction.BREAK, stranger, islandLoc));
         assertEquals(ProviderDecision.ALLOW, provider.checkOffline(ProtectionAction.BREAK, ownerId, islandLoc));
         assertEquals(ProviderDecision.DENY, provider.checkOffline(ProtectionAction.BREAK, strangerId, islandLoc));
+
+        // Shop permissions: CREATE_SHOP requires build, TRADE_SHOP allows non-banned visitors and denies banned players
+        assertEquals(ProviderDecision.ALLOW, provider.check(ProtectionAction.CREATE_SHOP, owner, islandLoc));
+        assertEquals(ProviderDecision.DENY, provider.check(ProtectionAction.CREATE_SHOP, stranger, islandLoc));
+        assertEquals(ProviderDecision.ALLOW, provider.check(ProtectionAction.TRADE_SHOP, stranger, islandLoc));
+        assertEquals(ProviderDecision.DENY, provider.checkOffline(ProtectionAction.TRADE_SHOP, bannedId, islandLoc));
 
         // Region identity
         RegionIdentity region = provider.resolveRegion(islandLoc);

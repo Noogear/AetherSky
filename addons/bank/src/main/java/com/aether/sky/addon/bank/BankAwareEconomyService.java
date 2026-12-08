@@ -7,12 +7,11 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /** Reports the active bank integration while retaining Core's single charge policy and raw wallet channel. */
-record BankAwareEconomyService(EconomyService core, BooleanSupplier bank, BooleanSupplier proxy) implements EconomyService {
+record BankAwareEconomyService(EconomyService core, BooleanSupplier bank) implements EconomyService {
     @Override public boolean isAvailable() { return core.isAvailable(); }
     @Override public boolean isFailClosed() { return core.isFailClosed(); }
     @Override public String providerName() { return bank.getAsBoolean() ? "AS-Bank + " + core.providerName() : core.providerName(); }
     @Override public boolean isVaultHookEnabled() { return core.isVaultHookEnabled(); }
-    @Override public boolean isProxyActive() { return proxy.getAsBoolean(); }
     @Override public ChargeResult preview(ChargeRequest request) { return core.preview(request); }
     @Override public ChargeResult charge(ChargeRequest request) { return core.charge(request); }
     @Override public void refund(@Nullable ChargeReceipt receipt, String reason) { core.refund(receipt, reason); }

@@ -1,24 +1,20 @@
 # =====================================================================
 # AetherSky AS-Bank 岛屿金库配置文件
-# 提供岛屿共享金库、成员预算治理、外部商店资金路由、利息维护与岛屿升级
+# 基于 AetherEconomy 统一复式账本提供岛屿金库、成员预算治理、生态资金路由与公费升级
 # =====================================================================
-config-version: 4
+config-version: 5
 
-# 预设运行模式（快速决定默认岛税与外部商店代理开关）：
-# - COOP_SHARED：互助共享模式（默认 0% 岛税，启用外部商店资金桥接）
-# - COMMERCIAL_TAX：商业税收模式（默认 20% 岛税，启用外部商店资金桥接）
-# - ECOSYSTEM_ONLY：仅生态联动模式（关闭外部商店桥接，仅启用金库存取与仆从/售卖箱等生态收支）
+# 预设运行模式（决定默认岛税）：
+# - COOP_SHARED：互助共享模式（默认 0% 岛税）
+# - COMMERCIAL_TAX：商业税收模式（默认 20% 岛税）
+# - ECOSYSTEM_ONLY：仅生态模式（默认 20% 岛税，纯生态路由）
 profile: COMMERCIAL_TAX
 
 # ==================== 治理、岛税与成员每日预算 ====================
 governance:
-  # 岛主可设置的岛税比例下限（范围 0.0 ~ 1.0，例如 0.0 = 0%）
   min-tax-rate: 0.0
-  # 岛主可设置的岛税比例上限（范围 0.0 ~ 1.0，例如 1.0 = 100%）
   max-tax-rate: 1.0
-  # 是否允许成员通过个人模式跳过岛屿强制税收（商业服建议 false）
   allow-player-personal-bypass: false
-  # 各身份组默认的每日金库预算限额：-1.0 = 无限制，0.0 = 禁止，正数 = 每日最高额度
   default-role-budgets:
     member:
       daily-spend-limit: 5000.0
@@ -29,236 +25,68 @@ governance:
 
 # ==================== 岛屿金库核心设置 ====================
 treasury:
-  # 异常中断后处于待确认状态的结算记录超过多少分钟输出告警日志
-  stale-pending-minutes: 10
-  # 是否启用岛屿金库功能
   enabled: true
-  # 初始默认金库容量上限（与 1 级容量阶梯保持一致；可被 aethersky.bank.limit.capacity.<数值> 权限或容量升级覆盖，0 = 无限制）
   default-capacity: 100000.0
-  # 单笔存款或取款的最小允许金额
   min-transaction: 0.01
-  # 空岛删除时金库余额的处理方式：REFUND_OWNER（退还给岛主）| DESTROY（直接清空销毁）
   on-island-delete: REFUND_OWNER
-  # 金库交易流水自动清理前的保留天数
   ledger-retention-days: 30
-  # 每座空岛在数据库中最多保留的流水记录条数
   ledger-max-entries-per-island: 500
-  # 成员每日预算自动重置所使用的 IANA 时区名（例如 Asia/Shanghai、UTC）
   daily-budget-reset-timezone: "Asia/Shanghai"
-
-  # 高频自动入账流水合并（减少高频自动出售带来的海量零碎流水记录）
   ledger-coalescing:
     enabled: true
-    window-seconds: 5                 # 5 秒内同一岛+同一插件+同一操作者的小额自动入账合并为 1 条流水
-    max-coalesce-amount: 10000.0      # 超过此额度的单笔大额交易不合并，立即独立记账
+    window-seconds: 5
+    max-coalesce-amount: 10000.0
 
-# ==================== 外部商店插件资金路由桥接 ====================
-external-shop-bridge:
-  # 若在此手动添加 enabled: true / false，将覆盖上方 profile 预设的默认桥接开关
-  # 是否跟随核心 config.yml 的 Vault 联动总开关（true = 核心关闭 Vault 时自动停用桥接）
-  follow-core-vault-toggle: true
-  # 低于 0.01 最小货币精度金额的处理方式：
-  # - PASS_THROUGH：直接透传给后端个人钱包
-  # - ROUND_UP_MIN_CENT：收入向上取整至 0.01，支出与查询直接透传
-  # - REJECT：直接拒绝低于最小精度的交易
-  sub-cent-policy: PASS_THROUGH
-  # 向第三方插件开放 Vault 原生银行接口，使其能够识别并操作岛屿金库
-  expose-vault-bank-api: true
-  # 调试日志：开启后打印每次拦截识别到的调用方插件名，方便服主准确填写黑白名单
-  debug-caller-trace: false
-
-  # 异步经济调用安全调度（防止不支持异步的经济插件报错，一般保持默认 AUTO 即可）
-  async-wallet-marshalling:
-    # 调度模式：AUTO（自动识别安全插件）| ROUTED_WRITES（仅调度已路由写入）| ECOSYSTEM_ASYNC_ONLY（仅调度生态异步）| OFF（关闭）
-    mode: AUTO
-    # 是否同时将未路由到金库的异步钱包写入切换回主线程执行
-    marshal-unrouted-async-writes: false
-    # 等待主线程同步结算钱包的超时时间（毫秒）
-    sync-timeout-ms: 2500
-    # 已知支持异步写入的经济插件白名单（如某个插件版本不稳定，可将其从此列表移除）
-    thread-safe-providers: [XConomy, CoinsEngine, EcoBits, UltraEconomy, TheNewEconomy, PlayerPoints]
-
-  # ==================== 协作者与箱子商店归属路由策略 ====================
-  routing:
-    # 是否允许 Coop 协作者（非正式成员）站在别人岛上时走该岛金库（强烈建议 false 防混账）
-    allow-coop-routing: false
-    # 启用箱子商店坐标归属识别（支持 QuickShop-Hikari / ChestShop）：
-    # 交易时根据箱子商店坐标自动识别归属岛屿，即使岛主离线也能准确入账对应岛屿金库
-    shop-location-context-hooks: true
-
-  # ==================== 1. 收入通道（收入自动路由）====================
-  income:
-    enabled: true
-    # 黑白名单模式：WHITELIST（仅拦截白名单内插件，推荐最安全）| BLACKLIST（除黑名单外全部拦截）
-    filter-mode: WHITELIST
-    whitelist-plugins:
-      - QuickShop
-      - QuickShop-Hikari
-      - ChestShop
-      - ShopGUIPlus
-      - EconomyShopGUI
-      - EconomyShopGUI-Premium
-      - ExcellentShop
-      - DisplayShops
-    # 仅过滤通过 Vault 接口调用的插件；EssentialsX 的 /eco、/pay、/balance 直接访问后端个人账户
-    blacklist-plugins:
-      - Essentials
-      - CMI
-      - AuctionHouse
-      - PlayerAuctions
-      - Jobs
-
-    # 作用范围：
-    # - CURRENT_ISLAND_ONLY：仅当在线玩家站在自己受信任的空岛内时生效
-    # - OWN_ISLAND_ALWAYS：只要玩家属于某空岛（无论站哪或离线）均生效
-    # - CURRENT_OR_OFFLINE_OWN（推荐）：在线时要求站在自己受信任的空岛上；离线时自动定位到其所属空岛（兼容离线箱子店/自动售卖箱）
-    scope: CURRENT_OR_OFFLINE_OWN
-
-    # 收入进入金库的比例（0.0 ~ 1.0）：
-    # 1.0 = 100% 进岛屿金库；0.25 = 25% 作为岛税自动进金库，75% 进玩家个人钱包
-    default-bank-share: 1.0
-
-    # 是否允许玩家用 /is bank mode PERSONAL 跳过收入入库/岛税：
-    # 商业服收“强制岛税”建议设为 false（防止打工成员切 PERSONAL 逃税）；纯共享互助服可设为 true
-    respect-player-mode: false
-
-    # 当金库达到容量上限时的溢出处理：
-    # - OVERFLOW_TO_PERSONAL（推荐）：满额部分自动转入玩家个人钱包，绝不丢钱
-    # - REJECT_OVERFLOW：拒绝超额存款
-    on-bank-full: OVERFLOW_TO_PERSONAL
-
-    # 按插件覆写收入策略（优先级高于上方默认配置）：
-    # 带坐标锚点的商店/机器销售会优先入账所在岛屿；无坐标的跨世界收入在多世界服建议将 scope 设为 CURRENT_ISLAND_ONLY 以回退个人钱包
-    plugin-overrides:
-      ShopGUIPlus:
-        bank-share: 0.25              # 示例：玩家在 GUI 商店卖货时 25% 进岛屿金库，75% 进个人钱包
-      QuickShop-Hikari:
-        bank-share: 1.0               # 示例：岛上箱子商店营业额 100% 进岛屿金库
-
-  # ==================== 2. 支出通道（支出自动路由与余额查询）====================
-  expense:
-    enabled: true
-    # 禁止将个人账户扣成负数（包含经代理但未路由到金库的支出）
-    prevent-personal-overdraft: true
-    # 支出通道拥有完全独立的黑白名单，与收入通道互不干扰
-    filter-mode: WHITELIST
-    whitelist-plugins:
-      - QuickShop
-      - QuickShop-Hikari
-      - ChestShop
-      - ShopGUIPlus
-      - EconomyShopGUI
-      - EconomyShopGUI-Premium
-      - ExcellentShop
-      - DisplayShops
-      # - AetherMinions  # 取消注释后，允许仆从购买、升级、食物与特效使用岛屿金库资金
-    # 仅过滤通过 Vault 接口调用的插件；EssentialsX 的 /eco、/pay、/balance 直接访问后端个人账户
-    blacklist-plugins:
-      - Essentials
-      - CMI
-      - AuctionHouse                  # 防止全球拍卖行误扣金库
-      - PlayerAuctions
-
-    # 支出建议仅在玩家位于自己空岛内时生效（防止玩家在主城乱花公款）
-    # 可选：CURRENT_ISLAND_ONLY | OWN_ISLAND_ALWAYS | CURRENT_OR_OFFLINE_OWN
-    scope: CURRENT_ISLAND_ONLY
-
-    # 是否检查该玩家拥有该岛的 as_bank:bank-spend-shop 权限（强烈建议 true，防低权限成员偷花公款）
-    # 注：同时自动校验岛屿设置 as_bank:setting-proxy-expense；若为 Coop 协作者则还需 as_bank:setting-coop-bank-access
-    require-spend-permission: true
-
-    # 是否尊重玩家 /is bank mode 的个人偏好（PERSONAL 时强制走个人钱包）
-    respect-player-mode: true
-
-    # 资金路由策略：
-    # - WALLET_ONLY：仅使用个人钱包
-    # - TREASURY_ONLY：仅允许使用金库余额
-    # - TREASURY_FIRST（推荐）：优先扣金库，不够自动用个人钱包补足差额
-    # - WALLET_FIRST：优先扣个人，不够再用金库贴补
-    funding-policy: TREASURY_FIRST
-
-    # 常规余额查询始终返回个人钱包余额；实际购买检查与扣款将按以下插件覆写策略执行
-    plugin-overrides:
-      # AetherMinions:
-      #   scope: CURRENT_ISLAND_ONLY
-      #   require-spend-permission: true
-      QuickShop-Hikari:
-        funding-policy: TREASURY_ONLY # 示例：岛上收购箱（离线/在线）仅使用岛屿金库资金
-        scope: CURRENT_OR_OFFLINE_OWN
-
-# ==================== 金库存款利息 ====================
+# ==================== 金库存款定时利息 ====================
 interest:
-  # 是否开启定时利息发放
   enabled: false
-  # 利息与维护费的结算周期（小时）
   interval-hours: 24
-  # 岛屿活跃天数要求（仅在最近 N 天内有活跃记录的岛屿才可领取利息）
   activity-days: 7
-  # 首档基础利率覆盖的本金上限（超出部分按 excess-rate 计算）
   first-tier-limit: 100000.0
-  # 首档本金利率（0.01 = 1%）
   first-tier-rate: 0.01
-  # 超出首档上限部分的阶梯利率（0.002 = 0.2%）
   excess-rate: 0.002
-  # 单次结算周期最多发放的利息金额上限
   max-interest: 5000.0
 
 # ==================== 岛屿定时维护费 ====================
 upkeep:
-  # 是否开启岛屿周期维护费扣除
   enabled: false
-  # 每区块边长收取的周期维护费
   per-size-chunk: 0.0
-  # 每点岛屿估值收取的周期维护费
   per-valuation-point: 0.0
-  # 金库余额不足以支付维护费或增益续费时的处理方式：
-  # - WARN：仅记录警告日志
-  # - DEBT：累计欠款，待下次有余额时自动补扣
-  # - SUSPEND_BUFFS：暂停已开启的周期增益 Buff，余额恢复后可重新启用
   insufficient-funds: SUSPEND_BUFFS
 
 # ==================== 自动机器（仆从/售卖箱）收益结算与租金 ====================
-# 仆从与自动售卖箱的收益直接通过内置经济接口入账，不受上方外部商店黑白名单影响
 machines:
-  # 机器收益遇金库满额时的处理：OVERFLOW_TO_PERSONAL（溢出转个人钱包）| REJECT_OVERFLOW（拒绝超额入账）
   on-bank-full: OVERFLOW_TO_PERSONAL
-  # 免走金库分账/租金限制的世界名列表（留空表示全部空岛世界生效）
   free-worlds: []
-  # 成员在岛上放置自动机器时向岛屿金库缴纳的场地分成租金
   tenant-rent:
     enabled: true
-    min-rate: 0.05                    # 岛主可设置的最低分成比例（0.05 = 5%）
-    max-rate: 0.50                    # 岛主可设置的最高分成比例（0.50 = 50%）
-    default-rate: 0.15                # 岛屿默认分成比例（0.15 = 15%）
+    min-rate: 0.05
+    max-rate: 0.50
+    default-rate: 0.15
 
 # ==================== 岛屿金库公费升级树 ====================
 upgrades:
-  # 金库容量升级阶梯（tier = 等级，capacity = 该等级容量上限，cost = 升级所需金库资金）
   capacity-tiers:
     - { tier: 1, capacity: 100000.0, cost: 0.0 }
     - { tier: 2, capacity: 1000000.0, cost: 50000.0 }
     - { tier: 3, capacity: 10000000.0, cost: 500000.0 }
     - { tier: 4, capacity: 100000000.0, cost: 5000000.0 }
-  # 空岛保护边长公费升级（升级费用 = base-cost * cost-multiplier^(当前等级)）
   size:
     max-level: 5
-    bonus-per-level: 1               # 每级额外增加的保护边长（区块）
+    bonus-per-level: 1
     base-cost: 25000.0
     cost-multiplier: 2.0
-  # 空岛仆从放置上限公费升级（需安装 AetherMinions）
   minion-slots:
     max-level: 5
-    bonus-per-level: 2                # 每级额外增加的仆从数量上限
+    bonus-per-level: 2
     base-cost: 50000.0
     cost-multiplier: 2.0
-  # 空岛自动售卖箱上限公费升级（需安装 AetherChests）
   sell-chest-slots:
     max-level: 5
-    bonus-per-level: 2                # 每级额外增加的售卖箱数量上限
+    bonus-per-level: 2
     base-cost: 40000.0
     cost-multiplier: 2.0
-  # 岛屿周期增益 Buff 续费配置（每个维护周期从金库自动扣除，余额不足时按 upkeep.insufficient-funds 处理）
   buff-upkeep:
-    island-fly-cost-per-cycle: 2500.0       # 全岛飞行增益每周期扣费
-    machine-boost-cost-per-cycle: 5000.0    # 机器产能加速增益每周期扣费
-    machine-boost-factor: 0.10              # 机器加速增益倍率（0.10 = +10%）
+    island-fly-cost-per-cycle: 2500.0
+    machine-boost-cost-per-cycle: 5000.0
+    machine-boost-factor: 0.10

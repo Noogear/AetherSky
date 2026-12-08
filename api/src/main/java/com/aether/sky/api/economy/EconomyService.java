@@ -1,6 +1,6 @@
 package com.aether.sky.api.economy;
 
-import com.aether.economy.AetherEconomySPI.FundingPolicy;
+import com.aether.economy.ledger.FundingPolicy;
 import com.aether.extension.ErrorCode;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.SkyErrorCodes;
@@ -86,7 +86,6 @@ public interface EconomyService {
 
     default boolean isVaultHookEnabled() { return true; }
 
-    default boolean isProxyActive() { return false; }
     long balanceScaled(UUID playerId);
     boolean hasScaled(UUID playerId, long amountScaled);
     boolean withdrawScaled(UUID playerId, long amountScaled);

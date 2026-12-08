@@ -210,14 +210,8 @@ class Phase0PlatformFoundationTest {
         try (HikariStorageEngine storage = new HikariStorageEngine(dbCfg, tmp, io)) {
             // 1. Addon isolated DDL migration via DatabaseService.migrate
             int v = storage.migrate("as_warps", List.of(
-                    new DatabaseService.SchemaMigrationStep() {
-                        @Override public int version() { return 1; }
-                        @Override public void apply(java.sql.Connection conn, DatabaseService.SqlDialectKind dialect, String prefix) throws java.sql.SQLException {
-                            try (Statement st = conn.createStatement()) {
-                                st.execute("CREATE TABLE " + prefix + "custom_warps (id INT PRIMARY KEY, label VARCHAR(64))");
-                            }
-                        }
-                    }
+                    com.aether.database.SchemaMigration.of(1, tx ->
+                            tx.exec("CREATE TABLE {{custom_warps}} (id INT PRIMARY KEY, label VARCHAR(64))").execute())
             ));
             assertEquals(1, v);
 

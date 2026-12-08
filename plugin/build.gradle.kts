@@ -1,4 +1,5 @@
 dependencies {
+    annotationProcessor("com.aether:aether-database-apt:${libs.versions.aetherLib.get()}")
     compileOnly(project(":api"))
     testImplementation(project(":api"))
     implementation(libs.aether.config.yaml)

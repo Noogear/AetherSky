@@ -7,8 +7,6 @@ import com.aether.command.annotation.Sub;
 import com.aether.common.MoneyParser;
 import com.aether.sky.addon.bank.IslandBankServiceImpl.LedgerFilter;
 import com.aether.config.paper.MessageBundle;
-import com.aether.sky.addon.bank.proxy.VaultProxyHost;
-import com.aether.sky.addon.bank.proxy.TargetIslandResolver;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.economy.MoneyMath;
@@ -29,19 +27,17 @@ final class BankCommands {
     private final AddonContext ctx;
     private final IslandBankServiceImpl bank;
     private final @Nullable BankGovernanceAndUpgrades governance;
-    private final TargetIslandResolver islands;
-    private final VaultProxyHost proxy;
+    private final BankPlayerMode islands;
     private final MessageBundle messages;
     private final Supplier<BankConfig> config;
     private BankUiIntegration ui;
 
     BankCommands(AddonContext ctx, IslandBankServiceImpl bank, @Nullable BankGovernanceAndUpgrades governance,
-                 TargetIslandResolver islands, VaultProxyHost proxy, MessageBundle messages, Supplier<BankConfig> config) {
+                 BankPlayerMode islands, MessageBundle messages, Supplier<BankConfig> config) {
         this.ctx = ctx;
         this.bank = bank;
         this.governance = governance;
         this.islands = islands;
-        this.proxy = proxy;
         this.messages = messages;
         this.config = config;
     }
@@ -131,8 +127,8 @@ final class BankCommands {
         @Perm(value = BankPermissions.ROUTING, def = PermissionDefault.FALSE, bundles = SkyPermissions.BUNDLE_PLAYER, hideWithoutPerm = false)
         public int mode(Player player, String mode) {
             try {
-                String name = TargetIslandResolver.Mode.valueOf(mode.toUpperCase(Locale.ROOT)).name();
-                ctx.api().players().meta(player.getUniqueId()).set(TargetIslandResolver.MODE, name);
+                String name = BankPlayerMode.Mode.valueOf(mode.toUpperCase(Locale.ROOT)).name();
+                ctx.api().players().meta(player.getUniqueId()).set(BankPlayerMode.MODE, name);
                 send(player, "bank.mode", "mode", name);
                 return 1;
             } catch (IllegalArgumentException ignored) {
@@ -248,137 +244,6 @@ final class BankCommands {
         @Sub(value = "bank set <target> <amount>", category = "bank", desc = "as_bank:bank.cmd-set")
         @Perm(BankPermissions.ADMIN_EDIT)
         public int set(CommandSender sender, String target, String amount) { return adjust(sender, target, amount, "set"); }
-
-        @Sub(value = "bank proxy-status", category = "bank", desc = "as_bank:bank.cmd-proxy-status")
-        @Perm(BankPermissions.ADMIN_VIEW)
-        public int proxyStatus(CommandSender sender) {
-            sender.sendMessage(Component.text(proxy.status()));
-            return 1;
-        }
-
-        @Sub(value = "bank pending list", category = "bank", desc = "as_bank:bank.cmd-pending-list")
-        @Perm(BankPermissions.ADMIN_VIEW)
-        public int pendingList(CommandSender sender) {
-            runPendingCommand(sender, () -> {
-                var rows = bank.findStalePending(config.get().stalePendingMillis());
-                if (rows.isEmpty()) return () -> send(sender, "bank.pending-empty");
-                long now = System.currentTimeMillis();
-                return () -> rows.forEach(row -> sender.sendMessage(Component.text(row.key() + "  "
-                        + row.islandId() + "  " + MoneyMath.decimal(row.deltaScaled()) + "  "
-                        + java.time.Duration.ofMillis(now - row.createdAtMs()))));
-            });
-            return 1;
-        }
-
-        @Sub(value = "bank pending inspect <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-inspect")
-        @Perm(BankPermissions.ADMIN_VIEW)
-        public int pendingInspect(CommandSender sender, String tx) {
-            UUID transaction;
-            try {
-                transaction = UUID.fromString(tx);
-            } catch (IllegalArgumentException invalid) {
-                send(sender, "bank.pending-invalid-id");
-                return 0;
-            }
-            runPendingCommand(sender, () -> {
-                var row = bank.pending(transaction);
-                if (row == null) return () -> send(sender, "bank.pending-missing");
-                return () -> {
-                    long wallet = row.actor() != null ? ctx.api().economy().balanceScaled(row.actor()) : 0;
-                    messages.sendArgs(sender, "bank.pending-details", "tx", row.key(), "island", row.islandId(),
-                            "actor", row.actor() != null ? ctx.api().players().resolveName(row.actor()) : "—",
-                            "delta", format(row.deltaScaled()), "wallet", row.actor() == null ? "—" : format(wallet),
-                            "wallet_before", row.walletBeforeScaled() == null ? "—" : format(row.walletBeforeScaled()));
-                    if (row.walletBeforeScaled() != null) {
-                        long walletDiff = wallet - row.walletBeforeScaled();
-                        String suggested = (row.deltaScaled() > 0 && walletDiff <= -row.deltaScaled())
-                                || (row.deltaScaled() < 0 && walletDiff >= -row.deltaScaled())
-                                ? "commit" : "rollback";
-                        sender.sendMessage(Component.text("Reconciliation hint: walletDelta=" + format(walletDiff)
-                                + " -> recommended: /asky bank pending " + suggested + " " + row.key()));
-                    }
-                };
-            });
-            return 1;
-        }
-
-        @Sub(value = "bank pending commit <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-commit")
-        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-        public int pendingCommit(CommandSender sender, String tx) {
-            UUID key;
-            try {
-                key = UUID.fromString(tx);
-            } catch (IllegalArgumentException ex) {
-                send(sender, "bank.pending-invalid-id");
-                return 0;
-            }
-            runPendingCommand(sender, () -> {
-                boolean done = bank.commitPending(key);
-                if (done) ctx.logger().warn("Bank pending tx {} COMMITTED by {}", key, sender.getName());
-                return () -> sender.sendMessage(Component.text(done ? "Committed pending tx " + key : "Pending tx not found."));
-            });
-            return 1;
-        }
-
-        @Sub(value = "bank pending rollback <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-rollback")
-        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-        public int pendingRollback(CommandSender sender, String tx) {
-            UUID key;
-            try {
-                key = UUID.fromString(tx);
-            } catch (IllegalArgumentException ex) {
-                send(sender, "bank.pending-invalid-id");
-                return 0;
-            }
-            runPendingCommand(sender, () -> {
-                boolean done = bank.rollbackPending(key);
-                if (done) ctx.logger().warn("Bank pending tx {} ROLLED BACK by {}", key, sender.getName());
-                return () -> sender.sendMessage(Component.text(done ? "Rolled back pending tx " + key : "Pending tx not found."));
-            });
-            return 1;
-        }
-
-        @Sub(value = "bank pending clear <tx>", category = "bank", desc = "as_bank:bank.cmd-pending-clear")
-        @Perm(SkyPermissions.ADMIN_SYSTEM_MAINTENANCE)
-        public int pendingClear(CommandSender sender, String tx) {
-            UUID key;
-            try {
-                key = UUID.fromString(tx);
-            } catch (IllegalArgumentException ex) {
-                send(sender, "bank.pending-invalid-id");
-                return 0;
-            }
-            runPendingCommand(sender, () -> {
-                boolean cleared = bank.clearPending(key);
-                if (cleared) ctx.logger().warn("Bank reservation {} cleared by {}", key, sender.getName());
-                return () -> send(sender, cleared ? "bank.pending-cleared" : "bank.pending-missing");
-            });
-            return 1;
-        }
-
-        @Sub(value = "bank debug-caller <mode>", category = "bank", desc = "as_bank:bank.cmd-debug-caller")
-        @Perm(SkyPermissions.ADMIN_SYSTEM_DIAGNOSTICS)
-        public int debug(CommandSender sender, String mode) {
-            if (!"on".equalsIgnoreCase(mode) && !"off".equalsIgnoreCase(mode)) return 0;
-            proxy.debug("on".equalsIgnoreCase(mode));
-            sender.sendMessage(Component.text("Vault caller trace " + mode));
-            return 1;
-        }
-    }
-
-    private void runPendingCommand(CommandSender sender, java.util.concurrent.Callable<Runnable> query) {
-        ctx.api().executors().io().execute(() -> {
-            Runnable reply;
-            try {
-                reply = query.call();
-            } catch (Exception ex) {
-                ctx.logger().warn("Bank reconciliation command failed", ex);
-                reply = () -> send(sender, "bank.storage-error");
-            }
-            Runnable result = reply;
-            if (sender instanceof Player player) player.getScheduler().run(ctx.api().plugin(), task -> result.run(), null);
-            else org.bukkit.Bukkit.getGlobalRegionScheduler().run(ctx.api().plugin(), task -> result.run());
-        });
     }
 
     private void sendError(CommandSender sender, @Nullable String code) {
@@ -452,9 +317,9 @@ final class BankCommands {
     String routingMode(Player player) { return islands.mode(player.getUniqueId()).name(); }
 
     void cycleRoutingMode(Player player) {
-        var modes = TargetIslandResolver.Mode.values();
+        var modes = BankPlayerMode.Mode.values();
         var mode = modes[(islands.mode(player.getUniqueId()).ordinal() + 1) % modes.length];
-        ctx.api().players().meta(player.getUniqueId()).set(TargetIslandResolver.MODE, mode.name());
+        ctx.api().players().meta(player.getUniqueId()).set(BankPlayerMode.MODE, mode.name());
         send(player, "bank.mode", "mode", mode.name());
     }
 
@@ -556,10 +421,9 @@ final class BankCommands {
             }
             budgetConsumed = true;
         }
-        var result = deposit ? bank.depositSplit(island.id(), actor, transfer, capacity, TxSource.MANUAL_DEPOSIT,
-                "AetherSky", candidate -> candidate.overflowScaled() == 0 && economy.withdrawScaled(actor, transfer))
-                : bank.withdrawSplit(island.id(), actor, transfer, TxSource.MANUAL_WITHDRAW,
-                "AetherSky", candidate -> economy.depositScaled(actor, transfer));
+        var result = deposit
+                ? bank.depositFromWallet(island.id(), actor, transfer, capacity)
+                : bank.withdrawToWallet(island.id(), actor, transfer);
         if (!result.success()) {
             if (budgetConsumed && governance != null) {
                 governance.releaseDailyBudget(island, actor, transfer, true);
@@ -580,7 +444,7 @@ final class BankCommands {
         if (bank.isAvailable() && island != null
                 && ctx.api().spatial().getIslandById(island.id()).isPresent()
                 && island.permissions().hasPermission(player.getUniqueId(), flag)
-                && (TargetIslandResolver.member(island, player.getUniqueId()) || island.membership().isActiveCoop(player.getUniqueId())
+                && (BankPlayerMode.member(island, player.getUniqueId()) || island.membership().isActiveCoop(player.getUniqueId())
                 && !island.membership().isBanned(player.getUniqueId()) && island.permissions().getSetting(BankFlags.COOP))) {
             return true;
         }
@@ -591,10 +455,10 @@ final class BankCommands {
     @Nullable Island ownIsland(Player player, GameModeAddon mode) {
         UUID id = player.getUniqueId();
         var current = ctx.api().spatial().getCurrentIslandOf(id);
-        if (current.filter(island -> TargetIslandResolver.member(island, id) || island.membership().isActiveCoop(id)).isPresent()) {
+        if (current.filter(island -> BankPlayerMode.member(island, id) || island.membership().isActiveCoop(id)).isPresent()) {
             return current.get();
         }
-        var own = ctx.api().spatial().getIslandByMember(id).filter(island -> TargetIslandResolver.member(island, id));
+        var own = ctx.api().spatial().getIslandByMember(id).filter(island -> BankPlayerMode.member(island, id));
         if (own.isPresent()) return own.get();
         send(player, "bank.denied");
         return null;

@@ -8,8 +8,6 @@ import com.aether.config.bind.UnknownKeyPolicy;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.bind.SyncMode;
 import com.aether.config.yaml.YamlFormat;
-import com.aether.economy.AetherEconomySPI.FundingPolicy;
-import com.aether.sky.addon.bank.proxy.CallerPolicyResolver;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.economy.MoneyMath;
 
@@ -25,23 +23,19 @@ import java.util.stream.Collectors;
 public final class BankConfig {
     public enum Profile { COOP_SHARED, COMMERCIAL_TAX, ECOSYSTEM_ONLY }
     public enum MachineOverflow { OVERFLOW_TO_PERSONAL, REJECT_OVERFLOW }
-    public enum SubCentPolicy { PASS_THROUGH, ROUND_UP_MIN_CENT, REJECT }
-    public enum AsyncMarshalMode { AUTO, ROUTED_WRITES, ECOSYSTEM_ASYNC_ONLY, OFF }
     public enum Deletion { REFUND_OWNER, DESTROY }
     public enum InsufficientFunds { WARN, DEBT, SUSPEND_BUFFS }
 
     @Header({
             "AetherSky AS-Bank 岛屿金库配置文件",
-            "提供岛屿共享金库、成员预算治理、外部商店资金路由、利息维护与岛屿公费升级"
+            "基于 AetherEconomy 统一多币种复式账本提供岛屿共享金库、成员预算治理、生态资金路由、利息维护与岛屿公费升级"
     })
-    @Version(value = 4, key = "config-version")
+    @Version(value = 5, key = "config-version")
     public record Settings(
-            @Comment({"预设运行模式：COOP_SHARED（共享互助）、COMMERCIAL_TAX（商业税收）或 ECOSYSTEM_ONLY（仅生态联动）。"})
+            @Comment({"预设运行模式：COOP_SHARED（共享互助）、COMMERCIAL_TAX（商业税收）或 ECOSYSTEM_ONLY（仅生态直连）。"})
             @Default("COMMERCIAL_TAX") Profile profile,
             @Comment({"岛屿金库核心容量、交易门槛、流水清理与高频合并配置。"})
             Treasury treasury,
-            @Comment({"第三方商店插件资金路由桥接与多岛归属仲裁配置。"})
-            ExternalShopBridge externalShopBridge,
             @Comment({"金库存款定时利息配置。"})
             Interest interest,
             @Comment({"岛屿定时维护费与余额不足处理策略配置。"})
@@ -69,8 +63,6 @@ public final class BankConfig {
             @Default("500") int ledgerMaxEntriesPerIsland,
             @Comment({"每日预算重置使用的 IANA 时区名（例如 Asia/Shanghai、UTC）。"})
             @Default("Asia/Shanghai") String dailyBudgetResetTimezone,
-            @Comment({"未完成挂起结算记录的超时告警时间（分钟）。"})
-            @Default("10") int stalePendingMinutes,
             @Comment({"高频自动入账流水合并配置。"})
             Coalescing ledgerCoalescing
     ) {}
@@ -83,78 +75,6 @@ public final class BankConfig {
             @Comment({"单笔超过此金额的交易不参与合并，直接独立记账。"})
             @Default("10000") double maxCoalesceAmount
     ) {}
-
-    public record ExternalShopBridge(
-            @Comment({"显式开启或关闭外部商店桥接（留空则跟随 profile 预设）。"})
-            Boolean enabled,
-            @Comment({"是否跟随核心 config.yml 的 Vault 联动总开关。"})
-            @Default("true") boolean followCoreVaultToggle,
-            @Comment({"是否向第三方插件开放 Vault 原生银行接口。"})
-            @Default("true") boolean exposeVaultBankApi,
-            @Comment({"是否输出拦截到的调用方插件调试日志，便于配置黑白名单。"})
-            @Default("false") boolean debugCallerTrace,
-            @Comment({"低于最小精度金额（0.01）的处理策略：PASS_THROUGH / ROUND_UP_MIN_CENT / REJECT。"})
-            @Default("PASS_THROUGH") SubCentPolicy subCentPolicy,
-            @Comment({"异步经济调用安全调度配置（一般保持默认 AUTO）。"})
-            WalletMarshalling asyncWalletMarshalling,
-            @Comment({"协作者与商店坐标归属路由策略。"})
-            Routing routing,
-            @Comment({"外部商店收入自动路由配置。"})
-            Channel income,
-            @Comment({"外部商店支出自动路由配置。"})
-            Channel expense
-    ) {}
-
-    public record WalletMarshalling(
-            @Comment({"异步调度模式：AUTO / ROUTED_WRITES / ECOSYSTEM_ASYNC_ONLY / OFF。"})
-            @Default("AUTO") AsyncMarshalMode mode,
-            @Comment({"是否将未路由到金库的异步写入也切换回主线程执行。"})
-            @Default("false") boolean marshalUnroutedAsyncWrites,
-            @Comment({"等待主线程同步结算的超时时间（毫秒）。"})
-            @Default("2500") long syncTimeoutMs,
-            @Comment({"受信任支持异步写入的经济插件名列表。"})
-            Set<String> threadSafeProviders
-    ) {}
-
-    public record Routing(
-            @Comment({"是否允许临时协助者（Coop）在他人空岛上走该岛金库（建议 false）。"})
-            @Default("false") boolean allowCoopRouting,
-            @Comment({"是否开启箱子商店坐标归属识别（QuickShop-Hikari / ChestShop 离线精准入账）。"})
-            @Default("true") boolean shopLocationContextHooks
-    ) {}
-
-    public record Channel(
-            @Comment({"是否启用当前收支路由通道。"})
-            @Default("true") boolean enabled,
-            @Comment({"黑白名单过滤模式：WHITELIST（仅拦截白名单）或 BLACKLIST（拦截黑名单以外）。"})
-            @Default("WHITELIST") Filter filterMode,
-            @Comment({"允许路由的插件名白名单。"})
-            List<String> whitelistPlugins,
-            @Comment({"排除路由的插件名黑名单。"})
-            List<String> blacklistPlugins,
-            @Comment({"生效范围：CURRENT_ISLAND_ONLY / OWN_ISLAND_ALWAYS / CURRENT_OR_OFFLINE_OWN。"})
-            CallerPolicyResolver.Scope scope,
-            @Comment({"支出资金路由策略：WALLET_ONLY / TREASURY_ONLY / TREASURY_FIRST / WALLET_FIRST。"})
-            FundingPolicy fundingPolicy,
-            @Comment({"收入进入金库的默认比例（0.0 ~ 1.0）。"})
-            Double defaultBankShare,
-            @Comment({"是否尊重玩家 /is bank mode 个人偏好。"})
-            Boolean respectPlayerMode,
-            @Comment({"支出时是否校验成员的商店消费权限。"})
-            Boolean requireSpendPermission,
-            @Comment({"金库满额时的处理方式：OVERFLOW_TO_PERSONAL 或 REJECT_OVERFLOW。"})
-            MachineOverflow onBankFull,
-            @Comment({"是否禁止个人账户被扣成负数。"})
-            Boolean preventPersonalOverdraft,
-            @Comment({"按插件名单独覆写的路由策略。"})
-            Map<String, Override> pluginOverrides
-    ) {}
-
-    public enum Filter { WHITELIST, BLACKLIST }
-
-    public record Override(CallerPolicyResolver.Scope scope, FundingPolicy fundingPolicy,
-                           Double bankShare, Boolean respectPlayerMode, Boolean requireSpendPermission,
-                           MachineOverflow onBankFull, Boolean preventPersonalOverdraft) {}
 
     public record Interest(
             @Comment({"是否启用金库存款定时利息。"})
@@ -279,20 +199,11 @@ public final class BankConfig {
         );
     }
 
-    public record ProxySettings(boolean enabled, boolean followCoreVaultToggle, boolean exposeVaultBankApi,
-                                boolean debugCallerTrace, boolean preventPersonalOverdraft,
-                                SubCentPolicy subCentPolicy, AsyncMarshalMode asyncMarshalMode, boolean marshalUnroutedAsyncWrites,
-                                long syncMarshalTimeoutMs, Set<String> threadSafeProviders,
-                                boolean allowCoopRouting, boolean shopLocationContextHooks,
-                                CallerPolicyResolver.Policy income, CallerPolicyResolver.Policy expense) {}
-
     private final Settings settings;
     private final long capacity;
     private final long minimum;
     private final long coalesceMillis;
     private final long coalesceAmount;
-    private final long stalePendingMillis;
-    private final ProxySettings proxy;
     private final Set<String> freeWorlds;
     private final double taxRate;
     private final ZoneId budgetTimezone;
@@ -324,7 +235,6 @@ public final class BankConfig {
         minimum = Math.max(1, money("treasury.min-transaction", treasury.minTransaction()));
         coalesceMillis = coalescing.enabled() ? 1000L * Math.clamp(coalescing.windowSeconds(), 1, 300) : 0;
         coalesceAmount = money("treasury.ledger-coalescing.max-coalesce-amount", coalescing.maxCoalesceAmount());
-        stalePendingMillis = TimeUnit.MINUTES.toMillis(Math.max(1, treasury.stalePendingMinutes()));
         freeWorlds = lower(settings.machines().freeWorlds());
         var rent = settings.machines().tenantRent();
         if (!Double.isFinite(rent.minRate()) || !Double.isFinite(rent.maxRate()) || !Double.isFinite(rent.defaultRate())
@@ -339,17 +249,6 @@ public final class BankConfig {
                 || taxRate < governance.minTaxRate() || taxRate > governance.maxTaxRate()) {
             throw new IllegalArgumentException("Invalid governance tax rates. Require 0 <= min-tax-rate <= default-tax-rate <= max-tax-rate <= 1");
         }
-        var bridge = settings.externalShopBridge();
-        var wallet = bridge.asyncWalletMarshalling();
-        var routing = bridge.routing();
-        boolean bridgeEnabled = bridge.enabled() != null ? bridge.enabled() : settings.profile() != Profile.ECOSYSTEM_ONLY;
-        var expenses = CallerPolicyResolver.compile(bridge.expense(), false);
-        proxy = new ProxySettings(bridgeEnabled, bridge.followCoreVaultToggle(), bridge.exposeVaultBankApi(),
-                bridge.debugCallerTrace(), expenses.defaults() == null || expenses.defaults().preventOverdraft(),
-                bridge.subCentPolicy(), wallet.mode(), wallet.marshalUnroutedAsyncWrites(),
-                Math.clamp(wallet.syncTimeoutMs(), 1, 60_000), lower(wallet.threadSafeProviders()),
-                routing.allowCoopRouting(), routing.shopLocationContextHooks(),
-                CallerPolicyResolver.compile(bridge.income(), true), expenses);
     }
 
     private static Set<String> lower(Set<String> values) {
@@ -370,7 +269,6 @@ public final class BankConfig {
     public long minimum() { return minimum; }
     public long coalesceMillis() { return coalesceMillis; }
     public long coalesceAmount() { return coalesceAmount; }
-    public long stalePendingMillis() { return stalePendingMillis; }
     double taxRate(com.aether.sky.api.island.Island island) {
         var governance = settings.governance();
         var rate = island.meta().get(BankFlags.CUSTOM_TAX_RATE).orElse(taxRate);
@@ -378,7 +276,6 @@ public final class BankConfig {
     }
     public MachineOverflow machineOverflow() { return settings.machines().onBankFull(); }
     public boolean isFreeWorld(String world) { return freeWorlds.contains(world.toLowerCase(Locale.ROOT)); }
-    public ProxySettings proxy() { return proxy; }
     public ZoneId budgetTimezone() { return budgetTimezone; }
     public Upgrades upgrades() { return upgrades; }
 

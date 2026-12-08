@@ -181,16 +181,9 @@ class Phase1DomainAndCleanSlateTest {
             Map<String, Integer> versions = storage.readSchemaVersionsSync();
             assertEquals(1, versions.get("core"));
 
-            Set<String> tables = storage.queryAsync(conn -> {
-                Set<String> found = new HashSet<>();
-                try (Statement st = conn.createStatement();
-                     ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table'")) {
-                    while (rs.next()) {
-                        found.add(rs.getString(1));
-                    }
-                }
-                return found;
-            }).join();
+            Set<String> tables = storage.readAsync(session -> new HashSet<>(
+                    session.sql("SELECT name FROM sqlite_master WHERE type='table'").list(rs -> rs.getString(1))
+            )).join();
 
             assertTrue(tables.contains("aethersky_islands"));
             assertTrue(tables.contains("aethersky_island_coops"), "Clean-Slate v1 must include island_coops");
@@ -199,16 +192,10 @@ class Phase1DomainAndCleanSlateTest {
             assertTrue(tables.contains("aethersky_cluster_sync_log"));
             assertFalse(tables.contains("aethersky_island_warps"), "Clean-Slate v1 Core must NOT ship island_warps");
 
-            Set<String> playerCols = storage.queryAsync(conn -> {
-                Set<String> cols = new HashSet<>();
-                try (Statement st = conn.createStatement();
-                     ResultSet rs = st.executeQuery("PRAGMA table_info(aethersky_players)")) {
-                    while (rs.next()) {
-                        cols.add(rs.getString("name").toLowerCase(Locale.ROOT));
-                    }
-                }
-                return cols;
-            }).join();
+            Set<String> playerCols = storage.readAsync(session -> new HashSet<>(
+                    session.sql("PRAGMA table_info(aethersky_players)")
+                            .list(rs -> rs.getString("name").toLowerCase(Locale.ROOT))
+            )).join();
 
             assertEquals(Set.of("player_uuid", "last_name", "locale", "last_seen"), playerCols);
         } finally {

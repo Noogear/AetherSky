@@ -59,6 +59,9 @@ public final class AetherSkyProtectionProvider implements ProtectionProvider, Re
         if (player == null) {
             return ProviderDecision.DENY;
         }
+        if (action == ProtectionAction.TRADE_SHOP) {
+            return checkTradeShop(player.getUniqueId(), protectionHelper.hasEffectiveBypass(player), location);
+        }
         return protectionHelper.isAllowedSilent(player, location, mapPermission(action))
                 ? ProviderDecision.ALLOW
                 : ProviderDecision.DENY;
@@ -73,9 +76,23 @@ public final class AetherSkyProtectionProvider implements ProtectionProvider, Re
         if (playerId == null) {
             return ProviderDecision.DENY;
         }
+        if (action == ProtectionAction.TRADE_SHOP) {
+            return checkTradeShop(playerId, false, location);
+        }
         return protectionHelper.isAllowedOfflineSilent(playerId, location, mapPermission(action))
                 ? ProviderDecision.ALLOW
                 : ProviderDecision.DENY;
+    }
+
+    private ProviderDecision checkTradeShop(UUID playerId, boolean bypass, Location location) {
+        if (bypass || protectionHelper.isInSpawnRegion(location)) {
+            return ProviderDecision.ALLOW;
+        }
+        Island island = spatial.getIslandAt(location).orElse(null);
+        if (island == null) {
+            return ProviderDecision.ALLOW;
+        }
+        return island.membership().isBanned(playerId) ? ProviderDecision.DENY : ProviderDecision.ALLOW;
     }
 
     @Override
@@ -114,9 +131,9 @@ public final class AetherSkyProtectionProvider implements ProtectionProvider, Re
     private static IslandPermission mapPermission(ProtectionAction action) {
         return switch (action) {
             case BREAK -> BuiltInPermissions.BLOCK_BREAK;
-            case PLACE -> BuiltInPermissions.BLOCK_PLACE;
+            case PLACE, CREATE_SHOP -> BuiltInPermissions.BLOCK_PLACE;
             case OPEN_CONTAINER -> BuiltInPermissions.CONTAINER_OPEN;
-            case INTERACT -> BuiltInPermissions.INTERACT_BLOCK;
+            case INTERACT, TRADE_SHOP -> BuiltInPermissions.INTERACT_BLOCK;
         };
     }
 }

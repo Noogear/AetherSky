@@ -6,9 +6,9 @@ import com.aether.config.diagnostic.ConfigDiagnostics;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.command.AetherCommands;
+import com.aether.database.AetherDatabase;
+import com.aether.database.DatabaseConfig;
 import com.aether.database.SchemaMigration;
-import com.aether.database.SchemaMigrator;
-import com.aether.database.SqlDialect;
 import com.aether.gui.menu.MenuParser;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherSkyProvider;
@@ -43,6 +43,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -71,6 +72,7 @@ import static org.mockito.Mockito.*;
 
 class WarpsAddonTest {
     @TempDir Path folder;
+    private AetherDatabase engine;
     private DatabaseService db;
     private WarpsConfig config;
     private WarpService service;
@@ -82,13 +84,16 @@ class WarpsAddonTest {
     private UUID ownerId;
     private UUID visitorId;
     private MessageBundle messages;
+    private World world;
 
     @BeforeEach
     void initialize() throws Exception {
         var configs = ConfigManager.builder().format(YamlFormat.create()).build();
         config = configs.load(WarpsConfig.class, folder.resolve("config.yml"),
                 ResourceProvider.fromClassLoader(getClass().getClassLoader()), "config.yml").get();
-        db = new TestDatabase(folder.resolve("warps.db"));
+        engine = new AetherDatabase(folder, DatabaseConfig.sqlite("warps.db", "test_"), "WarpsTest");
+        engine.initialize();
+        db = () -> engine;
         api = mock(AetherSkyProvider.class, RETURNS_DEEP_STUBS);
         messages = mock(MessageBundle.class);
         ownerId = UUID.randomUUID();
@@ -97,7 +102,7 @@ class WarpsAddonTest {
         island = mock(Island.class, RETURNS_DEEP_STUBS);
         owner = player(ownerId);
         visitor = player(visitorId);
-        World world = mock(World.class);
+        world = mock(World.class);
         when(world.getName()).thenReturn("skyblock");
         Location at = new Location(world, 10, 100, 10);
         when(owner.getLocation()).thenReturn(at);
@@ -119,17 +124,19 @@ class WarpsAddonTest {
         service = new WarpService(api, () -> config, messages, null);
     }
 
+    @AfterEach
+    void tearDown() {
+        if (engine != null) {
+            engine.close();
+        }
+    }
+
     @Test
     void destructiveMigrationAndStableIdentityPreserveNewRelationsDuringEdits() throws Exception {
-        db.migrate("as_warps", List.of(new DatabaseService.SchemaMigrationStep() {
-            @Override public int version() { return 1; }
-            @Override public void apply(Connection c, DatabaseService.SqlDialectKind dialect, String prefix) throws SQLException {
-                try (var sql = c.createStatement()) {
-                    sql.execute("CREATE TABLE " + prefix + "island_warps (warp_name TEXT PRIMARY KEY)");
-                    sql.execute("INSERT INTO " + prefix + "island_warps VALUES ('legacy')");
-                }
-            }
-        }));
+        db.migrate("as_warps", List.of(SchemaMigration.of(1, tx -> {
+            tx.exec("CREATE TABLE {{island_warps}} (warp_name TEXT PRIMARY KEY)").execute();
+            tx.exec("INSERT INTO {{island_warps}} VALUES ('legacy')").execute();
+        })));
         service.initialize();
         assertTrue(service.repository().all().isEmpty());
         WarpRecord first = create("shop");
@@ -607,40 +614,5 @@ class WarpsAddonTest {
         when(api.teleports().teleportWithWarmup(any(), any())).thenAnswer(call ->
                 ((java.util.function.Supplier<CompletableFuture<Boolean>>) call.getArgument(1)).get());
         when(api.teleports().teleportSafe(any(), any())).thenReturn(CompletableFuture.completedFuture(result));
-    }
-
-    private record TestDatabase(Path file) implements DatabaseService {
-        @Override public boolean isSqlite() { return true; }
-        @Override public String tablePrefix() { return "test_"; }
-        @Override public Connection getConnection() throws SQLException { return DriverManager.getConnection("jdbc:sqlite:" + file); }
-
-        @Override
-        public <T> CompletableFuture<T> queryAsync(SqlFunction<Connection, T> action) {
-            return CompletableFuture.supplyAsync(() -> {
-                try (Connection c = getConnection()) { return action.apply(c); }
-                catch (SQLException error) { throw new java.util.concurrent.CompletionException(error); }
-            }).orTimeout(5, TimeUnit.SECONDS);
-        }
-
-        @Override
-        public CompletableFuture<Void> executeAsync(SqlConsumer<Connection> action) {
-            return queryAsync(c -> { action.accept(c); return null; });
-        }
-
-        @Override
-        public int migrate(String namespace, List<SchemaMigrationStep> migrations) throws SQLException {
-            List<SchemaMigration> adapted = migrations.stream().<SchemaMigration>map(step -> new SchemaMigration() {
-                @Override public int version() { return step.version(); }
-                @Override public void apply(Connection c, SqlDialect dialect, String prefix) throws SQLException {
-                    step.apply(c, SqlDialectKind.SQLITE, prefix);
-                }
-            }).toList();
-            try (Connection c = getConnection()) {
-                c.setAutoCommit(false);
-                int version = SchemaMigrator.migrate(c, SqlDialect.SQLITE, tablePrefix(), namespace, adapted);
-                c.commit();
-                return version;
-            }
-        }
     }
 }

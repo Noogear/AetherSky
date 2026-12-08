@@ -6,10 +6,7 @@ import com.aether.config.core.AetherDataLayout;
 import com.aether.config.bind.SyncMode;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.ConfigManager;
-import com.aether.economy.AetherPricingService;
 import com.aether.item.CustomContentReloadBridge;
-import com.aether.item.LocalItemPriceTable;
-import com.aether.sky.core.config.PricingConfig;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
@@ -41,7 +38,8 @@ import com.aether.sky.core.platform.PlaceholderRegistryImpl;
 import com.aether.sky.core.world.IslandSnapshotServiceImpl;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.core.economy.CoreEconomyChargeListener;
-import com.aether.sky.core.economy.CoreVaultEconomyService;
+import com.aether.sky.core.economy.CoreLedgerEconomyService;
+import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.sky.api.limit.QuotaResolver;
 import com.aether.sky.api.player.CooldownService;
 import com.aether.sky.api.spi.IslandBankService;
@@ -146,12 +144,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final Plugin plugin;
     private final AetherScheduler scheduler;
     private final ConfigManager configManager;
-    private final ConfigHandle<PricingConfig> pricingHandle;
-    private volatile LocalItemPriceTable pricingTable;
     private CustomContentReloadBridge.Handle customContent;
-    private final AetherPricingService pricingService;
     private final ConfigHandle<CoreConfig> configHandle;
     private final ConfigHandle<ProtectionRulesConfig> protectionRulesHandle;
+    private final ConfigHandle<com.aether.sky.core.config.PricingConfig> pricingHandle;
+    private final com.aether.sky.core.economy.StaticPricingEngine fallbackPricingEngine;
     private final MessageBundle messageBundle;
     private final AetherExecutorsImpl executors;
     private final HikariStorageEngine storage;
@@ -228,15 +225,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .build().load(CoreConfig.class, dataDir.resolve("config.yml"));
         PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
         CoreConfig cfg = configHandle.get();
-        this.pricingHandle = configManager.fork().strictMode(true)
-                .unknownKeys(com.aether.config.bind.UnknownKeyPolicy.ERROR).build()
-                .load(PricingConfig.class, dataDir.resolve("pricing.yml"), coreResources, "pricing.yml");
-        this.pricingTable = pricingHandle.get().compile();
-        pricingHandle.onReload((previous, updated) -> pricingTable = updated.compile());
-        this.pricingService = (stack, seller) -> {
-            var price = pricingTable.unitPrice(stack);
-            return price == null ? 0L : price.longValueExact();
-        };
         AetherText.setPalette(cfg.effectiveTheme().toPalette());
 
         AetherDataLayout layout = AetherDataLayout.of(dataDir);
@@ -252,6 +240,22 @@ public final class AetherSkyCore implements AetherSkyProvider {
         }
         this.protectionRulesHandle = configManager.load(ProtectionRulesConfig.class, rulesPath);
         PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
+        Path pricingPath = dataDir.resolve("pricing.yml");
+        if (Files.notExists(pricingPath)) {
+            try (InputStream in = coreResources.open("pricing.yml")) {
+                if (in != null) {
+                    Files.createDirectories(pricingPath.getParent());
+                    Files.copy(in, pricingPath);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        this.pricingHandle = configManager.load(com.aether.sky.core.config.PricingConfig.class, pricingPath);
+        PaperDiagnostics.flush(pricingHandle.lastDiagnostics(), plugin.getComponentLogger());
+        this.fallbackPricingEngine = new com.aether.sky.core.economy.StaticPricingEngine(
+                pricingHandle.get(),
+                () -> Bukkit.getServer() == null ? null : Bukkit.getServicesManager().load(EconomyLedgerService.class)
+        );
 
         this.messageBundle = MessageBundle.builder(configManager, dataDir.resolve("lang"))
                 .defaultLocale(cfg.locale())
@@ -301,7 +305,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.serviceRegistry = ServiceRegistry.create();
         this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
         this.serviceRegistry.register(EconomyService.class,
-                new CoreVaultEconomyService(this, CompatHooksBridge.vault(), configHandle::get, scheduler),
+                new CoreLedgerEconomyService(this,
+                        () -> Bukkit.getServer() == null ? null : Bukkit.getServicesManager().load(EconomyLedgerService.class),
+                        configHandle::get),
                 "core", ServicePriority.LOW);
         this.actionHintRegistry = new ActionHintRegistryImpl();
         this.addonManager = new AddonManagerImpl(
@@ -414,16 +420,15 @@ public final class AetherSkyCore implements AetherSkyProvider {
 
     public void startup() throws Exception {
         AetherSkyAPI.setProvider(this);
-        Bukkit.getServicesManager().register(AetherPricingService.class, pricingService, plugin, org.bukkit.plugin.ServicePriority.Low);
         Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(ProtectionProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(RegionQuotaProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
+        Bukkit.getServicesManager().register(com.aether.economy.pricing.PricingEngineSPI.class, fallbackPricingEngine, plugin, org.bukkit.plugin.ServicePriority.Low);
         try {
             Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, "BungeeCord");
         } catch (Throwable ignored) {
         }
 
-        CompatHooksBridge.reconcileVault(plugin, configHandle.get().effectiveHooks());
 
         // 1. Discover & load addons (so custom permissions/settings are registered before hydration & rule binding)
         addonManager.discoverAndLoadAll();
@@ -539,7 +544,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
             });
             addonManager.markReadyAll();
             plugin.getLogger().info("Economy provider=" + economy().providerName()
-                    + ", vaultProxy=" + economy().isProxyActive() + ", failClosed=" + economy().isFailClosed());
+                    + ", failClosed=" + economy().isFailClosed());
             Bukkit.getPluginManager().callEvent(new AetherSkyReadyEvent());
         });
     }
@@ -674,11 +679,15 @@ public final class AetherSkyCore implements AetherSkyProvider {
         } catch (Throwable ignored) {
         }
         addonManager.disableAll();
+        try {
+            auditLogService.close();
+        } catch (Throwable ignored) {
+        }
         storage.close();
         executors.shutdown();
+        Bukkit.getServicesManager().unregister(com.aether.economy.pricing.PricingEngineSPI.class, fallbackPricingEngine);
         Bukkit.getServicesManager().unregister(ProtectionProvider.class, ecosystemProtectionProvider);
         Bukkit.getServicesManager().unregister(RegionQuotaProvider.class, ecosystemProtectionProvider);
-        Bukkit.getServicesManager().unregister(AetherPricingService.class, pricingService);
         Bukkit.getServicesManager().unregister(AetherSkyProvider.class, this);
         AetherSkyAPI.setProvider(null);
     }
@@ -779,7 +788,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
     public CompletableFuture<Void> reloadAll() {
         int prevMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
         return configHandle.reloadAsync(executors.io())
-                .thenCompose(result -> pricingHandle.reloadAsync(executors.io()))
                 .thenCompose(r -> {
                     PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
                     AetherText.setPalette(configHandle.get().effectiveTheme().toPalette());
@@ -790,6 +798,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
                     PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
                     protectionRules.applyConfigOverrides(
                             protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
+                    return pricingHandle.reloadAsync(executors.io());
+                })
+                .thenCompose(r -> {
+                    PaperDiagnostics.flush(pricingHandle.lastDiagnostics(), plugin.getComponentLogger());
+                    fallbackPricingEngine.reload(pricingHandle.get());
                     return messageBundle.reloadAsync(executors.io());
                 })
                 .thenCompose(r -> templateService.reloadPresets())

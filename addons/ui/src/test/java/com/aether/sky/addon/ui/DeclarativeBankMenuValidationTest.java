@@ -9,7 +9,7 @@ import com.aether.config.view.ConfigSection;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.gui.menu.MenuParser;
 import com.aether.gui.menu.MenuRegistry;
-import com.aether.gui.menu.MenuReactionSpec;
+import com.aether.action.ReactionSpec;
 import com.aether.gui.menu.MenuSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -82,12 +82,12 @@ class DeclarativeBankMenuValidationTest {
                 assertEquals(MenuSpec.RenderType.DIALOG, menu.renderType());
                 assertTrue(menu.layouts().isEmpty(), "Pure dialog confirm menu should have no chest layout");
                 assertEquals(new MenuSpec.DialogSpec("{2}", 'Y', 'N', "{3} == danger"), menu.dialog());
-                assertTrue(menu.icon('Y').actions().get("all").contains(new MenuReactionSpec.ActionLine("call: {0}")));
+                assertTrue(menu.icon('Y').actions().get("all").contains(new ReactionSpec.ActionLine("call: {0}")));
                 assertNotNull(registry.compile(menu));
             } else if (name.equals("homes")) {
-                var arm = assertInstanceOf(MenuReactionSpec.Conditional.class,
+                var arm = assertInstanceOf(ReactionSpec.Conditional.class,
                         menu.icon('.').actions().get("shift-left,shift-right").getFirst());
-                assertTrue(arm.actions().contains(new MenuReactionSpec.ActionLine("state: delete")));
+                assertTrue(arm.actions().contains(new ReactionSpec.ActionLine("state: delete")));
                 var confirmSub = menu.icon('.').subIcons().stream()
                         .filter(icon -> icon.condition() != null && icon.condition().contains("{state}"))
                         .findFirst()
@@ -107,11 +107,11 @@ class DeclarativeBankMenuValidationTest {
         assertEquals(Set.of("overview", "ledger", "contributions", "upgrades"), spec.layouts().keySet());
         assertEquals("overview", spec.defaultLayout());
         for (char symbol : new char[]{'a', 'd', 'w', 't'}) {
-            assertTrue(spec.icon(symbol).actions().get("all").contains(new MenuReactionSpec.ActionLine("state: confirm")));
+            assertTrue(spec.icon(symbol).actions().get("all").contains(new ReactionSpec.ActionLine("state: confirm")));
             assertEquals("{state} == confirm", spec.icon(symbol).subIcons().getFirst().condition());
         }
 
-        assertInstanceOf(MenuReactionSpec.Conditional.class, spec.icon('U').actions().get("all").getFirst());
+        assertInstanceOf(ReactionSpec.Conditional.class, spec.icon('U').actions().get("all").getFirst());
         assertEquals("{upgrade_material}", spec.icon('U').display().material());
         assertEquals("{upgrade_material}", spec.icon('U').subIcons().getFirst().display().material());
         assertEquals(2, spec.icon('U').subIcons().size());

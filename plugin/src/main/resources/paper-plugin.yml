@@ -10,6 +10,7 @@ authors:
 dependencies:
   server:
     AetherLib: {load: BEFORE, required: true, join-classpath: true}
+    AetherEconomy: {load: BEFORE, required: false, join-classpath: false}
     packetevents:
       load: BEFORE
       required: false

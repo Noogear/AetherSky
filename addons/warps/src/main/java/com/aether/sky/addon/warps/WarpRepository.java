@@ -1,34 +1,31 @@
 package com.aether.sky.addon.warps;
 
-import com.aether.database.SchemaMigrator;
-import com.aether.database.SqlDialect;
+import com.aether.database.IsolationLevel;
+import com.aether.database.SchemaMigration;
+import com.aether.database.TableRepo;
 import com.aether.database.WriteBehindBatcher;
+import com.aether.sky.addon.warps.WarpTables.WarpFavoriteRow;
+import com.aether.sky.addon.warps.WarpTables.WarpRow;
+import com.aether.sky.addon.warps.WarpTables.WarpWhitelistRow;
 import com.aether.sky.api.database.DatabaseService;
-import com.aether.sky.api.island.IslandPoint;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 final class WarpRepository {
-    private static final String META = "warp_name,norm_name,category,description,icon_spec,world_name,x,y,z,yaw,pitch,"
-            + "is_public,is_locked,password_hash,whitelist_enabled,visit_cost_scaled,sponsored_until,updated_at";
-
     private final DatabaseService db;
-    private final String warps;
-    private final String favorites;
-    private final String whitelist;
+    private final TableRepo<WarpRow, UUID> warpsRepo;
     private final Map<UUID, WarpRecord> byId = new ConcurrentHashMap<>();
     private final Map<UUID, Map<String, UUID>> byIsland = new ConcurrentHashMap<>();
     private final Map<String, Set<UUID>> publicNames = new ConcurrentHashMap<>();
@@ -43,71 +40,36 @@ final class WarpRepository {
 
     WarpRepository(DatabaseService db) {
         this.db = db;
-        String prefix = db.tablePrefix();
-        this.warps = prefix + "island_warps";
-        this.favorites = prefix + "island_warp_favorites";
-        this.whitelist = prefix + "island_warp_whitelist";
+        this.warpsRepo = db.repo(WarpRowTable.INSTANCE);
     }
 
     void initialize() throws SQLException {
-        db.migrate("as_warps", List.of(new DatabaseService.SchemaMigrationStep() {
-            @Override public int version() { return 2; }
-
-            @Override
-            public void apply(Connection c, DatabaseService.SqlDialectKind dialect, String prefix) throws SQLException {
-                try (var sql = c.createStatement()) {
-                    sql.executeUpdate("DROP TABLE IF EXISTS " + favorites);
-                    sql.executeUpdate("DROP TABLE IF EXISTS " + whitelist);
-                    sql.executeUpdate("DROP TABLE IF EXISTS " + warps);
-                    sql.executeUpdate("CREATE TABLE " + warps + """
-                             (warp_id VARCHAR(36) PRIMARY KEY NOT NULL, island_id VARCHAR(36) NOT NULL,
-                              warp_name VARCHAR(64) NOT NULL, norm_name VARCHAR(64) NOT NULL,
-                              category VARCHAR(32) NOT NULL DEFAULT 'general', description VARCHAR(256),
-                              icon_spec VARCHAR(128), world_name VARCHAR(64) NOT NULL,
-                              x DOUBLE PRECISION NOT NULL, y DOUBLE PRECISION NOT NULL, z DOUBLE PRECISION NOT NULL,
-                              yaw REAL NOT NULL, pitch REAL NOT NULL, is_public INTEGER NOT NULL DEFAULT 0,
-                              is_locked INTEGER NOT NULL DEFAULT 0, password_hash VARCHAR(160),
-                              whitelist_enabled INTEGER NOT NULL DEFAULT 0, visit_cost_scaled BIGINT NOT NULL DEFAULT 0,
-                              visits BIGINT NOT NULL DEFAULT 0, sponsored_until BIGINT, created_at BIGINT NOT NULL,
-                              updated_at BIGINT NOT NULL, UNIQUE (island_id, norm_name))
-                            """);
-                    sql.executeUpdate("CREATE TABLE " + favorites + " (player_id VARCHAR(36) NOT NULL, "
-                            + "warp_id VARCHAR(36) NOT NULL, created_at BIGINT NOT NULL, "
-                            + "PRIMARY KEY (player_id, warp_id), "
-                            + "FOREIGN KEY (warp_id) REFERENCES " + warps + "(warp_id) ON DELETE CASCADE)");
-                    sql.executeUpdate("CREATE TABLE " + whitelist + " (warp_id VARCHAR(36) NOT NULL, "
-                            + "player_id VARCHAR(36) NOT NULL, added_at BIGINT NOT NULL, "
-                            + "PRIMARY KEY (warp_id, player_id), "
-                            + "FOREIGN KEY (warp_id) REFERENCES " + warps + "(warp_id) ON DELETE CASCADE)");
-                }
-                SqlDialect kind = SqlDialect.valueOf(dialect.name());
-                SchemaMigrator.ensureIndex(c, kind, warps, "idx_" + prefix + "warps_island", false, "island_id");
-                SchemaMigrator.ensureIndex(c, kind, warps, "idx_" + prefix + "warps_public_cat", false, "is_public", "category");
-                SchemaMigrator.ensureIndex(c, kind, warps, "idx_" + prefix + "warps_sponsored", false, "sponsored_until");
-                SchemaMigrator.ensureIndex(c, kind, favorites, "idx_" + prefix + "warp_favs_warp", false, "warp_id");
-            }
-        }));
-        try (Connection c = db.getConnection(); var s = c.createStatement()) {
-            try (ResultSet rs = s.executeQuery("SELECT * FROM " + warps)) {
-                while (rs.next()) index(read(rs));
-            }
-            try (ResultSet rs = s.executeQuery("SELECT player_id, warp_id FROM " + favorites)) {
-                while (rs.next()) relation(true, uuid(rs, "player_id"), uuid(rs, "warp_id"), true);
-            }
-            try (ResultSet rs = s.executeQuery("SELECT player_id, warp_id FROM " + whitelist)) {
-                while (rs.next()) relation(false, uuid(rs, "player_id"), uuid(rs, "warp_id"), true);
-            }
-        }
+        db.migrate("as_warps", List.of(SchemaMigration.of(2, tx -> {
+            tx.exec("DROP TABLE IF EXISTS {{island_warp_favorites}}").execute();
+            tx.exec("DROP TABLE IF EXISTS {{island_warp_whitelist}}").execute();
+            tx.exec("DROP TABLE IF EXISTS {{island_warps}}").execute();
+            tx.ensureTables(WarpRowTable.INSTANCE, WarpFavoriteRowTable.INSTANCE, WarpWhitelistRowTable.INSTANCE);
+        })));
+        db.read(s -> {
+            s.repo(WarpRowTable.INSTANCE).findAll(row -> index(row.toDomain()));
+            s.select(WarpFavoriteRowTable.PLAYER_ID, WarpFavoriteRowTable.WARP_ID)
+                    .from(WarpFavoriteRowTable.INSTANCE)
+                    .forEach((playerId, warpId) -> relation(true, playerId, warpId, true));
+            s.select(WarpWhitelistRowTable.PLAYER_ID, WarpWhitelistRowTable.WARP_ID)
+                    .from(WarpWhitelistRowTable.INSTANCE)
+                    .forEach((playerId, warpId) -> relation(false, playerId, warpId, true));
+            return null;
+        });
     }
 
     WarpRecord get(UUID id) { return id == null ? null : byId.get(id); }
     Collection<WarpRecord> all() { return byId.values(); }
-    java.util.stream.Stream<WarpRecord> publicWarps() {
-        return publicNames.values().stream().flatMap(Set::stream).map(byId::get).filter(java.util.Objects::nonNull);
+    Stream<WarpRecord> publicWarps() {
+        return publicNames.values().stream().flatMap(Set::stream).map(byId::get).filter(Objects::nonNull);
     }
     Set<UUID> namedPublic(String name) { return publicNames.getOrDefault(name, Set.of()); }
-    java.util.stream.Stream<WarpRecord> sponsored() {
-        return sponsored.stream().map(byId::get).filter(java.util.Objects::nonNull);
+    Stream<WarpRecord> sponsored() {
+        return sponsored.stream().map(byId::get).filter(Objects::nonNull);
     }
 
     WarpRecord find(UUID island, String name) {
@@ -117,8 +79,7 @@ final class WarpRepository {
 
     List<WarpRecord> island(UUID island) {
         Map<String, UUID> index = byIsland.get(island);
-        return index == null ? List.of() : index.values().stream().map(byId::get)
-                .filter(java.util.Objects::nonNull).toList();
+        return index == null ? List.of() : index.values().stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     int count(UUID island) {
@@ -136,7 +97,6 @@ final class WarpRepository {
     }
 
     private <T> CompletableFuture<T> append(Supplier<CompletableFuture<T>> work) {
-        // Publish the new tail before work runs, including for already-completed database futures.
         var predecessor = tail;
         var next = new CompletableFuture<T>();
         tail = next.handle((_, _) -> null);
@@ -148,99 +108,102 @@ final class WarpRepository {
     }
 
     CompletableFuture<Boolean> insert(WarpRecord r, int quota) {
-        return enqueue(() -> db.queryAsync(c -> serializable(c, tx -> {
+        WarpRow row = WarpRow.from(r);
+        return enqueue(() -> db.transactionAsync(IsolationLevel.SERIALIZABLE, tx -> {
             if (quota > 0) {
-                try (var count = tx.prepareStatement("SELECT COUNT(*) FROM " + warps + " WHERE island_id = ?")) {
-                    count.setString(1, r.islandId().toString());
-                    try (var rs = count.executeQuery()) {
-                        if (rs.next() && rs.getInt(1) >= quota) return false;
-                    }
-                }
+                long existing = tx.select(WarpRowTable.INSTANCE)
+                        .where(WarpRowTable.ISLAND_ID.eq(r.islandId()))
+                        .count();
+                if (existing >= quota) return false;
             }
-            String sql = "INSERT INTO " + warps + " (" + META + ",warp_id,island_id,created_at)"
-                    + " VALUES (" + String.join(",", java.util.Collections.nCopies(21, "?")) + ")";
-            try (var s = tx.prepareStatement(sql)) {
-                bindMeta(s, r);
-                s.setString(19, r.id().toString());
-                s.setString(20, r.islandId().toString());
-                s.setLong(21, r.createdAt().toEpochMilli());
-                return s.executeUpdate() == 1;
-            }
-        })).thenApply(written -> {
+            return tx.repo(WarpRowTable.INSTANCE).insert(row) == 1;
+        }).thenApply(written -> {
             if (written) index(r);
             return written;
         }));
     }
 
     CompletableFuture<Boolean> update(WarpRecord before, WarpRecord after) {
-        return enqueue(() -> db.queryAsync(c -> {
-            String assignments = String.join(" = ?,", META.split(",")) + " = ?";
-            try (var s = c.prepareStatement("UPDATE " + warps + " SET " + assignments
-                    + " WHERE warp_id = ? AND updated_at = ?")) {
-                bindMeta(s, after);
-                s.setString(19, before.id().toString());
-                s.setLong(20, before.updatedAt().toEpochMilli());
-                return s.executeUpdate() == 1;
-            }
-        }).thenApply(written -> {
-            if (written) {
-                synchronized (this) {
-                    WarpRecord current = get(after.id());
-                    index(after.withVisits(current == null ? after.visits() : current.visits()));
-                }
-            }
-            return written;
-        }));
+        return enqueue(() -> warpsRepo.updateOptimisticAsync(WarpRow.from(before), WarpRow.from(after))
+                .thenApply(written -> {
+                    if (written) {
+                        synchronized (this) {
+                            WarpRecord current = get(after.id());
+                            index(after.withVisits(current == null ? after.visits() : current.visits()));
+                        }
+                    }
+                    return written;
+                }));
     }
 
     CompletableFuture<Boolean> delete(UUID id, boolean entireIsland) {
-        return enqueue(() -> db.queryAsync(c -> transaction(c, tx -> {
-            String filter = entireIsland ? "island_id" : "warp_id";
-            for (String table : List.of(favorites, whitelist)) {
-                execute(tx, "DELETE FROM " + table + " WHERE warp_id IN (SELECT warp_id FROM "
-                        + warps + " WHERE " + filter + " = ?)", id);
+        return enqueue(() -> db.transactionAsync(tx -> {
+            if (entireIsland) {
+                List<UUID> warpIds = tx.select(WarpRowTable.WARP_ID)
+                        .from(WarpRowTable.INSTANCE)
+                        .where(WarpRowTable.ISLAND_ID.eq(id))
+                        .list();
+                if (warpIds.isEmpty()) return false;
+                tx.delete(WarpFavoriteRowTable.INSTANCE).executeBatchBy(WarpFavoriteRowTable.WARP_ID, warpIds);
+                tx.delete(WarpWhitelistRowTable.INSTANCE).executeBatchBy(WarpWhitelistRowTable.WARP_ID, warpIds);
+                return tx.delete(WarpRowTable.INSTANCE).where(WarpRowTable.ISLAND_ID.eq(id)).execute() > 0;
             }
-            return execute(tx, "DELETE FROM " + warps + " WHERE " + filter + " = ?", id) > 0;
-        })).thenApply(deleted -> {
+            tx.delete(WarpFavoriteRowTable.INSTANCE).where(WarpFavoriteRowTable.WARP_ID.eq(id)).execute();
+            tx.delete(WarpWhitelistRowTable.INSTANCE).where(WarpWhitelistRowTable.WARP_ID.eq(id)).execute();
+            return tx.repo(WarpRowTable.INSTANCE).deleteById(id) > 0;
+        }).thenApply(deleted -> {
             evict(id, entireIsland);
             return deleted;
         }));
     }
 
     CompletableFuture<Boolean> setRelation(boolean favorite, UUID player, UUID warp, Boolean requested) {
-        String table = favorite ? favorites : whitelist;
-        String time = favorite ? "created_at" : "added_at";
-        return enqueue(() -> db.queryAsync(c -> transaction(c, tx -> {
-            if (select(tx, warp) == null) throw new SQLException("Warp does not exist");
-            String where = " WHERE player_id = ? AND warp_id = ?";
-            boolean exists = hasRelation(tx, table, player, warp);
-            boolean present = requested == null ? !exists : requested;
-            if (present && !exists) {
-                execute(tx, "INSERT INTO " + table + " (player_id,warp_id," + time + ") VALUES (?,?,?)",
-                        player, warp, System.currentTimeMillis());
-            } else if (!present && exists) {
-                execute(tx, "DELETE FROM " + table + where, player, warp);
+        return enqueue(() -> db.transactionAsync(tx -> {
+            if (!tx.repo(WarpRowTable.INSTANCE).existsById(warp)) {
+                throw new SQLException("Warp does not exist");
             }
+            if (favorite) {
+                var key = new WarpFavoriteRowTable.Key(player, warp);
+                var repo = tx.repo(WarpFavoriteRowTable.INSTANCE);
+                boolean exists = repo.existsById(key);
+                boolean present = requested == null ? !exists : requested;
+                if (present && !exists) repo.insert(new WarpFavoriteRow(player, warp, Instant.now()));
+                else if (!present && exists) repo.deleteById(key);
+                return present;
+            }
+            var key = new WarpWhitelistRowTable.Key(warp, player);
+            var repo = tx.repo(WarpWhitelistRowTable.INSTANCE);
+            boolean exists = repo.existsById(key);
+            boolean present = requested == null ? !exists : requested;
+            if (present && !exists) repo.insert(new WarpWhitelistRow(warp, player, Instant.now()));
+            else if (!present && exists) repo.deleteById(key);
             return present;
-        })).thenApply(present -> {
+        }).thenApply(present -> {
             relation(favorite, player, warp, present);
             return present;
         }));
     }
 
     CompletableFuture<Void> reload(UUID warp) {
-        return enqueue(() -> db.queryAsync(c -> select(c, warp)).thenAccept(record -> {
+        return enqueue(() -> warpsRepo.findByIdAsync(warp).thenAccept(opt -> {
             synchronized (this) {
-                if (record == null) evict(warp, false);
-                else index(record.withVisits(record.visits() + pendingVisits.getOrDefault(warp, 0L)));
+                if (opt.isEmpty()) evict(warp, false);
+                else {
+                    WarpRecord record = opt.get().toDomain();
+                    index(record.withVisits(record.visits() + pendingVisits.getOrDefault(warp, 0L)));
+                }
             }
         }));
     }
 
     CompletableFuture<Void> reloadRelation(boolean favorite, UUID player, UUID warp) {
-        return enqueue(() -> db.queryAsync(c -> {
-            boolean present = hasRelation(c, favorite ? favorites : whitelist, player, warp);
-            WarpRecord missing = present && get(warp) == null ? select(c, warp) : null;
+        return enqueue(() -> db.readAsync(s -> {
+            boolean present = favorite
+                    ? s.repo(WarpFavoriteRowTable.INSTANCE).existsById(new WarpFavoriteRowTable.Key(player, warp))
+                    : s.repo(WarpWhitelistRowTable.INSTANCE).existsById(new WarpWhitelistRowTable.Key(warp, player));
+            WarpRecord missing = present && get(warp) == null
+                    ? s.repo(WarpRowTable.INSTANCE).findById(warp).map(WarpRow::toDomain).orElse(null)
+                    : null;
             return new ReconciledRelation(present, missing);
         }).thenAccept(result -> {
             if (result.missing() != null) index(result.missing());
@@ -258,37 +221,32 @@ final class WarpRepository {
     }
 
     CompletableFuture<List<WarpRecord>> activeSponsors(Instant now) {
-        return db.queryAsync(c -> {
-            try (var s = c.prepareStatement("SELECT * FROM " + warps
-                    + " WHERE sponsored_until > ? ORDER BY sponsored_until")) {
-                s.setLong(1, now.toEpochMilli());
-                try (var rs = s.executeQuery()) {
-                    var records = new java.util.ArrayList<WarpRecord>();
-                    while (rs.next()) records.add(read(rs));
-                    return records;
-                }
-            }
-        });
+        return db.readAsync(s -> s.select(WarpRowTable.INSTANCE)
+                .where(WarpRowTable.SPONSORED_UNTIL.gt(now))
+                .orderBy(WarpRowTable.SPONSORED_UNTIL, false)
+                .list().stream().map(WarpRow::toDomain).toList());
     }
 
     CompletableFuture<Boolean> updateSponsor(WarpRecord before, WarpRecord after, int slots, long deadline) {
-        return enqueue(() -> db.queryAsync(c -> {
+        return enqueue(() -> db.transactionAsync(IsolationLevel.SERIALIZABLE, tx -> {
             if (System.nanoTime() >= deadline) return false;
-            return serializable(c, tx -> {
-                long now = System.currentTimeMillis();
-                if (!before.isSponsored(Instant.ofEpochMilli(now))) {
-                    try (var count = tx.prepareStatement("SELECT COUNT(*) FROM " + warps + " WHERE sponsored_until > ?")) {
-                        count.setLong(1, now);
-                        try (var rs = count.executeQuery()) { if (rs.next() && rs.getInt(1) >= slots) return false; }
-                    }
-                }
-                int updated = execute(tx, "UPDATE " + warps + " SET sponsored_until = ?, updated_at = ?"
-                                + " WHERE warp_id = ? AND updated_at = ? AND is_public = 1 AND is_locked = 0",
-                        after.sponsoredUntil().toEpochMilli(), after.updatedAt().toEpochMilli(),
-                        before.id(), before.updatedAt().toEpochMilli());
-                if (System.nanoTime() >= deadline) throw new SQLException("Sponsorship lease expired");
-                return updated == 1;
-            });
+            Instant now = Instant.now();
+            if (!before.isSponsored(now)) {
+                long active = tx.select(WarpRowTable.INSTANCE)
+                        .where(WarpRowTable.SPONSORED_UNTIL.gt(now))
+                        .count();
+                if (active >= slots) return false;
+            }
+            boolean ok = tx.update(WarpRowTable.INSTANCE)
+                    .set(WarpRowTable.SPONSORED_UNTIL, after.sponsoredUntil())
+                    .set(WarpRowTable.UPDATED_AT, after.updatedAt())
+                    .where(WarpRowTable.WARP_ID.eq(before.id())
+                            .and(WarpRowTable.UPDATED_AT.eq(before.updatedAt()))
+                            .and(WarpRowTable.IS_PUBLIC.isTrue())
+                            .and(WarpRowTable.IS_LOCKED.isFalse()))
+                    .execute() == 1;
+            if (System.nanoTime() >= deadline) throw new SQLException("Sponsorship lease expired");
+            return ok;
         }).thenApply(written -> {
             if (written) {
                 synchronized (this) {
@@ -325,17 +283,14 @@ final class WarpRepository {
             batch.keySet().retainAll(pendingVisits.keySet());
         }
         if (batch.isEmpty()) return CompletableFuture.completedFuture(Set.of());
-        return db.executeAsync(c -> transaction(c, tx -> {
-            try (var s = tx.prepareStatement("UPDATE " + warps + " SET visits = visits + ? WHERE warp_id = ?")) {
-                for (var entry : batch.entrySet()) {
-                    s.setLong(1, entry.getValue());
-                    s.setString(2, entry.getKey().toString());
-                    s.addBatch();
-                }
-                s.executeBatch();
-            }
+        return db.transactionAsync(tx -> {
+            tx.update(WarpRowTable.INSTANCE)
+                    .batch(batch.entrySet())
+                    .add(WarpRowTable.VISITS, Map.Entry::getValue)
+                    .whereEq(WarpRowTable.WARP_ID, Map.Entry::getKey)
+                    .execute();
             return null;
-        })).whenComplete((_, error) -> {
+        }).whenComplete((_, error) -> {
             synchronized (this) {
                 batch.forEach((id, delta) -> {
                     Long pending = pendingVisits.get(id);
@@ -383,8 +338,10 @@ final class WarpRepository {
             set(publicNames, removed.normName(), id, false);
             sponsored.remove(id);
             var names = byIsland.get(removed.islandId());
-            names.remove(removed.normName(), id);
-            if (names.isEmpty()) byIsland.remove(removed.islandId());
+            if (names != null) {
+                names.remove(removed.normName(), id);
+                if (names.isEmpty()) byIsland.remove(removed.islandId());
+            }
         }
         Set<UUID> players = playersByFavorite.remove(id);
         if (players != null) for (UUID player : players) set(favoritesByPlayer, player, id, false);
@@ -408,92 +365,5 @@ final class WarpRepository {
             entries.remove(value);
             return entries.isEmpty() ? null : entries;
         });
-    }
-
-    private static int execute(Connection c, String sql, Object... args) throws SQLException {
-        try (var s = c.prepareStatement(sql)) {
-            for (int i = 0; i < args.length; i++) s.setObject(i + 1, args[i] instanceof UUID ? args[i].toString() : args[i]);
-            return s.executeUpdate();
-        }
-    }
-
-    private static boolean hasRelation(Connection c, String table, UUID player, UUID warp) throws SQLException {
-        try (var s = c.prepareStatement("SELECT 1 FROM " + table + " WHERE player_id = ? AND warp_id = ?")) {
-            s.setString(1, player.toString());
-            s.setString(2, warp.toString());
-            try (var rs = s.executeQuery()) { return rs.next(); }
-        }
-    }
-
-    private WarpRecord select(Connection c, UUID id) throws SQLException {
-        try (var s = c.prepareStatement("SELECT * FROM " + warps + " WHERE warp_id = ?")) {
-            s.setString(1, id.toString());
-            try (var rs = s.executeQuery()) { return rs.next() ? read(rs) : null; }
-        }
-    }
-
-    private static UUID uuid(ResultSet rs, String field) throws SQLException {
-        return UUID.fromString(rs.getString(field));
-    }
-
-    private static WarpRecord read(ResultSet rs) throws SQLException {
-        long until = rs.getLong("sponsored_until");
-        Instant sponsored = rs.wasNull() ? null : Instant.ofEpochMilli(until);
-        return new WarpRecord(uuid(rs, "warp_id"), uuid(rs, "island_id"), rs.getString("warp_name"),
-                rs.getString("norm_name"), rs.getString("category"), rs.getString("description"),
-                rs.getString("icon_spec"), new IslandPoint(rs.getString("world_name"), rs.getDouble("x"),
-                        rs.getDouble("y"), rs.getDouble("z"), rs.getFloat("yaw"), rs.getFloat("pitch")),
-                rs.getInt("is_public") != 0, rs.getInt("is_locked") != 0, rs.getString("password_hash"),
-                rs.getInt("whitelist_enabled") != 0, rs.getLong("visit_cost_scaled"), rs.getLong("visits"),
-                sponsored, Instant.ofEpochMilli(rs.getLong("created_at")), Instant.ofEpochMilli(rs.getLong("updated_at")));
-    }
-
-    private static void bindMeta(PreparedStatement s, WarpRecord r) throws SQLException {
-        s.setString(1, r.name());
-        s.setString(2, r.normName());
-        s.setString(3, r.category());
-        s.setString(4, r.description());
-        s.setString(5, r.iconSpec());
-        IslandPoint p = r.point();
-        s.setString(6, p.worldName());
-        s.setDouble(7, p.x());
-        s.setDouble(8, p.y());
-        s.setDouble(9, p.z());
-        s.setFloat(10, p.yaw());
-        s.setFloat(11, p.pitch());
-        s.setInt(12, r.isPublic() ? 1 : 0);
-        s.setInt(13, r.locked() ? 1 : 0);
-        s.setString(14, r.passwordHash());
-        s.setInt(15, r.whitelistEnabled() ? 1 : 0);
-        s.setLong(16, r.visitCostScaled());
-        if (r.sponsoredUntil() == null) s.setNull(17, java.sql.Types.BIGINT);
-        else s.setLong(17, r.sponsoredUntil().toEpochMilli());
-        s.setLong(18, r.updatedAt().toEpochMilli());
-    }
-
-    private static <T> T transaction(Connection c, DatabaseService.SqlFunction<Connection, T> work) throws SQLException {
-        boolean autoCommit = c.getAutoCommit();
-        c.setAutoCommit(false);
-        try {
-            T result = work.apply(c);
-            c.commit();
-            return result;
-        } catch (SQLException | RuntimeException error) {
-            c.rollback();
-            throw error;
-        } finally {
-            c.setAutoCommit(autoCommit);
-        }
-    }
-
-    private static <T> T serializable(Connection c, DatabaseService.SqlFunction<Connection, T> work) throws SQLException {
-        int isolation = c.getTransactionIsolation();
-        if (isolation == Connection.TRANSACTION_SERIALIZABLE) return transaction(c, work);
-        c.setTransactionIsolation(Connection.TRANSACTION_SERIALIZABLE);
-        try {
-            return transaction(c, work);
-        } finally {
-            c.setTransactionIsolation(isolation);
-        }
     }
 }

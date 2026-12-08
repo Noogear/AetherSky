@@ -2,24 +2,21 @@ package com.aether.sky.addon.bank;
 
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
+import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.extension.ServicePriority;
-import com.aether.sky.addon.bank.proxy.CallerPolicyResolver;
-import com.aether.sky.addon.bank.proxy.VaultProxyHost;
-import com.aether.sky.addon.bank.proxy.ShopLocationContextHook;
-import com.aether.sky.addon.bank.proxy.TargetIslandResolver;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.economy.EconomyService;
 import com.aether.sky.api.economy.MoneyMath;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
 import com.aether.sky.api.spi.IslandBankService;
-import com.aether.sky.api.spi.IslandBankService.TxSource;
 import org.bukkit.Bukkit;
 import com.aether.text.placeholder.registry.CachePolicy;
 import org.jetbrains.annotations.Nullable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.ServiceRegisterEvent;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -29,9 +26,8 @@ public final class BankAddon extends AetherAddon implements Listener {
     private volatile BankConfig config;
     private IslandBankServiceImpl bank;
     private BankGovernanceAndUpgrades governance;
-    private CallerPolicyResolver policies;
-    private VaultProxyHost proxy;
-    private TargetIslandResolver islands;
+    private BankPlayerMode islands;
+    private SkyIslandRoutingPolicyProvider routingPolicy;
     private MessageBundle messages;
     private BankCommands commands;
 
@@ -59,33 +55,19 @@ public final class BankAddon extends AetherAddon implements Listener {
         ctx.onCleanup(bank);
         ctx.registerService(IslandBankService.class, bank, ServicePriority.HIGH);
         ctx.registerService(com.aether.sky.api.spi.IslandValuationSPI.class, governance, ServicePriority.NORMAL);
-        policies = new CallerPolicyResolver(config);
-        islands = new TargetIslandResolver(api, () -> config);
-        proxy = new VaultProxyHost(api, bank, () -> config, policies, islands);
-        ctx.onCleanup(proxy);
-        ctx.registerService(EconomyService.class, new BankAwareEconomyService(wallet, bank::isAvailable, proxy::isRegistered),
+        islands = new BankPlayerMode(api);
+        routingPolicy = new SkyIslandRoutingPolicyProvider(api, bank, governance, islands, () -> config);
+        attachRoutingPolicy();
+        ctx.onCleanup(this::detachRoutingPolicy);
+        ctx.registerService(EconomyService.class, new BankAwareEconomyService(wallet, bank::isAvailable),
                 ServicePriority.HIGH);
         ctx.onCleanup(api.messages().mountNamespace("as_bank", messages));
         ctx.registerListener(this);
-        ctx.registerListener(proxy);
         ctx.subscribeSync(IslandBankServiceImpl.SYNC, message -> bank.invalidate(message.islandId()));
-        commands = new BankCommands(ctx, bank, governance, islands, proxy, messages, () -> config);
+        commands = new BankCommands(ctx, bank, governance, islands, messages, () -> config);
         commands.register();
         registerPlaceholders(ctx);
         if (Bukkit.getServer() == null) return;
-        var economySpi = new BankMachineEconomy(api, wallet, bank, () -> config);
-        var services = Bukkit.getServicesManager();
-        services.register(com.aether.economy.AetherEconomySPI.class, economySpi, api.plugin(),
-                org.bukkit.plugin.ServicePriority.Normal);
-        ctx.onCleanup(() -> {
-            services.unregister(com.aether.economy.AetherEconomySPI.class, economySpi);
-            economySpi.close();
-        });
-        proxy.refresh();
-        var shops = new ShopLocationContextHook(api, () -> config.proxy().shopLocationContextHooks());
-        ctx.onCleanup(shops);
-        ctx.registerListener(shops);
-        shops.attach();
         var maintenance = new BankInterestAndUpkeepTask(ctx, bank, () -> config);
         ctx.trackTask(Bukkit.getAsyncScheduler().runAtFixedRate(api.plugin(), task -> {
             try {
@@ -106,13 +88,11 @@ public final class BankAddon extends AetherAddon implements Listener {
 
     @Override public void onReload() {
         BankConfig next = loadConfig();
-        policies.reload(next);
         config = next;
         if (bank != null) bank.invalidateAllCapacities();
         messages.reload();
         context.api().placeholders().invalidateGlobal("bank");
         context.api().placeholders().invalidateGlobal("bank_top");
-        if (Bukkit.getServer() != null) Bukkit.getGlobalRegionScheduler().run(context.api().plugin(), task -> proxy.refresh());
     }
 
     private BankConfig loadConfig() {
@@ -127,22 +107,39 @@ public final class BankAddon extends AetherAddon implements Listener {
         }
     }
 
+    @EventHandler
+    public void onServiceRegister(ServiceRegisterEvent event) {
+        if (event.getProvider().getService() == EconomyLedgerService.class
+                && event.getProvider().getProvider() instanceof EconomyLedgerService ledger
+                && routingPolicy != null) {
+            ledger.registerRoutingPolicy(routingPolicy);
+        }
+    }
+
+    private void attachRoutingPolicy() {
+        if (Bukkit.getServer() == null || routingPolicy == null) return;
+        EconomyLedgerService ledger = Bukkit.getServicesManager().load(EconomyLedgerService.class);
+        if (ledger != null) {
+            ledger.registerRoutingPolicy(routingPolicy);
+        }
+    }
+
+    private void detachRoutingPolicy() {
+        if (Bukkit.getServer() == null || routingPolicy == null) return;
+        EconomyLedgerService ledger = Bukkit.getServicesManager().load(EconomyLedgerService.class);
+        if (ledger != null && ledger.routingPolicy() == routingPolicy) {
+            ledger.registerRoutingPolicy(null);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void deleted(IslandPostDeleteEvent event) {
         var island = event.island();
         Runnable liquidation = () -> {
             try {
-                long amount = bank.transactionBalanceScaled(island.id());
-                if (amount == 0) return;
                 boolean destroy = config.settings().treasury().onIslandDelete() == BankConfig.Deletion.DESTROY;
-                var wallet = context.api().economy();
-                var debit = destroy ? bank.withdrawAtomic(island.id(), island.owner(), amount,
-                        TxSource.ISLAND_DELETE_LIQUIDATE, "AetherSky", "delete")
-                        : bank.withdrawSplit(island.id(), island.owner(), amount, TxSource.ISLAND_DELETE_LIQUIDATE, "AetherSky",
-                        candidate -> wallet.depositScaled(island.owner(), amount));
-                if (debit.success()) {
-                    bank.cleanEmptyAccount(island.id());
-                } else {
+                var debit = bank.liquidateIsland(island.id(), island.owner(), destroy);
+                if (!debit.success()) {
                     context.logger().error("Island bank liquidation retained its balance for {}: {}", island.id(), debit.errorCode());
                 }
             } catch (IllegalStateException ex) {
@@ -170,7 +167,7 @@ public final class BankAddon extends AetherAddon implements Listener {
                     var economy = context.api().economy();
                     var player = c.player().getUniqueId();
                     var island = c.get(keys.ISLAND);
-                    long accessible = island != null && TargetIslandResolver.member(island, player)
+                    long accessible = island != null && BankPlayerMode.member(island, player)
                             && island.permissions().hasPermission(player, BankFlags.USE) ? bank.cachedBalanceScaled(island.id()) : 0L;
                     return economy.formatScaled(MoneyMath.addClamped(economy.balanceScaled(player), accessible));
                 })
@@ -237,7 +234,7 @@ public final class BankAddon extends AetherAddon implements Listener {
                     var island = c.get(keys.ISLAND);
                     if (island == null) return null;
                     var viewer = c.viewer().getUniqueId();
-                    return String.valueOf(TargetIslandResolver.member(island, viewer)
+                    return String.valueOf(BankPlayerMode.member(island, viewer)
                             && island.permissions().hasPermission(viewer, BankFlags.USE));
                 })
                 .relational("tenant_allowed", keys.ISLAND_ID, CachePolicy.relational(3_000), c -> {

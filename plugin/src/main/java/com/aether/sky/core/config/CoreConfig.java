@@ -9,7 +9,7 @@ import com.aether.config.annotation.Range;
 import com.aether.config.annotation.RequiresRestart;
 import com.aether.config.annotation.Version;
 import com.aether.config.paper.PaperCodecs;
-import com.aether.economy.AetherEconomySPI.FundingPolicy;
+import com.aether.economy.ledger.FundingPolicy;
 import com.aether.text.ParticleSpec;
 import com.aether.text.SoundSpec;
 import com.aether.text.ThemePalette;

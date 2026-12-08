@@ -3,6 +3,7 @@ plugins {
 }
 
 dependencies {
+    annotationProcessor("com.aether:aether-database-apt:${libs.versions.aetherLib.get()}")
     compileOnly(project(":api"))
     compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)

@@ -2,32 +2,28 @@ plugins {
     `java-library`
 }
 
-val vaultApi by sourceSets.creating
-
 dependencies {
-    add(vaultApi.compileOnlyConfigurationName, libs.paper.api)
-    compileOnly(vaultApi.output)
-    testImplementation(vaultApi.output)
+    annotationProcessor("com.aether:aether-database-apt:${libs.versions.aetherLib.get()}")
     compileOnly(project(":api"))
     compileOnly(libs.aether.common)
     compileOnly(libs.aether.runtime)
-    testImplementation(libs.aether.runtime)
     compileOnly(libs.aether.config.yaml)
-    testImplementation(libs.aether.common)
+    compileOnly(libs.aether.database)
     compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":api"))
     testImplementation(project(":addons:ui"))
+    testImplementation(libs.aether.common)
+    testImplementation(libs.aether.runtime)
+    testImplementation(libs.aether.database)
+    testImplementation(libs.aether.hook)
+    testImplementation(libs.aether.config.yaml)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.hikaricp) {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
-    compileOnly(libs.aether.database)
-    testImplementation(libs.aether.database)
-    testImplementation(libs.aether.hook)
-    testImplementation(libs.aether.config.yaml)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

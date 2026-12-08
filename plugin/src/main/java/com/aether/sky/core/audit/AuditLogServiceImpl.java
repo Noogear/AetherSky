@@ -1,45 +1,44 @@
 package com.aether.sky.core.audit;
 
+import com.aether.database.AppendBatcher;
+import com.aether.database.TableRepo;
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.audit.AuditEntry;
 import com.aether.sky.api.audit.AuditLogService;
+import com.aether.sky.core.storage.AuditLogRowTable;
 import com.aether.sky.core.storage.HikariStorageEngine;
+import com.aether.sky.core.storage.SkyTables.AuditLogRow;
 import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.Types;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * SQL-backed persistent island audit log service.
+ * High-throughput SQL-backed persistent island audit log service using DB-native monotonic auto-increment
+ * and {@link AppendBatcher} coalescing transactions.
  */
-public final class AuditLogServiceImpl implements AuditLogService {
+public final class AuditLogServiceImpl implements AuditLogService, AutoCloseable {
 
     private final HikariStorageEngine storage;
-    private final AtomicLong idSequence = new AtomicLong(0L);
+    private final TableRepo<AuditLogRow, Long> repo;
+    private final AppendBatcher<AuditLogRow> batcher;
 
     public AuditLogServiceImpl(HikariStorageEngine storage) {
         this.storage = storage;
+        this.repo = storage.repo(AuditLogRowTable.INSTANCE);
+        this.batcher = new AppendBatcher<>(128, Duration.ofMillis(100), rows -> repo.insertBatchAsync(rows, 128));
     }
 
+    /** Native auto-increment IDs require no startup MAX(id) scan. */
     public void initializeSequenceSync() {
-        String p = storage.tablePrefix();
-        try {
-            long max = storage.queryAsync(conn -> {
-                try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(MAX(id), 0) FROM " + p + "island_audit_log");
-                     ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? rs.getLong(1) : 0L;
-                }
-            }).join();
-            idSequence.set(max);
-        } catch (Throwable ignored) {
-        }
+    }
+
+    public CompletableFuture<Void> flushAll() {
+        return batcher.flushAll();
     }
 
     @Override
@@ -72,107 +71,57 @@ public final class AuditLogServiceImpl implements AuditLogService {
             @Nullable UUID targetId,
             String detail
     ) {
-        String p = storage.tablePrefix();
-        long now = System.currentTimeMillis();
-        String safeDetail = detail != null ? detail : "";
-        return storage.executeAsync(conn -> {
-            for (int attempt = 0; attempt < 4; attempt++) {
-                long nextId = idSequence.incrementAndGet();
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO " + p + "island_audit_log "
-                                + "(id, island_id, action, actor_uuid, target_uuid, detail, created_at) "
-                                + "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
-                    ps.setLong(1, nextId);
-                    ps.setString(2, islandId.toString());
-                    ps.setString(3, actionStr);
-                    if (actorId == null) {
-                        ps.setNull(4, Types.VARCHAR);
-                    } else {
-                        ps.setString(4, actorId.toString());
-                    }
-                    if (targetId == null) {
-                        ps.setNull(5, Types.VARCHAR);
-                    } else {
-                        ps.setString(5, targetId.toString());
-                    }
-                    ps.setString(6, safeDetail);
-                    ps.setLong(7, now);
-                    ps.executeUpdate();
-                    return;
-                } catch (Exception collision) {
-                    if (attempt == 3) {
-                        throw collision;
-                    }
-                    // Resync sequence on multi-node PK collision
-                    try (PreparedStatement maxPs = conn.prepareStatement(
-                            "SELECT COALESCE(MAX(id), 0) FROM " + p + "island_audit_log");
-                         ResultSet rs = maxPs.executeQuery()) {
-                        if (rs.next()) {
-                            long dbMax = rs.getLong(1);
-                            idSequence.accumulateAndGet(dbMax, Math::max);
-                        }
-                    }
-                }
-            }
-        });
+        AuditLogRow row = new AuditLogRow(
+                0L, islandId, actionStr, actorId, targetId, detail != null ? detail : "", System.currentTimeMillis()
+        );
+        return batcher.append(row);
     }
 
     @Override
     public CompletableFuture<List<AuditEntry>> listRecent(UUID islandId, int limit) {
         int clamped = Math.max(1, Math.min(limit, 200));
-        String p = storage.tablePrefix();
-        return storage.queryAsync(conn -> {
-            List<AuditEntry> out = new ArrayList<>();
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT id, island_id, action, actor_uuid, target_uuid, detail, created_at FROM "
-                            + p + "island_audit_log WHERE island_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")) {
-                ps.setString(1, islandId.toString());
-                ps.setInt(2, clamped);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        String rawAction = rs.getString(3);
-                        AuditAction act = AuditAction.tryParse(rawAction);
-                        NamespacedKey actionKey;
-                        if (act != null && !rawAction.contains(":")) {
-                            actionKey = act.toNamespacedKey();
-                        } else {
-                            NamespacedKey parsed = rawAction != null ? NamespacedKey.fromString(rawAction) : null;
-                            if (parsed == null) {
-                                continue;
-                            }
-                            actionKey = parsed;
-                            if (act == null) {
-                                act = AuditAction.CUSTOM;
-                            }
-                        }
-                        String actorStr = rs.getString(4);
-                        String targetStr = rs.getString(5);
-                        out.add(new AuditEntry(
-                                rs.getLong(1),
-                                UUID.fromString(rs.getString(2)),
-                                act,
-                                actionKey,
-                                actorStr != null ? UUID.fromString(actorStr) : null,
-                                targetStr != null ? UUID.fromString(targetStr) : null,
-                                rs.getString(6),
-                                rs.getLong(7)
-                        ));
+        return batcher.flushAll().thenCompose(ignored -> storage.readAsync(session -> {
+            List<AuditLogRow> rows = session.select(AuditLogRowTable.INSTANCE)
+                    .where(AuditLogRowTable.ISLAND_ID.eq(islandId))
+                    .orderBy(AuditLogRowTable.CREATED_AT, true)
+                    .orderBy(AuditLogRowTable.ID, true)
+                    .limit(clamped)
+                    .list();
+            List<AuditEntry> out = new ArrayList<>(rows.size());
+            for (AuditLogRow row : rows) {
+                String rawAction = row.action();
+                AuditAction act = AuditAction.tryParse(rawAction);
+                NamespacedKey actionKey;
+                if (act != null && !rawAction.contains(":")) {
+                    actionKey = act.toNamespacedKey();
+                } else {
+                    NamespacedKey parsed = rawAction != null ? NamespacedKey.fromString(rawAction) : null;
+                    if (parsed == null) {
+                        continue;
+                    }
+                    actionKey = parsed;
+                    if (act == null) {
+                        act = AuditAction.CUSTOM;
                     }
                 }
+                out.add(new AuditEntry(
+                        row.id(), row.islandId(), act, actionKey,
+                        row.actorUuid(), row.targetUuid(), row.detail(), row.createdAt()
+                ));
             }
             return out;
-        });
+        }));
     }
 
     @Override
     public CompletableFuture<Integer> purgeOlderThan(long cutoffMillis) {
-        String p = storage.tablePrefix();
-        return storage.queryAsync(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "DELETE FROM " + p + "island_audit_log WHERE created_at < ?")) {
-                ps.setLong(1, cutoffMillis);
-                return ps.executeUpdate();
-            }
-        });
+        return batcher.flushAll().thenCompose(ignored -> storage.writeAsync(tx -> tx.delete(AuditLogRowTable.INSTANCE)
+                .where(AuditLogRowTable.CREATED_AT.lt(cutoffMillis))
+                .execute()));
+    }
+
+    @Override
+    public void close() {
+        batcher.close();
     }
 }

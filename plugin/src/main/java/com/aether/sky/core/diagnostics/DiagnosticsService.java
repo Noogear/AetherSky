@@ -58,7 +58,7 @@ public final class DiagnosticsService {
         sb.append("=== AetherSky Doctor ===\n");
         sb.append("Runtime: ").append(PaperRuntime.isFolia() ? "Folia" : "Paper")
                 .append(" | WorldEngine: ").append(core.worldEdit().engineId())
-                .append(" | DB: ").append(core.database().dialectKind())
+                .append(" | DB: ").append(core.database().dialect())
                 .append(" (prefix=").append(core.database().tablePrefix()).append(")\n");
         sb.append("Cluster: ").append(core.syncBus().isDistributed() ? "DISTRIBUTED" : "LOCAL")
                 .append(" (node=").append(core.syncBus().nodeId()).append(")\n");
@@ -116,14 +116,7 @@ public final class DiagnosticsService {
         }
 
         sb.append(" - Economy provider: ").append(core.economy().providerName())
-                .append(", Vault proxy: ").append(core.economy().isProxyActive())
                 .append(", fail-closed: ").append(core.economy().isFailClosed()).append('\n');
-
-        if (org.bukkit.Bukkit.getServer() != null) {
-            var services = org.bukkit.Bukkit.getServicesManager();
-            var economySpi = services == null ? null : services.load(com.aether.economy.AetherEconomySPI.class);
-            if (economySpi != null) sb.append(economySpi.routingSummary());
-        }
 
         var phNamespaces = core.placeholders().namespaces();
         sb.append("\n[Extension Registries]\n");

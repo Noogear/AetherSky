@@ -422,7 +422,7 @@ public final class IslandCoreState {
     }
 
     public CompletableFuture<Boolean> reloadIslandFromStorage(UUID islandId) {
-        return storage.queryAsync(conn -> storage.loadSingleIslandSync(islandId, permissionRegistry))
+        return storage.readAsync(s -> storage.loadSingleIslandSync(islandId, permissionRegistry))
                 .thenApply(loaded -> {
                     if (loaded == null || loaded.identity().status() == IslandStatus.DELETED) {
                         if (spatialIndex.getIslandById(islandId).orElse(null) instanceof IslandImpl existingImpl) {

@@ -20,23 +20,6 @@ public final class CompatHooksBridge {
 
     private static volatile @Nullable AutoCloseable customBlockHandle;
 
-    private static final com.aether.hook.economy.VaultEconomyBridge VAULT = new com.aether.hook.economy.VaultEconomyBridge();
-    private static @Nullable AutoCloseable vaultHandle;
-
-    public static com.aether.hook.economy.VaultEconomyBridge vault() {
-        return VAULT;
-    }
-
-    public static synchronized void reconcileVault(Plugin plugin, CoreConfig.HooksSection hooks) {
-        if (hooks.vaultEconomyEnabled() && vaultHandle == null) {
-            vaultHandle = VAULT.bindDynamic(plugin, provider -> provider.getClass().getName()
-                    .equals("com.aether.sky.addon.bank.proxy.ExternalShopBridge"), plugin.getSLF4JLogger());
-        } else if (!hooks.vaultEconomyEnabled() && vaultHandle != null) {
-            closeQuietly(vaultHandle);
-            vaultHandle = null;
-        }
-    }
-
     private CompatHooksBridge() {
     }
 
@@ -45,7 +28,6 @@ public final class CompatHooksBridge {
             @Nullable CoreConfig.HooksSection hooksConfig
     ) {
         CoreConfig.HooksSection hooks = hooksConfig != null ? hooksConfig : CoreConfig.HooksSection.DEFAULTS;
-        reconcileVault(plugin, hooks);
         if (hooks.customItemProtectionEnabled()) {
             if (customBlockHandle == null) {
                 try {
@@ -76,17 +58,15 @@ public final class CompatHooksBridge {
     ) {
         return switch (action) {
             case BREAK -> BuiltInPermissions.BLOCK_BREAK;
-            case PLACE -> BuiltInPermissions.BLOCK_PLACE;
+            case PLACE, CREATE_SHOP -> BuiltInPermissions.BLOCK_PLACE;
             case OPEN_CONTAINER -> BuiltInPermissions.CONTAINER_OPEN;
-            case INTERACT -> kind == CustomBlockProtectionBridge.TargetKind.FURNITURE
+            case INTERACT, TRADE_SHOP -> kind == CustomBlockProtectionBridge.TargetKind.FURNITURE
                     ? BuiltInPermissions.INTERACT_ENTITY
                     : BuiltInPermissions.INTERACT_BLOCK;
         };
     }
 
     public static synchronized void unregisterAll() {
-        closeQuietly(vaultHandle);
-        vaultHandle = null;
         closeCustomBlockHandle();
     }
 
