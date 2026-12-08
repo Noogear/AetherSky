@@ -39,6 +39,7 @@ warps:
   deleted-v2: '<green>Warp deleted.'
   changed: '<yellow>The warp changed. Reopen it and retry.'
   cancelled: '<yellow>Warp action cancelled.'
+  form-expired: '<yellow>Warp form expired. Please reopen it.'
   operation-failed: '<red>The warp action failed. Try again later.'
   public-disabled: '<red>Public warps are disabled.'
   category-invalid: '<red>You cannot use this category.'

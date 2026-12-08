@@ -35,7 +35,7 @@ public final class AddonClassLoader {
             "com.aether.loop.",
             "com.aether.math.",
             "com.aether.packet.",
-            "com.aether.prompt.",
+            "com.aether.dialog.",
             "com.aether.protection.",
             "com.aether.runtime.",
             "com.aether.text.",

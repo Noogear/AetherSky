@@ -138,7 +138,7 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
         DatabaseConfig dbConfig = cfg.withFile(sqliteRelative)
                 .withMinPoolSize(2)
                 .withDefaultPrefix("aethersky_");
-        this.dialect = SqlDialect.from(dbConfig.databaseType());
+        this.dialect = dbConfig.dialect();
         this.prefix = dbConfig.sanitizedTablePrefix();
         this.database = AetherDatabase.builder(pluginDataFolder, dbConfig)
                 .poolName("AetherSky-DB")

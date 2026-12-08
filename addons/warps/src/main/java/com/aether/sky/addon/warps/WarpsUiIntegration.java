@@ -94,7 +94,8 @@ final class WarpsUiIntegration {
                 ctx.onCleanup(ext.registerButton("main", PanelButton.of("as_warps:main", ctx.description().id(), 100,
                         session -> {
                             Player viewer = session.viewer();
-                            if (viewer == null) return PanelIcon.builder(Material.ENDER_PEARL).name(Component.text("Warps")).build();
+                            if (viewer == null) return PanelIcon.builder(Material.ENDER_PEARL)
+                                    .name(service.messages().render(service.messages().defaultLocale(), "warps.ui-main-btn")).build();
                             var icon = PanelIcon.builder(Material.ENDER_PEARL).name(WarpDialogs.text(service, viewer, "ui-main-btn"));
                             Island island = session.island();
                             if (island != null) {

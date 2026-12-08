@@ -54,16 +54,17 @@ public final class GridMath {
         }
     }
 
+    /** Persisted island dirty-chunk/grid wire format: {@code (x << 32) | (z & 0xFFFFFFFFL)}. Kept independent of Paper ChunkKey. */
     public static long pack(int x, int z) {
-        return BlockPos.packChunkKey(x, z);
+        return (((long) x) << 32) | (z & 0xFFFFFFFFL);
     }
 
     public static int unpackX(long packed) {
-        return BlockPos.unpackChunkX(packed);
+        return (int) (packed >> 32);
     }
 
     public static int unpackZ(long packed) {
-        return BlockPos.unpackChunkZ(packed);
+        return (int) packed;
     }
 
     /**

@@ -34,7 +34,6 @@ class DeclarativeMenusTest {
     private static final Pattern LANG_PATTERN = Pattern.compile("[<{]lang:([a-zA-Z0-9._-]+)[>}]");
 
     private static final List<String> ALL_MENUS = List.of(
-            "confirm",
             "main", "create", "reset", "members", "permissions", "settings",
             "border", "size", "homes",
             "coops", "templates", "bans", "visitors"
@@ -111,6 +110,8 @@ class DeclarativeMenusTest {
             }
         }
 
+        assertNotNull(getClass().getClassLoader().getResourceAsStream("dialogs/confirm.yml"),
+                "Missing bundled dialogs/confirm.yml");
         assertTrue(allWarnings.isEmpty(), () -> "Menu validation warnings: " + allWarnings);
         assertTrue(missingLang.isEmpty(), () -> "Missing lang keys: " + missingLang);
 

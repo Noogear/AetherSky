@@ -15,15 +15,13 @@ dependencies {
     testImplementation(libs.hikaricp) {
         exclude(group = "org.slf4j", module = "slf4j-api")
     }
-    compileOnly(libs.aether.common)
-    testImplementation(libs.aether.common)
     compileOnly(libs.aether.runtime)
     testImplementation(libs.aether.runtime)
     compileOnly(libs.aether.gui)
     testImplementation(libs.aether.gui)
     compileOnly(libs.aether.database)
     testImplementation(libs.aether.database)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.config)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

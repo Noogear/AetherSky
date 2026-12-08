@@ -39,6 +39,7 @@ warps:
   deleted-v2: '<green>地标已删除。'
   changed: '<yellow>地标已更新，请重新打开后重试。'
   cancelled: '<yellow>地标操作已取消。'
+  form-expired: '<yellow>地标表单已过期，请重新打开。'
   operation-failed: '<red>地标操作失败，请稍后重试。'
   public-disabled: '<red>服务器已停用公开地标。'
   category-invalid: '<red>该分类不存在或你没有使用权限。'

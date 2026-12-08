@@ -1,14 +1,13 @@
 package com.aether.sky.addon.warps;
 
-import com.aether.prompt.AetherDialogs;
-import com.aether.prompt.DialogAdapter.*;
+import com.aether.dialog.DialogRegistry;
 import com.aether.sky.api.economy.MoneyMath;
 import com.aether.sky.api.island.Island;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -95,46 +94,41 @@ final class WarpsInteraction {
         if (warp == null) { send(player, "not-found-v2"); return; }
         Island island = service.island(warp.islandId());
         if (!service.manages(player, island, WarpsPermissions.MANAGE)) { send(player, "no-permission"); return; }
-        var fields = new ArrayList<FormField>();
         Map<Field, String> initial = new EnumMap<>(Field.class);
-        field(player, fields, initial, Field.NAME, warp.name(), 64);
+        initial.put(Field.NAME, warp.name());
         if (service.manages(player, island, WarpsPermissions.DESC)) {
-            field(player, fields, initial, Field.DESC, warp.description() == null ? "" : warp.description(), 256);
+            initial.put(Field.DESC, warp.description() == null ? "" : warp.description());
         }
         var categories = service.config().directory().categories().keySet().stream()
                 .filter(id -> service.categoryAllowed(player, id)).sorted()
-                .map(id -> new SelectOption(id, categoryLabel(service, player, id), id.equals(warp.category()))).toList();
-        if (categories.stream().anyMatch(SelectOption::initial)) {
-            fields.add(new SelectField(Field.CATEGORY.name(), WarpDialogs.text(service, player, "field-category"), categories));
+                .map(id -> new DialogRegistry.Option(id, categoryLabel(service, player, id), id.equals(warp.category()))).toList();
+        if (categories.stream().anyMatch(DialogRegistry.Option::initial)) {
             initial.put(Field.CATEGORY, warp.category());
         }
         if (service.manages(player, island, WarpsPermissions.PUBLIC) && service.config().allowPublicWarps()) {
-            toggle(player, fields, initial, Field.PUBLIC, warp.isPublic());
+            initial.put(Field.PUBLIC, Boolean.toString(warp.isPublic()));
         }
-        if (service.manages(player, island, WarpsPermissions.ACCESS)) toggle(player, fields, initial, Field.LOCK, warp.locked());
+        if (service.manages(player, island, WarpsPermissions.ACCESS)) {
+            initial.put(Field.LOCK, Boolean.toString(warp.locked()));
+        }
         if (service.manages(player, island, WarpsPermissions.COST)) {
-            field(player, fields, initial, Field.COST, MoneyMath.decimal(warp.visitCostScaled()).toPlainString(), 32);
+            initial.put(Field.COST, MoneyMath.decimal(warp.visitCostScaled()).toPlainString());
         }
-        AetherDialogs.nativeDialogs().showForm(service.api().plugin(), player, WarpDialogs.text(service, player, "quick-form"),
-                null, fields, WarpDialogs.text(service, player, "confirm"), WarpDialogs.text(service, player, "cancel"),
-                DialogOptions.DEFAULT, values -> {
+        var variables = new HashMap<String, Object>();
+        initial.forEach((field, value) -> {
+            String key = field.name().toLowerCase(java.util.Locale.ROOT);
+            variables.put(key, value);
+            variables.put("show_" + key, true);
+        });
+        if (initial.containsKey(Field.CATEGORY)) variables.put("categories", new WarpDialogs.Categories(categories));
+        WarpDialogs.show(service, player, "warp_edit", variables, null, context -> {
                     Map<Field, String> changes = new EnumMap<>(Field.class);
                     initial.forEach((field, value) -> {
-                        Object submitted = values.get(field.name());
+                        Object submitted = context.submission().values().get(field.name().toLowerCase(java.util.Locale.ROOT));
                         if (submitted != null && !submitted.toString().equals(value)) changes.put(field, submitted.toString());
                     });
                     feedback.accept(() -> service.edit(player, warp, changes));
                 });
-    }
-
-    private void field(Player player, List<FormField> fields, Map<Field, String> initial, Field field, String value, int length) {
-        fields.add(new TextField(field.name(), WarpDialogs.text(service, player, "field-" + field.name().toLowerCase(java.util.Locale.ROOT)), value, length));
-        initial.put(field, value);
-    }
-
-    private void toggle(Player player, List<FormField> fields, Map<Field, String> initial, Field field, boolean value) {
-        fields.add(new BooleanField(field.name(), WarpDialogs.text(service, player, "field-" + field.name().toLowerCase(java.util.Locale.ROOT)), value));
-        initial.put(field, Boolean.toString(value));
     }
 
     static net.kyori.adventure.text.Component categoryLabel(WarpService service, Player player, String id) {

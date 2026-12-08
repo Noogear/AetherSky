@@ -5,20 +5,18 @@ plugins {
 dependencies {
     annotationProcessor("com.aether:aether-database-apt:${libs.versions.aetherLib.get()}")
     compileOnly(project(":api"))
-    compileOnly(libs.aether.common)
     compileOnly(libs.aether.runtime)
-    compileOnly(libs.aether.config.yaml)
+    compileOnly(libs.aether.config)
     compileOnly(libs.aether.database)
     compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
 
     testImplementation(project(":api"))
     testImplementation(project(":addons:ui"))
-    testImplementation(libs.aether.common)
     testImplementation(libs.aether.runtime)
     testImplementation(libs.aether.database)
-    testImplementation(libs.aether.hook)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.text)
+    testImplementation(libs.aether.config)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.hikaricp) {

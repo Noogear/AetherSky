@@ -1,0 +1,6 @@
+title: '{title}'
+options: {after-action: close, lifetime: 2m}
+body:
+  details: '{details}'
+yes: {label: '<lang:warps.confirm>', actions: ['call: warps:submit']}
+no: {label: '<lang:warps.cancel>', actions: ['call: warps:cancel']}

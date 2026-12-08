@@ -66,6 +66,7 @@ public final class WarpsAddon extends AetherAddon {
         ctx.onCleanup(ctx.api().messages().mountNamespace("as_warps", messages));
         var scheduler = new AetherScheduler(ctx.api().plugin());
         service = new WarpService(ctx.api(), configuration::get, messages, scheduler);
+        service.dialogs(WarpDialogs.mount(service, ctx));
         try {
             ctx.onCleanup(service.initialize());
         } catch (SQLException error) {
@@ -108,6 +109,7 @@ public final class WarpsAddon extends AetherAddon {
         context.reportConfigDiagnostics(configuration.lastDiagnostics());
         messages.reload();
         if (service != null) {
+            WarpDialogs.reload(service.dialogs(), context);
             service.reload();
             if (!oldShortcut.equals(configuration.get().globalShortcut())) {
                 shortcut.close();

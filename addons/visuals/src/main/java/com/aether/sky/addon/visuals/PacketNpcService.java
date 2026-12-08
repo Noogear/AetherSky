@@ -7,7 +7,7 @@ import com.aether.packet.MetadataSchemaRegistry;
 import com.aether.packet.PacketDispatcher;
 import com.aether.packet.VirtualEntity;
 import com.aether.packet.PacketInteractionRouter;
-import com.aether.packet.PacketSkinBridge;
+import com.aether.packet.PacketItemFactory;
 import com.aether.packet.ChunkSpatialVisibilityIndex;
 import com.aether.packet.VisibilityMode;
 import com.aether.packet.PaperChunkVisibilityBridge;
@@ -371,7 +371,7 @@ public final class PacketNpcService implements NpcService, Listener {
     }
 
     private void sendPlayerNpcPackets(User user, NpcEntry entry, @Nullable SkinService.ResolvedSkin skin) {
-        UserProfile profile = PacketSkinBridge.buildUserProfile(entry.entityUuid, skin);
+        UserProfile profile = PacketItemFactory.buildUserProfile(entry.entityUuid, skin);
         var mannequin = VirtualEntity.humanoid(entry.entityId, entry.entityUuid, metadataSchema);
         mannequin.setPlayerProfile(profile);
         mannequin.metadata().setPlayerSkinParts(ALL_SKIN_LAYERS);

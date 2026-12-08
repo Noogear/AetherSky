@@ -345,7 +345,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
                     ui.skinService,
                     icon.skullOwnerId(),
                     icon.skullOwnerName() != null ? icon.skullOwnerName() : "Player",
-                    icon.name() != null ? icon.name() : Component.text("Player"),
+                    icon.name() != null ? icon.name() : Component.translatable("entity.minecraft.player"),
                     icon.lore()
             );
         } else {

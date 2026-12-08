@@ -76,6 +76,9 @@ public final class WarpService implements Listener {
 
     AetherSkyProvider api() { return api; }
     MessageBundle messages() { return messages; }
+    private com.aether.dialog.DeclarativeDialogHost dialogs;
+    void dialogs(com.aether.dialog.DeclarativeDialogHost dialogs) { this.dialogs = dialogs; }
+    com.aether.dialog.DeclarativeDialogHost dialogs() { return dialogs; }
     WarpsConfig config() { return config.get(); }
     AetherScheduler scheduler() { return scheduler; }
     WarpRepository repository() { return repository; }

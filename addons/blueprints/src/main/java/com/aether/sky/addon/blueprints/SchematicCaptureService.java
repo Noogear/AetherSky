@@ -104,7 +104,7 @@ final class SchematicCaptureService implements Listener {
         }
         ItemStack stack = ItemStack.of(mat);
         var name = messages != null ? messages.render(locale, "admin.schem-wand-name")
-                : Component.text("AetherSky Schematic Wand", NamedTextColor.AQUA);
+                : Component.translatable("admin.schem-wand-name", NamedTextColor.AQUA);
         com.aether.item.ItemComponents.setCustomName(stack, name);
         if (messages != null) {
             com.aether.item.ItemComponents.setLore(stack, List.of(messages.render(locale, "admin.schem-wand-lore")));

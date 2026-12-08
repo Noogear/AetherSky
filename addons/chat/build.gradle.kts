@@ -8,7 +8,7 @@ dependencies {
 
     testImplementation(project(":api"))
     testImplementation(libs.paper.api)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.config)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

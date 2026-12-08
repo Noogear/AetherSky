@@ -7,22 +7,16 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(libs.packetevents.spigot)
     compileOnly(libs.fastutil)
-    implementation(libs.aether.hologram) {
+    implementation(libs.aether.packet) {
         isTransitive = false
     }
     compileOnly(libs.aether.packet) {
         isTransitive = false
     }
-    compileOnly(libs.aether.loop) {
-        isTransitive = false
-    }
     compileOnly(libs.aether.runtime) {
         isTransitive = false
     }
-    compileOnly(libs.aether.common) {
-        isTransitive = false
-    }
-    compileOnly(libs.aether.hook) {
+    compileOnly(libs.aether.text) {
         isTransitive = false
     }
 
@@ -30,13 +24,10 @@ dependencies {
     testImplementation(libs.paper.api)
     testImplementation(libs.packetevents.spigot)
     testImplementation(libs.fastutil)
-    testImplementation(libs.aether.hologram)
     testImplementation(libs.aether.packet)
-    testImplementation(libs.aether.loop)
     testImplementation(libs.aether.runtime)
-    testImplementation(libs.aether.common)
-    testImplementation(libs.aether.hook)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.text)
+    testImplementation(libs.aether.config)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

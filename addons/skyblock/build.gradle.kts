@@ -14,7 +14,7 @@ dependencies {
     testImplementation(project(":plugin"))
     testImplementation(project(":addons:ui"))
     testImplementation(libs.aether.gui)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.config)
     testImplementation(libs.paper.api)
 }
 

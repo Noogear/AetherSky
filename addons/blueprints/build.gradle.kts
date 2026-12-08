@@ -14,7 +14,7 @@ dependencies {
     testImplementation(project(":api"))
     testImplementation(project(":addons:ui"))
     testImplementation(libs.paper.api)
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.config)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

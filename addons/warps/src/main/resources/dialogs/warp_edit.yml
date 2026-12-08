@@ -1,0 +1,15 @@
+title: '<lang:warps.quick-form>'
+options: {after-action: close}
+inputs:
+  name: {label: '<lang:warps.field-name>', initial: '{name}', max-length: 64}
+  desc: {label: '<lang:warps.field-desc>', condition: '{show_desc} == true', initial: '{desc}', max-length: 256}
+  category:
+    type: single-option
+    label: '<lang:warps.field-category>'
+    initial: '{category}'
+    source: 'warps:categories'
+  public: {type: boolean, label: '<lang:warps.field-public>', condition: '{show_public} == true', initial: '{public}'}
+  lock: {type: boolean, label: '<lang:warps.field-lock>', condition: '{show_lock} == true', initial: '{lock}'}
+  cost: {label: '<lang:warps.field-cost>', condition: '{show_cost} == true', initial: '{cost}', max-length: 32}
+yes: {label: '<lang:warps.confirm>', actions: ['call: warps:submit']}
+no: {label: '<lang:warps.cancel>', actions: ['call: warps:cancel']}

@@ -9,10 +9,8 @@ dependencies {
     compileOnly(libs.paper.api)
 
     implementation(libs.aether.gui) {
-        exclude(group = "com.aether", module = "aether-config-core")
-        exclude(group = "com.aether", module = "aether-config-paper")
+        exclude(group = "com.aether", module = "aether-config")
         exclude(group = "com.aether", module = "aether-text")
-        exclude(group = "com.aether", module = "aether-prompt")
         exclude(group = "com.aether", module = "aether-action")
         exclude(group = "com.aether", module = "aether-economy")
         exclude(group = "net.kyori")
@@ -20,7 +18,7 @@ dependencies {
         exclude(group = "org.jetbrains")
     }
     implementation(libs.aether.item) {
-        exclude(group = "com.aether", module = "aether-config-core")
+        exclude(group = "com.aether", module = "aether-config")
         exclude(group = "com.aether", module = "aether-text")
         exclude(group = "net.kyori")
         exclude(group = "org.yaml")
@@ -37,7 +35,7 @@ dependencies {
         exclude(group = "net.kyori")
         exclude(group = "org.jetbrains")
     }
-    testImplementation(libs.aether.config.yaml)
+    testImplementation(libs.aether.config)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
 }

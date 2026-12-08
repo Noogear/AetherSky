@@ -1,0 +1,21 @@
+title: '{1}'
+type: confirmation
+options:
+  can-close-with-escape: false
+  after-action: close
+  back-on-close: true
+events:
+  open: ['sound: minecraft:ui.button.click']
+  close: ['sound: minecraft:ui.button.click']
+body:
+  details: '{2}'
+yes:
+  label: '<lang:ui.confirm-yes>'
+  actions: ['sound: minecraft:entity.experience_orb.pickup;MASTER;0.8;1.2', 'call: menu:confirm']
+  variants:
+    - condition: '{3} == danger'
+      label: '<red><lang:ui.confirm-yes></red>'
+      actions: ['sound: minecraft:entity.tnt.primed;MASTER;0.7;1.2', 'call: menu:confirm']
+no:
+  label: '<lang:ui.confirm-no>'
+  actions: ['sound: minecraft:ui.button.click']

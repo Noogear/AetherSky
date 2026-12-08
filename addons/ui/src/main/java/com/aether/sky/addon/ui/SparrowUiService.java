@@ -54,7 +54,7 @@ final class SparrowUiService implements UiService {
     private static final List<String> DEFAULT_MENU_RESOURCES = List.of(
             "menus/main.yml", "menus/create.yml", "menus/reset.yml", "menus/members.yml",
             "menus/settings.yml", "menus/permissions.yml", "menus/border.yml",
-            "menus/size.yml", "menus/homes.yml", "menus/confirm.yml",
+            "menus/size.yml", "menus/homes.yml",
             "menus/coops.yml", "menus/templates.yml", "menus/bans.yml", "menus/visitors.yml"
     );
 
@@ -62,6 +62,7 @@ final class SparrowUiService implements UiService {
     final AetherSkyProvider provider;
     final MessageBundle messages;
     final DeclarativeMenuHost menuHost;
+    private final com.aether.dialog.DeclarativeDialogHost confirmations;
     final UiMountServiceImpl mountBridge;
     final SkinService skinService;
     private final Supplier<UiConfig> uiConfig;
@@ -100,6 +101,8 @@ final class SparrowUiService implements UiService {
             hostBuilder.promptsFile(optionalSettingsPrompts, configManager, resources, null);
         }
         this.menuHost = hostBuilder.buildAndLoad();
+        this.confirmations = plugin != null && menusDir != null && resources != null && org.bukkit.Bukkit.getServer() != null
+                ? menuHost.mountConfirmDialog(menusDir.resolveSibling("dialogs"), resources, messages) : null;
         registerBuiltinConditions();
         this.skinService = SkinService.sharedOrLocal(plugin);
         this.mountBridge = new UiMountServiceImpl(this);
@@ -155,6 +158,7 @@ final class SparrowUiService implements UiService {
     void shutdown() {
         try {
             menuHost.registry().clearMenus();
+            if (confirmations != null) confirmations.close();
         } catch (Throwable ignored) {
         }
     }
@@ -162,6 +166,10 @@ final class SparrowUiService implements UiService {
     @Override
     public void reload() {
         try {
+            if (confirmations != null) {
+                var result = confirmations.reload();
+                if (result.hasErrors()) plugin.getLogger().warning(result.formatAll());
+            }
             menuHost.reload();
         } catch (Throwable ex) {
             if (plugin != null) {
@@ -340,21 +348,20 @@ final class SparrowUiService implements UiService {
     @Override
     public void openCreateMenu(Player player, GameModeAddon gameMode) {
         if (!requirePermission(player, SkyPermissions.PLAYER_CREATE)) return;
-        var dialog = menuHost.dialogAdapter();
-        if (dialog != null && gameMode != null) {
+        if (plugin != null && gameMode != null) {
             var choices = provider.blueprints().listBundles().stream()
                     .filter(bundle -> !bundle.requirePermission()
                             || provider.blueprints().canBypassBundlePermission(player)
                             || player.hasPermission(bundle.effectivePermission(gameMode.gameModeId())))
-                    .map(bundle -> new com.aether.prompt.DialogAdapter.ChoiceOption(bundle.id(),
-                            messages.deserialize(bundle.displayName()))).toList();
+                    .map(bundle -> new com.aether.dialog.DialogRegistry.Option(bundle.id(),
+                            messages.deserialize(bundle.displayName()), false)).toList();
             Component title = msg(player, "ui.create-title");
             if (choices.isEmpty()) {
                 MenuSession session = MenuSession.builder().attr(SkyMenuKeys.GAME_MODE, gameMode).build();
                 menuHost.prompts().openConfirm(null, player, session, "create-blueprint",
                         title, msg(player, "ui.create-dialog-body"), false);
             } else {
-                dialog.showChoiceList(plugin, player, title, msg(player, "ui.create-dialog-body"), choices,
+                menuHost.prompts().openChoice(player, title, msg(player, "ui.create-dialog-body"), choices,
                         selected -> performCreate(player, gameMode, selected));
             }
             return;

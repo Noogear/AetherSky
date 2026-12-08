@@ -34,9 +34,10 @@ class DeclarativeBankMenuValidationTest {
         Path uiRes = Path.of("src/main/resources");
         Path bankRes = Path.of("../bank/src/main/resources");
 
-        // Ensure zero stray root prompts.yml (strict AetherDataLayout)
+        // Ensure zero stray root prompts.yml (strict AetherDataLayout) and legacy menus/confirm.yml removed
         assertFalse(Files.exists(uiRes.resolve("prompts.yml")), "Root prompts.yml violates AetherDataLayout");
-        assertTrue(Files.isRegularFile(uiRes.resolve("menus/confirm.yml")), "Missing standard menus/confirm.yml");
+        assertFalse(Files.exists(uiRes.resolve("menus/confirm.yml")), "Legacy menus/confirm.yml should be removed");
+        assertTrue(Files.isRegularFile(uiRes.resolve("dialogs/confirm.yml")), "Missing declarative dialogs/confirm.yml");
         assertTrue(Files.isRegularFile(bankRes.resolve("menus/bank.yml")), "Missing AS-Bank menus/bank.yml");
 
         ResourceProvider uiProvider = path -> openIfExists(uiRes.resolve(path));
@@ -78,13 +79,7 @@ class DeclarativeBankMenuValidationTest {
             MenuSpec menu = MenuParser.parse(name, section);
             List<String> warnings = registry.validateMenuSpec(menu, knownIds);
             assertTrue(warnings.isEmpty(), () -> name + " " + warnings);
-            if (name.equals("confirm")) {
-                assertEquals(MenuSpec.RenderType.DIALOG, menu.renderType());
-                assertTrue(menu.layouts().isEmpty(), "Pure dialog confirm menu should have no chest layout");
-                assertEquals(new MenuSpec.DialogSpec("{2}", 'Y', 'N', "{3} == danger"), menu.dialog());
-                assertTrue(menu.icon('Y').actions().get("all").contains(new ReactionSpec.ActionLine("call: {0}")));
-                assertNotNull(registry.compile(menu));
-            } else if (name.equals("homes")) {
+            if (name.equals("homes")) {
                 var arm = assertInstanceOf(ReactionSpec.Conditional.class,
                         menu.icon('.').actions().get("shift-left,shift-right").getFirst());
                 assertTrue(arm.actions().contains(new ReactionSpec.ActionLine("state: delete")));
@@ -96,6 +91,12 @@ class DeclarativeBankMenuValidationTest {
                 assertTrue(confirmSub.actions().containsKey("right"), "Armed home must allow right-click cancel+rename");
             }
         }
+
+        var dialogReg = new com.aether.dialog.DialogRegistry(uiBundle);
+        dialogReg.registerValidationStubs(List.of("menu:sound", "menu:confirm"));
+        var dialogDiag = dialogReg.reload(uiRes.resolve("dialogs"));
+        assertFalse(dialogDiag.hasErrors(), () -> "dialogs/confirm.yml errors:\n" + dialogDiag.formatAll());
+        assertFalse(dialogDiag.hasWarnings(), () -> "dialogs/confirm.yml warnings:\n" + dialogDiag.formatAll());
 
         String rawBank = Files.readString(bankRes.resolve("menus/bank.yml"), StandardCharsets.UTF_8);
         ConfigDiagnostics diag = new ConfigDiagnostics();

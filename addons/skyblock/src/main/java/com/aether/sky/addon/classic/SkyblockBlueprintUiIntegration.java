@@ -204,10 +204,12 @@ final class SkyblockBlueprintUiIntegration {
                         if (!addon.blueprintsConfig().bundles().containsKey(id)) {
                             ClassicBlueprintsConfig.BundleEntry base = ClassicBlueprintsConfig.defaultsFor(addon.config())
                                     .bundles().get("default");
+                            String defaultName = addon.messages().raw(loc, "blueprint-gui.default-display-name")
+                                    .replace("<id>", id);
                             String defaultDesc = addon.messages().raw(loc, "blueprint-gui.default-description")
                                     .replace("<id>", id);
                             ClassicBlueprintsConfig.BundleEntry created = new ClassicBlueprintsConfig.BundleEntry(
-                                    "<aqua><bold>" + id + "</bold></aqua>",
+                                    defaultName,
                                     List.of(defaultDesc),
                                     "GRASS_BLOCK", -1,
                                     base != null ? base.overworld() : addon.config().defaultSchematic(),

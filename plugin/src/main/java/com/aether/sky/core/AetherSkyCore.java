@@ -484,7 +484,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         movementListener.setPlugin(plugin);
         islandState.setSizeChangedHook(movementListener::refreshBordersForIsland);
         pm.registerEvents(movementListener, plugin);
-        com.aether.packet.PacketSpatialBootstrap.install(plugin);
+        com.aether.packet.AetherNettyIngress.installBootstrap(plugin);
         var spatialEngine = com.aether.runtime.spatial.AsyncSpatialEngine.sharedOrLocal(plugin);
         spatialEngine.subscribeAsync(plugin, 0.0, 0L, null, pose -> movementListener.onAsyncPose(spatialEngine, pose));
         var lifecycleListener = new PlayerLifecycleListener(

@@ -75,8 +75,18 @@ public final class AetherWorldEditEngineAdapter implements WorldEditEngine {
             int maxBlockZ,
             ClearOptions options
     ) {
+        var dirty = options.dirtyChunks();
+        java.util.List<Long> convertedDirty = null;
+        if (dirty != null) {
+            convertedDirty = new java.util.ArrayList<>(dirty.size());
+            for (long packed : dirty) {
+                convertedDirty.add(com.aether.runtime.spatial.BlockPos.packChunkKey(
+                        com.aether.sky.core.grid.GridMath.unpackX(packed),
+                        com.aether.sky.core.grid.GridMath.unpackZ(packed)));
+            }
+        }
         return delegate.clearRegion(world, minBlockX, maxBlockX, minBlockZ, maxBlockZ,
-                new com.aether.world.api.ChunkWipeOptions(options.dirtyChunks(), options.resetBiome(), options.unloadColdChunks()));
+                new com.aether.world.api.ChunkWipeOptions(convertedDirty, options.resetBiome(), options.unloadColdChunks()));
     }
 
     @Override

@@ -152,8 +152,12 @@ final class BankCommands {
                 return 0;
             }
             governance.setRoleBudget(island.id(), role, spend, withdraw);
-            player.sendMessage(Component.text("Updated daily budget for role '" + role + "': spend="
-                    + (spend < 0 ? "unlimited" : format(spend)) + ", withdraw=" + (withdraw < 0 ? "unlimited" : format(withdraw))));
+            Locale loc = messages.resolveLocale(player);
+            String unlimited = messages.raw(loc, "bank.budget-unlimited");
+            send(player, "bank.budget-updated",
+                    Placeholder.unparsed("role", role),
+                    Placeholder.unparsed("spend", spend < 0 ? unlimited : format(spend)),
+                    Placeholder.unparsed("withdraw", withdraw < 0 ? unlimited : format(withdraw)));
             return 1;
         }
 
@@ -177,8 +181,12 @@ final class BankCommands {
                 sendError(player, res.errorCode());
                 return 0;
             }
-            player.sendMessage(Component.text("Distributed " + format(res.distributedScaled())
-                    + " to " + res.recipients() + " members (" + (byContribution ? "contribution-weighted" : "equal") + ")."));
+            Locale loc = messages.resolveLocale(player);
+            String modeLabel = messages.raw(loc, byContribution ? "bank.dividend-mode-contrib" : "bank.dividend-mode-equal");
+            send(player, "bank.dividend-distributed",
+                    Placeholder.unparsed("amount", format(res.distributedScaled())),
+                    Placeholder.unparsed("recipients", Integer.toString(res.recipients())),
+                    Placeholder.unparsed("mode", modeLabel));
             return 1;
         }
 
@@ -191,8 +199,16 @@ final class BankCommands {
                 if (ui != null && ui.openTab(player, island, mode, "upgrades")) return 1;
                 for (var st : governance.listUpgrades(island.id())) {
                     long nextCost = governance.nextUpgradeCostScaled(island.id(), st.upgradeKey());
-                    player.sendMessage(Component.text("• " + st.upgradeKey() + " Lv." + st.level()
-                            + (nextCost < 0 ? " [MAX]" : " -> Next: " + format(nextCost))));
+                    if (nextCost < 0) {
+                        send(player, "bank.upgrade-line-max",
+                                Placeholder.unparsed("upgrade", st.upgradeKey()),
+                                Placeholder.unparsed("level", Integer.toString(st.level())));
+                    } else {
+                        send(player, "bank.upgrade-line",
+                                Placeholder.unparsed("upgrade", st.upgradeKey()),
+                                Placeholder.unparsed("level", Integer.toString(st.level())),
+                                Placeholder.unparsed("cost", format(nextCost)));
+                    }
                 }
                 return 1;
             }
@@ -201,7 +217,10 @@ final class BankCommands {
                 sendError(player, res.errorCode());
                 return 0;
             }
-            player.sendMessage(Component.text("Upgraded " + upgradeKey + " to Lv." + res.newLevel() + " (-" + format(res.costScaled()) + ")"));
+            send(player, "bank.upgrade-purchased-cost",
+                    Placeholder.unparsed("upgrade", upgradeKey),
+                    Placeholder.unparsed("level", Integer.toString(res.newLevel())),
+                    Placeholder.unparsed("cost", format(res.costScaled())));
             return 1;
         }
 
@@ -493,5 +512,9 @@ final class BankCommands {
 
     private void send(CommandSender sender, String key, String param, String value) {
         messages.send(sender, sender instanceof Player player ? messages.resolveLocale(player) : messages.defaultLocale(), key, Placeholder.unparsed(param, value == null ? "" : value));
+    }
+
+    private void send(CommandSender sender, String key, net.kyori.adventure.text.minimessage.tag.resolver.TagResolver... resolvers) {
+        messages.send(sender, sender instanceof Player player ? messages.resolveLocale(player) : messages.defaultLocale(), key, resolvers);
     }
 }
