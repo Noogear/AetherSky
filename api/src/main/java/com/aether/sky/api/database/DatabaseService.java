@@ -32,6 +32,9 @@ public interface DatabaseService {
     default <T> CompletableFuture<T> readAsync(SqlReadWork<T> work) { return engine().readAsync(work); }
     default <T> CompletableFuture<T> writeAsync(SqlWriteWork<T> work) { return engine().writeAsync(work); }
     default CompletableFuture<Void> writeVoidAsync(SqlWriteConsumer work) { return engine().writeVoidAsync(work); }
+    default <T> CompletableFuture<T> writeGroupedAsync(SqlWriteWork<T> work) { return engine().writeGroupedAsync(work); }
+    default CompletableFuture<Void> writeGroupedVoidAsync(SqlWriteConsumer work) { return engine().writeGroupedVoidAsync(work); }
+    default CompletableFuture<Void> flushGroupedAsync() { return engine().flushGroupedAsync(); }
     default <T> CompletableFuture<T> transactionAsync(SqlWriteWork<T> work) { return engine().transactionAsync(work); }
     default <T> CompletableFuture<T> transactionAsync(IsolationLevel isolation, SqlWriteWork<T> work) {
         return engine().transactionAsync(isolation, work);

@@ -175,7 +175,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         RoleBudget budget = new RoleBudget(normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled);
         roleBudgets.computeIfAbsent(islandId, k -> new ConcurrentHashMap<>()).put(normRole, budget);
         api.placeholders().invalidateIsland(islandId, "bank");
-        roleBudgetsRepo.upsertAsync(new BankRoleBudgetRow(islandId, normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled));
+        roleBudgetsRepo.upsertGroupedAsync(new BankRoleBudgetRow(islandId, normRole, dailySpendLimitScaled, dailyWithdrawLimitScaled));
     }
 
     public RoleBudget resolveRoleBudget(Island island, UUID playerId) {
@@ -247,7 +247,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             nextSpent = usage.spentScaled;
             nextWithdrawn = usage.withdrawnScaled;
         }
-        dailyUsageRepo.upsertAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
+        dailyUsageRepo.upsertGroupedAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
         api.placeholders().invalidatePlayer(playerId, "bank");
         return true;
     }
@@ -268,7 +268,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             nextSpent = usage.spentScaled;
             nextWithdrawn = usage.withdrawnScaled;
         }
-        dailyUsageRepo.upsertAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
+        dailyUsageRepo.upsertGroupedAsync(new BankDailyUsageRow(island.id(), playerId, day, nextSpent, nextWithdrawn));
         api.placeholders().invalidatePlayer(playerId, "bank");
     }
 
@@ -300,7 +300,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
             }
             snap = mc.snapshot(actorId);
         }
-        memberStatsRepo.upsertAsync(new BankMemberStatRow(
+        memberStatsRepo.upsertGroupedAsync(new BankMemberStatRow(
                 islandId, snap.playerId(), snap.manualDepositedScaled(), snap.machineRevenueScaled(),
                 snap.publicSpentScaled(), snap.manualWithdrawnScaled(), System.currentTimeMillis()
         ));
@@ -509,7 +509,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     }
 
     private void persistUpgrade(UUID islandId, UpgradeState st) {
-        upgradesRepo.upsertAsync(new IslandUpgradeRow(
+        upgradesRepo.upsertGroupedAsync(new IslandUpgradeRow(
                 islandId, st.upgradeKey(), st.level(), st.active(), st.expiresAtMs(), System.currentTimeMillis()
         ));
     }

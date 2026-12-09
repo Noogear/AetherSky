@@ -464,21 +464,21 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
 
     public CompletableFuture<Void> updateHomes(UUID islandId, Map<String, IslandPoint> homes) {
         byte[] blob = HomesCodec.encode(homes);
-        return database.writeVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
+        return database.writeGroupedVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
                 .set(IslandRowTable.HOMES_BLOB, blob)
                 .where(IslandRowTable.ID.eq(islandId))
                 .execute());
     }
 
     public CompletableFuture<Void> updateSizeChunks(UUID islandId, int size) {
-        return database.writeVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
+        return database.writeGroupedVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
                 .set(IslandRowTable.SIZE_CHUNKS, size)
                 .where(IslandRowTable.ID.eq(islandId))
                 .execute());
     }
 
     public CompletableFuture<Void> updateSizes(UUID islandId, int size, int maxSizeChunks) {
-        return database.writeVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
+        return database.writeGroupedVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
                 .set(IslandRowTable.SIZE_CHUNKS, size)
                 .set(IslandRowTable.MAX_SIZE_CHUNKS, maxSizeChunks)
                 .where(IslandRowTable.ID.eq(islandId))
@@ -486,14 +486,14 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     }
 
     public CompletableFuture<Void> updateOwner(UUID islandId, UUID newOwner) {
-        return database.writeVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
+        return database.writeGroupedVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
                 .set(IslandRowTable.OWNER_UUID, newOwner)
                 .where(IslandRowTable.ID.eq(islandId))
                 .execute());
     }
 
     public CompletableFuture<Void> saveRole(UUID islandId, IslandRole role, TriStateBitSet overrideBits) {
-        return roleRepo.upsertAsync(new IslandRoleRow(
+        return roleRepo.upsertGroupedAsync(new IslandRoleRow(
                 role.id(), islandId, role.name(), role.priority(), role.linkedTemplateId(), overrideBits
         )).thenApply(ignored -> null);
     }
@@ -514,32 +514,32 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
     }
 
     public CompletableFuture<Void> upsertMember(UUID islandId, IslandMember member, TriStateBitSet overrideBits) {
-        return memberRepo.upsertAsync(new IslandMemberRow(
+        return memberRepo.upsertGroupedAsync(new IslandMemberRow(
                 islandId, member.playerId(), member.roleId(), overrideBits, member.joinedAt()
         )).thenApply(ignored -> null);
     }
 
     public CompletableFuture<Void> deleteMember(UUID islandId, UUID playerId) {
-        return memberRepo.deleteByIdAsync(new IslandMemberRowTable.Key(islandId, playerId)).thenApply(ignored -> null);
+        return memberRepo.deleteByIdGroupedAsync(new IslandMemberRowTable.Key(islandId, playerId)).thenApply(ignored -> null);
     }
 
     public CompletableFuture<Void> addBan(UUID islandId, UUID playerId) {
-        return banRepo.insertIgnoreAsync(new IslandBanRow(islandId, playerId, System.currentTimeMillis()))
+        return banRepo.insertIgnoreGroupedAsync(new IslandBanRow(islandId, playerId, System.currentTimeMillis()))
                 .thenApply(ignored -> null);
     }
 
     public CompletableFuture<Void> removeBan(UUID islandId, UUID playerId) {
-        return banRepo.deleteByIdAsync(new IslandBanRowTable.Key(islandId, playerId)).thenApply(ignored -> null);
+        return banRepo.deleteByIdGroupedAsync(new IslandBanRowTable.Key(islandId, playerId)).thenApply(ignored -> null);
     }
 
     public CompletableFuture<Void> upsertTemplate(PermissionTemplateImpl tpl) {
-        return templateRepo.upsertAsync(new PermissionTemplateRow(
+        return templateRepo.upsertGroupedAsync(new PermissionTemplateRow(
                 tpl.id(), tpl.key(), tpl.displayName(), tpl.scope(), tpl.source(), tpl.ownerId(), tpl.bitSet()
         )).thenApply(ignored -> null);
     }
 
     public CompletableFuture<Void> deleteTemplate(UUID templateId) {
-        return templateRepo.deleteByIdAsync(templateId).thenApply(ignored -> null);
+        return templateRepo.deleteByIdGroupedAsync(templateId).thenApply(ignored -> null);
     }
 
     public void queueFlagWrite(IslandImpl island) {

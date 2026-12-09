@@ -62,14 +62,14 @@ public final class CooldownServiceImpl implements CooldownService {
         }
         long expiresAt = System.currentTimeMillis() + duration.toMillis();
         cooldowns.set(playerId, norm, duration);
-        return repo.upsertAsync(new PlayerCooldownRow(playerId, norm, expiresAt)).thenApply(ignored -> null);
+        return repo.upsertGroupedAsync(new PlayerCooldownRow(playerId, norm, expiresAt)).thenApply(ignored -> null);
     }
 
     @Override
     public CompletableFuture<Void> clearCooldown(UUID playerId, String key) {
         String norm = normalize(key);
         cooldowns.clear(playerId, norm);
-        return repo.deleteByIdAsync(new PlayerCooldownRowTable.Key(playerId, norm)).thenApply(ignored -> null);
+        return repo.deleteByIdGroupedAsync(new PlayerCooldownRowTable.Key(playerId, norm)).thenApply(ignored -> null);
     }
 
     @Override

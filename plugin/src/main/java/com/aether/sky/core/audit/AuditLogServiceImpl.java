@@ -30,7 +30,7 @@ public final class AuditLogServiceImpl implements AuditLogService, AutoCloseable
     public AuditLogServiceImpl(HikariStorageEngine storage) {
         this.storage = storage;
         this.repo = storage.repo(AuditLogRowTable.INSTANCE);
-        this.batcher = new AppendBatcher<>(128, Duration.ofMillis(100), rows -> repo.insertBatchAsync(rows, 128));
+        this.batcher = new AppendBatcher<>(1_024, Duration.ofMillis(100), repo::insertBatchAsyncOwned);
     }
 
     /** Native auto-increment IDs require no startup MAX(id) scan. */

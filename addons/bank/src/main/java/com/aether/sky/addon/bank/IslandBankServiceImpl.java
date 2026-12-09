@@ -615,7 +615,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     }
 
     private void cleanEmptyMeta(UUID islandId) {
-        metaRepo.deleteByIdAsync(islandId);
+        metaRepo.deleteByIdGroupedAsync(islandId);
         cachedCapacities.remove(islandId);
     }
 
