@@ -12,5 +12,6 @@ include(
     ":addons:maps",
     ":addons:perks",
     ":addons:warps",
-    ":addons:biomes"
+    ":addons:biomes",
+    ":addons:advancements"
 )

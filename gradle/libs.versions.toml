@@ -31,6 +31,8 @@ aether-command = { module = "com.aether:aether-command", version.ref = "aetherLi
 aether-item = { module = "com.aether:aether-item", version.ref = "aetherLib" }
 aether-gui = { module = "com.aether:aether-gui", version.ref = "aetherLib" }
 aether-packet = { module = "com.aether:aether-packet", version.ref = "aetherLib" }
+aether-trigger = { module = "com.aether:aether-trigger", version.ref = "aetherLib" }
+aether-advancement = { module = "com.aether:aether-advancement", version.ref = "aetherLib" }
 packetevents-spigot = { module = "com.github.retrooper:packetevents-spigot", version.ref = "packetevents" }
 bluemap-api = { module = "de.bluecolored:bluemap-api", version.ref = "bluemap" }
 hikaricp = { module = "com.zaxxer:HikariCP", version.ref = "hikaricp" }

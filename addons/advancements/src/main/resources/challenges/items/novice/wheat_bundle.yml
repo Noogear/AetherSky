@@ -1,0 +1,23 @@
+id: as_advancements:wheat_bundle
+tier: novice
+scope: ISLAND
+enabled: true
+atomic-submit: true
+repeatable: true
+max-times: 20
+cooldown: 1h
+points: 10
+title: '<lang:as_advancements:challenges.wheat_bundle.title>'
+description: '<lang:as_advancements:challenges.wheat_bundle.desc>'
+icon: WHEAT
+objectives:
+  - { trigger: 'interactive:submit_item', item: 'minecraft:wheat', amount: 64 }
+  - { trigger: 'interactive:nearby_scan', radius: 10, blocks: { 'minecraft:composter': 2 }, own-island-only: true }
+first-rewards:
+  - 'give_item: minecraft:emerald 4'
+repeat-rewards:
+  - weighted-random:
+      picks: 1
+      entries:
+        - { weight: 70, actions: ['give_item: minecraft:bone_meal 16'] }
+        - { weight: 30, actions: ['give_item: minecraft:emerald 2'] }

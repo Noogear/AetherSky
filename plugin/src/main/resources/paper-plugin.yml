@@ -9,6 +9,7 @@ authors:
   - AetherSky
 dependencies:
   server:
+    AetherQuests: {load: BEFORE, required: false, join-classpath: true}
     AetherLib: {load: BEFORE, required: true, join-classpath: true}
     AetherEconomy: {load: BEFORE, required: false, join-classpath: false}
     packetevents:

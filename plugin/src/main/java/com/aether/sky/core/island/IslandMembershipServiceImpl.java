@@ -96,10 +96,17 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         if (event.isCancelled()) {
             return CompletableFuture.completedFuture(null);
         }
+        var ownerJoinedAt = com.aether.sky.api.island.IslandMembership.OWNER_JOINED_AT;
+        var previousOwnerJoinedAt = Instant.ofEpochMilli(
+                com.aether.sky.api.island.IslandMembership.joinedAtMs(impl, oldOwner));
+        long nextOwnerJoinedAt = impl.membership().member(newOwnerId).map(member -> member.joinedAt().toEpochMilli())
+                .orElseGet(System::currentTimeMillis);
         impl.membership().removeMember(newOwnerId);
         if (impl.membership().removeCoop(newOwnerId) != null) {
             state.storage.deleteCoop(impl.id(), newOwnerId);
         }
+        String nextStamp = newOwnerId + "/" + nextOwnerJoinedAt;
+        impl.meta().loadRaw(ownerJoinedAt.key().asString(), nextStamp);
         impl.membership().setOwner(newOwnerId);
         String adminRoleName = IslandCoreState.nonBlankOr(state.islandDefaults.get().defaultAdminRoleName(), "co-owner");
         UUID adminRole = impl.membership().roleByName(adminRoleName)
@@ -107,7 +114,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
                 .or(() -> impl.membership().roleByName("admin"))
                 .map(IslandRole::id)
                 .orElse(null);
-        IslandMember prevAsMember = new IslandMember(oldOwner, adminRole, Instant.now());
+        IslandMember prevAsMember = new IslandMember(oldOwner, adminRole, previousOwnerJoinedAt);
         impl.membership().putMember(prevAsMember);
         state.spatialIndex.indexMember(newOwnerId, impl.id());
         state.spatialIndex.indexMember(oldOwner, impl.id());
@@ -115,10 +122,8 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         impl.recompilePermissions(state.templateService::getInternal);
         state.publishIslandUpdate(impl.id());
         state.recordAudit(impl.id(), AuditAction.OWNER_TRANSFER, oldOwner, newOwnerId, "owner_transferred");
-        return state.storage.updateOwner(impl.id(), newOwnerId)
-                .thenCompose(v -> state.storage.deleteMember(impl.id(), newOwnerId))
-                .thenCompose(v -> state.storage.upsertMember(impl.id(), prevAsMember,
-                        impl.memberOverrideBitsMap().getOrDefault(oldOwner, TriStateBitSet.EMPTY)));
+        return state.storage.transferOwner(impl.id(), newOwnerId, ownerJoinedAt.key().asString(), nextStamp,
+                prevAsMember, impl.memberOverrideBitsMap().getOrDefault(oldOwner, TriStateBitSet.EMPTY));
     }
 
     @Override

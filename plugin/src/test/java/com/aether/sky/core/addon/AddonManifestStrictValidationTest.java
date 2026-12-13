@@ -51,7 +51,7 @@ class AddonManifestStrictValidationTest {
         var diagnostics = mockingDetails(logger).getInvocations().stream()
                 .map(invocation -> java.util.Arrays.toString(invocation.getArguments())).toList();
         assertTrue(diagnostics.isEmpty(), diagnostics.toString());
-        assertEquals(10, descriptions.size());
+        assertEquals(11, descriptions.size());
         var sort = AddonTopologicalSorter.sort(descriptions);
         assertTrue(sort.rejectedWithReason().isEmpty(), sort.rejectedWithReason().toString());
         var order = sort.ordered().stream().map(AddonDescription::id).toList();
@@ -65,7 +65,7 @@ class AddonManifestStrictValidationTest {
         assertTrue(order.indexOf("as_visuals") < order.indexOf("as_skyblock"));
 
         int declaredPermissions = descriptions.stream().mapToInt(d -> d.permissions().size()).sum();
-        assertEquals(38, declaredPermissions);
+        assertEquals(39, declaredPermissions);
         var bank = descriptions.stream().filter(d -> d.id().equals("as_bank")).findFirst().orElseThrow();
         assertEquals(PermissionDefault.FALSE, bank.permissions().get("aethersky.bank.use").defaultValue());
         assertEquals(List.of(SkyPermissions.BUNDLE_PLAYER), bank.permissions().get("aethersky.bank.use").bundles());

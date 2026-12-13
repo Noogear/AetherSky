@@ -84,7 +84,7 @@ class DeclarativeBankMenuValidationTest {
                         menu.icon('.').actions().get("shift-left,shift-right").getFirst());
                 assertTrue(arm.actions().contains(new ReactionSpec.ActionLine("state: delete")));
                 var confirmSub = menu.icon('.').subIcons().stream()
-                        .filter(icon -> icon.condition() != null && icon.condition().contains("{state}"))
+                        .filter(icon -> icon.condition() instanceof String condition && condition.contains("{state}"))
                         .findFirst()
                         .orElseThrow();
                 assertTrue(confirmSub.actions().containsKey("left"), "Armed home must allow left-click cancel+teleport");

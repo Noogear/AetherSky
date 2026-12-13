@@ -1,0 +1,30 @@
+cmd:
+  challenges-desc: 'Open island challenges'
+  quests-desc: 'Open quests'
+  adv-desc: 'Open island advancements'
+  adv-unavailable: '<red>Island advancements are unavailable.</red>'
+  challenges-unavailable: '<red>Island challenges are unavailable.</red>'
+  quests-unavailable: '<red>Quests are unavailable.</red>'
+ui:
+  button-name: '<gold>Island Advancements</gold>'
+  button-lore: '<gray>View shared island advancements and claim rewards</gray>'
+challenges:
+  novice:
+    title: 'Novice Island'
+    desc: 'Foundational island resource challenges for new teams.'
+  wheat_bundle:
+    title: 'Wheat Harvest'
+    desc: 'Submit 64 wheat near 2 composters on your own island.'
+journey:
+  title: 'Island journey'
+  home: 'An island of your own'
+  home-hint: 'Create an island or join it as a member.'
+  build: 'Building together'
+  build-hint: 'Your team places 64 stone bricks, bricks, or oak planks on your own island.'
+  explore: 'Cast away'
+  explore-hint: 'Catch five fish, with your team or on your own.'
+  boss: 'Island champions'
+  boss-hint: 'Your team defeats a boss.'
+  boss-preview: 'A powerful foe awaits.'
+  rank: 'Island level 10'
+  rank-hint: 'Reach island level 10 with a compatible level scanner.'

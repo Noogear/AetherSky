@@ -1,0 +1,30 @@
+cmd:
+  challenges-desc: '打开空岛挑战'
+  quests-desc: '打开任务'
+  adv-desc: '打开空岛成就'
+  adv-unavailable: '<red>空岛成就暂不可用。</red>'
+  challenges-unavailable: '<red>空岛挑战暂不可用。</red>'
+  quests-unavailable: '<red>任务系统暂不可用。</red>'
+ui:
+  button-name: '<gold>空岛成就</gold>'
+  button-lore: '<gray>查看空岛团队成就并领取奖励</gray>'
+challenges:
+  novice:
+    title: '新手空岛'
+    desc: '适合新建空岛团队的基础资源挑战。'
+  wheat_bundle:
+    title: '小麦丰收'
+    desc: '在自己的岛屿上准备 2 个堆肥桶，并提交 64 个小麦。'
+journey:
+  title: '空岛之旅'
+  home: '落脚空岛'
+  home-hint: '创建岛屿或成为岛屿正式成员。'
+  build: '同心营造'
+  build-hint: '团队在自己的岛屿放置 64 个石砖、红砖块或橡木木板。'
+  explore: '垂钓探险'
+  explore-hint: '与团队合作或独自钓鱼五次。'
+  boss: '空岛勇者'
+  boss-hint: '团队击败一名首领。'
+  boss-preview: '一个强敌正在等待。'
+  rank: '空岛十级'
+  rank-hint: '通过兼容的等级扫描器，令岛屿达到十级。'

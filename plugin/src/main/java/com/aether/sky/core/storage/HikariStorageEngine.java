@@ -485,11 +485,16 @@ public final class HikariStorageEngine implements DatabaseService, AutoCloseable
                 .execute());
     }
 
-    public CompletableFuture<Void> updateOwner(UUID islandId, UUID newOwner) {
-        return database.writeGroupedVoidAsync(tx -> tx.update(IslandRowTable.INSTANCE)
-                .set(IslandRowTable.OWNER_UUID, newOwner)
-                .where(IslandRowTable.ID.eq(islandId))
-                .execute());
+    public CompletableFuture<Void> transferOwner(UUID islandId, UUID newOwner, String joinedAtKey, String joinedAt,
+                                                 IslandMember previousOwner, TriStateBitSet overrideBits) {
+        return database.writeGroupedVoidAsync(tx -> {
+            tx.update(IslandRowTable.INSTANCE).set(IslandRowTable.OWNER_UUID, newOwner)
+                    .where(IslandRowTable.ID.eq(islandId)).execute();
+            tx.repo(IslandMetaRowTable.INSTANCE).upsert(new IslandMetaRow(islandId, joinedAtKey, joinedAt));
+            tx.repo(IslandMemberRowTable.INSTANCE).deleteById(new IslandMemberRowTable.Key(islandId, newOwner));
+            tx.repo(IslandMemberRowTable.INSTANCE).upsert(new IslandMemberRow(islandId, previousOwner.playerId(),
+                    previousOwner.roleId(), overrideBits, previousOwner.joinedAt()));
+        });
     }
 
     public CompletableFuture<Void> saveRole(UUID islandId, IslandRole role, TriStateBitSet overrideBits) {

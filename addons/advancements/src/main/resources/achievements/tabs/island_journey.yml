@@ -1,0 +1,63 @@
+tab:
+  id: as_advancements:island_journey
+  title: '<lang:as_advancements:journey.title>'
+  icon: GRASS_BLOCK
+nodes:
+  home:
+    title: '<lang:as_advancements:journey.home>'
+    description: '<lang:as_advancements:journey.home-hint>'
+    icon: OAK_SAPLING
+    visibility: always
+    points: 5
+    scope: player
+    objective: {trigger: 'sky:has_island', mode: STATEFUL_BOOL}
+  build_together:
+    parent: home
+    title: '<lang:as_advancements:journey.build>'
+    description: '<lang:as_advancements:journey.build-hint>'
+    icon: BRICKS
+    scope: island
+    claim-policy: joined-before-complete
+    reward-scope: both
+    points: 15
+    objective:
+      trigger: vanilla:block_place
+      condition: 'sky_own_island'
+      blocks: [stone_bricks, bricks, oak_planks]
+      target: 64
+    player-rewards: ['give_item: torch 16']
+    team-rewards: ['sky_bank: +25']
+  exploration:
+    title: '<lang:as_advancements:journey.explore>'
+    description: '<lang:as_advancements:journey.explore-hint>'
+    icon: COMPASS
+    visibility: always
+    points: 5
+    scope: island
+    solo-policy: fallback-player
+    objective: {trigger: 'vanilla:fish_catch', target: 5}
+  first_boss:
+    parent: home
+    title: '<lang:as_advancements:journey.boss>'
+    description: '<lang:as_advancements:journey.boss-hint>'
+    silhouette-hint: '<lang:as_advancements:journey.boss-preview>'
+    icon: NETHER_STAR
+    visibility: parent-granted
+    silhouette: true
+    first-clear: true
+    frame: challenge
+    scope: island
+    points: 25
+    objective:
+      trigger: vanilla:entity_kill
+      condition: '{is_boss}'
+    player-rewards: ['give_item: golden_apple 1']
+  island_rank:
+    parent: home
+    title: '<lang:as_advancements:journey.rank>'
+    description: '<lang:as_advancements:journey.rank-hint>'
+    icon: EMERALD
+    scope: island
+    visibility: hidden
+    points: 10
+    objective: {trigger: 'sky:island_level', mode: STATEFUL_VALUE, value-var: level, target: 10}

@@ -151,6 +151,9 @@ class BlueprintMenusTest {
         for (ReactionSpec reaction : reactions) {
             switch (reaction) {
                 case ReactionSpec.ActionLine line -> checkString(path, line.raw(), zhKeys, enKeys, missing);
+                case ReactionSpec.WeightedRandom random -> random.entries().forEach(entry ->
+                        checkActions(path, entry.actions(), zhKeys, enKeys, missing));
+                case ReactionSpec.Targeted target -> checkActions(path, target.actions(), zhKeys, enKeys, missing);
                 case ReactionSpec.Conditional branch -> {
                     checkActions(path + ".actions", branch.actions(), zhKeys, enKeys, missing);
                     checkActions(path + ".deny", branch.deny(), zhKeys, enKeys, missing);

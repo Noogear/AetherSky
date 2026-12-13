@@ -1,0 +1,11 @@
+id: novice
+scope: ISLAND
+order: 0
+waiver: 0
+enabled: true
+title: '<lang:as_advancements:challenges.novice.title>'
+description: '<lang:as_advancements:challenges.novice.desc>'
+icon: OAK_SAPLING
+locked-icon: IRON_BARS
+tier-rewards:
+  - 'give_item: minecraft:bread 4'
