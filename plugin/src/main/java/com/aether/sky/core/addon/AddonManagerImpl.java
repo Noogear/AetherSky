@@ -12,6 +12,7 @@ import com.aether.config.interpolate.InterpolationMode;
 import com.aether.config.view.ConfigSection;
 import com.aether.extension.AddonManifest;
 import com.aether.extension.DagAddonClassLoader;
+import com.aether.extension.DependencyGraphSorter;
 import com.aether.extension.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonDescription;
@@ -49,6 +50,37 @@ import java.util.stream.Stream;
  * Discovers, topologically sorts, loads, enables, and cleanly tears down JAR addons and external Paper plugin addons.
  */
 public final class AddonManagerImpl implements AddonManager {
+
+    static final List<String> BLOCKED_HOST_PREFIXES = List.of(
+            "com.aether.sky.core.",
+            "com.aether.sky.dist."
+    );
+
+    static final List<String> PARENT_FIRST_PREFIXES = List.of(
+            "com.aether.sky.api.",
+            "com.aether.action.",
+            "com.aether.command.",
+            "com.aether.common.",
+            "com.aether.config.",
+            "com.aether.database.",
+            "com.aether.economy.",
+            "com.aether.extension.",
+            "com.aether.gui.",
+            "com.aether.hologram.",
+            "com.aether.hook.",
+            "com.aether.item.",
+            "com.aether.loop.",
+            "com.aether.math.",
+            "com.aether.packet.",
+            "com.aether.dialog.",
+            "com.aether.protection.",
+            "com.aether.runtime.",
+            "com.aether.text.",
+            "com.aether.world.",
+            "com.github.benmanes.caffeine.",
+            "com.zaxxer.hikari.",
+            "redis.clients.jedis."
+    );
 
     private static final Pattern PERMISSION_NODE_PATTERN = Pattern.compile("[a-z0-9._*-]+");
 
@@ -172,8 +204,8 @@ public final class AddonManagerImpl implements AddonManager {
         this.logConfigDiagnostics = logConfigDiagnostics;
         this.jarManager = new com.aether.extension.AddonManager<>(
                 hostPlugin.getClass().getClassLoader(),
-                AddonClassLoader.BLOCKED_HOST_PREFIXES,
-                AddonClassLoader.PARENT_FIRST_PREFIXES,
+                BLOCKED_HOST_PREFIXES,
+                PARENT_FIRST_PREFIXES,
                 ex -> logger.error("Addon lifecycle error", ex)
         );
     }
@@ -270,8 +302,15 @@ public final class AddonManagerImpl implements AddonManager {
 
     public void enableAll() {
         var descriptions = addons.values().stream().map(LoadedEntry::description).toList();
-        var sorted = AddonTopologicalSorter.sort(descriptions, java.util.Set.of(), java.util.Comparator.comparing(
-                description -> !(addons.get(description.id()).instance() instanceof GameModeAddon)));
+        var sorted = DependencyGraphSorter.sort(
+                descriptions,
+                AddonDescription::id,
+                AddonDescription::depend,
+                AddonDescription::softDepend,
+                Set.of(),
+                java.util.Comparator.comparing(
+                        description -> !(addons.get(description.id()).instance() instanceof GameModeAddon))
+        );
         for (AddonDescription description : sorted.ordered()) {
             LoadedEntry entry = addons.get(description.id());
             if (entry == null) continue;

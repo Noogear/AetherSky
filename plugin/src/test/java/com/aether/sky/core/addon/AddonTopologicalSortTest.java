@@ -1,5 +1,6 @@
 package com.aether.sky.core.addon;
 
+import com.aether.extension.DependencyGraphSorter;
 import com.aether.sky.api.addon.AddonDescription;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +26,10 @@ class AddonTopologicalSortTest {
         var cyc2 = desc("cyc-b", List.of("cyc-a"), List.of());
 
         // Deliberately pass in reverse order
-        AddonTopologicalSorter.SortResult result = AddonTopologicalSorter.sort(
-                List.of(c, b, d, a, transitiveBroken, broken, cyc1, cyc2)
+        DependencyGraphSorter.SortResult<AddonDescription> result = DependencyGraphSorter.sort(
+                List.of(c, b, d, a, transitiveBroken, broken, cyc1, cyc2),
+                AddonDescription::id, AddonDescription::depend, AddonDescription::softDepend,
+                java.util.Set.of(), null
         );
 
         List<String> order = result.ordered().stream().map(AddonDescription::id).toList();
@@ -47,7 +50,10 @@ class AddonTopologicalSortTest {
         var dependentMode = desc("mode-bank", List.of(), List.of("bank"));
         var bank = desc("bank", List.of("ui"), List.of());
         var ui = desc("ui", List.of(), List.of());
-        var order = AddonTopologicalSorter.sort(List.of(bank, dependentMode, ui, freeMode), java.util.Set.of(),
+        var order = DependencyGraphSorter.sort(
+                List.of(bank, dependentMode, ui, freeMode),
+                AddonDescription::id, AddonDescription::depend, AddonDescription::softDepend,
+                java.util.Set.of(),
                 java.util.Comparator.comparing(d -> !d.id().startsWith("mode-"))).ordered();
         assertEquals(List.of(freeMode, ui, bank, dependentMode), order);
     }

@@ -78,7 +78,7 @@ class CommandLocalizationTest {
                             assertTrue(key.matches("as_[a-z0-9]+:[a-z0-9.-]+"), key);
                             String[] parts = key.split(":", 2);
                             assertTrue(sources.toString().contains("mountNamespace(\"" + parts[0] + "\""), key);
-                            assertTrue(isYamlString(yaml, parts[1]), () -> addon + "/" + file + " is missing " + key);
+                            assertTrue(yaml.isString(parts[1]), () -> addon + "/" + file + " is missing " + key);
                         }
                     }
                 }
@@ -133,7 +133,7 @@ class CommandLocalizationTest {
                 for (var entry : java.util.stream.Stream.concat(playerEntries.stream(), adminEntries.stream()).toList()) {
                     if (entry.ownerId().equals("core")) {
                         assertTrue(entry.descriptionKey().matches("cmd\\.[a-z-]+(?:\\.[a-z-]+)?"), entry::toString);
-                        assertTrue(isYamlString(yaml, entry.descriptionKey()), () -> file + " is missing " + entry.descriptionKey());
+                        assertTrue(yaml.isString(entry.descriptionKey()), () -> file + " is missing " + entry.descriptionKey());
                     }
                 }
             }
@@ -248,14 +248,5 @@ class CommandLocalizationTest {
     private static java.util.stream.Stream<ClickEvent> clicks(Component component) {
         return java.util.stream.Stream.concat(java.util.stream.Stream.ofNullable(component.clickEvent()),
                 component.children().stream().flatMap(CommandLocalizationTest::clicks));
-    }
-
-    private static boolean isYamlString(ConfigNode.MapNode root, String dotPath) {
-        ConfigNode cur = root;
-        for (String seg : dotPath.split("\\.")) {
-            if (!(cur instanceof ConfigNode.MapNode m)) return false;
-            cur = m.child(seg);
-        }
-        return cur instanceof ConfigNode.ScalarNode s && s.value() instanceof String;
     }
 }

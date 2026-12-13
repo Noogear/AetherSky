@@ -8,7 +8,7 @@ import com.aether.economy.ledger.EconomyError;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.ExpenseRequest;
 import com.aether.economy.ledger.FundingPolicy;
-import com.aether.economy.ledger.IslandRoutingPolicyProvider;
+import com.aether.economy.ledger.IncomeRoutingPolicyProvider;
 import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.MoneyMath128;
 import com.aether.economy.MoneyMath128.Rounding;
@@ -95,7 +95,7 @@ public final class CoreLedgerEconomyService implements EconomyService {
         if (expense == null) {
             return isFailClosed() ? rejected(ECONOMY_UNAVAILABLE, amountScaled) : new ChargeResult(FREE, null, "");
         }
-        IslandRoutingPolicyProvider policy = ledger.routingPolicy();
+        IncomeRoutingPolicyProvider policy = ledger.routingPolicy();
         if (policy != null) {
             RoutingPlan plan = policy.planExpense(expense, ledger);
             if (!plan.allowed()) {

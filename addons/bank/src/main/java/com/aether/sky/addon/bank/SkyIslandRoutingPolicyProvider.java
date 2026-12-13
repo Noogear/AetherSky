@@ -9,7 +9,7 @@ import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.ExpenseRequest;
 import com.aether.economy.ledger.FundingPolicy;
 import com.aether.economy.ledger.IncomeRequest;
-import com.aether.economy.ledger.IslandRoutingPolicyProvider;
+import com.aether.economy.ledger.IncomeRoutingPolicyProvider;
 import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.MoneyMath128;
 import com.aether.economy.MoneyMath128.Rounding;
@@ -29,10 +29,10 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * Native {@link IslandRoutingPolicyProvider} powering AetherEconomy multi-leg routing for
+ * Native {@link IncomeRoutingPolicyProvider} powering AetherEconomy multi-leg routing for
  * AetherSky, AetherShop, AetherChests, and AetherMinions — zero Vault proxy overhead.
  */
-final class SkyIslandRoutingPolicyProvider implements IslandRoutingPolicyProvider {
+final class SkyIslandRoutingPolicyProvider implements IncomeRoutingPolicyProvider {
     private static final int SKY_SCALE = 2;
 
     private final AetherSkyProvider api;

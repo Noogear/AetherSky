@@ -26,8 +26,10 @@ class AddonClassLoaderTest {
                 "package com.aether.sky.addon.samplea; public final class Consumer { public static String call(ClassLoader cl) throws Exception { return (String) cl.loadClass(\"com.aether.sky.addon.sampleb.SharedService\").getMethod(\"ping\").invoke(null); } }");
 
         ClassLoader host = AddonClassLoaderTest.class.getClassLoader();
-        try (DagAddonClassLoader loaderB = AddonClassLoader.create("sampleb", jarB, host, List.of());
-             DagAddonClassLoader loaderA = AddonClassLoader.create("samplea", jarA, host, List.of(loaderB))) {
+        try (DagAddonClassLoader loaderB = new DagAddonClassLoader("sampleb", jarB, host,
+                     AddonManagerImpl.BLOCKED_HOST_PREFIXES, AddonManagerImpl.PARENT_FIRST_PREFIXES, List.of());
+             DagAddonClassLoader loaderA = new DagAddonClassLoader("samplea", jarA, host,
+                     AddonManagerImpl.BLOCKED_HOST_PREFIXES, AddonManagerImpl.PARENT_FIRST_PREFIXES, List.of(loaderB))) {
             Class<?> consumer = loaderA.loadClass("com.aether.sky.addon.samplea.Consumer");
             Object result = consumer.getMethod("call", ClassLoader.class).invoke(null, loaderA);
             assertEquals("pong", result);

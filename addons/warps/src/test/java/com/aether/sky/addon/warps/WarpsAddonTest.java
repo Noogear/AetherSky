@@ -380,11 +380,11 @@ class WarpsAddonTest {
             return null;
         });
         when(api.contextResolver().resolveForPlayer(owner)).thenReturn(Optional.of(island));
-        when(messages.render(any(), eq("warps.sign-header"))).thenReturn(
+        when(messages.render(nullable(java.util.Locale.class), eq("warps.sign-header"))).thenReturn(
                 Component.empty().append(Component.text("[Island Warp]", NamedTextColor.LIGHT_PURPLE)));
-        when(messages.render(any(), eq("warps.sign-free"))).thenReturn(
+        when(messages.render(nullable(java.util.Locale.class), eq("warps.sign-free"))).thenReturn(
                 Component.empty().append(Component.text("Right-click to visit", NamedTextColor.GREEN)));
-        when(messages.render(any(), eq("warps.sign-fee"), any())).thenReturn(Component.text("Fee: $5"));
+        when(messages.render(nullable(java.util.Locale.class), eq("warps.sign-fee"), any())).thenReturn(Component.text("Fee: $5"));
         EconomyService wallet = mock(EconomyService.class);
         when(wallet.formatScaled(500L)).thenReturn("$5");
         when(wallet.charge(any())).thenReturn(new EconomyService.ChargeResult(EconomyService.ChargeStatus.FREE, null, ""));

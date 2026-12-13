@@ -9,7 +9,7 @@ import com.aether.economy.ledger.CurrencyRegistry;
 import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyError;
 import com.aether.economy.ledger.EconomyLedgerService;
-import com.aether.economy.ledger.IslandRoutingPolicyProvider;
+import com.aether.economy.ledger.IncomeRoutingPolicyProvider;
 import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.ledger.LedgerWork;
 import com.aether.economy.ledger.MacroSnapshot;
@@ -46,7 +46,7 @@ class BankGovernanceAndUpgradesTest {
         final CurrencyRegistry registry = new CurrencyRegistry(List.of(new CurrencySpec(
                 coins, "Coins", "$", 2, 0, Long.MAX_VALUE, true, true, 0, true, null)));
         final Map<AccountId, Long> balances = new ConcurrentHashMap<>();
-        volatile IslandRoutingPolicyProvider policy;
+        volatile IncomeRoutingPolicyProvider policy;
 
         @Override public CurrencyRegistry currencies() { return registry; }
         @Override public long balanceMinor(AccountId account, CurrencyId currency) {
@@ -86,8 +86,8 @@ class BankGovernanceAndUpgradesTest {
         @Override public <T> CompletionStage<T> transact(LedgerWork<T> work) {
             return CompletableFuture.failedFuture(new UnsupportedOperationException());
         }
-        @Override public void registerRoutingPolicy(@Nullable IslandRoutingPolicyProvider provider) { this.policy = provider; }
-        @Override public @Nullable IslandRoutingPolicyProvider routingPolicy() { return policy; }
+        @Override public void registerRoutingPolicy(@Nullable IncomeRoutingPolicyProvider provider) { this.policy = provider; }
+        @Override public @Nullable IncomeRoutingPolicyProvider routingPolicy() { return policy; }
         @Override public MacroSnapshot macroSnapshot(CurrencyId currency) {
             return new MacroSnapshot(currency, 0, 0, 0, 0, Map.of());
         }

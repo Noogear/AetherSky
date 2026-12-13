@@ -3,7 +3,7 @@ package com.aether.sky.addon.advancements;
 import com.aether.action.Action;
 import com.aether.action.ActionResult;
 import com.aether.action.EvalContext;
-import com.aether.action.TypedKey;
+import com.aether.runtime.TypedKey;
 import com.aether.advancement.delivery.PreparedReward;
 import com.aether.economy.ledger.AccountId;
 import com.aether.economy.ledger.CurrencyId;

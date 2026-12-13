@@ -7,12 +7,11 @@ import com.aether.text.placeholder.PlaceholderEvalScope;
 import com.aether.hologram.HologramDisplayOptions;
 import com.aether.hologram.HologramManager;
 import com.aether.hologram.HologramTemplateBinder;
+import com.aether.hologram.HologramViewController;
 import com.aether.hologram.TextHologram;
 import com.aether.packet.EntityIdAllocator;
 import com.aether.packet.PacketDispatcher;
 import com.aether.runtime.scheduler.AetherScheduler;
-import com.aether.sky.api.event.IslandEnterEvent;
-import com.aether.sky.api.event.IslandLeaveEvent;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.HologramHandle;
 import com.aether.sky.api.visual.HologramService;
@@ -24,9 +23,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerChangedWorldEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
@@ -59,11 +55,11 @@ public final class PacketHologramService implements HologramService, Listener {
             .withInterpolation(2, 2);
 
     private volatile double viewDistance = 48.0;
-    private volatile int chunkRadius = 3;
     private volatile int placeholderRefreshTicks = 20;
 
     private final @Nullable Plugin plugin;
     private final @Nullable AetherScheduler scheduler;
+    private final HologramViewController controller;
     private final HologramManager manager;
     private final Function<UUID, @Nullable OfflinePlayer> islandOwnerResolver;
 
@@ -87,14 +83,14 @@ public final class PacketHologramService implements HologramService, Listener {
     ) {
         this.plugin = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
-        this.manager = new HologramManager(entityIds, PacketDispatcher.sharedOrLocal(plugin));
+        this.controller = new HologramViewController(entityIds, PacketDispatcher.sharedOrLocal(plugin));
+        this.manager = controller.manager();
         this.islandOwnerResolver = islandOwnerResolver != null ? islandOwnerResolver : id -> null;
     }
 
     public void setViewDistance(double blocks) {
         double clamped = Math.max(8.0, blocks);
         this.viewDistance = clamped;
-        this.chunkRadius = Math.max(1, (int) Math.ceil(clamped / 16.0));
         for (HologramEntry entry : entries.values()) {
             entry.hologram.viewDistance(clamped);
         }
@@ -218,7 +214,7 @@ public final class PacketHologramService implements HologramService, Listener {
             ensureDynamicRefreshRunning();
         }
         idsByIsland.computeIfAbsent(islandId, ignored -> ConcurrentHashMap.newKeySet()).add(id);
-        manager.register(hologram);
+        controller.registerStatic(hologram);
         return entry;
     }
 
@@ -241,7 +237,7 @@ public final class PacketHologramService implements HologramService, Listener {
                 idsByIsland.remove(removed.islandId, islandSet);
             }
         }
-        manager.unregister(hologramId.toString());
+        controller.unregister(hologramId.toString());
     }
 
     @Override
@@ -253,7 +249,7 @@ public final class PacketHologramService implements HologramService, Listener {
         for (UUID id : List.copyOf(islandSet)) {
             entries.remove(id);
             dynamicEntries.remove(id);
-            manager.unregister(id.toString());
+            controller.unregister(id.toString());
         }
     }
 
@@ -264,6 +260,7 @@ public final class PacketHologramService implements HologramService, Listener {
         }
         entries.clear();
         dynamicEntries.clear();
+        controller.close();
     }
 
     @Override
@@ -284,7 +281,8 @@ public final class PacketHologramService implements HologramService, Listener {
 
     com.aether.packet.PaperChunkVisibilityBridge.Handle attachChunkVisibility(
             Plugin owner, com.aether.packet.PaperChunkVisibilityBridge bridge) {
-        return manager.attach(owner, bridge);
+        controller.start(owner, bridge, 0L);
+        return controller::close;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

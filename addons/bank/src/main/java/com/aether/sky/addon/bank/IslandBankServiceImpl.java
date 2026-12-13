@@ -3,7 +3,7 @@ package com.aether.sky.addon.bank;
 import com.aether.database.SchemaMigration;
 import com.aether.database.SqlExpr;
 import com.aether.database.TableRepo;
-import com.aether.economy.IslandBankSpaceFreedEvent;
+import com.aether.economy.TreasurySpaceFreedEvent;
 import com.aether.economy.ledger.AccountId;
 import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyError;
@@ -648,7 +648,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
 
     private void emitBankSpaceFreed(UUID islandId) {
         if (Bukkit.getServer() == null) return;
-        Runnable fire = () -> Bukkit.getPluginManager().callEvent(new IslandBankSpaceFreedEvent(islandId));
+        Runnable fire = () -> Bukkit.getPluginManager().callEvent(new TreasurySpaceFreedEvent(islandId));
         if (PaperRuntime.isCurrentThreadAsync()) {
             fire.run();
         } else if (api.plugin() != null) {

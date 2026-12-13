@@ -2,6 +2,7 @@ package com.aether.sky.core.addon;
 
 import com.aether.config.core.ConfigManager;
 import com.aether.config.yaml.YamlFormat;
+import com.aether.extension.DependencyGraphSorter;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AddonDescription;
@@ -52,7 +53,9 @@ class AddonManifestStrictValidationTest {
                 .map(invocation -> java.util.Arrays.toString(invocation.getArguments())).toList();
         assertTrue(diagnostics.isEmpty(), diagnostics.toString());
         assertEquals(11, descriptions.size());
-        var sort = AddonTopologicalSorter.sort(descriptions);
+        var sort = DependencyGraphSorter.sort(descriptions,
+                AddonDescription::id, AddonDescription::depend, AddonDescription::softDepend,
+                java.util.Set.of(), null);
         assertTrue(sort.rejectedWithReason().isEmpty(), sort.rejectedWithReason().toString());
         var order = sort.ordered().stream().map(AddonDescription::id).toList();
         for (var addon : descriptions) {

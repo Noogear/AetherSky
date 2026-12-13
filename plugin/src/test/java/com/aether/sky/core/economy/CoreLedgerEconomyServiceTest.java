@@ -8,7 +8,7 @@ import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyError;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.ExpenseRequest;
-import com.aether.economy.ledger.IslandRoutingPolicyProvider;
+import com.aether.economy.ledger.IncomeRoutingPolicyProvider;
 import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.ledger.LedgerWork;
 import com.aether.economy.ledger.MacroSnapshot;
@@ -43,7 +43,7 @@ class CoreLedgerEconomyServiceTest {
         final CurrencyRegistry registry = new CurrencyRegistry(List.of(new CurrencySpec(
                 coins, "Coins", "$", 2, 0, Long.MAX_VALUE, true, true, 0, true, null)));
         final Map<AccountId, Long> balances = new ConcurrentHashMap<>();
-        volatile IslandRoutingPolicyProvider policy;
+        volatile IncomeRoutingPolicyProvider policy;
 
         @Override public CurrencyRegistry currencies() { return registry; }
         @Override public long balanceMinor(AccountId account, CurrencyId currency) {
@@ -84,8 +84,8 @@ class CoreLedgerEconomyServiceTest {
         @Override public <T> CompletionStage<T> transact(LedgerWork<T> work) {
             return CompletableFuture.failedFuture(new UnsupportedOperationException());
         }
-        @Override public void registerRoutingPolicy(@Nullable IslandRoutingPolicyProvider provider) { this.policy = provider; }
-        @Override public @Nullable IslandRoutingPolicyProvider routingPolicy() { return policy; }
+        @Override public void registerRoutingPolicy(@Nullable IncomeRoutingPolicyProvider provider) { this.policy = provider; }
+        @Override public @Nullable IncomeRoutingPolicyProvider routingPolicy() { return policy; }
         @Override public MacroSnapshot macroSnapshot(CurrencyId currency) {
             return new MacroSnapshot(currency, 0, 0, 0, 0, Map.of());
         }
@@ -105,7 +105,7 @@ class CoreLedgerEconomyServiceTest {
         ledger.balances.put(AccountId.player(actor), 4_000L);
 
         // Simple treasury-first routing policy stub
-        ledger.registerRoutingPolicy(new IslandRoutingPolicyProvider() {
+        ledger.registerRoutingPolicy(new IncomeRoutingPolicyProvider() {
             @Override
             public RoutingPlan planExpense(ExpenseRequest req, EconomyLedgerService l) {
                 long bank = Math.min(l.balanceMinor(AccountId.island(islandId), req.currency()), req.amountMinor());
