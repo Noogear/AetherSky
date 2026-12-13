@@ -17,7 +17,9 @@ import com.aether.trigger.action.TriggerActionLibrary;
 import com.aether.trigger.scope.ScopeType;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.node.ConfigNode;
+import com.aether.config.yaml.YamlFormat;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -106,16 +108,13 @@ final class QuestAddonSupport {
 
     static ChallengeService.Pack parsePack(Path root, String defaultOwner, Action.Registry actions) throws Exception {
         var loader = new DeclarativeAdvancementLoader(actions);
+        var yamlFormat = YamlFormat.create();
         var tiers = new ArrayList<ChallengeService.Tier>();
         Path tiersDir = root.resolve("challenges/tiers");
         if (Files.isDirectory(tiersDir)) {
             try (var files = Files.walk(tiersDir)) {
                 for (var path : files.filter(QuestAddonSupport::isYamlFile).sorted().toList()) {
-                    try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-                        var yaml = new YamlConfiguration();
-                        yaml.load(reader);
-                        tiers.add(parseTier(yaml, defaultOwner, actions));
-                    }
+                    tiers.add(parseTier(readYamlMap(yamlFormat, path), defaultOwner, actions));
                 }
             }
         }
@@ -124,22 +123,31 @@ final class QuestAddonSupport {
         if (Files.isDirectory(itemsDir)) {
             try (var files = Files.walk(itemsDir)) {
                 for (var path : files.filter(QuestAddonSupport::isYamlFile).sorted().toList()) {
-                    try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-                        var yaml = new YamlConfiguration();
-                        yaml.load(reader);
-                        definitions.add(parseDefinition(yaml, defaultOwner, actions, loader));
-                    }
+                    definitions.add(parseDefinition(readYamlMap(yamlFormat, path), defaultOwner, actions, loader));
                 }
             }
         }
         return new ChallengeService.Pack(tiers, definitions);
     }
 
-    private static ChallengeService.Tier parseTier(YamlConfiguration yaml, String defaultOwner, Action.Registry actions) {
-        String id = yaml.getString("id", "").trim();
-        String owner = yaml.getString("owner", defaultOwner);
-        int order = yaml.getInt("order", 0);
-        int waiver = yaml.getInt("waiver", 0);
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> readYamlMap(YamlFormat format, Path path) throws Exception {
+        try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            var diag = new ConfigDiagnostics();
+            ConfigNode.MapNode root = format.parse(path.getFileName().toString(), reader, diag);
+            if (diag.hasErrors()) {
+                throw new IllegalArgumentException("Invalid YAML in " + path + ": " + diag.formatAll());
+            }
+            Object raw = root.rawValue();
+            return raw instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        }
+    }
+
+    private static ChallengeService.Tier parseTier(Map<String, Object> yaml, String defaultOwner, Action.Registry actions) {
+        String id = stringOr(yaml, "id", "").trim();
+        String owner = stringOr(yaml, "owner", defaultOwner);
+        int order = intOr(yaml, "order", 0);
+        int waiver = intOr(yaml, "waiver", 0);
         ScopeType scope = parseEnum(ScopeType.class, yaml.get("scope"), ScopeType.ISLAND);
         ConditionExpr requirements = combineRequirements(actions, yaml.get("requirements"), yaml.get("unlock-requirements"));
         ReactionPlan tierRewards = compilePlan(actions, yaml.get("tier-rewards"));
@@ -147,32 +155,32 @@ final class QuestAddonSupport {
         String description = nullableString(yaml, "description");
         String icon = nullableString(yaml, "icon");
         String lockedIcon = nullableString(yaml, "locked-icon");
-        boolean enabled = yaml.getBoolean("enabled", true);
+        boolean enabled = boolOr(yaml, "enabled", true);
         return new ChallengeService.Tier(id, owner, order, waiver, scope, requirements, tierRewards,
                 title, description, icon, lockedIcon, enabled);
     }
 
     private static ChallengeService.Definition parseDefinition(
-            YamlConfiguration yaml,
+            Map<String, Object> yaml,
             String defaultOwner,
             Action.Registry actions,
             DeclarativeAdvancementLoader loader
     ) {
-        String id = yaml.getString("id", "").trim();
-        String owner = yaml.getString("owner", defaultOwner);
-        String tierId = yaml.getString("tier", "");
+        String id = stringOr(yaml, "id", "").trim();
+        String owner = stringOr(yaml, "owner", defaultOwner);
+        String tierId = stringOr(yaml, "tier", "");
         ScopeType scope = parseEnum(ScopeType.class, yaml.get("scope"), ScopeType.ISLAND);
-        var objectives = yaml.getMapList("objectives").stream()
+        var objectives = mapList(yaml.get("objectives")).stream()
                 .map(QuestAddonSupport::typed)
                 .map(loader::objective)
                 .toList();
-        boolean atomicSubmit = yaml.getBoolean("atomic-submit", false);
-        boolean repeatable = yaml.getBoolean("repeatable", false);
-        int maxTimes = yaml.getInt("max-times", 0);
+        boolean atomicSubmit = boolOr(yaml, "atomic-submit", false);
+        boolean repeatable = boolOr(yaml, "repeatable", false);
+        int maxTimes = intOr(yaml, "max-times", 0);
         long cooldownMillis = parseDuration(yaml.get("cooldown"));
-        int points = yaml.getInt("points", 0);
+        int points = intOr(yaml, "points", 0);
 
-        Object rawFirst = yaml.contains("first-rewards") ? yaml.get("first-rewards") : yaml.get("rewards");
+        Object rawFirst = yaml.containsKey("first-rewards") ? yaml.get("first-rewards") : yaml.get("rewards");
         ReactionPlan firstRewards = compilePlan(actions, rawFirst);
         ReactionPlan repeatRewards = compilePlan(actions, yaml.get("repeat-rewards"));
         ReactionPlan onComplete = compilePlan(actions, yaml.get("on-complete"));
@@ -181,14 +189,14 @@ final class QuestAddonSupport {
         ReactionPlan onMaxTimes = compilePlan(actions, yaml.get("on-max-times"));
 
         ConditionExpr requirements = combineRequirements(actions, yaml.get("requirements"), yaml.get("unlock-requirements"));
-        double minOnlineRatio = yaml.getDouble("min-online-ratio", 0.0);
+        double minOnlineRatio = doubleOr(yaml, "min-online-ratio", 0.0);
         MemberLeavePolicy leavePolicy = parseEnum(MemberLeavePolicy.class, yaml.get("leave-policy"), MemberLeavePolicy.KEEP);
         TeamDisbandPolicy disbandPolicy = parseEnum(TeamDisbandPolicy.class, yaml.get("disband-policy"), TeamDisbandPolicy.RESET);
 
         String title = nullableString(yaml, "title");
         String description = nullableString(yaml, "description");
         String icon = nullableString(yaml, "icon");
-        boolean enabled = yaml.getBoolean("enabled", true);
+        boolean enabled = boolOr(yaml, "enabled", true);
 
         return new ChallengeService.Definition(
                 id, owner, tierId, scope, objectives, atomicSubmit, repeatable, maxTimes, cooldownMillis, points,
@@ -232,9 +240,46 @@ final class QuestAddonSupport {
         return Enum.valueOf(type, normalized);
     }
 
-    private static @Nullable String nullableString(YamlConfiguration yaml, String key) {
-        String value = yaml.getString(key);
-        return value == null || value.isBlank() ? null : value;
+    private static String stringOr(Map<String, Object> yaml, String key, String fallback) {
+        Object v = yaml.get(key);
+        return v == null ? fallback : v.toString();
+    }
+
+    private static int intOr(Map<String, Object> yaml, String key, int fallback) {
+        Object v = yaml.get(key);
+        if (v instanceof Number n) return n.intValue();
+        if (v instanceof String s && !s.isBlank()) return Integer.parseInt(s.trim());
+        return fallback;
+    }
+
+    private static double doubleOr(Map<String, Object> yaml, String key, double fallback) {
+        Object v = yaml.get(key);
+        if (v instanceof Number n) return n.doubleValue();
+        if (v instanceof String s && !s.isBlank()) return Double.parseDouble(s.trim());
+        return fallback;
+    }
+
+    private static boolean boolOr(Map<String, Object> yaml, String key, boolean fallback) {
+        Object v = yaml.get(key);
+        if (v instanceof Boolean b) return b;
+        if (v instanceof String s && !s.isBlank()) return Boolean.parseBoolean(s.trim());
+        return fallback;
+    }
+
+    private static List<Map<?, ?>> mapList(@Nullable Object raw) {
+        if (!(raw instanceof List<?> list)) return List.of();
+        var out = new ArrayList<Map<?, ?>>(list.size());
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> m) out.add(m);
+        }
+        return out;
+    }
+
+    private static @Nullable String nullableString(Map<String, Object> yaml, String key) {
+        Object raw = yaml.get(key);
+        if (raw == null) return null;
+        String value = raw.toString();
+        return value.isBlank() ? null : value;
     }
 
     private static boolean isYamlFile(Path path) {

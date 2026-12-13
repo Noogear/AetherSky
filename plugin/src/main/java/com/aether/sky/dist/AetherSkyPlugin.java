@@ -34,6 +34,8 @@ public final class AetherSkyPlugin extends AetherPlugin {
 
     private void startCore(ModuleContext ctx) throws Exception {
         this.core = new AetherSkyCore(this, this::selectWorldEngine);
+        core.attachReloader(ctx.reloader());
+        ctx.onReload(core::prepareReload);
         ctx.onClose(() -> {
             if (core != null) {
                 core.shutdown();
@@ -52,6 +54,7 @@ public final class AetherSkyPlugin extends AetherPlugin {
         ctx.registerDiagnostics("sky", () -> Map.of(
                 "runtime", core != null && core.isFolia() ? "Folia" : "Paper",
                 "worldEngine", core == null ? "none" : core.worldEdit().engineId(),
+                "islands", core == null ? 0 : core.spatial().allActiveIslands().size(),
                 "addons", core == null ? 0 : core.addons().addons().size()
         ));
     }

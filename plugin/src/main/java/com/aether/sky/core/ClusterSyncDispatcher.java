@@ -18,6 +18,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -37,6 +39,7 @@ final class ClusterSyncDispatcher {
     private final MessageBundle messageBundle;
     private final SpatialIslandIndex spatialIndex;
     private final TeleportServiceImpl teleportService;
+    private final Function<UUID, @Nullable Player> playerLookup;
 
     private @Nullable AutoCloseable subscription;
 
@@ -53,6 +56,25 @@ final class ClusterSyncDispatcher {
             SpatialIslandIndex spatialIndex,
             TeleportServiceImpl teleportService
     ) {
+        this(plugin, scheduler, syncBus, configSupplier, islandState, templateService,
+                cooldownService, clusterPresenceService, messageBundle, spatialIndex, teleportService,
+                Bukkit::getPlayer);
+    }
+
+    ClusterSyncDispatcher(
+            Plugin plugin,
+            AetherScheduler scheduler,
+            ClusterSyncBus syncBus,
+            Supplier<CoreConfig> configSupplier,
+            IslandCoreState islandState,
+            PermissionTemplateServiceImpl templateService,
+            CooldownServiceImpl cooldownService,
+            ClusterPresenceService clusterPresenceService,
+            MessageBundle messageBundle,
+            SpatialIslandIndex spatialIndex,
+            TeleportServiceImpl teleportService,
+            Function<UUID, @Nullable Player> playerLookup
+    ) {
         this.plugin = plugin;
         this.scheduler = scheduler;
         this.syncBus = syncBus;
@@ -64,6 +86,7 @@ final class ClusterSyncDispatcher {
         this.messageBundle = messageBundle;
         this.spatialIndex = spatialIndex;
         this.teleportService = teleportService;
+        this.playerLookup = playerLookup;
     }
 
     void start() {
@@ -92,7 +115,7 @@ final class ClusterSyncDispatcher {
         }
     }
 
-    private void handleMessage(ClusterSyncBus.SyncMessage msg) {
+    void handleMessage(ClusterSyncBus.SyncMessage msg) {
         switch (msg.action()) {
             case ISLAND_UPDATED, PERMISSION_CHANGED, ISLAND_DELETED -> {
                 if (msg.islandId() != null) {
@@ -108,7 +131,7 @@ final class ClusterSyncDispatcher {
             }
             case INVITE_SENT -> {
                 if (msg.targetPlayerId() != null && msg.payload() != null) {
-                    Player target = Bukkit.getPlayer(msg.targetPlayerId());
+                    Player target = playerLookup.apply(msg.targetPlayerId());
                     if (target != null && target.isOnline()) {
                         scheduler.runForEntity(target, () -> {
                             if (target.isOnline()) {
@@ -121,7 +144,7 @@ final class ClusterSyncDispatcher {
             }
             case PLAYER_EVACUATED -> {
                 if (msg.targetPlayerId() != null && msg.islandId() != null) {
-                    Player online = Bukkit.getPlayer(msg.targetPlayerId());
+                    Player online = playerLookup.apply(msg.targetPlayerId());
                     if (online != null && online.isOnline()) {
                         scheduler.runForEntity(online, () -> {
                             if (!online.isOnline()) return;

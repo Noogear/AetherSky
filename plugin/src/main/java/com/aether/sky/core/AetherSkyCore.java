@@ -199,6 +199,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
 
+    private volatile @Nullable com.aether.kernel.ReloadCoordinator reloadCoordinator;
     private final java.util.concurrent.atomic.AtomicBoolean reloadInFlight = new java.util.concurrent.atomic.AtomicBoolean();
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
@@ -545,7 +546,65 @@ public final class AetherSkyCore implements AetherSkyProvider {
         periodicScheduler.reschedule();
     }
 
+    public void attachReloader(@Nullable com.aether.kernel.ReloadCoordinator coordinator) {
+        this.reloadCoordinator = coordinator;
+    }
+
+    public com.aether.kernel.ReloadPrepared prepareReload() {
+        return new com.aether.kernel.ReloadPrepared() {
+            private volatile int prevMaxConcurrent;
+
+            @Override
+            public void commit() {
+                this.prevMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
+                configHandle.reload();
+                PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
+                messageBundle.setDefaultLocale(configHandle.get().locale());
+
+                protectionRulesHandle.reload();
+                PaperDiagnostics.flush(protectionRulesHandle.lastDiagnostics(), plugin.getComponentLogger());
+                protectionRules.applyConfigOverrides(
+                        protectionRulesHandle.get(), permissionRegistry, plugin.getComponentLogger());
+
+                pricingHandle.reload();
+                PaperDiagnostics.flush(pricingHandle.lastDiagnostics(), plugin.getComponentLogger());
+                fallbackPricingEngine.reload(pricingHandle.get());
+
+                messageBundle.reload();
+                templateService.reloadPresets().join();
+            }
+
+            @Override
+            public void afterCommit() {
+                worldEditEngine.invalidateCache();
+                quotaResolver.clearCache();
+                applyPlaceholderHooks(configHandle.get().effectiveHooks());
+                corePlaceholders.clearLabels();
+                placeholderRegistry.invalidateGlobal(null);
+                CompatHooksBridge.reconcile(plugin, configHandle.get().effectiveHooks());
+                reschedulePeriodicTasks();
+                int nextMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
+                if (nextMaxConcurrent != prevMaxConcurrent) {
+                    plugin.getComponentLogger().warn(
+                            "performance.max-concurrent-creations changed ({} -> {}); restart required for semaphore resize.",
+                            prevMaxConcurrent, nextMaxConcurrent);
+                }
+                addonManager.reloadAllAsync().join();
+            }
+        };
+    }
+
     public CompletableFuture<Void> reloadAll() {
+        var coordinator = this.reloadCoordinator;
+        if (coordinator != null) {
+            return CompletableFuture.supplyAsync(() -> {
+                var report = coordinator.reloadSync();
+                if (report instanceof com.aether.kernel.ReloadReport.Failure f) {
+                    throw new IllegalStateException(f.message(), f.cause());
+                }
+                return null;
+            }, executors.io());
+        }
         if (!reloadInFlight.compareAndSet(false, true)) {
             return CompletableFuture.completedFuture(null);
         }
