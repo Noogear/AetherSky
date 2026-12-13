@@ -1,5 +1,5 @@
 plugins {
-    `java-library`
+    id("com.aether.addon")
 }
 
 dependencies {
@@ -14,8 +14,9 @@ dependencies {
     compileOnly(libs.aether.economy)
     compileOnly(libs.aether.trigger)
     compileOnly(libs.aether.advancement)
-    compileOnly("com.aether.quests:api:0.1.0")
+    compileOnly(libs.aether.quests.api)
     compileOnly(libs.paper.api)
+    compileOnly(libs.jetbrains.annotations)
 
     testImplementation(project(":api"))
     testImplementation(project(":addons:biomes"))
@@ -28,21 +29,15 @@ dependencies {
     testImplementation(libs.aether.economy)
     testImplementation(libs.aether.trigger)
     testImplementation(libs.aether.advancement)
-    testImplementation("com.aether.quests:api:0.1.0")
+    testImplementation(libs.aether.quests.api)
     testImplementation(libs.packetevents.spigot)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
-    testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
+    testImplementation(libs.jetbrains.annotations)
+    testRuntimeOnly(libs.caffeine)
 }
 
-extra["aetherAddonArchiveName"] = "AS-advancements"
-
-val aetherLibVersion = libs.versions.aetherLib.get()
-val addonPackagingScript = listOf(
-    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
-    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
-).first { it.isFile }
-apply(from = addonPackagingScript)
+aetherAddon {
+    archiveName.set("AS-advancements")
+}

@@ -3,6 +3,11 @@ import java.util.HexFormat
 
 plugins {
     id("java")
+    id("com.aether.java25") apply false
+    id("com.aether.library") apply false
+    id("com.aether.plugin") apply false
+    id("com.aether.addon") apply false
+    id("com.aether.purity")
 }
 
 allprojects {
@@ -11,15 +16,6 @@ allprojects {
 }
 
 subprojects {
-    apply(plugin = "java-library")
-
-    java {
-        toolchain {
-            languageVersion.set(JavaLanguageVersion.of(25))
-        }
-        withSourcesJar()
-    }
-
     repositories {
         mavenLocal()
         mavenCentral()
@@ -28,44 +24,19 @@ subprojects {
         maven("https://repo.momirealms.net/snapshots")
         maven("https://repo.bluecolored.de/releases")
         exclusiveContent {
-            forRepository {
-                maven("https://repo.codemc.io/repository/maven-releases/")
-            }
-            filter {
-                includeGroup("com.github.retrooper")
-            }
+            forRepository { maven("https://repo.codemc.io/repository/maven-releases/") }
+            filter { includeGroup("com.github.retrooper") }
         }
         exclusiveContent {
-            forRepository {
-                maven("https://repo.extendedclip.com/releases/")
-            }
-            filter {
-                includeGroup("me.clip")
-            }
+            forRepository { maven("https://repo.extendedclip.com/releases/") }
+            filter { includeGroup("me.clip") }
         }
     }
+}
 
-    dependencies {
-        "compileOnly"(rootProject.libs.jetbrains.annotations)
-        "testImplementation"(rootProject.libs.jetbrains.annotations)
-        "testImplementation"(rootProject.libs.junit.jupiter)
-        "testImplementation"(rootProject.libs.mockito.core)
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
-        "testRuntimeOnly"(rootProject.libs.caffeine)
-    }
-
-    tasks.withType<JavaCompile>().configureEach {
-        options.encoding = "UTF-8"
-        options.release.set(25)
-        options.compilerArgs.addAll(listOf("-parameters", "-Xlint:unchecked", "-Xlint:deprecation"))
-    }
-
-    tasks.withType<Test>().configureEach {
-        useJUnitPlatform()
-        val sqliteTmp = layout.buildDirectory.dir("tmp/sqlite").get().asFile
-        doFirst { sqliteTmp.mkdirs() }
-        systemProperty("org.sqlite.tmpdir", sqliteTmp.absolutePath)
-    }
+aetherPurity {
+    forbiddenApiImportPrefixes.set(listOf("com.aether.sky.core.", "com.aether.sky.dist.", "com.aether.sky.hook."))
+    forbiddenContentImportPrefixes.set(listOf("com.aether.sky.core.", "com.aether.sky.dist."))
 }
 
 val officialAddons = project(":addons").childProjects.values

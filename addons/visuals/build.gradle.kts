@@ -1,5 +1,5 @@
 plugins {
-    `java-library`
+    id("com.aether.addon")
 }
 
 dependencies {
@@ -7,18 +7,10 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(libs.packetevents.spigot)
     compileOnly(libs.fastutil)
-    implementation(libs.aether.packet) {
-        isTransitive = false
-    }
-    compileOnly(libs.aether.packet) {
-        isTransitive = false
-    }
-    compileOnly(libs.aether.runtime) {
-        isTransitive = false
-    }
-    compileOnly(libs.aether.text) {
-        isTransitive = false
-    }
+    compileOnly(libs.aether.packet)
+    compileOnly(libs.aether.runtime)
+    compileOnly(libs.aether.text)
+    compileOnly(libs.jetbrains.annotations)
 
     testImplementation(project(":api"))
     testImplementation(libs.paper.api)
@@ -28,17 +20,11 @@ dependencies {
     testImplementation(libs.aether.runtime)
     testImplementation(libs.aether.text)
     testImplementation(libs.aether.config)
-    testImplementation(libs.junit.jupiter)
     testImplementation(libs.mockito.core)
+    testImplementation(libs.jetbrains.annotations)
+    testRuntimeOnly(libs.caffeine)
 }
 
-extra["aetherAddonArchiveName"] = "AS-visuals"
-
-val aetherLibVersion = libs.versions.aetherLib.get()
-val addonPackagingScript = listOf(
-    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
-    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
-).first { it.isFile }
-apply(from = addonPackagingScript)
+aetherAddon {
+    archiveName.set("AS-visuals")
+}

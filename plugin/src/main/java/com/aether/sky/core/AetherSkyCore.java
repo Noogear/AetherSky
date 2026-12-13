@@ -193,21 +193,16 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final HousekeepingService housekeepingService;
     private final GitHubUpdateChecker updateChecker;
     private final AetherSkyProtectionProvider ecosystemProtectionProvider;
+    private final CorePeriodicScheduler periodicScheduler;
+    private final ClusterSyncDispatcher clusterSyncDispatcher;
     private @Nullable com.aether.hook.permission.UnifiedPermissionService unifiedPermissions;
-    private @Nullable ScheduledTask housekeepingTask;
     private volatile IslandScannerService scannerService = IslandScannerService.NOOP;
     private volatile IslandBankService bankService = IslandBankService.NOOP;
 
-    private @Nullable ScheduledTask flushTask;
-    private @Nullable ScheduledTask coopSweepTask;
-    private @Nullable ScheduledTask clusterPollTask;
-    private @Nullable ScheduledTask autoPurgeTask;
-    private @Nullable ScheduledTask autoBackupTask;
-    private @Nullable AutoCloseable clusterSubscription;
+    private final java.util.concurrent.atomic.AtomicBoolean reloadInFlight = new java.util.concurrent.atomic.AtomicBoolean();
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
-        AetherText.setPlugin(this.plugin);
         this.scheduler = new AetherScheduler(this.plugin);
 
         Path dataDir = plugin.getDataPath();
@@ -225,7 +220,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
                 .build().load(CoreConfig.class, dataDir.resolve("config.yml"));
         PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
         CoreConfig cfg = configHandle.get();
-        AetherText.setPalette(cfg.effectiveTheme().toPalette());
 
         AetherDataLayout layout = AetherDataLayout.of(dataDir);
         Path rulesPath = layout.settingFile("protection_rules");
@@ -414,13 +408,19 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.housekeepingService = new HousekeepingService(storage, auditLogService, cooldownService, () -> configHandle.get().maintenance(), profiler);
         this.updateChecker = new GitHubUpdateChecker("Noogear/AetherSky", plugin.getPluginMeta().getVersion(), executors.io());
         this.ecosystemProtectionProvider = new AetherSkyProtectionProvider(protectionHelper, worldManager, spatialIndex);
+        this.periodicScheduler = new CorePeriodicScheduler(
+                plugin, scheduler, configHandle::get, storage, profiler,
+                coopService, inviteService, syncBus, housekeepingService, lifecycleService, backupService);
+        this.clusterSyncDispatcher = new ClusterSyncDispatcher(
+                plugin, scheduler, syncBus, configHandle::get, islandState, templateService,
+                cooldownService, clusterPresenceService, messageBundle, spatialIndex, teleportService);
         this.corePlaceholders = new CoreRootPlaceholders(this);
         corePlaceholders.register(placeholderRegistry);
     }
 
     public void startup() throws Exception {
-        AetherSkyAPI.setProvider(this);
         Bukkit.getServicesManager().register(AetherSkyProvider.class, this, plugin, org.bukkit.plugin.ServicePriority.Normal);
+        com.aether.runtime.hub.AetherServices.invalidate(AetherSkyProvider.class);
         Bukkit.getServicesManager().register(ProtectionProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(RegionQuotaProvider.class, ecosystemProtectionProvider, plugin, org.bukkit.plugin.ServicePriority.Normal);
         Bukkit.getServicesManager().register(com.aether.economy.pricing.PricingEngineSPI.class, fallbackPricingEngine, plugin, org.bukkit.plugin.ServicePriority.Low);
@@ -457,53 +457,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
         templateService.resyncPresetsIfNeeded();
 
         // 5. Register core listeners & Brigadier commands
-        var pm = Bukkit.getPluginManager();
-        var coreCharges = new CoreEconomyChargeListener(
-                () -> configHandle.get().effectiveEconomy(), this::economy, messageBundle);
-        coreCharges.registerHints(actionHintRegistry);
-        registerResetLimitHint();
-        pm.registerEvents(coreCharges, plugin);
-        pm.registerEvents(worldManager, plugin);
-        pm.registerEvents(teleportService, plugin);
-        pm.registerEvents(visitorProtectionListener, plugin);
-        pm.registerEvents(new BlockProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new InteractionProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new EntityProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new EnvironmentProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new PlayerActionProtectionListener(protectionHelper), plugin);
-        pm.registerEvents(new WorldBoundaryListener(protectionHelper, teleportService, geometryService, () -> configHandle.get().protection()), plugin);
-        var safeguard = new WorldSafeguardListener(worldManager, () -> configHandle.get().protection());
-        pm.registerEvents(safeguard, plugin);
-        var movementListener = new MovementAndBorderListener(
-                spatialIndex, worldManager, visualService, messageBundle,
-                teleportService, () -> configHandle.get().protection(), protectionHelper);
-        movementListener.setExtendedDependencies(
-                playerDataService, geometryService, contextResolver,
-                () -> configHandle.get().playerLifecycle(),
-                () -> configHandle.get().effectiveFeedback());
-        movementListener.setPlugin(plugin);
-        islandState.setSizeChangedHook(movementListener::refreshBordersForIsland);
-        pm.registerEvents(movementListener, plugin);
-        com.aether.packet.AetherNettyIngress.installBootstrap(plugin);
-        var spatialEngine = com.aether.runtime.spatial.AsyncSpatialEngine.sharedOrLocal(plugin);
-        spatialEngine.subscribeAsync(plugin, 0.0, 0L, null, pose -> movementListener.onAsyncPose(spatialEngine, pose));
-        var lifecycleListener = new PlayerLifecycleListener(
-                plugin, storage, messageBundle, spatialIndex, worldManager,
-                teleportService, () -> configHandle.get().playerLifecycle(),
-                pid -> {
-                    coopService.handlePlayerQuitForCoops(pid);
-                    protectionHelper.clearPlayerSession(pid);
-                    quotaResolver.invalidatePlayer(pid);
-                });
-        lifecycleListener.setExtendedDependencies(playerDataService, lifecycleService, addonManager, contextResolver);
-        pm.registerEvents(lifecycleListener, plugin);
-        pm.registerEvents(new DirtyChunkListener(spatialIndex), plugin);
-        pm.registerEvents(new org.bukkit.event.Listener() {
-            @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
-            public void onLocaleChange(org.bukkit.event.player.PlayerLocaleChangeEvent event) {
-                placeholderRegistry.invalidatePlayer(event.getPlayer().getUniqueId(), "core");
-            }
-        }, plugin);
+        CoreListenerRegistrar.registerAll(
+                this, plugin, configHandle::get, messageBundle, actionHintRegistry, addonManager,
+                playerDataService, worldManager, teleportService, visitorProtectionListener,
+                protectionHelper, geometryService, spatialIndex, visualService, contextResolver,
+                islandState, storage, coopService, quotaResolver, lifecycleService, placeholderRegistry);
 
         CoreAdminCommands.register(this);
         islandCommandRegistry.attachToLifecycle(plugin);
@@ -513,18 +471,9 @@ public final class AetherSkyCore implements AetherSkyProvider {
             placeholderRegistry.invalidatePlayer(pid, null);
         });
 
-        // 6. Start periodic write-behind flush, coop sweep, cluster poll, housekeeping & auto-purge timers
-        if (syncBus instanceof RedisClusterSyncBus redisSync) {
-            this.clusterSubscription = redisSync.subscribe(this::handleClusterSyncMessage);
-            redisSync.startSubscriber();
-            plugin.getComponentLogger().info("Enabled Redis ClusterSyncBus (node={}).", redisSync.nodeId());
-        } else if (syncBus instanceof SqlClusterSyncBus sqlSync) {
-            sqlSync.initializeCursorSync();
-            this.clusterSubscription = sqlSync.subscribe(this::handleClusterSyncMessage);
-            plugin.getComponentLogger().info("Enabled SQL ClusterSyncBus (node={}, pollMs={}).",
-                    sqlSync.nodeId(), Math.max(500L, configHandle.get().cluster().pollIntervalMs()));
-        }
-        reschedulePeriodicTasks();
+        // 6. Start cluster sync dispatcher & periodic timers
+        clusterSyncDispatcher.start();
+        periodicScheduler.reschedule();
         if (configHandle.get().maintenance().checkUpdates()) {
             updateChecker.checkAsync().thenAccept(latest -> {
                 if (latest != null && !latest.equalsIgnoreCase(updateChecker.currentVersion())) {
@@ -547,74 +496,6 @@ public final class AetherSkyCore implements AetherSkyProvider {
                     + ", failClosed=" + economy().isFailClosed());
             Bukkit.getPluginManager().callEvent(new AetherSkyReadyEvent());
         });
-    }
-
-    private void registerResetLimitHint() {
-        actionHintRegistry.register(ActionHintRegistry.RESET_ISLAND, "core", ac -> {
-            Player p = ac.player();
-            if (p == null || p.hasPermission(SkyPermissions.BYPASS_LIMITS)) {
-                return null;
-            }
-            GameModeAddon gm = ac.gameMode();
-            if (gm == null) {
-                gm = addonManager.activeGameMode().orElse(null);
-            }
-            if (gm == null || gm.maxResets() <= 0) {
-                return null;
-            }
-            int maxResets = quotas().resolveQuota(p, ac.island(), gm.gameModeId(), "resets", gm.maxResets());
-            if (maxResets <= 0) {
-                return null;
-            }
-            int used = playerDataService.meta(p.getUniqueId())
-                    .getOrDefault(PlayerMetaKeys.resetCount(gm.gameModeId()), 0);
-            boolean exhausted = used >= maxResets;
-            var line = messageBundle.render(messageBundle.resolveLocale(p),
-                    exhausted ? "player-cmd.reset-hint-exhausted" : "player-cmd.reset-hint-remaining",
-                    net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("used", String.valueOf(used)),
-                    net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("max", String.valueOf(maxResets)));
-            return new ActionHintRegistry.ActionHint("core", null, null, null, line, exhausted);
-        });
-    }
-
-    private void handleClusterSyncMessage(ClusterSyncBus.SyncMessage msg) {
-        switch (msg.action()) {
-            case ISLAND_UPDATED, PERMISSION_CHANGED, ISLAND_DELETED -> {
-                if (msg.islandId() != null) {
-                    islandState.reloadIslandFromStorage(msg.islandId());
-                }
-            }
-            case TEMPLATE_UPDATED -> templateService.reloadPresets();
-            case COOLDOWN_UPDATED -> cooldownService.loadAllSync();
-            case PLAYER_PRESENCE -> {
-                if (msg.targetPlayerId() != null && msg.payload() != null) {
-                    clusterPresenceService.handleRemotePresence(msg.targetPlayerId(), msg.sourceNode(), msg.payload());
-                }
-            }
-            case INVITE_SENT -> {
-                if (msg.targetPlayerId() != null && msg.payload() != null) {
-                    Player target = Bukkit.getPlayer(msg.targetPlayerId());
-                    if (target != null && target.isOnline()) {
-                        messageBundle.send(target, "cluster.invite-received",
-                                net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("player", msg.payload()));
-                    }
-                }
-            }
-            case PLAYER_EVACUATED -> {
-                if (msg.targetPlayerId() != null && msg.islandId() != null) {
-                    Player online = Bukkit.getPlayer(msg.targetPlayerId());
-                    if (online != null && online.isOnline()) {
-                        spatialIndex.getIslandAt(online.getLocation())
-                                .filter(here -> here.id().equals(msg.islandId()))
-                                .ifPresent(here -> teleportService.teleportToSpawn(online).thenAccept(ok -> {
-                                    if (ok) {
-                                        messageBundle.send(online, "island.evacuated");
-                                    }
-                                }));
-                    }
-                }
-            }
-        }
     }
 
     private void ensureGameModeWorld(WorldSpec spec) {
@@ -640,40 +521,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
             }
             unifiedPermissions = null;
         }
-        if (housekeepingTask != null) {
-            housekeepingTask.cancel();
-            housekeepingTask = null;
-        }
-        if (syncBus instanceof RedisClusterSyncBus redisSync) {
-            redisSync.close();
-        }
-        if (flushTask != null) {
-            flushTask.cancel();
-            flushTask = null;
-        }
-        if (coopSweepTask != null) {
-            coopSweepTask.cancel();
-            coopSweepTask = null;
-        }
-        if (clusterPollTask != null) {
-            clusterPollTask.cancel();
-            clusterPollTask = null;
-        }
-        if (autoPurgeTask != null) {
-            autoPurgeTask.cancel();
-            autoPurgeTask = null;
-        }
-        if (autoBackupTask != null) {
-            autoBackupTask.cancel();
-            autoBackupTask = null;
-        }
-        if (clusterSubscription != null) {
-            try {
-                clusterSubscription.close();
-            } catch (Exception ignored) {
-            }
-            clusterSubscription = null;
-        }
+        periodicScheduler.cancelAll();
+        clusterSyncDispatcher.stop();
         try {
             scheduler.close();
         } catch (Throwable ignored) {
@@ -689,108 +538,21 @@ public final class AetherSkyCore implements AetherSkyProvider {
         Bukkit.getServicesManager().unregister(ProtectionProvider.class, ecosystemProtectionProvider);
         Bukkit.getServicesManager().unregister(RegionQuotaProvider.class, ecosystemProtectionProvider);
         Bukkit.getServicesManager().unregister(AetherSkyProvider.class, this);
-        AetherSkyAPI.setProvider(null);
+        com.aether.runtime.hub.AetherServices.invalidate(AetherSkyProvider.class);
     }
 
-    private synchronized void reschedulePeriodicTasks() {
-        if (flushTask != null) {
-            flushTask.cancel();
-            flushTask = null;
-        }
-        if (coopSweepTask != null) {
-            coopSweepTask.cancel();
-            coopSweepTask = null;
-        }
-        if (clusterPollTask != null) {
-            clusterPollTask.cancel();
-            clusterPollTask = null;
-        }
-        if (housekeepingTask != null) {
-            housekeepingTask.cancel();
-            housekeepingTask = null;
-        }
-        if (autoPurgeTask != null) {
-            autoPurgeTask.cancel();
-            autoPurgeTask = null;
-        }
-        if (autoBackupTask != null) {
-            autoBackupTask.cancel();
-            autoBackupTask = null;
-        }
-
-        int flushSec = Math.max(1, configHandle.get().performance().writeBehindFlushSeconds());
-        this.flushTask = scheduler.runAsyncTimer(
-                task -> { storage.flushWriteBehindAsync(); profiler.recordDbFlush(); },
-                flushSec,
-                flushSec,
-                TimeUnit.SECONDS
-        );
-        int coopSweepSec = Math.max(1, configHandle.get().coop().sweepIntervalSeconds());
-        this.coopSweepTask = scheduler.runAsyncTimer(
-                task -> {
-                    coopService.sweepExpiredCoops();
-                    inviteService.purgeExpired();
-                },
-                coopSweepSec,
-                coopSweepSec,
-                TimeUnit.SECONDS
-        );
-        if (syncBus instanceof SqlClusterSyncBus sqlSync) {
-            long pollMs = Math.max(500L, configHandle.get().cluster().pollIntervalMs());
-            this.clusterPollTask = scheduler.runAsyncTimer(
-                    task -> {
-                        sqlSync.pollOnce();
-                        profiler.recordSyncPoll();
-                        sqlSync.pruneExpired();
-                    },
-                    pollMs,
-                    pollMs,
-                    TimeUnit.MILLISECONDS
-            );
-        }
-        long hkMinutes = Math.max(5L, configHandle.get().maintenance().housekeepingIntervalMinutes());
-        this.housekeepingTask = scheduler.runAsyncTimer(
-                task -> housekeepingService.runOnce(),
-                hkMinutes,
-                hkMinutes,
-                TimeUnit.MINUTES
-        );
-        int autoPurgeDays = configHandle.get().maintenance().autoPurgeInactiveDays();
-        if (autoPurgeDays > 0) {
-            this.autoPurgeTask = scheduler.runAsyncTimer(
-                    task -> lifecycleService.purgeInactiveIslands(java.time.Duration.ofDays(autoPurgeDays)),
-                    10L,
-                    360L,
-                    TimeUnit.MINUTES
-            );
-        }
-        int autoBackupMinutes = configHandle.get().maintenance().autoBackupIntervalMinutes();
-        if (autoBackupMinutes > 0) {
-            long interval = Math.max(1L, autoBackupMinutes);
-            this.autoBackupTask = scheduler.runAsyncTimer(
-                    task -> {
-                        int retention = configHandle.get().maintenance().autoBackupRetention();
-                        backupService.exportAutoBackup(retention).whenComplete((path, err) -> {
-                            if (err != null) {
-                                plugin.getComponentLogger().warn("Automatic database backup failed: {}", err.getMessage());
-                            } else if (path != null) {
-                                plugin.getComponentLogger().info("Created automatic database backup: {}", path.getFileName());
-                            }
-                        });
-                    },
-                    interval,
-                    interval,
-                    TimeUnit.MINUTES
-            );
-        }
+    private void reschedulePeriodicTasks() {
+        periodicScheduler.reschedule();
     }
 
     public CompletableFuture<Void> reloadAll() {
+        if (!reloadInFlight.compareAndSet(false, true)) {
+            return CompletableFuture.completedFuture(null);
+        }
         int prevMaxConcurrent = configHandle.get().performance().maxConcurrentCreations();
         return configHandle.reloadAsync(executors.io())
                 .thenCompose(r -> {
                     PaperDiagnostics.flush(configHandle.lastDiagnostics(), plugin.getComponentLogger());
-                    AetherText.setPalette(configHandle.get().effectiveTheme().toPalette());
                     messageBundle.setDefaultLocale(configHandle.get().locale());
                     return protectionRulesHandle.reloadAsync(executors.io());
                 })
@@ -821,7 +583,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
                                 prevMaxConcurrent, nextMaxConcurrent);
                     }
                     return addonManager.reloadAllAsync();
-                });
+                })
+                .whenComplete((_, _) -> reloadInFlight.set(false));
     }
 
     public VoidChunkGenerator voidChunkGenerator() {

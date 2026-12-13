@@ -34,32 +34,26 @@ import com.aether.sky.api.ui.UiService;
 import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.api.world.WorldManager;
+import com.aether.runtime.hub.AetherServices;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Objects;
-
 /**
- * Static entry facade for addons and third-party plugins integrating with AetherSky.
+ * Read-only entry facade for addons and third-party plugins integrating with AetherSky.
+ * Backed by lock-free {@link AetherServices} (zero mutable static setters).
  */
 public final class AetherSkyAPI {
-
-    private static volatile @Nullable AetherSkyProvider provider;
 
     private AetherSkyAPI() {
     }
 
-    public static void setProvider(@Nullable AetherSkyProvider newProvider) {
-        provider = newProvider;
-    }
-
     public static boolean isAvailable() {
-        return provider != null;
+        return AetherServices.find(AetherSkyProvider.class) != null;
     }
 
     public static AetherSkyProvider get() {
-        AetherSkyProvider current = provider;
+        AetherSkyProvider current = AetherServices.find(AetherSkyProvider.class);
         if (current == null) {
             throw new IllegalStateException("AetherSky is not initialized yet.");
         }
@@ -94,7 +88,7 @@ public final class AetherSkyAPI {
     public static boolean isBypassing(Player player) { return get().isBypassing(player); }
 
     public static void requireInitialized() {
-        Objects.requireNonNull(provider, "AetherSky provider not initialized");
+        get();
     }
 
     public static AuditLogService auditLog() { return get().auditLog(); }

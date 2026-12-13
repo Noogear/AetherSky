@@ -1,8 +1,9 @@
 package com.aether.sky.dist;
 
-import com.aether.runtime.hub.AetherServiceHub;
-
 import com.aether.hook.DeferredPluginHook;
+import com.aether.kernel.AetherPlugin;
+import com.aether.kernel.ModuleContext;
+import com.aether.kernel.ModuleGraph;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.config.CoreConfig;
@@ -11,55 +12,56 @@ import com.aether.sky.hook.compat.CompatHooksBridge;
 import com.aether.sky.world.AetherWorldEditEngineAdapter;
 import com.aether.world.AetherWorldEngine;
 import com.aether.world.WorldEngineConfig;
-
-import java.util.Set;
-import org.bukkit.Bukkit;
 import org.bukkit.generator.ChunkGenerator;
-import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Paper/Folia plugin entrypoint wiring {@link AetherSkyCore}, the world engine and optional compat bridges.
+ * Paper/Folia microkernel entrypoint wiring {@link AetherSkyCore}, world engine, and compat bridges.
  */
-public final class AetherSkyPlugin extends JavaPlugin {
+public final class AetherSkyPlugin extends AetherPlugin {
 
     private final VoidChunkGenerator voidGenerator = new VoidChunkGenerator();
     private @Nullable AetherSkyCore core;
 
     @Override
-    public void onEnable() {
-        if (!AetherServiceHub.validateEnvironment(this)) {
-            return;
-        }
-        try {
-            this.core = new AetherSkyCore(this, this::selectWorldEngine);
-            getComponentLogger().info("Runtime={} | World engine={} | Capabilities={}",
-                    core.isFolia() ? "Folia" : "Paper", core.worldEdit().engineId(), core.worldEdit().capabilities());
-            if (core.config().effectiveWorldEngine().mode() == CoreConfig.EngineMode.FAST
-                    && core.worldEdit().capabilities().values().stream().anyMatch(status -> !"ACTIVE".equals(status))) {
-                getComponentLogger().warn(
-                        "world-engine.mode is FAST, but one or more accelerated capabilities fell back to compatible mode: {}",
-                        core.worldEdit().capabilities());
-            }
-
-            core.startup();
-            CompatHooksBridge.reconcile(this, core.config().effectiveHooks());
-        } catch (Throwable ex) {
-            getComponentLogger().error("Failed to enable AetherSky", ex);
-            Bukkit.getPluginManager().disablePlugin(this);
-        }
+    protected void installModules(ModuleGraph graph) {
+        graph.addModule("core", this::startCore);
+        graph.addModule("compat", this::startCompat, "core");
     }
 
-    @Override
-    public void onDisable() {
-        DeferredPluginHook.detachAll(this);
-        CompatHooksBridge.unregisterAll();
-        if (core != null) {
-            core.shutdown();
-            core = null;
+    private void startCore(ModuleContext ctx) throws Exception {
+        this.core = new AetherSkyCore(this, this::selectWorldEngine);
+        ctx.onClose(() -> {
+            if (core != null) {
+                core.shutdown();
+                core = null;
+            }
+        });
+        getComponentLogger().info("Runtime={} | World engine={} | Capabilities={}",
+                core.isFolia() ? "Folia" : "Paper", core.worldEdit().engineId(), core.worldEdit().capabilities());
+        if (core.config().effectiveWorldEngine().mode() == CoreConfig.EngineMode.FAST
+                && core.worldEdit().capabilities().values().stream().anyMatch(status -> !"ACTIVE".equals(status))) {
+            getComponentLogger().warn(
+                    "world-engine.mode is FAST, but one or more accelerated capabilities fell back to compatible mode: {}",
+                    core.worldEdit().capabilities());
         }
-        AetherServiceHub.closePluginScope(this);
+        core.startup();
+        ctx.registerDiagnostics("sky", () -> Map.of(
+                "runtime", core != null && core.isFolia() ? "Folia" : "Paper",
+                "worldEngine", core == null ? "none" : core.worldEdit().engineId(),
+                "addons", core == null ? 0 : core.addons().addons().size()
+        ));
+    }
+
+    private void startCompat(ModuleContext ctx) {
+        ctx.onClose(() -> {
+            DeferredPluginHook.detachAll(this);
+            CompatHooksBridge.unregisterAll();
+        });
+        CompatHooksBridge.reconcile(this, core.config().effectiveHooks());
     }
 
     @Override

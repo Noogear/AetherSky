@@ -1,15 +1,16 @@
 plugins {
-    `java-library`
+    id("com.aether.addon")
 }
 
 dependencies {
-    annotationProcessor("com.aether:aether-database-apt:${libs.versions.aetherLib.get()}")
+    annotationProcessor(libs.aether.database.apt)
     compileOnly(project(":api"))
     compileOnly(libs.aether.runtime)
     compileOnly(libs.aether.config)
     compileOnly(libs.aether.database)
     compileOnly(project(":addons:ui"))
     compileOnly(libs.paper.api)
+    compileOnly(libs.jetbrains.annotations)
 
     testImplementation(project(":api"))
     testImplementation(project(":addons:ui"))
@@ -19,20 +20,12 @@ dependencies {
     testImplementation(libs.aether.config)
     testImplementation(libs.paper.api)
     testImplementation(libs.sqlite.jdbc)
-    testImplementation(libs.hikaricp) {
-        exclude(group = "org.slf4j", module = "slf4j-api")
-    }
-    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.hikaricp) { exclude(group = "org.slf4j", module = "slf4j-api") }
     testImplementation(libs.mockito.core)
+    testImplementation(libs.jetbrains.annotations)
+    testRuntimeOnly(libs.caffeine)
 }
 
-extra["aetherAddonArchiveName"] = "AS-bank"
-
-val aetherLibVersion = libs.versions.aetherLib.get()
-val addonPackagingScript = listOf(
-    rootProject.file(".ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../.ci-aetherlib/gradle/aether-addon-packaging.gradle"),
-    rootProject.projectDir.resolve("../AetherLib/gradle/aether-addon-packaging.gradle"),
-    file(System.getProperty("user.home")).resolve(".m2/repository/com/aether/aether-bom/$aetherLibVersion/aether-addon-packaging.gradle")
-).first { it.isFile }
-apply(from = addonPackagingScript)
+aetherAddon {
+    archiveName.set("AS-bank")
+}

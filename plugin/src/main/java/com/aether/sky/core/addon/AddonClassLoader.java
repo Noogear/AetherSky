@@ -40,7 +40,6 @@ public final class AddonClassLoader {
             "com.aether.runtime.",
             "com.aether.text.",
             "com.aether.world.",
-            "net.momirealms.sparrow.ui.",
             "com.github.benmanes.caffeine.",
             "com.zaxxer.hikari.",
             "redis.clients.jedis."
