@@ -130,10 +130,7 @@ public final class VisualsAddon extends AetherAddon {
                 ctx.api().plugin(),
                 this::effectiveConfig,
                 islandId -> ctx.api().spatial().getIslandById(islandId)
-                        .map(isl -> {
-                            org.bukkit.entity.Player online = Bukkit.getPlayer(isl.owner());
-                            return online != null ? (org.bukkit.OfflinePlayer) online : Bukkit.getOfflinePlayer(isl.owner());
-                        })
+                        .map(isl -> com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(ctx.api().plugin(), isl.owner()))
                         .orElse(null)
         );
         if (installed == null) {

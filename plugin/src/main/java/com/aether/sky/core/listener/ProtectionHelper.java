@@ -504,7 +504,8 @@ public final class ProtectionHelper {
         Locale locale = player.locale();
         String voidLabel = localizedLabel(locale, "admin.why-void", "VOID");
         String islandLabel = islandOpt.map(i -> {
-            String ownerName = Bukkit.getServer() != null ? Bukkit.getOfflinePlayer(i.owner()).getName() : null;
+            var op = com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(null, i.owner());
+            String ownerName = op != null ? op.getName() : null;
             return ownerName != null ? ownerName : i.id().toString().substring(0, 8);
         }).orElse(voidLabel);
         String relKey = "admin.why-relation." + relation.toLowerCase(Locale.ROOT).replace('_', '-');

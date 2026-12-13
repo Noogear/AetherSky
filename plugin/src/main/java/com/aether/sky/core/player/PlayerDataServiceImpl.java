@@ -141,7 +141,8 @@ public final class PlayerDataServiceImpl implements PlayerDataService {
             return cached.lastName();
         }
         if (Bukkit.getServer() != null) {
-            String offName = Bukkit.getOfflinePlayer(playerId).getName();
+            var op = com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(null, playerId);
+            String offName = op != null ? op.getName() : null;
             if (offName != null && !offName.isBlank()) {
                 return offName;
             }

@@ -165,7 +165,7 @@ final class BankUiIntegration {
                         .var("spent", eco.formatScaled(entry.publicSpentScaled()))
                         .var("withdrawn", eco.formatScaled(entry.manualWithdrawnScaled()));
                 if (Bukkit.getServer() != null) {
-                    b.skullOwner(Bukkit.getOfflinePlayer(entry.playerId()));
+                    b.skullOwner(com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(ctx.api().plugin(), entry.playerId()));
                 }
                 entries.add(b.build());
             }

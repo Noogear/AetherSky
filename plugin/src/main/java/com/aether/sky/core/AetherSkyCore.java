@@ -249,7 +249,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         PaperDiagnostics.flush(pricingHandle.lastDiagnostics(), plugin.getComponentLogger());
         this.fallbackPricingEngine = new com.aether.sky.core.economy.StaticPricingEngine(
                 pricingHandle.get(),
-                () -> Bukkit.getServer() == null ? null : Bukkit.getServicesManager().load(EconomyLedgerService.class)
+                () -> com.aether.runtime.hub.AetherServices.find(plugin, EconomyLedgerService.class)
         );
 
         this.messageBundle = MessageBundle.builder(configManager, dataDir.resolve("lang"))
@@ -301,7 +301,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
         this.serviceRegistry.register(EconomyService.class,
                 new CoreLedgerEconomyService(this,
-                        () -> Bukkit.getServer() == null ? null : Bukkit.getServicesManager().load(EconomyLedgerService.class),
+                        () -> com.aether.runtime.hub.AetherServices.find(plugin, EconomyLedgerService.class),
                         configHandle::get),
                 "core", ServicePriority.LOW);
         this.actionHintRegistry = new ActionHintRegistryImpl();

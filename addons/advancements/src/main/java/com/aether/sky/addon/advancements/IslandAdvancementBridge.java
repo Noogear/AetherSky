@@ -103,10 +103,7 @@ final class IslandAdvancementBridge implements Listener {
                 id -> Bukkit.getServer() == null ? null : Bukkit.getPlayer(id),
                 () -> Bukkit.getServer() == null ? List.of() : Bukkit.getOnlinePlayers(),
                 player -> Bukkit.getServer() != null && Bukkit.isOwnedByCurrentRegion(player),
-                () -> {
-                    var server = api.plugin() == null ? null : api.plugin().getServer();
-                    return server == null ? null : server.getServicesManager().load(EconomyLedgerService.class);
-                }
+                () -> com.aether.runtime.hub.AetherServices.find(api.plugin(), EconomyLedgerService.class)
         );
     }
 

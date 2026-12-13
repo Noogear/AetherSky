@@ -1,7 +1,7 @@
 package com.aether.sky.addon.ui;
 
 import com.aether.sky.api.permission.SkyPermissions;
-import com.aether.gui.menu.ActionResult;
+import com.aether.action.ActionResult;
 import com.aether.gui.menu.MenuModule;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -94,12 +94,12 @@ final class SkyMenuActions implements MenuModule {
                     && gameMode.allowBlueprintChoiceOnReset()
                     && ui.provider.blueprints().listBundles().size() > 1) {
                 ui.openResetMenu(p, island, gameMode);
-                return ActionResult.OK;
+                return ActionResult.CONTINUE;
             }
             var session = ctx.session().child().attr(SkyMenuKeys.GAME_MODE, gameMode).build();
             ui.menuHost.prompts().openConfirm(ctx.window(), p, session, "reset-island",
                     ui.msg(p, "ui.confirm-reset-title"), ui.msg(p, "ui.confirm-reset-body"), true);
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("reset-island", ctx -> {
@@ -112,7 +112,7 @@ final class SkyMenuActions implements MenuModule {
             }
             player.closeInventory();
             ui.performReset(player, island, ctx.get(SkyMenuKeys.GAME_MODE), ctx.get(SkyMenuKeys.BUNDLE_ID));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("create-blueprint", ctx -> {
@@ -126,7 +126,7 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.FAIL;
             }
             ui.performCreate(ctx.player(), gameMode, bundleId);
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         });
 
         registry.registerAction("reset-blueprint", ctx -> {
@@ -151,7 +151,7 @@ final class SkyMenuActions implements MenuModule {
             final GameModeAddon resolvedGm = gameMode;
             p.closeInventory();
             ui.performReset(p, targetIsland, resolvedGm, bundleId);
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.BUNDLE_ID);
 
         registry.registerAction("preview-blueprint", ctx -> {
@@ -173,7 +173,7 @@ final class SkyMenuActions implements MenuModule {
             p.closeInventory();
             ui.provider.blueprints().startPreviewDetailed(p, bundle)
                     .thenAccept(res -> ui.handlePreviewResult(p, bundle, gameMode, res));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         });
 
     }
@@ -192,7 +192,7 @@ final class SkyMenuActions implements MenuModule {
             UUID nextRole = cycleRole(roles, member.roleId());
             ui.provider.islandPermissions().assignRole(island, member.playerId(), nextRole)
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openMembersMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.MEMBER);
 
         registry.registerAction("kick-member", ctx -> {
@@ -205,7 +205,7 @@ final class SkyMenuActions implements MenuModule {
             Player actor = ctx.player();
             ui.provider.membership().removeMember(island, member.playerId(), true)
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openMembersMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.MEMBER);
 
         registry.registerAction("invite-member", ctx -> {
@@ -237,7 +237,7 @@ final class SkyMenuActions implements MenuModule {
                     ui.messages.send(p, "ui.invite-sent-success", Placeholder.unparsed("player", clean));
                 }
             });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("toggle-permission", ctx -> {
@@ -262,7 +262,7 @@ final class SkyMenuActions implements MenuModule {
                 ui.provider.islandPermissions().setRolePermission(island, selectedRole.id(), perm, next)
                         .thenRun(() -> ui.runOnPlayer(p, () -> ui.openPermissionsMenu(p, island, selectedRole.id())));
             }
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.PERMISSION, SkyMenuKeys.PERM_STATE);
 
         registry.registerAction("switch-permission-role", ctx -> {
@@ -290,7 +290,7 @@ final class SkyMenuActions implements MenuModule {
                     ui.openPermissionsMenu(p, island, roles.get(idx + 1).id());
                 }
             }
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("inspect-template", ctx -> {
@@ -311,7 +311,7 @@ final class SkyMenuActions implements MenuModule {
                     Placeholder.unparsed("key", tpl.key()),
                     Placeholder.unparsed("scope", tpl.scope().name()),
                     Placeholder.unparsed("entries", String.valueOf(tpl.entries().size())));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.TEMPLATE_KEY);
     }
 
@@ -341,7 +341,7 @@ final class SkyMenuActions implements MenuModule {
                                     .whenComplete((ok, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island)));
                         }
                     });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
         registry.registerAction("delete-home", ctx -> {
@@ -354,7 +354,7 @@ final class SkyMenuActions implements MenuModule {
             Player p = ctx.player();
             ui.provider.geometry().deleteHome(island, homeName)
                     .whenComplete((ok, err) -> ui.runOnPlayer(p, () -> ui.openHomesMenu(p, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.HOME_NAME);
 
         registry.registerAction("add-home", ctx -> {
@@ -401,7 +401,7 @@ final class SkyMenuActions implements MenuModule {
             Player p = ctx.player();
             ui.provider.islandPermissions().setSetting(island, setting, !cur)
                     .thenRun(() -> ui.runOnPlayer(p, () -> ui.openSettingsMenu(p, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.SETTING, SkyMenuKeys.SETTING_VALUE);
 
         registry.registerAction("rename-island", ctx -> {
@@ -425,7 +425,7 @@ final class SkyMenuActions implements MenuModule {
                     }));
                 }
             });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("describe-island", ctx -> {
@@ -447,7 +447,7 @@ final class SkyMenuActions implements MenuModule {
                                     ui.openMainPanel(p, island, gameMode != null ? gameMode : ui.resolveGameMode(island));
                                 }
                             })));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("set-border-color", ctx -> {
@@ -475,7 +475,7 @@ final class SkyMenuActions implements MenuModule {
                 }
                 ui.openBorderMenu(p, island);
             });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("apply-size", ctx -> {
@@ -510,7 +510,7 @@ final class SkyMenuActions implements MenuModule {
                 return ActionResult.SKIPPED;
             }
             secondary.applySizeFromUi(p, island, bounds, target);
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.SIZE_BOUNDS);
 
         registry.registerAction("custom-size", ctx -> {
@@ -537,7 +537,7 @@ final class SkyMenuActions implements MenuModule {
                         }
                         secondary.applySizeFromUi(p, island, bounds, parsed);
                     });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.SIZE_BOUNDS);
 
         registry.registerAction("extend-coop", ctx -> {
@@ -562,7 +562,7 @@ final class SkyMenuActions implements MenuModule {
             );
             ui.provider.coops().updateCoop(island, coop.playerId(), nextOpts)
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openCoopsMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.COOP);
 
         registry.registerAction("revoke-coop", ctx -> {
@@ -575,7 +575,7 @@ final class SkyMenuActions implements MenuModule {
             Player actor = ctx.player();
             ui.provider.coops().removeCoop(island, coop.playerId())
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openCoopsMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.COOP);
 
         registry.registerAction("add-coop", ctx -> {
@@ -605,7 +605,7 @@ final class SkyMenuActions implements MenuModule {
                             }
                         }));
             });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("unban-player", ctx -> {
@@ -618,7 +618,7 @@ final class SkyMenuActions implements MenuModule {
             Player p = ctx.player();
             ui.provider.membership().unbanPlayer(island, bannedId)
                     .thenRun(() -> ui.runOnPlayer(p, () -> ui.openBansMenu(p, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.BANNED_ID);
 
         registry.registerAction("add-ban", ctx -> {
@@ -648,7 +648,7 @@ final class SkyMenuActions implements MenuModule {
                             }
                         }));
             });
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND);
 
         registry.registerAction("expel-visitor", ctx -> {
@@ -661,7 +661,7 @@ final class SkyMenuActions implements MenuModule {
             Player actor = ctx.player();
             ui.provider.membership().expelPlayer(island, visitorId)
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openVisitorsMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.VISITOR_ID);
 
         registry.registerAction("ban-visitor", ctx -> {
@@ -674,7 +674,7 @@ final class SkyMenuActions implements MenuModule {
             Player actor = ctx.player();
             ui.provider.membership().banPlayer(island, visitorId)
                     .thenRun(() -> ui.runOnPlayer(actor, () -> ui.openVisitorsMenu(actor, island)));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         }, SkyMenuKeys.ISLAND, SkyMenuKeys.VISITOR_ID);
 
         registry.registerAction("toggle-visitors-lock", ctx -> {

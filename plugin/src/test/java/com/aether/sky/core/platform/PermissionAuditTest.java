@@ -1,8 +1,10 @@
 package com.aether.sky.core.platform;
 
 import com.aether.sky.api.permission.SkyPermissions;
-import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.node.ConfigNode;
+import com.aether.config.yaml.YamlFormat;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Modifier;
@@ -215,34 +217,43 @@ class PermissionAuditTest {
 
     private static void mergeSection(
             String owner,
-            ConfigurationSection section,
+            ConfigNode.MapNode section,
             Map<String, String> defaults,
             Map<String, Map<String, Boolean>> children,
             Map<String, String> owners
     ) {
-        for (String node : section.getKeys(false)) {
+        for (var entry : section.entries().entrySet()) {
+            String node = entry.getKey();
             assertNull(owners.put(node, owner), () -> "Duplicate permission declaration for " + node + " in " + owner);
-            String def = section.getString(node + "/default", "op");
+            ConfigNode.MapNode spec = entry.getValue().value() instanceof ConfigNode.MapNode m ? m : ConfigNode.MapNode.EMPTY;
+            String def = spec.child("default") instanceof ConfigNode.ScalarNode s && s.value() != null
+                    ? s.value().toString() : "op";
             defaults.put(node, def);
-            var childSec = section.getConfigurationSection(node + "/children");
-            if (childSec != null) {
+            if (spec.child("children") instanceof ConfigNode.MapNode childSec) {
                 var map = children.computeIfAbsent(node, ignored -> new LinkedHashMap<>());
-                for (String child : childSec.getKeys(false)) {
-                    map.put(child, childSec.getBoolean(child));
+                for (var childEntry : childSec.entries().entrySet()) {
+                    boolean val = childEntry.getValue().value() instanceof ConfigNode.ScalarNode s
+                            && s.value() != null && Boolean.parseBoolean(s.value().toString());
+                    map.put(childEntry.getKey(), val);
                 }
             }
-            for (String bundle : section.getStringList(node + "/bundles")) {
-                assertTrue(defaults.containsKey(bundle) || section.contains(bundle),
-                        () -> "Unknown bundle '" + bundle + "' referenced by " + node + " in " + owner);
-                children.computeIfAbsent(bundle, ignored -> new LinkedHashMap<>()).put(node, true);
+            if (spec.child("bundles") instanceof ConfigNode.ListNode bundleList) {
+                for (ConfigNode bNode : bundleList.elements()) {
+                    if (bNode instanceof ConfigNode.ScalarNode s && s.value() != null) {
+                        String bundle = s.value().toString();
+                        assertTrue(defaults.containsKey(bundle) || section.entry(bundle) != null,
+                                () -> "Unknown bundle '" + bundle + "' referenced by " + node + " in " + owner);
+                        children.computeIfAbsent(bundle, ignored -> new LinkedHashMap<>()).put(node, true);
+                    }
+                }
             }
         }
     }
 
-    private static ConfigurationSection loadYamlPermissions(Path path) throws Exception {
-        var yaml = new YamlConfiguration();
-        yaml.options().pathSeparator('/');
-        yaml.load(path.toFile());
-        return yaml.getConfigurationSection("permissions");
+    private static ConfigNode.MapNode loadYamlPermissions(Path path) throws Exception {
+        try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            ConfigNode.MapNode root = YamlFormat.create().parse(path.toString(), reader, new ConfigDiagnostics());
+            return root.child("permissions") instanceof ConfigNode.MapNode m ? m : null;
+        }
     }
 }

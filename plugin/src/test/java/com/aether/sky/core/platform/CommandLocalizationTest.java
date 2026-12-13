@@ -17,7 +17,8 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.node.ConfigNode;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -69,13 +70,15 @@ class CommandLocalizationTest {
                         continue;
                     }
                     for (String file : LANGUAGES) {
-                        var yaml = new YamlConfiguration();
-                        yaml.load(addon.resolve("src/main/resources").resolve(file).toFile());
+                        ConfigNode.MapNode yaml;
+                        try (var reader = Files.newBufferedReader(addon.resolve("src/main/resources").resolve(file), StandardCharsets.UTF_8)) {
+                            yaml = YamlFormat.create().parse(file, reader, new ConfigDiagnostics());
+                        }
                         for (String key : keys) {
                             assertTrue(key.matches("as_[a-z0-9]+:[a-z0-9.-]+"), key);
                             String[] parts = key.split(":", 2);
                             assertTrue(sources.toString().contains("mountNamespace(\"" + parts[0] + "\""), key);
-                            assertTrue(yaml.isString(parts[1]), () -> addon + "/" + file + " is missing " + key);
+                            assertTrue(isYamlString(yaml, parts[1]), () -> addon + "/" + file + " is missing " + key);
                         }
                     }
                 }
@@ -122,15 +125,15 @@ class CommandLocalizationTest {
             var playerEntries = registry.commands().helpEntries(IslandCommandRegistryImpl.PLAYER_SLOT, null, null);
             var adminEntries = registry.commands().helpEntries(IslandCommandRegistryImpl.ADMIN_SLOT, null, null);
             for (String file : LANGUAGES) {
-                var yaml = new YamlConfiguration();
+                ConfigNode.MapNode yaml;
                 try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/" + file)),
                         StandardCharsets.UTF_8)) {
-                    yaml.load(reader);
+                    yaml = YamlFormat.create().parse(file, reader, new ConfigDiagnostics());
                 }
                 for (var entry : java.util.stream.Stream.concat(playerEntries.stream(), adminEntries.stream()).toList()) {
                     if (entry.ownerId().equals("core")) {
                         assertTrue(entry.descriptionKey().matches("cmd\\.[a-z-]+(?:\\.[a-z-]+)?"), entry::toString);
-                        assertTrue(yaml.isString(entry.descriptionKey()), () -> file + " is missing " + entry.descriptionKey());
+                        assertTrue(isYamlString(yaml, entry.descriptionKey()), () -> file + " is missing " + entry.descriptionKey());
                     }
                 }
             }
@@ -245,5 +248,14 @@ class CommandLocalizationTest {
     private static java.util.stream.Stream<ClickEvent> clicks(Component component) {
         return java.util.stream.Stream.concat(java.util.stream.Stream.ofNullable(component.clickEvent()),
                 component.children().stream().flatMap(CommandLocalizationTest::clicks));
+    }
+
+    private static boolean isYamlString(ConfigNode.MapNode root, String dotPath) {
+        ConfigNode cur = root;
+        for (String seg : dotPath.split("\\.")) {
+            if (!(cur instanceof ConfigNode.MapNode m)) return false;
+            cur = m.child(seg);
+        }
+        return cur instanceof ConfigNode.ScalarNode s && s.value() instanceof String;
     }
 }

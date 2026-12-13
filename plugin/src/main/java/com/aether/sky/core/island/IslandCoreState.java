@@ -668,7 +668,7 @@ public final class IslandCoreState {
             if (online != null) {
                 return online.getName();
             }
-            OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
+            OfflinePlayer offline = com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(plugin, playerId);
             String name = offline != null ? offline.getName() : null;
             if (name != null && !name.isBlank()) {
                 return name;

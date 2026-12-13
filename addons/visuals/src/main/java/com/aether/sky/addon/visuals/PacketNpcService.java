@@ -5,15 +5,14 @@ import com.aether.hook.skin.SkinSource;
 import com.aether.packet.EntityIdAllocator;
 import com.aether.packet.MetadataSchemaRegistry;
 import com.aether.packet.PacketDispatcher;
-import com.aether.packet.VirtualEntity;
 import com.aether.packet.PacketInteractionRouter;
 import com.aether.packet.PacketItemFactory;
-import com.aether.packet.ChunkSpatialVisibilityIndex;
-import com.aether.packet.VisibilityMode;
 import com.aether.packet.PaperChunkVisibilityBridge;
-import com.aether.runtime.scheduler.AetherScheduler;
-import com.aether.sky.api.event.IslandEnterEvent;
-import com.aether.sky.api.event.IslandLeaveEvent;
+import com.aether.packet.VirtualEntity;
+import com.aether.packet.VisibilityMode;
+import com.aether.packet.WorldSpatialGrid;
+import com.aether.runtime.spatial.AsyncSpatialEngine;
+import com.aether.runtime.spatial.PlayerPose;
 import com.aether.sky.api.event.IslandNpcInteractEvent;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.NpcHandle;
@@ -28,23 +27,20 @@ import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -55,46 +51,39 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Chunk-indexed packet-based zero-tick island NPC service powered by AetherLib's
- * {@link PacketDispatcher}, {@link PacketInteractionRouter}, and {@link ChunkSpatialVisibilityIndex}.
+ * {@link PacketDispatcher}, {@link PacketInteractionRouter}, {@link WorldSpatialGrid},
+ * {@link PaperChunkVisibilityBridge}, and {@link AsyncSpatialEngine}.
  */
 public final class PacketNpcService implements NpcService, Listener {
+
+    private record ChunkBucketKey(String worldLower, long chunkKey) {}
 
     private volatile EntityType defaultEntityType = EntityTypes.VILLAGER;
 
     private static final byte ALL_SKIN_LAYERS = 0x7F;
+    private static final double HYSTERESIS = 3.0;
 
     private final EntityIdAllocator entityIds;
     private final PacketDispatcher dispatcher;
     private final MetadataSchemaRegistry metadataSchema = new MetadataSchemaRegistry();
-    private final @Nullable AetherScheduler scheduler;
     private final SkinService skinService;
     private final PacketInteractionRouter<NpcEntry> interactionRouter;
+    private final WorldSpatialGrid spatialGrid = new WorldSpatialGrid();
+
     private final Map<UUID, NpcEntry> npcs = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> idsByIsland = new ConcurrentHashMap<>();
-    private final ChunkSpatialVisibilityIndex<UUID, NpcEntry> visibility = new ChunkSpatialVisibilityIndex<>(
-            new ChunkSpatialVisibilityIndex.Adapter<>() {
-                @Override public UUID idOf(NpcEntry node) { return node.id; }
-                @Override public String worldOf(NpcEntry node) { return node.point.worldName(); }
-                @Override public double xOf(NpcEntry node) { return node.point.x(); }
-                @Override public double yOf(NpcEntry node) { return node.point.y(); }
-                @Override public double zOf(NpcEntry node) { return node.point.z(); }
+    private final Map<UUID, ChunkBucketKey> idToBucket = new ConcurrentHashMap<>();
+    private final Map<ChunkBucketKey, Set<UUID>> byChunk = new ConcurrentHashMap<>();
+    private final Map<String, Set<UUID>> byWorld = new ConcurrentHashMap<>();
+    private final Map<UUID, ConcurrentHashMap<UUID, User>> npcViewers = new ConcurrentHashMap<>();
 
-                @Override
-                public void onEnterPrimary(NpcEntry node, UUID id, @Nullable User user) {
-                    if (user != null) spawnFor(id, user, node);
-                }
-
-                @Override
-                public void onLeavePrimary(NpcEntry node, UUID id, @Nullable User user) {
-                    if (user != null) dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(node.entityId));
-                }
-            });
+    private volatile @Nullable PaperChunkVisibilityBridge chunkBridge;
+    private volatile VisibilityMode mode = VisibilityMode.CHUNK_ONLY;
+    private volatile double viewDistance = 32.0;
 
     public PacketNpcService(Plugin plugin) {
         this(plugin, new EntityIdAllocator(), PacketDispatcher.sharedOrLocal(plugin));
@@ -107,7 +96,6 @@ public final class PacketNpcService implements NpcService, Listener {
     public PacketNpcService(Plugin plugin, EntityIdAllocator entityIds, PacketDispatcher dispatcher) {
         this.entityIds = Objects.requireNonNull(entityIds, "entityIds");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
-        this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
         this.skinService = SkinService.sharedOrLocal(plugin);
         this.interactionRouter = PacketInteractionRouter.sharedOrLocal(plugin, 50L, (player, npc, sneaking, action) -> {
             IslandNpcInteractEvent.InteractionType type = switch (action) {
@@ -123,19 +111,9 @@ public final class PacketNpcService implements NpcService, Listener {
         return interactionRouter;
     }
 
-    private PaperChunkVisibilityBridge.Handle visibilityHandle;
-    private PaperChunkVisibilityBridge chunkBridge;
-    private Plugin visibilityOwner;
-    private VisibilityMode mode = VisibilityMode.CHUNK_ONLY;
-
     public void setViewDistance(double blocks) {
-        VisibilityMode next = blocks < 32 ? VisibilityMode.NEAR_RADIUS : VisibilityMode.CHUNK_ONLY;
-        visibility.configure(next, Math.max(8, blocks), 0, 1.5, 0, 3, 0);
-        if (visibilityHandle != null && next != mode) {
-            visibilityHandle.close();
-            visibilityHandle = visibility.attach(visibilityOwner, chunkBridge, next == VisibilityMode.NEAR_RADIUS);
-        }
-        mode = next;
+        this.viewDistance = Math.max(8.0, blocks);
+        this.mode = blocks < 32 ? VisibilityMode.NEAR_RADIUS : VisibilityMode.CHUNK_ONLY;
     }
 
     public void setDefaultEntityType(@Nullable String rawEntityType) {
@@ -202,35 +180,12 @@ public final class PacketNpcService implements NpcService, Listener {
             return explicitEntityType != null ? explicitEntityType : defaultEntityType;
         }
 
-        @Override
-        public UUID id() {
-            return id;
-        }
-
-        @Override
-        public UUID islandId() {
-            return islandId;
-        }
-
-        @Override
-        public IslandPoint point() {
-            return point;
-        }
-
-        @Override
-        public Component displayName() {
-            return displayName;
-        }
-
-        @Override
-        public @Nullable String skinName() {
-            return skinName;
-        }
-
-        @Override
-        public void remove() {
-            PacketNpcService.this.remove(id);
-        }
+        @Override public UUID id() { return id; }
+        @Override public UUID islandId() { return islandId; }
+        @Override public IslandPoint point() { return point; }
+        @Override public Component displayName() { return displayName; }
+        @Override public @Nullable String skinName() { return skinName; }
+        @Override public void remove() { PacketNpcService.this.remove(id); }
     }
 
     @Override
@@ -244,9 +199,10 @@ public final class PacketNpcService implements NpcService, Listener {
         int entityId = entityIds.nextEntityId();
         NpcEntry entry = new NpcEntry(id, islandId, entityId, point, displayName, skinPlayerName);
         npcs.put(id, entry);
-        idsByIsland.computeIfAbsent(islandId, ignored -> ConcurrentHashMap.newKeySet()).add(id);
+        idsByIsland.computeIfAbsent(islandId, _ -> ConcurrentHashMap.newKeySet()).add(id);
         interactionRouter.registerEntity(entityId, entry);
-        visibility.register(entry);
+        indexNpc(entry);
+        refreshNpcVisibility(entry);
         return entry;
     }
 
@@ -269,7 +225,13 @@ public final class PacketNpcService implements NpcService, Listener {
             }
         }
         interactionRouter.unregisterEntity(removed.entityId);
-        visibility.unregister(npcId);
+        unindexNpc(npcId);
+        ConcurrentHashMap<UUID, User> viewers = npcViewers.remove(npcId);
+        if (viewers != null) {
+            for (User user : viewers.values()) {
+                dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(removed.entityId));
+            }
+        }
     }
 
     @Override
@@ -288,7 +250,10 @@ public final class PacketNpcService implements NpcService, Listener {
             removeAllForIsland(islandId);
         }
         npcs.clear();
-        visibility.clear();
+        byChunk.clear();
+        byWorld.clear();
+        idToBucket.clear();
+        npcViewers.clear();
     }
 
     @Override
@@ -314,17 +279,141 @@ public final class PacketNpcService implements NpcService, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
-        interactionRouter.clearPlayerDebounce(event.getPlayer().getUniqueId());
+        UUID pid = event.getPlayer().getUniqueId();
+        interactionRouter.clearPlayerDebounce(pid);
+        removeViewer(pid);
     }
 
     PaperChunkVisibilityBridge.Handle attachChunkVisibility(Plugin owner, PaperChunkVisibilityBridge bridge) {
-        visibilityOwner = owner;
-        chunkBridge = bridge;
-        visibilityHandle = visibility.attach(owner, bridge, mode == VisibilityMode.NEAR_RADIUS);
+        this.chunkBridge = bridge;
+        AsyncSpatialEngine spatial = AsyncSpatialEngine.sharedOrLocal(owner);
+        var chunkHandle = bridge.subscribe(owner, this::onChunkChange, this::removeViewer);
+        var moveHandle = spatial.subscribeAsync(owner, 1.5, 100L, null, this::onPlayerPose);
         return () -> {
-            if (visibilityHandle != null) visibilityHandle.close();
-            visibilityHandle = null;
+            chunkHandle.close();
+            moveHandle.close();
         };
+    }
+
+    private void indexNpc(NpcEntry entry) {
+        String worldLower = entry.point.worldName().toLowerCase(Locale.ROOT);
+        ChunkBucketKey bucket = new ChunkBucketKey(worldLower, packChunkKey(entry.point.x(), entry.point.z()));
+        idToBucket.put(entry.id, bucket);
+        byChunk.computeIfAbsent(bucket, _ -> ConcurrentHashMap.newKeySet()).add(entry.id);
+        byWorld.computeIfAbsent(worldLower, _ -> ConcurrentHashMap.newKeySet()).add(entry.id);
+        npcViewers.computeIfAbsent(entry.id, _ -> new ConcurrentHashMap<>());
+    }
+
+    private void unindexNpc(UUID npcId) {
+        ChunkBucketKey bucket = idToBucket.remove(npcId);
+        if (bucket == null) return;
+        Set<UUID> chunkSet = byChunk.get(bucket);
+        if (chunkSet != null) {
+            chunkSet.remove(npcId);
+            if (chunkSet.isEmpty()) byChunk.remove(bucket, chunkSet);
+        }
+        Set<UUID> worldSet = byWorld.get(bucket.worldLower());
+        if (worldSet != null) {
+            worldSet.remove(npcId);
+            if (worldSet.isEmpty()) byWorld.remove(bucket.worldLower(), worldSet);
+        }
+    }
+
+    private void onChunkChange(UUID playerId, String worldLower, long chunkKey, boolean loaded) {
+        Set<UUID> ids = byChunk.get(new ChunkBucketKey(worldLower, chunkKey));
+        if (ids == null || ids.isEmpty()) return;
+        User user = loaded ? resolveUser(playerId) : null;
+        for (UUID npcId : ids) {
+            NpcEntry entry = npcs.get(npcId);
+            if (entry == null) continue;
+            if (mode == VisibilityMode.CHUNK_ONLY) {
+                if (loaded && user != null) {
+                    enterViewer(entry, playerId, user);
+                } else {
+                    leaveViewer(entry, playerId);
+                }
+            } else if (!loaded) {
+                leaveViewer(entry, playerId);
+            }
+        }
+    }
+
+    private void onPlayerPose(PlayerPose pose) {
+        UUID playerId = pose.playerId();
+        String worldLower = pose.worldKey().toLowerCase(Locale.ROOT);
+        User user = resolveUser(playerId);
+        spatialGrid.updatePlayer(playerId, user, worldId(worldLower), pose.x(), pose.y(), pose.z());
+        if (mode != VisibilityMode.NEAR_RADIUS) return;
+
+        double enterSq = viewDistance * viewDistance;
+        double leaveSq = (viewDistance + HYSTERESIS) * (viewDistance + HYSTERESIS);
+        Set<UUID> worldIds = byWorld.getOrDefault(worldLower, Set.of());
+
+        for (Map.Entry<UUID, ConcurrentHashMap<UUID, User>> e : npcViewers.entrySet()) {
+            if (!e.getValue().containsKey(playerId)) continue;
+            NpcEntry entry = npcs.get(e.getKey());
+            if (entry == null || !worldIds.contains(entry.id)
+                    || distSq(entry.point, pose.x(), pose.y(), pose.z()) > leaveSq) {
+                if (entry != null) leaveViewer(entry, playerId);
+                else e.getValue().remove(playerId);
+            }
+        }
+        if (user == null) return;
+        for (UUID npcId : worldIds) {
+            NpcEntry entry = npcs.get(npcId);
+            if (entry == null) continue;
+            if (distSq(entry.point, pose.x(), pose.y(), pose.z()) <= enterSq) {
+                enterViewer(entry, playerId, user);
+            }
+        }
+    }
+
+    private void refreshNpcVisibility(NpcEntry entry) {
+        String worldLower = entry.point.worldName().toLowerCase(Locale.ROOT);
+        if (mode == VisibilityMode.CHUNK_ONLY) {
+            PaperChunkVisibilityBridge bridge = this.chunkBridge;
+            if (bridge == null) return;
+            long chunkKey = packChunkKey(entry.point.x(), entry.point.z());
+            for (UUID viewerId : bridge.viewers(worldLower, chunkKey)) {
+                User user = resolveUser(viewerId);
+                if (user != null) enterViewer(entry, viewerId, user);
+            }
+            return;
+        }
+        for (WorldSpatialGrid.ViewerEntry v : spatialGrid.queryNearbyUsers(
+                worldId(worldLower), entry.point.x(), entry.point.y(), entry.point.z(), viewDistance)) {
+            User user = v.user() != null ? v.user() : resolveUser(v.uuid());
+            if (user != null) enterViewer(entry, v.uuid(), user);
+        }
+    }
+
+    private void removeViewer(UUID playerId) {
+        spatialGrid.removePlayer(playerId);
+        for (Map.Entry<UUID, ConcurrentHashMap<UUID, User>> e : npcViewers.entrySet()) {
+            User user = e.getValue().remove(playerId);
+            if (user != null) {
+                NpcEntry entry = npcs.get(e.getKey());
+                if (entry != null) {
+                    dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
+                }
+            }
+        }
+    }
+
+    private void enterViewer(NpcEntry entry, UUID playerId, User user) {
+        ConcurrentHashMap<UUID, User> viewers = npcViewers.computeIfAbsent(entry.id, _ -> new ConcurrentHashMap<>());
+        if (viewers.putIfAbsent(playerId, user) == null) {
+            spawnFor(playerId, user, entry);
+        }
+    }
+
+    private void leaveViewer(NpcEntry entry, UUID playerId) {
+        ConcurrentHashMap<UUID, User> viewers = npcViewers.get(entry.id);
+        if (viewers == null) return;
+        User user = viewers.remove(playerId);
+        if (user != null) {
+            dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
+        }
     }
 
     private void spawnFor(UUID playerId, User user, NpcEntry entry) {
@@ -381,26 +470,42 @@ public final class PacketNpcService implements NpcService, Listener {
         mannequin.appendSpawnPackets(entry.point.x(), entry.point.y(), entry.point.z(),
                 entry.point.yaw(), entry.point.pitch(), packets);
         dispatcher.writeAtomicBundle(user, packets);
-
     }
 
     private void refreshPlayerNpcSkin(NpcEntry entry, SkinService.ResolvedSkin resolved) {
-        if (!npcs.containsKey(entry.id)) {
+        if (npcs.get(entry.id) != entry) {
             return;
         }
-        for (User user : visibility.primaryViewers(entry.id)) {
-            visibility.executeForViewer(user.getUUID(), () -> {
-                if (npcs.get(entry.id) != entry || !visibility.isPrimaryViewer(entry.id, user.getUUID(), user)) return;
-                dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
-                sendPlayerNpcPackets(user, entry, resolved);
-            });
+        ConcurrentHashMap<UUID, User> viewers = npcViewers.get(entry.id);
+        if (viewers == null || viewers.isEmpty()) return;
+        for (User user : List.copyOf(viewers.values())) {
+            dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
+            sendPlayerNpcPackets(user, entry, resolved);
         }
     }
 
-    private static boolean isPacketEventsReady() {
+    private static @Nullable User resolveUser(UUID playerId) {
+        if (Bukkit.getServer() == null) return null;
         var api = PacketEvents.getAPI();
-        return api != null && api.isLoaded();
+        if (api == null || !api.isLoaded()) return null;
+        Player player = Bukkit.getPlayer(playerId);
+        return player != null ? api.getPlayerManager().getUser(player) : null;
     }
 
+    private static long packChunkKey(double x, double z) {
+        int cx = (int) Math.floor(x) >> 4;
+        int cz = (int) Math.floor(z) >> 4;
+        return (((long) cx) << 32) ^ (cz & 0xffffffffL);
+    }
 
+    private static UUID worldId(String worldLower) {
+        return UUID.nameUUIDFromBytes(worldLower.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static double distSq(IslandPoint p, double x, double y, double z) {
+        double dx = p.x() - x;
+        double dy = p.y() - y;
+        double dz = p.z() - z;
+        return dx * dx + dy * dy + dz * dz;
+    }
 }

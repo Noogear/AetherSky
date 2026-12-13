@@ -109,7 +109,7 @@ public final class IslandBankServiceImpl implements IslandBankService, AutoClose
     private volatile boolean open = true;
 
     public IslandBankServiceImpl(AetherSkyProvider api, Supplier<BankConfig> config) throws SQLException {
-        this(api, config, () -> Bukkit.getServer() == null ? null : Bukkit.getServicesManager().load(EconomyLedgerService.class));
+        this(api, config, () -> com.aether.runtime.hub.AetherServices.find(api.plugin(), EconomyLedgerService.class));
     }
 
     public IslandBankServiceImpl(AetherSkyProvider api, Supplier<BankConfig> config,

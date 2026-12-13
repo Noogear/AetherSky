@@ -305,7 +305,7 @@ final class SkyMenuDataSources implements MenuModule {
     private EntryData projectMemberRow(Player viewer, MenuSession parent, MemberRow row) {
         String name = ui.provider.players().resolveName(row.playerId());
         EntryData.Builder b = EntryData.builder(parent)
-                .skullOwner(Bukkit.getOfflinePlayer(row.playerId()))
+                .skullOwner(com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(ui.provider.plugin(), row.playerId()))
                 .var("player", name)
                 .var("player_head", name)
                 .var("member.is_owner", row.isOwner())
@@ -443,7 +443,7 @@ final class SkyMenuDataSources implements MenuModule {
                 : List.of("<lang:ui.lore-read-only>");
         return EntryData.builder(parent)
                 .attr(SkyMenuKeys.COOP, coop)
-                .skullOwner(Bukkit.getOfflinePlayer(coop.playerId()))
+                .skullOwner(com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(ui.provider.plugin(), coop.playerId()))
                 .var("player", name)
                 .componentVar("remaining", remaining)
                 .loreVar("coop.action_lore", actionLore)
@@ -481,7 +481,7 @@ final class SkyMenuDataSources implements MenuModule {
         return EntryData.builder(parent)
                 .attr(SkyMenuKeys.BANNED_ID, bannedId)
                 .attr(SkyMenuKeys.BANNED_NAME, name)
-                .skullOwner(Bukkit.getOfflinePlayer(bannedId))
+                .skullOwner(com.aether.runtime.PlayerIdentityCache.cachedOfflinePlayer(ui.provider.plugin(), bannedId))
                 .var("player", name)
                 .componentVar("edit_hint", ui.msg(viewer, canBan ? "ui.lore-click-unban" : "ui.lore-read-only"))
                 .build();

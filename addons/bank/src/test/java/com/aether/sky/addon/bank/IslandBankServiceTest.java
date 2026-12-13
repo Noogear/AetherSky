@@ -29,7 +29,10 @@ import com.aether.sky.api.player.PlayerMetaContainer;
 import com.aether.sky.api.spi.IslandBankService.TxSource;
 import com.aether.sky.api.sync.ClusterSyncBus;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.YamlConfiguration;
+import com.aether.config.diagnostic.ConfigDiagnostics;
+import com.aether.config.node.ConfigDocument;
+import com.aether.config.node.ConfigNode;
+import com.aether.config.yaml.YamlFormat;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -273,11 +276,17 @@ public class IslandBankServiceTest {
         IslandBankServiceImpl open() throws SQLException { return new IslandBankServiceImpl(api, this::config, () -> ledger); }
 
         void configure(String path, Object value) throws Exception {
-            var yaml = new YamlConfiguration();
-            var file = context.dataFolder().resolve("config.yml").toFile();
-            yaml.load(file);
-            yaml.set(path, value);
-            yaml.save(file);
+            var fmt = YamlFormat.create();
+            var file = context.dataFolder().resolve("config.yml");
+            ConfigNode.MapNode parsed;
+            try (var reader = java.nio.file.Files.newBufferedReader(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                parsed = fmt.parse("config.yml", reader, new ConfigDiagnostics());
+            }
+            var doc = ConfigDocument.fromNode(parsed);
+            doc.set(path, ConfigDocument.toNode(value));
+            try (var writer = java.nio.file.Files.newBufferedWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                fmt.write(doc.toNode(), writer);
+            }
             config = BankConfig.load(context);
         }
     }

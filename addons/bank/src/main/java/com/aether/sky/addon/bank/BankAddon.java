@@ -118,7 +118,7 @@ public final class BankAddon extends AetherAddon implements Listener {
 
     private void attachRoutingPolicy() {
         if (Bukkit.getServer() == null || routingPolicy == null) return;
-        EconomyLedgerService ledger = Bukkit.getServicesManager().load(EconomyLedgerService.class);
+        EconomyLedgerService ledger = com.aether.runtime.hub.AetherServices.find(EconomyLedgerService.class);
         if (ledger != null) {
             ledger.registerRoutingPolicy(routingPolicy);
         }
@@ -126,7 +126,7 @@ public final class BankAddon extends AetherAddon implements Listener {
 
     private void detachRoutingPolicy() {
         if (Bukkit.getServer() == null || routingPolicy == null) return;
-        EconomyLedgerService ledger = Bukkit.getServicesManager().load(EconomyLedgerService.class);
+        EconomyLedgerService ledger = com.aether.runtime.hub.AetherServices.find(EconomyLedgerService.class);
         if (ledger != null && ledger.routingPolicy() == routingPolicy) {
             ledger.registerRoutingPolicy(null);
         }

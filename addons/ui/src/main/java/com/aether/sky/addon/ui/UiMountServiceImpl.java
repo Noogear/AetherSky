@@ -4,7 +4,7 @@ import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
 import com.aether.gui.menu.ActionContext;
-import com.aether.gui.menu.ActionResult;
+import com.aether.action.ActionResult;
 import com.aether.gui.menu.ContextKey;
 import com.aether.gui.menu.DeclarativeMenuHost;
 import com.aether.gui.menu.EntryData;
@@ -79,7 +79,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
         Objects.requireNonNull(handler, "handler");
         return ui.menuHost.registry().registerActionHandle(id, ctx -> {
             handler.accept(new ActionCtxBridge(ctx));
-            return ActionResult.OK;
+            return ActionResult.CONTINUE;
         });
     }
 
@@ -88,7 +88,7 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
         Objects.requireNonNull(handler, "handler");
         return ui.menuHost.registry().registerActionHandle(id, ctx -> {
             Boolean ok = handler.apply(new ActionCtxBridge(ctx));
-            return Boolean.TRUE.equals(ok) ? ActionResult.OK : ActionResult.FAIL;
+            return Boolean.TRUE.equals(ok) ? ActionResult.CONTINUE : ActionResult.FAIL;
         });
     }
 

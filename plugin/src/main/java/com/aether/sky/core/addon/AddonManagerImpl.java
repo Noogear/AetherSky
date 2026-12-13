@@ -12,6 +12,7 @@ import com.aether.config.interpolate.InterpolationMode;
 import com.aether.config.view.ConfigSection;
 import com.aether.extension.AddonManifest;
 import com.aether.extension.DagAddonClassLoader;
+import com.aether.extension.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonDescription;
 import com.aether.sky.api.addon.AddonManager;
@@ -82,8 +83,49 @@ public final class AddonManagerImpl implements AddonManager {
             AetherAddon instance,
             AddonContextImpl context,
             @Nullable DagAddonClassLoader classLoader,
-            ClassLoader exportClassLoader
+            ClassLoader exportClassLoader,
+            boolean managedByJarManager
     ) {
+    }
+
+    private final class ManagedSkyAddon implements com.aether.extension.AddonManager.ManagedAddon {
+        final AddonDescription description;
+        final AetherAddon instance;
+        final AddonContextImpl context;
+        final DagAddonClassLoader classLoader;
+
+        ManagedSkyAddon(AddonDescription description, AetherAddon instance, AddonContextImpl context, DagAddonClassLoader classLoader) {
+            this.description = description;
+            this.instance = instance;
+            this.context = context;
+            this.classLoader = classLoader;
+        }
+
+        @Override
+        public void onEnable(ResourceScope scope) {
+            scope.track(context::cleanup);
+            registerManifestPermissions(context, description);
+            instance.attachContext(context);
+            instance.onLoad(context);
+            instance.setState(AddonState.LOADED);
+            addons.put(description.id(), new LoadedEntry(description, instance, context, classLoader, classLoader, true));
+            if (instance instanceof GameModeAddon gm) {
+                activeGameMode = gm;
+            }
+            logger.info("Loaded addon {} v{}", description.name(), description.version());
+        }
+
+        @Override
+        public void onDisable() {
+            try {
+                instance.onDisable();
+                if (instance.state() != AddonState.FAILED) {
+                    instance.setState(AddonState.DISABLED);
+                }
+            } catch (Throwable ex) {
+                logger.warn("Error disabling addon '{}'", description.id(), ex);
+            }
+        }
     }
 
     private final Plugin hostPlugin;
@@ -93,6 +135,7 @@ public final class AddonManagerImpl implements AddonManager {
     private final AetherSkyProvider api;
     private final ComponentLogger logger;
     private final java.util.function.BooleanSupplier logConfigDiagnostics;
+    private final com.aether.extension.AddonManager<ManagedSkyAddon> jarManager;
 
     private final Map<String, LoadedEntry> addons = new LinkedHashMap<>();
     private volatile @Nullable GameModeAddon activeGameMode;
@@ -127,6 +170,12 @@ public final class AddonManagerImpl implements AddonManager {
         this.api = api;
         this.logger = logger;
         this.logConfigDiagnostics = logConfigDiagnostics;
+        this.jarManager = new com.aether.extension.AddonManager<>(
+                hostPlugin.getClass().getClassLoader(),
+                AddonClassLoader.BLOCKED_HOST_PREFIXES,
+                AddonClassLoader.PARENT_FIRST_PREFIXES,
+                ex -> logger.error("Addon lifecycle error", ex)
+        );
     }
 
     public void discoverAndLoadAll() {
@@ -137,7 +186,8 @@ public final class AddonManagerImpl implements AddonManager {
             return;
         }
 
-        Map<AddonDescription, Path> discovered = new LinkedHashMap<>();
+        Map<String, AddonDescription> descById = new LinkedHashMap<>();
+        List<com.aether.extension.AddonManager.DiscoveryEntry> discoveryEntries = new ArrayList<>();
         try (Stream<Path> stream = Files.list(addonsDir)) {
             List<Path> jars = stream
                     .filter(Files::isRegularFile)
@@ -147,7 +197,17 @@ public final class AddonManagerImpl implements AddonManager {
             for (Path jar : jars) {
                 AddonDescription desc = readDescription(jar);
                 if (desc != null) {
-                    discovered.put(desc, jar);
+                    AddonManifest manifest = new AddonManifest(
+                            desc.id(), desc.name(), desc.version(), desc.apiVersion(),
+                            desc.mainClass(), desc.depend(), desc.softDepend(), desc.authors()
+                    );
+                    if (!manifest.isApiCompatible(HOST_API_VERSION)) {
+                        logger.error("Rejected addon '{}': requires API {} (host provides {})",
+                                desc.id(), desc.apiVersion(), HOST_API_VERSION);
+                        continue;
+                    }
+                    descById.put(desc.id(), desc);
+                    discoveryEntries.add(new com.aether.extension.AddonManager.DiscoveryEntry(manifest, jar));
                 }
             }
         } catch (IOException ex) {
@@ -155,101 +215,57 @@ public final class AddonManagerImpl implements AddonManager {
             return;
         }
 
-        if (discovered.isEmpty()) {
+        if (discoveryEntries.isEmpty()) {
             return;
         }
 
-        AddonTopologicalSorter.SortResult sort = AddonTopologicalSorter.sort(discovered.keySet(), addons.keySet());
-        sort.rejectedWithReason().forEach((id, reason) ->
-                logger.error("Rejected addon '{}': {}", id, reason));
-
-        Map<String, Path> pathById = new LinkedHashMap<>();
-        discovered.forEach((desc, path) -> pathById.put(desc.id(), path));
-
-        for (AddonDescription desc : sort.ordered()) {
-            Path jar = pathById.get(desc.id());
-            loadSingleJar(desc, jar);
-        }
+        Map<String, String> failures = jarManager.loadAll(
+                discoveryEntries,
+                addons.keySet(),
+                (manifest, loader) -> instantiateJarAddon(descById.get(manifest.id()), loader)
+        );
+        failures.forEach((id, reason) ->
+                logger.error("Rejected/failed addon '{}': {}", id, reason));
     }
 
-    private void loadSingleJar(AddonDescription desc, Path jar) {
-        DagAddonClassLoader loader = null;
-        AddonContextImpl ctx = null;
-        try {
-            AddonManifest manifest = new AddonManifest(
-                    desc.id(), desc.name(), desc.version(), desc.apiVersion(),
-                    desc.mainClass(), desc.depend(), desc.softDepend(), desc.authors()
-            );
-            if (!manifest.isApiCompatible(HOST_API_VERSION)) {
-                throw new IllegalStateException(
-                        "Addon '" + desc.id() + "' requires API version " + desc.apiVersion()
-                                + " (host provides " + HOST_API_VERSION + ")");
-            }
-            List<ClassLoader> depLoaders = resolveDependencyLoaders(desc);
-            loader = AddonClassLoader.create(desc.id(), jar, hostPlugin.getClass().getClassLoader(), depLoaders);
-            Class<?> mainCls = Class.forName(desc.mainClass(), true, loader);
-            if (!AetherAddon.class.isAssignableFrom(mainCls)) {
-                throw new IllegalStateException("Main class " + desc.mainClass() + " must extend AetherAddon");
-            }
-            AetherAddon instance = (AetherAddon) mainCls.getDeclaredConstructor().newInstance();
-            Path dataDir = addonsDir.resolve(desc.id());
-            Files.createDirectories(dataDir);
-
-            ctx = new AddonContextImpl(
-                    hostPlugin,
-                    desc,
-                    dataDir,
-                    baseConfigManager.fork().build(),
-                    loader::openLocalResource,
-                    api,
-                    ComponentLogger.logger("AetherSky/" + desc.name()),
-                    logConfigDiagnostics
-            );
-            if (instance instanceof GameModeAddon) {
-                GameModeAddon existing = activeGameMode;
-                if (existing != null) {
-                    throw new IllegalStateException("AetherSky supports only a single GameModeAddon per server instance; already loaded '"
-                            + existing.gameModeId() + "', refusing addon '" + desc.id() + "'.");
-                }
-            }
-            registerManifestPermissions(ctx, desc);
-            instance.attachContext(ctx);
-            instance.onLoad(ctx);
-            instance.setState(AddonState.LOADED);
-            addons.put(desc.id(), new LoadedEntry(desc, instance, ctx, loader, loader));
-            if (instance instanceof GameModeAddon gm) {
-                activeGameMode = gm;
-            }
-            logger.info("Loaded addon {} v{}", desc.name(), desc.version());
-        } catch (Throwable ex) {
-            logger.error("Failed to load addon '{}' from {}", desc.id(), jar.getFileName(), ex);
-            if (ctx != null) {
-                ctx.cleanup();
-            }
-            if (loader != null) {
-                try {
-                    loader.close();
-                } catch (IOException ignored) {
-                }
-            }
-        }
-    }
-
-    private List<ClassLoader> resolveDependencyLoaders(AddonDescription desc) {
-        List<ClassLoader> depLoaders = new ArrayList<>();
+    private ManagedSkyAddon instantiateJarAddon(AddonDescription desc, DagAddonClassLoader loader) throws Exception {
         for (String depId : desc.depend()) {
-            LoadedEntry dep = addons.get(depId);
-            if (dep != null && !depLoaders.contains(dep.exportClassLoader())) {
-                depLoaders.add(dep.exportClassLoader());
+            LoadedEntry ext = addons.get(depId);
+            if (ext != null && !ext.managedByJarManager()) {
+                loader.addDependencyLoader(ext.exportClassLoader());
             }
         }
         for (String softId : desc.softDepend()) {
-            LoadedEntry dep = addons.get(softId);
-            if (dep != null && !depLoaders.contains(dep.exportClassLoader())) {
-                depLoaders.add(dep.exportClassLoader());
+            LoadedEntry ext = addons.get(softId);
+            if (ext != null && !ext.managedByJarManager()) {
+                loader.addDependencyLoader(ext.exportClassLoader());
             }
         }
-        return depLoaders;
+        Class<?> mainCls = Class.forName(desc.mainClass(), true, loader);
+        if (!AetherAddon.class.isAssignableFrom(mainCls)) {
+            throw new IllegalStateException("Main class " + desc.mainClass() + " must extend AetherAddon");
+        }
+        AetherAddon instance = (AetherAddon) mainCls.getDeclaredConstructor().newInstance();
+        if (instance instanceof GameModeAddon) {
+            GameModeAddon existing = activeGameMode;
+            if (existing != null) {
+                throw new IllegalStateException("AetherSky supports only a single GameModeAddon per server instance; already loaded '"
+                        + existing.gameModeId() + "', refusing addon '" + desc.id() + "'.");
+            }
+        }
+        Path dataDir = addonsDir.resolve(desc.id());
+        Files.createDirectories(dataDir);
+        AddonContextImpl ctx = new AddonContextImpl(
+                hostPlugin,
+                desc,
+                dataDir,
+                baseConfigManager.fork().build(),
+                loader::openLocalResource,
+                api,
+                ComponentLogger.logger("AetherSky/" + desc.name()),
+                logConfigDiagnostics
+        );
+        return new ManagedSkyAddon(desc, instance, ctx, loader);
     }
 
     public void enableAll() {
@@ -312,11 +328,15 @@ public final class AddonManagerImpl implements AddonManager {
         if (removed.instance() == activeGameMode) {
             activeGameMode = null;
         }
+        removed.instance().setState(AddonState.FAILED);
+        if (removed.managedByJarManager()) {
+            jarManager.unload(addonId);
+            return;
+        }
         try {
             removed.instance().onDisable();
         } catch (Throwable ignored) {
         }
-        removed.instance().setState(AddonState.FAILED);
         removed.context().cleanup();
         if (removed.classLoader() != null) {
             try {
@@ -330,6 +350,7 @@ public final class AddonManagerImpl implements AddonManager {
         List<LoadedEntry> reverse = new ArrayList<>(addons.values());
         Collections.reverse(reverse);
         for (LoadedEntry entry : reverse) {
+            if (entry.managedByJarManager()) continue;
             try {
                 entry.instance().onDisable();
                 entry.instance().setState(AddonState.DISABLED);
@@ -337,13 +358,8 @@ public final class AddonManagerImpl implements AddonManager {
                 logger.warn("Error disabling addon '{}'", entry.description().id(), ex);
             }
             entry.context().cleanup();
-            if (entry.classLoader() != null) {
-                try {
-                    entry.classLoader().close();
-                } catch (IOException ignored) {
-                }
-            }
         }
+        jarManager.close();
         addons.clear();
         activeGameMode = null;
     }
@@ -380,7 +396,7 @@ public final class AddonManagerImpl implements AddonManager {
             ctx.cleanup();
             throw ex;
         }
-        LoadedEntry entry = new LoadedEntry(description, addon, ctx, null, ownerPlugin.getClass().getClassLoader());
+        LoadedEntry entry = new LoadedEntry(description, addon, ctx, null, ownerPlugin.getClass().getClassLoader(), false);
         addons.put(description.id(), entry);
         // Attach late-registered external plugin classloader to any JAR addon declaring it in softDepend
         for (LoadedEntry existing : addons.values()) {
