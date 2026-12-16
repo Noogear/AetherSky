@@ -149,7 +149,7 @@ public record CoreConfig(
             @Default("true") boolean placeholderApiEnabled,
             @Comment({"在消息、菜单与全息文字中解析第三方 PlaceholderAPI 变量（支持 %...% 与 <papi:...>）。"})
             @Default("true") boolean parseExternalPlaceholders,
-            @Comment({"启用 CraftEngine / ItemsAdder / Oraxen / Nexo 自定义方块与家具保护联动。"})
+            @Comment({"启用 CraftEngine 自定义方块与家具保护联动。"})
             @Default("true") boolean customItemProtectionEnabled,
             @Comment({"启用 Vault 经济插件联动（关闭后所有经济收费与金库代理将停用）。"})
             @Default("true") boolean vaultEconomyEnabled,

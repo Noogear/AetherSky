@@ -61,7 +61,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'layout: overview'
+      - 'tab: overview'
   '1':
     icons:
     - condition: '{layout} == ledger'
@@ -76,7 +76,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'layout: ledger'
+      - 'tab: ledger'
   '2':
     icons:
     - condition: '{layout} == contributions'
@@ -91,7 +91,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'layout: contributions'
+      - 'tab: contributions'
   '3':
     icons:
     - condition: '{layout} == upgrades'
@@ -106,7 +106,7 @@ icons:
     actions:
       all:
       - 'sound: minecraft:ui.button.click'
-      - 'layout: upgrades'
+      - 'tab: upgrades'
   'I':
     display:
       material: GOLD_BLOCK
@@ -130,7 +130,7 @@ icons:
         - '<lang:as_bank:bank.confirm-inline-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: bank:preset deposit 25%'
     actions:
@@ -151,7 +151,7 @@ icons:
         - '<lang:as_bank:bank.confirm-inline-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: bank:preset deposit all'
     actions:
@@ -180,7 +180,7 @@ icons:
         - '<lang:as_bank:bank.confirm-inline-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: bank:preset withdraw 25%'
     actions:
@@ -201,7 +201,7 @@ icons:
         - '<lang:as_bank:bank.confirm-inline-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: bank:preset withdraw all'
     actions:
@@ -295,7 +295,7 @@ icons:
         - '<lang:as_bank:bank.confirm-inline-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: bank:upgrade'
     - condition: '{can_purchase} == false'

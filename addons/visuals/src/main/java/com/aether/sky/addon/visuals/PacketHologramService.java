@@ -7,7 +7,6 @@ import com.aether.text.placeholder.PlaceholderEvalScope;
 import com.aether.hologram.HologramDisplayOptions;
 import com.aether.hologram.HologramManager;
 import com.aether.hologram.HologramTemplateBinder;
-import com.aether.hologram.HologramViewController;
 import com.aether.hologram.TextHologram;
 import com.aether.packet.EntityIdAllocator;
 import com.aether.packet.PacketDispatcher;
@@ -30,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,7 +58,6 @@ public final class PacketHologramService implements HologramService, Listener {
 
     private final @Nullable Plugin plugin;
     private final @Nullable AetherScheduler scheduler;
-    private final HologramViewController controller;
     private final HologramManager manager;
     private final Function<UUID, @Nullable OfflinePlayer> islandOwnerResolver;
 
@@ -83,8 +81,7 @@ public final class PacketHologramService implements HologramService, Listener {
     ) {
         this.plugin = plugin;
         this.scheduler = plugin != null ? new AetherScheduler(plugin) : null;
-        this.controller = new HologramViewController(entityIds, PacketDispatcher.sharedOrLocal(plugin));
-        this.manager = controller.manager();
+        this.manager = new HologramManager(entityIds, PacketDispatcher.sharedOrLocal(plugin));
         this.islandOwnerResolver = islandOwnerResolver != null ? islandOwnerResolver : id -> null;
     }
 
@@ -170,6 +167,9 @@ public final class PacketHologramService implements HologramService, Listener {
                 ensureDynamicRefreshRunning();
             } else {
                 dynamicEntries.remove(id);
+                if (dynamicEntries.isEmpty()) {
+                    cancelRefreshTask();
+                }
                 hologram.setText(renderStaticMerged(snapshot), manager.dispatcher());
             }
         }
@@ -214,7 +214,7 @@ public final class PacketHologramService implements HologramService, Listener {
             ensureDynamicRefreshRunning();
         }
         idsByIsland.computeIfAbsent(islandId, ignored -> ConcurrentHashMap.newKeySet()).add(id);
-        controller.registerStatic(hologram);
+        manager.register(hologram);
         return entry;
     }
 
@@ -227,6 +227,9 @@ public final class PacketHologramService implements HologramService, Listener {
     public void remove(UUID hologramId) {
         HologramEntry removed = entries.remove(hologramId);
         dynamicEntries.remove(hologramId);
+        if (dynamicEntries.isEmpty()) {
+            cancelRefreshTask();
+        }
         if (removed == null) {
             return;
         }
@@ -237,7 +240,7 @@ public final class PacketHologramService implements HologramService, Listener {
                 idsByIsland.remove(removed.islandId, islandSet);
             }
         }
-        controller.unregister(hologramId.toString());
+        manager.unregister(hologramId.toString());
     }
 
     @Override
@@ -249,18 +252,21 @@ public final class PacketHologramService implements HologramService, Listener {
         for (UUID id : List.copyOf(islandSet)) {
             entries.remove(id);
             dynamicEntries.remove(id);
-            controller.unregister(id.toString());
+            manager.unregister(id.toString());
+        }
+        if (dynamicEntries.isEmpty()) {
+            cancelRefreshTask();
         }
     }
 
     public void shutdown() {
-        cancelRefreshTask();
+        cancelRefreshTaskForce();
         for (UUID islandId : List.copyOf(idsByIsland.keySet())) {
             removeAllForIsland(islandId);
         }
         entries.clear();
         dynamicEntries.clear();
-        controller.close();
+        manager.clear();
     }
 
     @Override
@@ -281,8 +287,7 @@ public final class PacketHologramService implements HologramService, Listener {
 
     com.aether.packet.PaperChunkVisibilityBridge.Handle attachChunkVisibility(
             Plugin owner, com.aether.packet.PaperChunkVisibilityBridge bridge) {
-        controller.start(owner, bridge, 0L);
-        return controller::close;
+        return manager.attach(owner, bridge);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -317,9 +322,9 @@ public final class PacketHologramService implements HologramService, Listener {
         if (compiled.isStatic()) {
             return null;
         }
-        // Island holograms default to viewer-scoped evaluation so "Welcome %player_name%" works
-        // per-viewer, while %owner:...% and %rel_*% resolve against the island owner.
-        boolean defaultPerViewer = true;
+        // Auto-select global single-evaluation broadcast unless the template actually uses
+        // viewer-scoped or relational placeholders.
+        boolean defaultPerViewer = false;
         return new HologramTemplateBinder(
                 compiled,
                 defaultPerViewer,
@@ -338,13 +343,20 @@ public final class PacketHologramService implements HologramService, Listener {
     }
 
     private synchronized void rescheduleDynamicRefresh() {
-        cancelRefreshTask();
+        cancelRefreshTaskForce();
         if (!dynamicEntries.isEmpty()) {
             ensureDynamicRefreshRunning();
         }
     }
 
     private synchronized void cancelRefreshTask() {
+        if (!dynamicEntries.isEmpty()) {
+            return;
+        }
+        cancelRefreshTaskForce();
+    }
+
+    private synchronized void cancelRefreshTaskForce() {
         ScheduledTask task = this.refreshTask;
         this.refreshTask = null;
         if (task != null) {
@@ -354,62 +366,66 @@ public final class PacketHologramService implements HologramService, Listener {
 
     private void tickDynamicHolograms() {
         if (dynamicEntries.isEmpty() || Bukkit.getServer() == null) {
+            if (dynamicEntries.isEmpty()) {
+                cancelRefreshTask();
+            }
             return;
         }
         ExternalPlaceholderBackend backend = com.aether.text.AetherText.externalPlaceholderBackend(plugin);
         if (backend == null || !backend.isAvailable()) {
             return;
         }
-        // Group active viewers so each viewer refreshes on their own Folia-safe entity scheduler
-        // inside a single PlaceholderEvalScope!
-        Map<UUID, List<HologramEntry>> byViewer = null;
-        for (HologramEntry entry : dynamicEntries.values()) {
-            HologramTemplateBinder binder = entry.binder;
-            if (binder == null || entry.hologram.isDestroyed()) {
-                continue;
-            }
-            Set<UUID> viewers = entry.hologram.viewers();
-            if (viewers.isEmpty()) {
-                continue;
-            }
-            if (!binder.isPerViewerMode()) {
-                binder.refreshIfViewed(entry.hologram, manager.dispatcher());
-                continue;
-            }
-            if (byViewer == null) {
-                byViewer = new ConcurrentHashMap<>();
-            }
-            for (UUID viewerId : viewers) {
-                byViewer.computeIfAbsent(viewerId, ignored -> new ArrayList<>(4)).add(entry);
-            }
-        }
-        if (byViewer == null || byViewer.isEmpty() || scheduler == null) {
-            return;
-        }
-        for (Map.Entry<UUID, List<HologramEntry>> viewerBatch : byViewer.entrySet()) {
-            Player viewer = Bukkit.getPlayer(viewerBatch.getKey());
-            if (viewer == null || !viewer.isOnline()) {
-                continue;
-            }
-            List<HologramEntry> visible = viewerBatch.getValue();
-            scheduler.runForEntity(viewer, () -> {
-                if (!viewer.isOnline()) {
-                    return;
+        manager.dispatcher().runInFrame(() -> {
+            // Group active viewers so each viewer refreshes on their own Folia-safe entity scheduler
+            // inside a single PlaceholderEvalScope!
+            Map<UUID, List<HologramEntry>> byViewer = null;
+            for (HologramEntry entry : dynamicEntries.values()) {
+                HologramTemplateBinder binder = entry.binder;
+                if (binder == null || entry.hologram.isDestroyed()) {
+                    continue;
                 }
-                PlaceholderEvalScope.run(() -> {
-                    Set<UUID> seen = new HashSet<>(visible.size());
-                    for (HologramEntry entry : visible) {
-                        if (!seen.add(entry.id) || entry.hologram.isDestroyed()) {
-                            continue;
-                        }
-                        if (!entry.hologram.viewers().contains(viewer.getUniqueId())) {
-                            continue;
-                        }
-                        entry.hologram.refreshDynamicForViewer(viewer, manager.dispatcher());
+                Set<UUID> viewers = entry.hologram.viewers();
+                if (viewers.isEmpty()) {
+                    continue;
+                }
+                if (!binder.isPerViewerMode()) {
+                    binder.refreshIfViewed(entry.hologram, manager.dispatcher());
+                    continue;
+                }
+                if (byViewer == null) {
+                    byViewer = new HashMap<>();
+                }
+                for (UUID viewerId : viewers) {
+                    byViewer.computeIfAbsent(viewerId, ignored -> new ArrayList<>(4)).add(entry);
+                }
+            }
+            if (byViewer == null || byViewer.isEmpty() || scheduler == null) {
+                return;
+            }
+            for (Map.Entry<UUID, List<HologramEntry>> viewerBatch : byViewer.entrySet()) {
+                Player viewer = Bukkit.getPlayer(viewerBatch.getKey());
+                if (viewer == null || !viewer.isOnline()) {
+                    continue;
+                }
+                List<HologramEntry> visible = viewerBatch.getValue();
+                scheduler.runForEntity(viewer, () -> {
+                    if (!viewer.isOnline()) {
+                        return;
                     }
-                });
-            }, null);
-        }
+                    manager.dispatcher().runInFrame(() -> PlaceholderEvalScope.run(() -> {
+                        for (HologramEntry entry : visible) {
+                            if (entry.hologram.isDestroyed()) {
+                                continue;
+                            }
+                            if (!entry.hologram.viewers().contains(viewer.getUniqueId())) {
+                                continue;
+                            }
+                            entry.hologram.refreshDynamicForViewer(viewer, manager.dispatcher());
+                        }
+                    }));
+                }, null);
+            }
+        });
     }
 
     private static Component renderStaticMerged(List<CompiledMessage> lines) {

@@ -2,8 +2,8 @@
 # 价格采用缩放整数“分”表示：100 = 1.00，例如 50 = 0.50，4500 = 45.00，0 = 不可出售。
 config-version: 2
 
-# 自定义物品基准收购价（支持 CraftEngine / ItemsAdder / Nexo / Oraxen；
-# 对应插件简称 ce: / ia: / nexo: / oraxen:，此处键名使用标准前缀 craftengine: / itemsadder: / nexo: / oraxen:，
+# 自定义物品基准收购价（支持 CraftEngine；
+# 对应插件简称 ce:，此处键名使用标准前缀 craftengine:，
 # 例如 'craftengine:ruby': 25000 表示 250.00）
 custom-prices-scaled: {}
 

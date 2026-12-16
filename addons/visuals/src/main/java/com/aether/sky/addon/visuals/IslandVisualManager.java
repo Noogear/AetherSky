@@ -1,12 +1,16 @@
 package com.aether.sky.addon.visuals;
 
 import com.aether.action.Action;
+import com.aether.action.ActionKeys;
+import com.aether.action.ActionRegistry;
+import com.aether.action.ActionResult;
+import com.aether.action.ActionType;
 import com.aether.action.EvalContext;
+import com.aether.action.meta.ParamSpec;
 import com.aether.config.paper.MessageBundle;
 import com.aether.text.AetherText;
 import com.aether.text.CompiledMessage;
 import com.aether.runtime.scheduler.AetherScheduler;
-import com.aether.sky.api.event.AetherSkyReadyEvent;
 import com.aether.sky.api.event.IslandNpcInteractEvent;
 import com.aether.sky.api.event.IslandPostCreateEvent;
 import com.aether.sky.api.event.IslandPostDeleteEvent;
@@ -92,7 +96,7 @@ public final class IslandVisualManager implements Listener {
     private final @Nullable MessageBundle messages;
     private final Supplier<UiService> uiSupplier;
     private volatile @Nullable IslandContextResolver contextResolver;
-    private final Action.Registry actionRegistry;
+    private final ActionRegistry actionRegistry;
 
     private final Map<UUID, UUID> persistedToRuntimeHolo = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> persistedToRuntimeNpc = new ConcurrentHashMap<>();
@@ -126,8 +130,15 @@ public final class IslandVisualManager implements Listener {
         this.configSupplier = configSupplier;
         this.messages = messages;
         this.uiSupplier = uiSupplier != null ? uiSupplier : () -> UiService.NOOP;
-        this.actionRegistry = new Action.Registry();
-        this.actionRegistry.registerPrefix("menu", this::handleMenuAction);
+        this.actionRegistry = ActionRegistry.sharedOrLocal(plugin);
+        this.actionRegistry.registerIdempotent(ActionType.ui(
+                ActionKeys.of("aethersky", "menu"),
+                payload -> ctx -> {
+                    handleMenuAction(ctx, payload);
+                    return ActionResult.CONTINUE;
+                },
+                ParamSpec.string("menu", false)
+        ));
     }
 
     public List<PersistedHologram> listHolograms(Island island) {
@@ -281,12 +292,8 @@ public final class IslandVisualManager implements Listener {
         visuals.npcs().removeAllForIsland(island.id());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onReady(AetherSkyReadyEvent event) {
-        hydrateAll();
-    }
-
-    public void hydrateAll() {
+    public synchronized void hydrateAll() {
+        clearRuntimeVisuals();
         VisualsConfig cfg = configSupplier.get();
         for (Island island : spatialIndex.allActiveIslands()) {
             if (cfg.hologramsEnabled() && visuals.holograms().isAvailable()) {
@@ -299,6 +306,22 @@ public final class IslandVisualManager implements Listener {
                     spawnRuntimeNpc(island.id(), n);
                 }
             }
+        }
+    }
+
+    private void clearRuntimeVisuals() {
+        if (!persistedToRuntimeHolo.isEmpty()) {
+            for (UUID runtimeId : persistedToRuntimeHolo.values()) {
+                visuals.holograms().remove(runtimeId);
+            }
+            persistedToRuntimeHolo.clear();
+        }
+        if (!persistedToRuntimeNpc.isEmpty()) {
+            for (UUID runtimeId : persistedToRuntimeNpc.values()) {
+                runtimeNpcCommands.remove(runtimeId);
+                visuals.npcs().remove(runtimeId);
+            }
+            persistedToRuntimeNpc.clear();
         }
     }
 
@@ -360,8 +383,12 @@ public final class IslandVisualManager implements Listener {
         String[] parts = expanded.split(";;");
         List<Action> actions = new ArrayList<>(parts.length);
         for (String part : parts) {
-            if (!part.isBlank()) {
-                actions.add(actionRegistry.compile(part.trim()));
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                String line = (trimmed.indexOf(':') > 0 || actionRegistry.hasAction(trimmed))
+                        ? trimmed
+                        : "command: " + trimmed;
+                actions.add(actionRegistry.compile(line));
             }
         }
         Map<String, String> vars = Map.of("player", p.getName(), "island_id", event.npc().islandId().toString());
@@ -421,15 +448,26 @@ public final class IslandVisualManager implements Listener {
         if (!visuals.holograms().isAvailable()) {
             return;
         }
+        UUID persistedId = UUID.fromString(h.id());
+        UUID previousRuntimeId = persistedToRuntimeHolo.remove(persistedId);
+        if (previousRuntimeId != null) {
+            visuals.holograms().remove(previousRuntimeId);
+        }
         List<CompiledMessage> templates = h.lines().stream().map(CompiledMessage::compile).toList();
         HologramHandle handle = visuals.holograms().create(
                 islandId, new IslandPoint(h.world(), h.x(), h.y(), h.z(), 0f, 0f), templates);
-        persistedToRuntimeHolo.put(UUID.fromString(h.id()), handle.id());
+        persistedToRuntimeHolo.put(persistedId, handle.id());
     }
 
     private void spawnRuntimeNpc(UUID islandId, PersistedNpc n) {
         if (!visuals.npcs().isAvailable()) {
             return;
+        }
+        UUID persistedId = UUID.fromString(n.id());
+        UUID previousRuntimeId = persistedToRuntimeNpc.remove(persistedId);
+        if (previousRuntimeId != null) {
+            runtimeNpcCommands.remove(previousRuntimeId);
+            visuals.npcs().remove(previousRuntimeId);
         }
         String skin = (n.skin() != null && !n.skin().isBlank()) ? n.skin() : null;
         NpcHandle handle = visuals.npcs().spawn(
@@ -438,7 +476,7 @@ public final class IslandVisualManager implements Listener {
                 AetherText.render(n.displayName()),
                 skin
         );
-        persistedToRuntimeNpc.put(UUID.fromString(n.id()), handle.id());
+        persistedToRuntimeNpc.put(persistedId, handle.id());
         if (n.command() != null && !n.command().isBlank()) {
             runtimeNpcCommands.put(handle.id(), n.command());
         }

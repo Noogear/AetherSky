@@ -1,13 +1,17 @@
 package com.aether.sky.addon.visuals;
 
+import com.aether.packet.AetherNettyIngress;
+import com.aether.packet.PacketDispatcher;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.island.Island;
 import com.aether.sky.api.visual.BorderColor;
 import com.aether.sky.api.visual.BorderService;
-import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerInitializeWorldBorder;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -17,15 +21,21 @@ import java.util.function.Supplier;
 public final class PacketBorderService implements BorderService {
 
     private final AetherScheduler scheduler;
+    private final PacketDispatcher dispatcher;
     private volatile Supplier<VisualsConfig> config;
 
     public PacketBorderService(Plugin plugin) {
-        this(plugin, () -> VisualsConfig.DEFAULTS);
+        this(plugin, () -> VisualsConfig.DEFAULTS, PacketDispatcher.sharedOrLocal(plugin));
     }
 
     public PacketBorderService(Plugin plugin, Supplier<VisualsConfig> config) {
+        this(plugin, config, PacketDispatcher.sharedOrLocal(plugin));
+    }
+
+    public PacketBorderService(Plugin plugin, Supplier<VisualsConfig> config, @Nullable PacketDispatcher dispatcher) {
         this.scheduler = new AetherScheduler(plugin);
         this.config = config != null ? config : () -> VisualsConfig.DEFAULTS;
+        this.dispatcher = dispatcher != null ? dispatcher : PacketDispatcher.sharedOrLocal(plugin);
     }
 
     public void setConfig(Supplier<VisualsConfig> config) {
@@ -38,7 +48,13 @@ public final class PacketBorderService implements BorderService {
             clearBorder(player);
             return;
         }
-        scheduler.runForEntity(player, () -> {
+        if (!player.isOnline()) {
+            return;
+        }
+        executeForPlayer(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
             double cx = island.geometry().borderCenterX();
             double cz = island.geometry().borderCenterZ();
             double diameter = island.geometry().sizeBlocks();
@@ -62,20 +78,42 @@ public final class PacketBorderService implements BorderService {
                     Math.max(0, cfg.borderWarningTime()),
                     Math.max(0, cfg.borderWarningDistance())
             );
-            PacketEvents.getAPI().getPlayerManager().sendPacket(player, packet);
-        }, null);
+            sendPacket(player, packet);
+        });
     }
 
     @Override
     public void clearBorder(Player player) {
-        scheduler.runForEntity(player, () -> {
+        if (!player.isOnline()) {
+            return;
+        }
+        executeForPlayer(player, () -> {
+            if (!player.isOnline()) {
+                return;
+            }
             var wb = player.getWorld().getWorldBorder();
             WrapperPlayServerInitializeWorldBorder packet = new WrapperPlayServerInitializeWorldBorder(
                     wb.getCenter().getX(), wb.getCenter().getZ(),
                     wb.getSize(), wb.getSize(), 0L,
                     29999984, wb.getWarningTimeTicks() / 20, wb.getWarningDistance()
             );
-            PacketEvents.getAPI().getPlayerManager().sendPacket(player, packet);
-        }, null);
+            sendPacket(player, packet);
+        });
+    }
+
+    private void executeForPlayer(Player player, Runnable task) {
+        if (Bukkit.getServer() != null && Bukkit.isOwnedByCurrentRegion(player)) {
+            task.run();
+        } else {
+            scheduler.runForEntity(player, task, null);
+        }
+    }
+
+    private void sendPacket(Player player, WrapperPlayServerInitializeWorldBorder packet) {
+        User user = AetherNettyIngress.user(player.getUniqueId());
+        if (user == null) {
+            return;
+        }
+        dispatcher.writeOrSend(user, packet);
     }
 }

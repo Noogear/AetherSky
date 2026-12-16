@@ -1,11 +1,16 @@
 package com.aether.sky.addon.advancements;
 
 import com.aether.action.Action;
+import com.aether.action.ActionKeys;
 import com.aether.action.ActionResult;
+import com.aether.action.ActionType;
+import com.aether.action.ConditionType;
 import com.aether.action.EvalContext;
+import com.aether.action.meta.ParamSpec;
+import com.aether.action.meta.ParamType;
 import com.aether.advancement.AdvancementService;
-import com.aether.advancement.delivery.PreparedReward;
-import com.aether.advancement.objective.SampleResult;
+import com.aether.action.delivery.PreparedReward;
+import com.aether.objective.SampleResult;
 import com.aether.economy.ledger.AccountId;
 import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
@@ -31,6 +36,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.trigger.TriggerService;
 import com.aether.trigger.action.TriggerActionLibrary;
 import com.aether.trigger.bus.TriggerBus;
+import com.aether.trigger.meta.TriggerType;
 import com.aether.trigger.scope.ScopeType;
 import com.aether.trigger.variable.VariableResolver;
 import org.bukkit.Bukkit;
@@ -132,18 +138,33 @@ final class IslandAdvancementBridge implements Listener {
 
     void bind(AddonContext ctx, Plugin hostPlugin) {
         var channels = bus.registrar(hostPlugin);
-        for (String channel : CORE_CHANNELS) {
-            ctx.onCleanup(channels.declare(channel));
-        }
+        registerCoreChannels(ctx, channels);
         ctx.onCleanup(triggers.variables().register(hostPlugin, new SkyVariableResolver()));
+        ctx.onCleanup(triggers.variables().describeNamespace(hostPlugin, "sky", Map.of(
+                "has_island", "boolean",
+                "island_id", "string",
+                "island_name", "string",
+                "island_level", "number",
+                "island_role", "string",
+                "member_count", "number",
+                "is_visitor", "boolean"
+        )));
         ctx.onCleanup(triggers.scopes().register(hostPlugin, scopes));
 
         var actions = triggers.actions().registry();
-        ctx.onCleanup(actions.registerPrefixCompiler("sky_bank", this::bankReward));
-        ctx.onCleanup(actions.registerCondition("sky_own_island", this::onOwnIslandCondition));
-        ctx.onCleanup(actions.registerCondition("sky_role", this::roleCondition));
-        ctx.onCleanup(actions.registerCondition("sky_member_count", this::memberCountCondition));
-        ctx.onCleanup(actions.registerCondition("sky_is_visitor", this::isVisitorCondition));
+        ctx.onCleanup(actions.register(ActionType.reward(ActionKeys.of("aethersky", "sky_bank"), this::bankReward,
+                ParamSpec.decimal("amount", true, 100.0, 0.01, null),
+                ParamSpec.of("currency", ParamType.CURRENCY, false))));
+        ctx.onCleanup(actions.register(ConditionType.of(ActionKeys.of("aethersky", "sky_own_island"), "skyblock",
+                this::onOwnIslandCondition)));
+        ctx.onCleanup(actions.register(ConditionType.of(ActionKeys.of("aethersky", "sky_role"), "skyblock",
+                this::roleCondition,
+                ParamSpec.select("role", true, List.of("owner", "admin", "member", "coop"), "owner"))));
+        ctx.onCleanup(actions.register(ConditionType.of(ActionKeys.of("aethersky", "sky_member_count"), "skyblock",
+                this::memberCountCondition,
+                ParamSpec.string("expr", true))));
+        ctx.onCleanup(actions.register(ConditionType.of(ActionKeys.of("aethersky", "sky_is_visitor"), "skyblock",
+                this::isVisitorCondition)));
 
         if (engine != null) {
             ctx.onCleanup(engine.teamPolicies().register(hostPlugin, teamPolicy));
@@ -158,7 +179,33 @@ final class IslandAdvancementBridge implements Listener {
     }
 
     AutoCloseable declareChannel(Plugin hostPlugin, String channel) {
+        if (BIOME_CHANGE.equals(channel)) {
+            return bus.registrar(hostPlugin).register(TriggerType.builder(BIOME_CHANGE, "skyblock")
+                    .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL)
+                    .facts(Map.of("biome", "string")).build());
+        }
         return bus.registrar(hostPlugin).declare(channel);
+    }
+
+    private void registerCoreChannels(AddonContext ctx, com.aether.trigger.bus.TriggerChannelRegistrar channels) {
+        ctx.onCleanup(channels.register(TriggerType.builder(HAS_ISLAND, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_STATEFUL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(LEVEL, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_ALL).facts(Map.of("level", "number")).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(CREATE, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(INVITE, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(JOIN, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(ENTER, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(LEAVE, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(SIZE, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_ALL).facts(Map.of("size", "number")).build()));
+        ctx.onCleanup(channels.register(TriggerType.builder(TRANSFER, "skyblock")
+                .owner("aethersky").modes(TriggerType.MODE_INCREMENTAL).build()));
     }
 
     boolean hasDemand(String channel) {

@@ -16,31 +16,11 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
-    Vault:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    VaultUnlocked:
-      load: BEFORE
-      required: false
-      join-classpath: true
     BlueMap:
       load: BEFORE
       required: false
       join-classpath: true
     CraftEngine:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    ItemsAdder:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    Nexo:
-      load: BEFORE
-      required: false
-      join-classpath: true
-    Oraxen:
       load: BEFORE
       required: false
       join-classpath: true

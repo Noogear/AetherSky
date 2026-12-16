@@ -40,15 +40,15 @@ icons:
         - '<lang:ui.inline-confirm-lore>'
       actions:
         left:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: teleport-named-home'
         right:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: rename-home'
         shift-left,shift-right:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: delete-home'
     - condition: '{home.is_default} == true'

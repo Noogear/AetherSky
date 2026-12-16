@@ -1,14 +1,13 @@
 package com.aether.sky.addon.advancements;
 
-import com.aether.action.Action;
+import com.aether.action.ActionRegistry;
 import com.aether.action.ConditionExpr;
 import com.aether.action.ReactionPlan;
 import com.aether.action.ReactionSpec;
-import com.aether.advancement.config.DeclarativeAdvancementLoader;
 import com.aether.advancement.model.MemberLeavePolicy;
 import com.aether.advancement.model.TeamDisbandPolicy;
+import com.aether.objective.NearbyScanPolicy;
 import com.aether.quests.api.ChallengeService;
-import com.aether.quests.api.NearbyScanPolicy;
 import com.aether.quests.api.ProgressUiOpener;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.island.SpatialIndex;
@@ -101,13 +100,18 @@ final class QuestAddonSupport {
                 }
             }
         }
-        var actions = TriggerService.sharedOrLocal(owner).actions().registry();
-        var pack = parsePack(root, ctx.description().id(), actions);
+        var triggers = TriggerService.sharedOrLocal(owner);
+        var pack = parsePack(root, ctx.description().id(), triggers.actions().registry(), triggers.bus());
         return service.registerPack(owner, ctx.description().id(), pack);
     }
 
-    static ChallengeService.Pack parsePack(Path root, String defaultOwner, Action.Registry actions) throws Exception {
-        var loader = new DeclarativeAdvancementLoader(actions);
+    static ChallengeService.Pack parsePack(Path root, String defaultOwner, ActionRegistry actions) throws Exception {
+        return parsePack(root, defaultOwner, actions, null);
+    }
+
+    static ChallengeService.Pack parsePack(Path root, String defaultOwner, ActionRegistry actions,
+                                           @Nullable com.aether.trigger.bus.TriggerBus bus) throws Exception {
+        var parser = new com.aether.objective.ObjectiveParser(actions, bus);
         var yamlFormat = YamlFormat.create();
         var tiers = new ArrayList<ChallengeService.Tier>();
         Path tiersDir = root.resolve("challenges/tiers");
@@ -123,7 +127,7 @@ final class QuestAddonSupport {
         if (Files.isDirectory(itemsDir)) {
             try (var files = Files.walk(itemsDir)) {
                 for (var path : files.filter(QuestAddonSupport::isYamlFile).sorted().toList()) {
-                    definitions.add(parseDefinition(readYamlMap(yamlFormat, path), defaultOwner, actions, loader));
+                    definitions.add(parseDefinition(readYamlMap(yamlFormat, path), defaultOwner, actions, parser));
                 }
             }
         }
@@ -143,7 +147,7 @@ final class QuestAddonSupport {
         }
     }
 
-    private static ChallengeService.Tier parseTier(Map<String, Object> yaml, String defaultOwner, Action.Registry actions) {
+    private static ChallengeService.Tier parseTier(Map<String, Object> yaml, String defaultOwner, ActionRegistry actions) {
         String id = stringOr(yaml, "id", "").trim();
         String owner = stringOr(yaml, "owner", defaultOwner);
         int order = intOr(yaml, "order", 0);
@@ -163,8 +167,8 @@ final class QuestAddonSupport {
     private static ChallengeService.Definition parseDefinition(
             Map<String, Object> yaml,
             String defaultOwner,
-            Action.Registry actions,
-            DeclarativeAdvancementLoader loader
+            ActionRegistry actions,
+            com.aether.objective.ObjectiveParser parser
     ) {
         String id = stringOr(yaml, "id", "").trim();
         String owner = stringOr(yaml, "owner", defaultOwner);
@@ -172,7 +176,7 @@ final class QuestAddonSupport {
         ScopeType scope = parseEnum(ScopeType.class, yaml.get("scope"), ScopeType.ISLAND);
         var objectives = mapList(yaml.get("objectives")).stream()
                 .map(QuestAddonSupport::typed)
-                .map(loader::objective)
+                .map(parser::objective)
                 .toList();
         boolean atomicSubmit = boolOr(yaml, "atomic-submit", false);
         boolean repeatable = boolOr(yaml, "repeatable", false);
@@ -207,7 +211,7 @@ final class QuestAddonSupport {
     }
 
     private static ConditionExpr combineRequirements(
-            Action.Registry actions,
+            ActionRegistry actions,
             @Nullable Object first,
             @Nullable Object second
     ) {
@@ -217,7 +221,7 @@ final class QuestAddonSupport {
         return actions.compileCondition(Map.of("all", List.of(first, second)));
     }
 
-    private static ReactionPlan compilePlan(Action.Registry actions, @Nullable Object raw) {
+    private static ReactionPlan compilePlan(ActionRegistry actions, @Nullable Object raw) {
         if (raw == null) return ReactionPlan.EMPTY;
         return actions.compilePlan(ReactionSpec.parseObject(raw));
     }

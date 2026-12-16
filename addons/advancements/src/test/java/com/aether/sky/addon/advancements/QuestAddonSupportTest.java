@@ -126,7 +126,7 @@ class QuestAddonSupportTest {
                   - { trigger: 'interactive:checkmark' }
                 """, StandardCharsets.UTF_8);
 
-        var actions = Action.Registry.core().child();
+        var actions = com.aether.action.ActionRegistry.createDefault();
         ChallengeService.Pack pack = QuestAddonSupport.parsePack(temp, "as_advancements", actions);
 
         assertEquals(2, pack.tiers().size());
@@ -178,10 +178,10 @@ class QuestAddonSupportTest {
     @Test
     void bundledPresetsParseCleanlyWithBareSkyOwnIslandAndAtomicSubmit() throws Exception {
         var resourcesRoot = Path.of("src/main/resources");
-        var actions = Action.Registry.core().child();
-        actions.registerCondition("sky_own_island", (_, _) -> true);
-        actions.registerPrefixCompiler("sky_bank", _ -> _ -> com.aether.action.ActionResult.CONTINUE);
-        actions.registerPrefixCompiler("give_item", _ -> _ -> com.aether.action.ActionResult.CONTINUE);
+        var actions = com.aether.action.ActionRegistry.createDefault();
+        actions.register(com.aether.action.ConditionType.flag(com.aether.action.ActionKeys.of("aethersky", "sky_own_island"), "skyblock", _ -> true));
+        actions.register(com.aether.action.ActionType.reward(com.aether.action.ActionKeys.of("aethersky", "sky_bank"), _ -> _ -> com.aether.action.ActionResult.CONTINUE));
+        actions.register(com.aether.action.ActionType.reward(com.aether.action.ActionKeys.of("aether", "give_item"), _ -> _ -> com.aether.action.ActionResult.CONTINUE));
 
         // Bundled challenges parse with atomic-submit: true
         var challengePack = QuestAddonSupport.parsePack(resourcesRoot, "as_advancements", actions);

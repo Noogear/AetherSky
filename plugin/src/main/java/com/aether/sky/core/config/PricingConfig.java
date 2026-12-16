@@ -21,7 +21,7 @@ public record PricingConfig(
         Map<Material, Long> pricesScaled,
         @Comment({
                 "自定义物品基准收购价（单位同样为分，100 = 1.00）。",
-                "支持 CraftEngine / ItemsAdder / Nexo / Oraxen 自定义物品前缀（对应 ce:/ia:/nexo:/oraxen:，",
+                "支持 CraftEngine 自定义物品前缀（对应 ce:，",
                 "例如 'craftengine:ruby': 25000。"
         })
         Map<String, Long> customPricesScaled

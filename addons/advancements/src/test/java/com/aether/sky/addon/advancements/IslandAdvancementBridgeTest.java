@@ -4,7 +4,7 @@ import com.aether.action.Action;
 import com.aether.action.ActionResult;
 import com.aether.action.EvalContext;
 import com.aether.runtime.TypedKey;
-import com.aether.advancement.delivery.PreparedReward;
+import com.aether.action.delivery.PreparedReward;
 import com.aether.economy.ledger.AccountId;
 import com.aether.economy.ledger.CurrencyId;
 import com.aether.economy.ledger.CurrencyRegistry;

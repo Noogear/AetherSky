@@ -9,12 +9,12 @@ import com.aether.packet.PacketInteractionRouter;
 import com.aether.packet.PacketItemFactory;
 import com.aether.packet.PaperChunkVisibilityBridge;
 import com.aether.packet.SpatialVisibilityTracker;
-import com.aether.packet.VirtualEntity;
 import com.aether.packet.VisibilityMode;
 import com.aether.sky.api.event.IslandNpcInteractEvent;
 import com.aether.sky.api.island.IslandPoint;
 import com.aether.sky.api.visual.NpcHandle;
 import com.aether.sky.api.visual.NpcService;
+import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemProfile;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
@@ -24,6 +24,7 @@ import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityHeadLook;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnEntity;
 import net.kyori.adventure.text.Component;
@@ -32,7 +33,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -103,7 +103,17 @@ public final class PacketNpcService implements NpcService, Listener {
 
                     @Override
                     public void onLeave(UUID id, NpcEntry entry, UUID playerId, User user, boolean playerQuit) {
+                        entry.mirrorSkins.remove(playerId);
+                        entry.mirrorLookups.remove(playerId);
+                        if (playerQuit) {
+                            return;
+                        }
                         dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
+                    }
+
+                    @Override
+                    public void onPlayerRemoved(UUID playerId) {
+                        interactionRouter.clearPlayerDebounce(playerId);
                     }
                 }
         );
@@ -149,8 +159,13 @@ public final class PacketNpcService implements NpcService, Listener {
         final @Nullable String skinName;
         final @Nullable SkinSource skinSource;
         final @Nullable EntityType explicitEntityType;
+        final List<EntityData<?>> entityMetadata;
+        final List<EntityData<?>> mannequinBaseMetadata;
+        final Map<UUID, SkinService.ResolvedSkin> mirrorSkins = new ConcurrentHashMap<>();
+        final java.util.concurrent.atomic.AtomicBoolean skinLookupStarted =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final Set<UUID> mirrorLookups = ConcurrentHashMap.newKeySet();
         volatile @Nullable SkinService.ResolvedSkin resolvedSkin;
-        volatile boolean skinLookupStarted;
 
         NpcEntry(UUID id, UUID islandId, int entityId, IslandPoint point, Component displayName, @Nullable String skinName) {
             this.id = id;
@@ -174,6 +189,17 @@ public final class PacketNpcService implements NpcService, Listener {
                 this.explicitEntityType = "villager".equalsIgnoreCase(this.skinName) ? EntityTypes.VILLAGER : null;
                 this.skinSource = null;
             }
+            this.entityMetadata = List.of(
+                    new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME, EntityDataTypes.OPTIONAL_ADV_COMPONENT, Optional.of(displayName)),
+                    new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME_VISIBLE, EntityDataTypes.BOOLEAN, true)
+            );
+            List<EntityData<?>> mannequinMeta = new ArrayList<>(5);
+            mannequinMeta.add(new EntityData<>(MetadataSchemaRegistry.MANNEQUIN_IMMOVABLE, EntityDataTypes.BOOLEAN, true));
+            mannequinMeta.add(new EntityData<>(MetadataSchemaRegistry.MANNEQUIN_DESCRIPTION, EntityDataTypes.OPTIONAL_ADV_COMPONENT, Optional.empty()));
+            mannequinMeta.add(new EntityData<>(metadataSchema.playerSkinPartsIndex(), EntityDataTypes.BYTE, ALL_SKIN_LAYERS));
+            mannequinMeta.add(new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME, EntityDataTypes.OPTIONAL_ADV_COMPONENT, Optional.of(displayName)));
+            mannequinMeta.add(new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME_VISIBLE, EntityDataTypes.BOOLEAN, true));
+            this.mannequinBaseMetadata = List.copyOf(mannequinMeta);
         }
 
         boolean isPlayerModel() {
@@ -269,35 +295,13 @@ public final class PacketNpcService implements NpcService, Listener {
         skinService.refreshIfChanged(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onQuit(PlayerQuitEvent event) {
-        UUID pid = event.getPlayer().getUniqueId();
-        interactionRouter.clearPlayerDebounce(pid);
-        tracker.removePlayer(pid);
-    }
-
     PaperChunkVisibilityBridge.Handle attachChunkVisibility(Plugin owner, PaperChunkVisibilityBridge bridge) {
         return tracker.attach(owner, bridge);
     }
 
     private void spawnFor(UUID playerId, User user, NpcEntry entry) {
         if (entry.isPlayerModel()) {
-            SkinService.ResolvedSkin skin = entry.resolvedSkin;
-            if (skin == null && entry.skinSource != null) {
-                skin = skinService.resolveInstant(entry.skinSource, playerId, user.getName());
-                if (skin != null && !(entry.skinSource instanceof SkinSource.Mirror)) {
-                    entry.resolvedSkin = skin;
-                } else if (skin == null && !entry.skinLookupStarted) {
-                    entry.skinLookupStarted = true;
-                    skinService.resolveAsync(entry.skinSource, playerId, user.getName())
-                            .thenAccept(opt -> opt.ifPresent(resolved -> {
-                                if (!(entry.skinSource instanceof SkinSource.Mirror)) {
-                                    entry.resolvedSkin = resolved;
-                                }
-                                refreshPlayerNpcSkin(entry, resolved);
-                            }));
-                }
-            }
+            SkinService.ResolvedSkin skin = resolveSkinForViewer(entry, playerId, user);
             sendPlayerNpcPackets(user, entry, skin);
             return;
         }
@@ -315,25 +319,100 @@ public final class PacketNpcService implements NpcService, Listener {
         );
         WrapperPlayServerEntityMetadata meta = new WrapperPlayServerEntityMetadata(
                 entry.entityId,
-                List.of(
-                        new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME, EntityDataTypes.OPTIONAL_ADV_COMPONENT, Optional.of(entry.displayName)),
-                        new EntityData<>(MetadataSchemaRegistry.ENTITY_CUSTOM_NAME_VISIBLE, EntityDataTypes.BOOLEAN, true)
-                )
+                entry.entityMetadata
         );
         dispatcher.writeAtomicBundle(user, List.of(spawn, meta));
     }
 
+    private @Nullable SkinService.ResolvedSkin resolveSkinForViewer(NpcEntry entry, UUID playerId, User user) {
+        SkinSource source = entry.skinSource;
+        if (source == null) {
+            return entry.resolvedSkin;
+        }
+        if (source instanceof SkinSource.Mirror) {
+            SkinService.ResolvedSkin cached = entry.mirrorSkins.get(playerId);
+            if (cached != null) {
+                return cached;
+            }
+            SkinService.ResolvedSkin instant = skinService.resolveInstant(source, playerId, user.getName());
+            if (instant != null) {
+                entry.mirrorSkins.put(playerId, instant);
+                return instant;
+            }
+            if (entry.mirrorLookups.add(playerId)) {
+                skinService.resolveAsync(source, playerId, user.getName()).whenComplete((opt, err) -> {
+                    entry.mirrorLookups.remove(playerId);
+                    if (err != null || opt == null || opt.isEmpty()) {
+                        return;
+                    }
+                    SkinService.ResolvedSkin resolved = opt.get();
+                    entry.mirrorSkins.put(playerId, resolved);
+                    if (tracker.get(entry.id) != entry || !tracker.isViewer(entry.id, playerId)) {
+                        entry.mirrorSkins.remove(playerId, resolved);
+                        return;
+                    }
+                    refreshPlayerNpcSkinForViewer(entry, playerId, resolved);
+                });
+            }
+            return null;
+        }
+        SkinService.ResolvedSkin cached = entry.resolvedSkin;
+        if (cached != null) {
+            return cached;
+        }
+        SkinService.ResolvedSkin instant = skinService.resolveInstant(source, playerId, user.getName());
+        if (instant != null) {
+            entry.resolvedSkin = instant;
+            return instant;
+        }
+        if (entry.skinLookupStarted.compareAndSet(false, true)) {
+            skinService.resolveAsync(source, playerId, user.getName()).whenComplete((opt, err) -> {
+                if (err != null || opt == null || opt.isEmpty()) {
+                    return;
+                }
+                SkinService.ResolvedSkin resolved = opt.get();
+                entry.resolvedSkin = resolved;
+                if (tracker.get(entry.id) != entry) {
+                    return;
+                }
+                refreshPlayerNpcSkin(entry, resolved);
+            });
+        }
+        return null;
+    }
+
     private void sendPlayerNpcPackets(User user, NpcEntry entry, @Nullable SkinService.ResolvedSkin skin) {
-        UserProfile profile = PacketItemFactory.buildUserProfile(entry.entityUuid, skin);
-        var mannequin = VirtualEntity.humanoid(entry.entityId, entry.entityUuid, metadataSchema);
-        mannequin.setPlayerProfile(profile);
-        mannequin.metadata().setPlayerSkinParts(ALL_SKIN_LAYERS);
-        mannequin.metadata().setCustomName(entry.displayName);
-        mannequin.metadata().setCustomNameVisible(true);
-        var packets = new ArrayList<PacketWrapper<?>>(3);
-        mannequin.appendSpawnPackets(entry.point.x(), entry.point.y(), entry.point.z(),
-                entry.point.yaw(), entry.point.pitch(), packets);
+        List<PacketWrapper<?>> packets = new ArrayList<>(3);
+        appendPlayerNpcPackets(packets, entry, skin);
         dispatcher.writeAtomicBundle(user, packets);
+    }
+
+    private void appendPlayerNpcPackets(List<PacketWrapper<?>> out, NpcEntry entry, @Nullable SkinService.ResolvedSkin skin) {
+        out.add(new WrapperPlayServerSpawnEntity(
+                entry.entityId,
+                Optional.of(entry.entityUuid),
+                EntityTypes.MANNEQUIN,
+                new Vector3d(entry.point.x(), entry.point.y(), entry.point.z()),
+                entry.point.pitch(),
+                entry.point.yaw(),
+                entry.point.yaw(),
+                0,
+                Optional.empty()
+        ));
+        out.add(new WrapperPlayServerEntityMetadata(entry.entityId, buildMannequinMetadata(entry, skin)));
+        out.add(new WrapperPlayServerEntityHeadLook(entry.entityId, entry.point.yaw()));
+    }
+
+    private List<EntityData<?>> buildMannequinMetadata(NpcEntry entry, @Nullable SkinService.ResolvedSkin skin) {
+        UserProfile profile = PacketItemFactory.buildUserProfile(entry.entityUuid, skin);
+        List<ItemProfile.Property> properties = profile.getTextureProperties().stream()
+                .map(prop -> new ItemProfile.Property(prop.getName(), prop.getValue(), prop.getSignature()))
+                .toList();
+        ItemProfile itemProfile = new ItemProfile(profile.getName(), profile.getUUID(), properties);
+        List<EntityData<?>> meta = new ArrayList<>(entry.mannequinBaseMetadata.size() + 1);
+        meta.add(new EntityData<>(MetadataSchemaRegistry.MANNEQUIN_PROFILE, EntityDataTypes.RESOLVABLE_PROFILE, itemProfile));
+        meta.addAll(entry.mannequinBaseMetadata);
+        return meta;
     }
 
     private void refreshPlayerNpcSkin(NpcEntry entry, SkinService.ResolvedSkin resolved) {
@@ -341,10 +420,26 @@ public final class PacketNpcService implements NpcService, Listener {
             return;
         }
         Collection<User> viewers = tracker.viewerUsers(entry.id);
-        if (viewers.isEmpty()) return;
-        for (User user : viewers) {
-            dispatcher.writeOrSend(user, new WrapperPlayServerDestroyEntities(entry.entityId));
-            sendPlayerNpcPackets(user, entry, resolved);
+        if (viewers.isEmpty()) {
+            return;
         }
+        List<PacketWrapper<?>> packets = new ArrayList<>(4);
+        packets.add(new WrapperPlayServerDestroyEntities(entry.entityId));
+        appendPlayerNpcPackets(packets, entry, resolved);
+        dispatcher.broadcastAtomicBundle(viewers, packets);
+    }
+
+    private void refreshPlayerNpcSkinForViewer(NpcEntry entry, UUID playerId, SkinService.ResolvedSkin resolved) {
+        if (tracker.get(entry.id) != entry) {
+            return;
+        }
+        User viewer = tracker.viewerUser(entry.id, playerId);
+        if (viewer == null) {
+            return;
+        }
+        List<PacketWrapper<?>> packets = new ArrayList<>(4);
+        packets.add(new WrapperPlayServerDestroyEntities(entry.entityId));
+        appendPlayerNpcPackets(packets, entry, resolved);
+        dispatcher.writeAtomicBundle(viewer, packets);
     }
 }

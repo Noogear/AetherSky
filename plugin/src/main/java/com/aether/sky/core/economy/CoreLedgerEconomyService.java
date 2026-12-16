@@ -177,22 +177,15 @@ public final class CoreLedgerEconomyService implements EconomyService {
                 ? toMinor(receipt.bankChargedScaled(), currency.scale()) : 0L;
         long walletMinor = receipt.personalChargedScaled() > 0L && receipt.personalPayerId() != null
                 ? toMinor(receipt.personalChargedScaled(), currency.scale()) : 0L;
-        long totalMinor = MoneyMath.addClamped(bankMinor, walletMinor);
-        if (totalMinor <= 0L) {
+        var transfer = com.aether.economy.LedgerOps.buildRefundTransfer(
+                currency.id(), receipt.actorId(),
+                receipt.islandId(), bankMinor,
+                receipt.personalPayerId(), walletMinor,
+                "AetherSky", "sky_refund", reason
+        );
+        if (transfer == null) {
             return;
         }
-        List<LedgerLeg> legs = new ArrayList<>(3);
-        legs.add(new LedgerLeg(AccountId.systemMint("sky_refund"), currency.id(), -totalMinor, false, Long.MAX_VALUE));
-        if (bankMinor > 0L) {
-            legs.add(new LedgerLeg(AccountId.island(receipt.islandId()), currency.id(), bankMinor, false, Long.MAX_VALUE));
-        }
-        if (walletMinor > 0L) {
-            legs.add(new LedgerLeg(AccountId.player(receipt.personalPayerId()), currency.id(), walletMinor, false, Long.MAX_VALUE));
-        }
-        var transfer = new MultiLegTransfer(
-                UUID.randomUUID(), TxChannel.REFUND, "AetherSky", receipt.actorId(),
-                legs, false, reason
-        );
         var res = ledger.executeAtomic(transfer);
         if (!res.success()) {
             api.plugin().getLogger().severe("Economy refund failed (" + reason + "): " + receipt + " / " + res.error());

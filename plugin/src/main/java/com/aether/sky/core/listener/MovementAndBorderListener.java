@@ -63,7 +63,7 @@ public final class MovementAndBorderListener implements Listener {
 
     private final SpatialIndex spatial;
     private final WorldManager worlds;
-    private final VisualService visuals;
+    private final Supplier<VisualService> visuals;
     private final MessageBundle messages;
     private final @Nullable TeleportService teleports;
     private final Supplier<CoreConfig.ProtectionSection> protectionConfig;
@@ -106,10 +106,14 @@ public final class MovementAndBorderListener implements Listener {
                 if (!online.isOnline()) {
                     return;
                 }
+                VisualService currentVisuals = visuals.get();
+                if (currentVisuals == null) {
+                    return;
+                }
                 if (borderColor != null && borderColor != BorderColor.OFF) {
-                    visuals.borders().applyBorder(online, island, borderColor);
+                    currentVisuals.borders().applyBorder(online, island, borderColor);
                 } else {
-                    visuals.borders().clearBorder(online);
+                    currentVisuals.borders().clearBorder(online);
                 }
             };
             AetherScheduler sched = this.scheduler;
@@ -127,6 +131,15 @@ public final class MovementAndBorderListener implements Listener {
             VisualService visuals,
             MessageBundle messages
     ) {
+        this(spatial, worlds, () -> visuals, messages);
+    }
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            Supplier<VisualService> visuals,
+            MessageBundle messages
+    ) {
         this(spatial, worlds, visuals, messages, null,
                 () -> CoreConfig.ProtectionSection.DEFAULTS,
                 null);
@@ -140,6 +153,17 @@ public final class MovementAndBorderListener implements Listener {
             @Nullable TeleportService teleports,
             Supplier<CoreConfig.ProtectionSection> protectionConfig
     ) {
+        this(spatial, worlds, () -> visuals, messages, teleports, protectionConfig, null);
+    }
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            Supplier<VisualService> visuals,
+            MessageBundle messages,
+            @Nullable TeleportService teleports,
+            Supplier<CoreConfig.ProtectionSection> protectionConfig
+    ) {
         this(spatial, worlds, visuals, messages, teleports, protectionConfig, null);
     }
 
@@ -147,6 +171,18 @@ public final class MovementAndBorderListener implements Listener {
             SpatialIndex spatial,
             WorldManager worlds,
             VisualService visuals,
+            MessageBundle messages,
+            @Nullable TeleportService teleports,
+            Supplier<CoreConfig.ProtectionSection> protectionConfig,
+            @Nullable ProtectionHelper helper
+    ) {
+        this(spatial, worlds, () -> visuals, messages, teleports, protectionConfig, helper);
+    }
+
+    public MovementAndBorderListener(
+            SpatialIndex spatial,
+            WorldManager worlds,
+            Supplier<VisualService> visuals,
             MessageBundle messages,
             @Nullable TeleportService teleports,
             Supplier<CoreConfig.ProtectionSection> protectionConfig,
@@ -477,7 +513,10 @@ public final class MovementAndBorderListener implements Listener {
             spatial.updatePlayerPresence(player.getUniqueId(), null);
             if (prevId != null) {
                 spatial.getIslandById(prevId).ifPresent(prev -> Bukkit.getPluginManager().callEvent(new IslandLeaveEvent(prev, player)));
-                visuals.borders().clearBorder(player);
+                VisualService currentVisuals = visuals.get();
+                if (currentVisuals != null) {
+                    currentVisuals.borders().clearBorder(player);
+                }
             }
             return true;
         }
@@ -533,16 +572,22 @@ public final class MovementAndBorderListener implements Listener {
                 geometryService.touchActivity(entered);
             }
             BorderColor borderColor = resolveEffectiveBorderColor(player.getUniqueId());
-            if (borderColor != null && borderColor != BorderColor.OFF) {
-                visuals.borders().applyBorder(player, entered, borderColor);
-            } else {
-                visuals.borders().clearBorder(player);
+            VisualService currentVisuals = visuals.get();
+            if (currentVisuals != null) {
+                if (borderColor != null && borderColor != BorderColor.OFF) {
+                    currentVisuals.borders().applyBorder(player, entered, borderColor);
+                } else {
+                    currentVisuals.borders().clearBorder(player);
+                }
             }
             sendTransitionNotice(player, "island.enter", entered);
         } else {
             playerCurrentIsland.remove(player.getUniqueId());
             spatial.updatePlayerPresence(player.getUniqueId(), null);
-            visuals.borders().clearBorder(player);
+            VisualService currentVisuals = visuals.get();
+            if (currentVisuals != null) {
+                currentVisuals.borders().clearBorder(player);
+            }
             if (leftIsland != null) {
                 sendTransitionNotice(player, "island.leave", leftIsland);
             }

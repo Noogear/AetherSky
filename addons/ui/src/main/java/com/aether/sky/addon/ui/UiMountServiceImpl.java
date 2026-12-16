@@ -129,11 +129,14 @@ final class UiMountServiceImpl implements UiMountService, MenuExtensionRegistry 
     @Override
     public AutoCloseable registerCondition(String id, BiPredicate<Player, UiSessionContext> predicate) {
         Objects.requireNonNull(predicate, "predicate");
-        return ui.menuHost.registry().registerConditionHandle(
-                id,
-                (player, arg) -> predicate.test(
-                        player,
-                        new SessionBridge(player, MenuSession.builder().var("conditionArg", arg).attr("conditionArg", arg).build(), arg)
+        return ui.menuHost.registry().registerCondition(
+                com.aether.action.ConditionType.of(
+                        com.aether.action.ActionKeys.of("aethersky", id),
+                        "skyblock",
+                        (ctx, arg) -> predicate.test(
+                                ctx.player(),
+                                new SessionBridge(ctx.player(), MenuSession.builder().var("conditionArg", arg).attr("conditionArg", arg).build(), arg)
+                        )
                 )
         );
     }

@@ -44,7 +44,7 @@ icons:
         - '<lang:ui.inline-confirm-lore>'
       actions:
         all:
-        - 'clear-state'
+        - 'clear_state'
         - 'sound: minecraft:ui.button.click'
         - 'call: unban-player'
     actions:

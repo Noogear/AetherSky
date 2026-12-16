@@ -110,9 +110,19 @@ final class SparrowUiService implements UiService {
 
     private void registerBuiltinConditions() {
         var reg = menuHost.registry();
-        reg.registerCondition("addon", (player, addonId) -> isAddonLoaded(addonId));
-        reg.registerCondition("requires", (player, addonId) -> isAddonLoaded(addonId));
-        reg.registerCondition("service", (player, serviceClassName) -> isServiceRegistered(serviceClassName));
+        reg.actionRegistry().registerIdempotent(com.aether.action.ConditionType.of(
+                com.aether.action.ActionKeys.of("aethersky", "addon"), "skyblock",
+                (ctx, addonId) -> isAddonLoaded(addonId),
+                com.aether.action.meta.ParamSpec.string("addon", true)));
+        reg.actionRegistry().registerIdempotent(com.aether.action.ConditionType.of(
+                com.aether.action.ActionKeys.of("aethersky", "requires"), "skyblock",
+                (ctx, addonId) -> isAddonLoaded(addonId),
+                com.aether.action.meta.ParamSpec.string("addon", true)));
+        reg.actionRegistry().registerIdempotent(com.aether.action.ConditionType.of(
+                com.aether.action.ActionKeys.of("aethersky", "service"), "skyblock",
+                (ctx, serviceClassName) -> isServiceRegistered(serviceClassName),
+                com.aether.action.meta.ParamSpec.string("service", true)));
+        reg.invalidateConditionCache();
     }
 
     private boolean isAddonLoaded(@Nullable String addonId) {

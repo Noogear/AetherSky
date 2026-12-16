@@ -3,6 +3,7 @@ package com.aether.sky.addon.warps;
 import com.aether.action.ActionResult;
 import com.aether.dialog.DeclarativeDialogHost;
 import com.aether.dialog.DialogActionContext;
+import com.aether.dialog.DialogModule;
 import com.aether.dialog.DialogRegistry;
 import com.aether.sky.api.addon.AddonContext;
 import net.kyori.adventure.text.Component;
@@ -36,7 +37,7 @@ final class WarpDialogs {
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
-        var dialogs = new DeclarativeDialogHost(service.api().plugin(), root, service.messages());
+        var dialogs = DialogModule.host(service.api().plugin(), root, service.messages());
         ctx.onCleanup(dialogs);
         IDS.forEach(dialogs.registry()::requireDialog);
         dialogs.registry().registerActionHandle("warps:submit", form -> {

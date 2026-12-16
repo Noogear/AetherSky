@@ -65,8 +65,10 @@ public final class AdvancementsAddon extends AetherAddon {
         ctx.trackTask(new AetherScheduler(hostPlugin).runGlobalTimer(_ -> boundBridge.sampleLevels(), 10L, 10L));
 
         boolean questsEnabled = isQuestsEnabled(hostPlugin);
-        if (questsEnabled) {
+        if (engine != null || questsEnabled) {
             ctx.onCleanup(QuestAddonSupport.registerScanPolicy(ctx, scopes));
+        }
+        if (questsEnabled) {
             var chlPlaceholders = QuestAddonSupport.bindPlaceholders(ctx, addonId);
             if (chlPlaceholders != null) {
                 ctx.onCleanup(chlPlaceholders);

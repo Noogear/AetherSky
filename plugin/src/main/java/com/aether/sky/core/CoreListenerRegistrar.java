@@ -7,6 +7,7 @@ import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.sky.api.player.PlayerMetaKeys;
+import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.core.addon.AddonManagerImpl;
 import com.aether.sky.core.config.CoreConfig;
 import com.aether.sky.core.economy.CoreEconomyChargeListener;
@@ -33,7 +34,6 @@ import com.aether.sky.core.platform.IslandContextResolverImpl;
 import com.aether.sky.core.platform.PlaceholderRegistryImpl;
 import com.aether.sky.core.player.PlayerDataServiceImpl;
 import com.aether.sky.core.storage.HikariStorageEngine;
-import com.aether.sky.core.visual.DefaultVisualService;
 import com.aether.sky.core.world.TeleportServiceImpl;
 import com.aether.sky.core.world.WorldManagerImpl;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -69,7 +69,7 @@ final class CoreListenerRegistrar {
             ProtectionHelper protectionHelper,
             IslandGeometryServiceImpl geometryService,
             SpatialIslandIndex spatialIndex,
-            DefaultVisualService visualService,
+            Supplier<VisualService> visualService,
             IslandContextResolverImpl contextResolver,
             IslandCoreState islandState,
             HikariStorageEngine storage,
@@ -118,7 +118,6 @@ final class CoreListenerRegistrar {
                 pid -> {
                     coopService.handlePlayerQuitForCoops(pid);
                     protectionHelper.clearPlayerSession(pid);
-                    quotaResolver.invalidatePlayer(pid);
                 });
         lifecycleListener.setExtendedDependencies(playerDataService, lifecycleService, addonManager, contextResolver);
         pm.registerEvents(lifecycleListener, plugin);

@@ -388,7 +388,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.cooldownService = new CooldownServiceImpl(storage);
         this.islandState.setCooldownServiceSupplier(this::cooldowns);
         this.modifierService = new DefaultIslandModifierService();
-        this.quotaResolver = new QuotaResolverImpl(modifierService);
+        this.unifiedPermissions = com.aether.hook.permission.UnifiedPermissionService.shared(plugin);
+        this.quotaResolver = new QuotaResolverImpl(modifierService, this.unifiedPermissions);
         this.serviceRegistry.register(IslandModifierService.class, this.modifierService, "core", ServicePriority.LOWEST);
         this.serviceRegistry.register(QuotaResolver.class, this.quotaResolver, "core", ServicePriority.LOWEST);
         this.profiler = new CoreProfiler();
@@ -461,16 +462,15 @@ public final class AetherSkyCore implements AetherSkyProvider {
         CoreListenerRegistrar.registerAll(
                 this, plugin, configHandle::get, messageBundle, actionHintRegistry, addonManager,
                 playerDataService, worldManager, teleportService, visitorProtectionListener,
-                protectionHelper, geometryService, spatialIndex, visualService, contextResolver,
+                protectionHelper, geometryService, spatialIndex, this::visuals, contextResolver,
                 islandState, storage, coopService, quotaResolver, lifecycleService, placeholderRegistry);
 
         CoreAdminCommands.register(this);
         islandCommandRegistry.attachToLifecycle(plugin);
-        this.unifiedPermissions = new com.aether.hook.permission.UnifiedPermissionService(plugin);
-        this.unifiedPermissions.onPermissionRecalculate(pid -> {
-            quotaResolver.invalidatePlayer(pid);
-            placeholderRegistry.invalidatePlayer(pid, null);
-        });
+        if (this.unifiedPermissions != null) {
+            this.unifiedPermissions.onPermissionRecalculate(plugin, pid ->
+                    placeholderRegistry.invalidatePlayer(pid, null));
+        }
 
         // 6. Start cluster sync dispatcher & periodic timers
         clusterSyncDispatcher.start();
@@ -515,13 +515,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
             customContent.close();
             customContent = null;
         }
-        if (unifiedPermissions != null) {
-            try {
-                unifiedPermissions.close();
-            } catch (Exception ignored) {
-            }
-            unifiedPermissions = null;
-        }
+        unifiedPermissions = null;
         periodicScheduler.cancelAll();
         clusterSyncDispatcher.stop();
         try {

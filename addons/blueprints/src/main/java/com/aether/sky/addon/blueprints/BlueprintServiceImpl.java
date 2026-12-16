@@ -13,6 +13,7 @@ import com.aether.sky.api.visual.VisualService;
 import com.aether.sky.api.world.WorldEditEngine;
 import io.papermc.paper.math.Position;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -38,7 +39,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -61,7 +62,8 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
 
     private static final String PREVIEW_OVERLAY_KEY = "blueprint_preview";
 
-    private record Coord(int x, int y, int z) {
+    private static final class SharedBlockData {
+        static final BlockData AIR = Bukkit.createBlockData(Material.AIR);
     }
 
     private static final class PreviewSession {
@@ -394,9 +396,8 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
             Location anchor = player.getLocation().clone().add(horiz.multiply(4.5));
             anchor.setY(player.getLocation().getY() + 0.6);
 
-            long durationTicks = Math.max(20L, cfg.previewDurationSeconds() * 20L);
             visuals.overlays().showMiniModel(
-                    player, PREVIEW_OVERLAY_KEY, anchor, modelBlocks, scale, cfg.previewModelRotate(), durationTicks
+                    player, PREVIEW_OVERLAY_KEY, anchor, modelBlocks, scale, cfg.previewModelRotate(), 0L
             );
             PreviewSession session = new PreviewSession(player.getUniqueId(), true, player.getWorld().getName(), null);
             activePreviews.put(player.getUniqueId(), session);
@@ -406,6 +407,12 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
         return result;
     }
 
+    private static long packCoord(int x, int y, int z) {
+        return ((long) (x & 0x1FFFFF) << 42)
+                | ((long) (y & 0x1FFFFF) << 21)
+                | (z & 0x1FFFFF);
+    }
+
     static List<WorldEditEngine.PreviewBlock> cullSurfaceBlocks(
             List<WorldEditEngine.PreviewBlock> blocks,
             int maxBlocks
@@ -413,21 +420,21 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
         if (blocks.isEmpty() || maxBlocks <= 0) {
             return List.of();
         }
-        Set<Coord> occupied = new HashSet<>(blocks.size() * 2);
+        LongOpenHashSet occupied = new LongOpenHashSet(Math.max(16, blocks.size() * 2));
         for (WorldEditEngine.PreviewBlock b : blocks) {
-            occupied.add(new Coord(b.dx(), b.dy(), b.dz()));
+            occupied.add(packCoord(b.dx(), b.dy(), b.dz()));
         }
         List<WorldEditEngine.PreviewBlock> surface = new ArrayList<>(blocks.size());
         for (WorldEditEngine.PreviewBlock b : blocks) {
             int x = b.dx();
             int y = b.dy();
             int z = b.dz();
-            if (!occupied.contains(new Coord(x + 1, y, z))
-                    || !occupied.contains(new Coord(x - 1, y, z))
-                    || !occupied.contains(new Coord(x, y + 1, z))
-                    || !occupied.contains(new Coord(x, y - 1, z))
-                    || !occupied.contains(new Coord(x, y, z + 1))
-                    || !occupied.contains(new Coord(x, y, z - 1))) {
+            if (!occupied.contains(packCoord(x + 1, y, z))
+                    || !occupied.contains(packCoord(x - 1, y, z))
+                    || !occupied.contains(packCoord(x, y + 1, z))
+                    || !occupied.contains(packCoord(x, y - 1, z))
+                    || !occupied.contains(packCoord(x, y, z + 1))
+                    || !occupied.contains(packCoord(x, y, z - 1))) {
                 surface.add(b);
             }
         }
@@ -480,6 +487,7 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
             int originZ = anchor.originZ();
 
             Map<Long, List<PlacedGhost>> byChunk = new LinkedHashMap<>();
+            Map<String, BlockData> blockDataCache = new HashMap<>();
             for (WorldEditEngine.PreviewBlock pb : blocks) {
                 int wx = originX + pb.dx();
                 int wy = originY + pb.dy();
@@ -487,13 +495,18 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
                 if (wy < anchor.minHeight() || wy >= anchor.maxHeight()) {
                     continue;
                 }
-                try {
-                    BlockData ghost = Bukkit.createBlockData(pb.blockData());
-                    long chunkKey = packChunkKey(wx >> 4, wz >> 4);
-                    byChunk.computeIfAbsent(chunkKey, k -> new ArrayList<>())
-                            .add(new PlacedGhost(wx, wy, wz, ghost));
-                } catch (IllegalArgumentException ignored) {
+                BlockData ghost = blockDataCache.get(pb.blockData());
+                if (ghost == null) {
+                    try {
+                        ghost = Bukkit.createBlockData(pb.blockData());
+                        blockDataCache.put(pb.blockData(), ghost);
+                    } catch (IllegalArgumentException ignored) {
+                        continue;
+                    }
                 }
+                long chunkKey = packChunkKey(wx >> 4, wz >> 4);
+                byChunk.computeIfAbsent(chunkKey, k -> new ArrayList<>())
+                        .add(new PlacedGhost(wx, wy, wz, ghost));
             }
             if (byChunk.isEmpty()) {
                 return CompletableFuture.completedFuture(PreviewResult.EMPTY_SCHEMATIC);
@@ -513,8 +526,8 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
                     for (PlacedGhost pg : entries) {
                         Position pos = Position.block(pg.wx(), pg.wy(), pg.wz());
                         BlockData current = chunk != null
-                                ? world.getBlockAt(pg.wx(), pg.wy(), pg.wz()).getBlockData()
-                                : Bukkit.createBlockData(Material.AIR);
+                                ? world.getBlockData(pg.wx(), pg.wy(), pg.wz())
+                                : SharedBlockData.AIR;
                         origMap.put(pos, current);
                         ghostMap.put(pos, pg.ghost());
                     }
@@ -669,9 +682,6 @@ final class BlueprintServiceImpl implements BlueprintService, Listener {
                 if (visuals != null) {
                     visuals.overlays().hide(event.getPlayer(), PREVIEW_OVERLAY_KEY);
                 }
-            } else if (session.originalChunks != null
-                    && event.getPlayer().getWorld().getName().equals(session.worldName)) {
-                sendGhostChunks(event.getPlayer(), session.originalChunks);
             }
         }
     }

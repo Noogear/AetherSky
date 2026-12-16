@@ -75,7 +75,7 @@ public final class PacketEventsVisualBridge {
             npcs.setViewDistance(cfg.npcViewDistance());
             npcs.setDefaultEntityType(cfg.npcDefaultEntityType());
 
-            PacketBorderService borders = new PacketBorderService(plugin, visualsConfig);
+            PacketBorderService borders = new PacketBorderService(plugin, visualsConfig, dispatcher);
             PacketDisplayOverlayService overlays = new PacketDisplayOverlayService(plugin, entityIds, dispatcher);
 
             Bukkit.getPluginManager().registerEvents(holograms, plugin);

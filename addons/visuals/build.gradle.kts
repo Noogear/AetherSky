@@ -7,6 +7,7 @@ dependencies {
     compileOnly(libs.paper.api)
     compileOnly(libs.packetevents.spigot)
     compileOnly(libs.fastutil)
+    compileOnly(libs.caffeine)
     compileOnly(libs.aether.packet)
     compileOnly(libs.aether.runtime)
     compileOnly(libs.aether.text)
