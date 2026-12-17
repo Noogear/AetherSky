@@ -16,7 +16,7 @@ import com.aether.sky.api.island.Island;
 import com.aether.sky.api.island.SpatialIndex;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.IslandPermissionView;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
@@ -190,8 +190,8 @@ class ClassicConfigurabilityTest {
         when(mount.registerAction(anyString(), any())).thenReturn(() -> {});
         when(mount.openMenu(eq("blueprint-manager"), any(), anyMap(), anyMap())).thenReturn(true);
 
-        ServiceRegistry services = ServiceRegistry.create();
-        services.register(UiMountService.class, mount, "as_ui", com.aether.extension.ServicePriority.NORMAL);
+        ComponentContainer services = ComponentContainer.standalone("test");
+        services.register(UiMountService.class, mount, org.bukkit.plugin.ServicePriority.Normal, "as_ui");
 
         AetherSkyProvider api = mock(AetherSkyProvider.class);
         when(api.services()).thenReturn(services);
@@ -283,7 +283,7 @@ class ClassicConfigurabilityTest {
         var quotas = mock(com.aether.sky.api.limit.QuotaResolver.class);
         var spatial = mock(SpatialIndex.class);
         var addons = mock(com.aether.sky.api.addon.AddonManager.class);
-        var services = ServiceRegistry.create();
+        var services = ComponentContainer.standalone("test");
         UUID pid = UUID.randomUUID();
         Player online = mock(Player.class);
         when(online.getUniqueId()).thenReturn(pid);

@@ -4,8 +4,8 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.database.DatabaseConfig;
 import com.aether.extension.ErrorCode;
 import com.aether.extension.OperationResult;
-import com.aether.extension.ServicePriority;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyProvider;
@@ -462,8 +462,8 @@ class Phase1DomainAndCleanSlateTest {
     void zeroAddonDoctorReportAndDeterministicContextResolver(@TempDir Path tempDir) throws Exception {
         ExecutorService io = Executors.newSingleThreadExecutor();
         try (HikariStorageEngine storage = new HikariStorageEngine(sqliteConfig("doctor_ctx"), tempDir, io)) {
-            ServiceRegistry services = ServiceRegistry.create();
-            services.register(EconomyService.class, EconomyService.NOOP, "core", ServicePriority.LOWEST);
+            ComponentContainer services = ComponentContainer.standalone("test");
+            services.register(EconomyService.class, EconomyService.NOOP, ServicePriority.Lowest, "core");
             SpatialIslandIndex spatial = new SpatialIslandIndex();
             AddonManager addonManager = mock(AddonManager.class);
             when(addonManager.addons()).thenReturn(List.of());

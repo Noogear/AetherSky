@@ -4,7 +4,7 @@ import com.aether.text.placeholder.registry.CachePolicy;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import org.bukkit.Bukkit;
@@ -46,7 +46,7 @@ public final class BiomesAddon extends AetherAddon {
         ctx.registerPermission(BiomesFlags.CHANGE_BIOME);
 
         this.biomeService = new BiomeService(ctx.api(), this::effectiveConfig);
-        ctx.registerService(BiomeService.class, biomeService, ServicePriority.NORMAL);
+        ctx.registerService(BiomeService.class, biomeService, ServicePriority.Normal);
         ctx.registerListener(biomeService);
 
         BiomesCommands.registerAll(ctx.description().id(), ctx.api(), messages, biomeService, this::onReload);

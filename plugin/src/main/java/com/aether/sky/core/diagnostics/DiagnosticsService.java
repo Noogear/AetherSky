@@ -1,7 +1,7 @@
 package com.aether.sky.core.diagnostics;
 
 import com.aether.config.core.AetherDataLayout;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
 import com.aether.runtime.PaperRuntime;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -93,22 +93,22 @@ public final class DiagnosticsService {
             }
         }
 
-        List<ServiceRegistry.Registration<?>> allRegs = core.services().snapshotAll();
-        Map<Class<?>, List<ServiceRegistry.Registration<?>>> grouped = new java.util.LinkedHashMap<>();
-        for (ServiceRegistry.Registration<?> reg : allRegs) {
+        List<ComponentContainer.Binding<?>> allRegs = core.services().snapshotBindings();
+        Map<Class<?>, List<ComponentContainer.Binding<?>>> grouped = new java.util.LinkedHashMap<>();
+        for (ComponentContainer.Binding<?> reg : allRegs) {
             grouped.computeIfAbsent(reg.type(), k -> new ArrayList<>()).add(reg);
         }
         sb.append("\n[ServiceRegistry] (").append(grouped.size()).append(" contracts, ")
                 .append(allRegs.size()).append(" registrations)\n");
-        for (Map.Entry<Class<?>, List<ServiceRegistry.Registration<?>>> entry : grouped.entrySet()) {
-            List<ServiceRegistry.Registration<?>> stack = entry.getValue();
+        for (Map.Entry<Class<?>, List<ComponentContainer.Binding<?>>> entry : grouped.entrySet()) {
+            List<ComponentContainer.Binding<?>> stack = entry.getValue();
             if (stack.isEmpty()) {
                 continue;
             }
-            ServiceRegistry.Registration<?> active = stack.getFirst();
+            ComponentContainer.Binding<?> active = stack.getFirst();
             sb.append(" - ").append(entry.getKey().getSimpleName())
-                    .append(" -> ").append(active.ownerId())
-                    .append(" [").append(active.priority()).append("]");
+                    .append(" -> ").append(active.owner())
+                    .append(" [").append(active.priority().name().toUpperCase(java.util.Locale.ROOT)).append("]");
             if (stack.size() > 1) {
                 sb.append(" (fallbacks=").append(stack.size() - 1).append(')');
             }

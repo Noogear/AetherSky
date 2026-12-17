@@ -5,8 +5,8 @@ import com.aether.config.paper.MessageBundle;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.database.DatabaseConfig;
 import com.aether.extension.OperationResult;
-import com.aether.extension.ServicePriority;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyProvider;
@@ -160,7 +160,7 @@ class Phase4DualGameModeIntegrationTest {
     private static final String DEMO_LEVEL_ADDON_SOURCE = """
             package demo.level;
             import com.aether.extension.ErrorCode;
-            import com.aether.extension.ServicePriority;
+            import org.bukkit.plugin.ServicePriority;
             import com.aether.sky.api.addon.AddonContext;
             import com.aether.sky.api.addon.AetherAddon;
             import com.aether.sky.api.event.IslandPreResetEvent;
@@ -192,7 +192,7 @@ class Phase4DualGameModeIntegrationTest {
                         @Override public java.util.OptionalLong cachedLevel(java.util.UUID id) {
                             return java.util.OptionalLong.empty();
                         }
-                    }, ServicePriority.HIGH);
+                    }, ServicePriority.High);
 
                     var keys = ctx.api().placeholders().contextKeys();
                     ctx.placeholders("level").player("score", com.aether.text.placeholder.registry.CachePolicy.none(), c -> {
@@ -288,8 +288,8 @@ class Phase4DualGameModeIntegrationTest {
         };
 
         try (HikariStorageEngine storage = new HikariStorageEngine(sqliteConfig("phase4_dual"), tempDir, io)) {
-            ServiceRegistry services = ServiceRegistry.create();
-            services.register(IslandScannerService.class, IslandScannerService.NOOP, "core", ServicePriority.LOWEST);
+            ComponentContainer services = ComponentContainer.standalone("test");
+            services.register(IslandScannerService.class, IslandScannerService.NOOP, ServicePriority.Lowest, "core");
             ActionHintRegistryImpl hints = new ActionHintRegistryImpl();
             SpatialIslandIndex spatial = new SpatialIslandIndex();
             PermissionRegistryImpl permReg = new PermissionRegistryImpl();

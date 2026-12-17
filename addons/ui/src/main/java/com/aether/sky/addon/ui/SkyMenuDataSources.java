@@ -8,6 +8,7 @@ import com.aether.gui.menu.MenuModule;
 import com.aether.gui.menu.MenuRegistry;
 import com.aether.gui.menu.MenuSession;
 import com.aether.item.GuiItems;
+import com.aether.runtime.PlayerVisibility;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.blueprint.BlueprintBundle;
 import com.aether.sky.api.hint.ActionHintRegistry;
@@ -118,7 +119,7 @@ final class SkyMenuDataSources implements MenuModule {
                 this::projectBan
         ));
         registry.registerDataSource("sky:visitors", MenuDataSource.ofList(
-                (viewer, session) -> loadVisitors(session.get(SkyMenuKeys.ISLAND)),
+                (viewer, session) -> loadVisitors(viewer, session.get(SkyMenuKeys.ISLAND)),
                 this::projectVisitor
         ));
     }
@@ -487,13 +488,15 @@ final class SkyMenuDataSources implements MenuModule {
                 .build();
     }
 
-    private List<Player> loadVisitors(@Nullable Island island) {
+    private List<Player> loadVisitors(@Nullable Player viewer, @Nullable Island island) {
         if (island == null) {
             return List.of();
         }
         List<Player> visitors = new ArrayList<>();
         for (Player online : Bukkit.getOnlinePlayers()) {
-            if (island.membership().isTrusted(online.getUniqueId())) {
+            if (island.membership().isTrusted(online.getUniqueId())
+                    || PlayerVisibility.isVanished(online)
+                    || !PlayerVisibility.canSee(viewer, online)) {
                 continue;
             }
             boolean onThisIsland = ui.provider.spatial().getIslandAt(online.getLocation())

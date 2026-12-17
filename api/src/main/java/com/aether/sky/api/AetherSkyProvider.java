@@ -3,7 +3,7 @@ package com.aether.sky.api;
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.config.paper.MessageBundle;
 import com.aether.extension.OperationResult;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.api.backup.IslandSnapshotService;
@@ -88,7 +88,7 @@ public interface AetherSkyProvider {
 
     PlayerDataService players();
 
-    ServiceRegistry services();
+    ComponentContainer services();
 
     IslandContextResolver contextResolver();
 

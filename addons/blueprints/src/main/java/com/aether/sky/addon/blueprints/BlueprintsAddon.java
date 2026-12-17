@@ -3,7 +3,7 @@ package com.aether.sky.addon.blueprints;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -60,7 +60,7 @@ public final class BlueprintsAddon extends AetherAddon {
         );
 
         blueprintService.syncFromAddons();
-        ctx.registerService(BlueprintService.class, blueprintService, ServicePriority.NORMAL);
+        ctx.registerService(BlueprintService.class, blueprintService, ServicePriority.Normal);
         ctx.registerListener(blueprintService);
         ctx.registerListener(captureService);
         ctx.registerListener(new BlueprintBridgeListener(

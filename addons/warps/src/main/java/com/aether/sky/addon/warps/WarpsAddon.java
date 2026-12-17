@@ -5,7 +5,7 @@ import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.diagnostic.ConfigDiagnostics;
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.runtime.scheduler.AetherScheduler;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
@@ -73,7 +73,7 @@ public final class WarpsAddon extends AetherAddon {
             throw new IllegalStateException("Failed to initialize AS-Warps database", error);
         }
 
-        ctx.registerService(WarpService.class, service, ServicePriority.NORMAL);
+        ctx.registerService(WarpService.class, service, ServicePriority.Normal);
         ctx.registerListener(service);
         ctx.registerListener(new WarpSignListener(service));
         WarpsCommands.registerAll(ctx.description().id(), ctx.api(), messages, service);

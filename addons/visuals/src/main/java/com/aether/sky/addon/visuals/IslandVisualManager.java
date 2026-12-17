@@ -8,6 +8,9 @@ import com.aether.action.ActionType;
 import com.aether.action.EvalContext;
 import com.aether.action.meta.ParamSpec;
 import com.aether.config.paper.MessageBundle;
+import com.aether.registry.RegistrationHandle;
+import com.aether.registry.SchemaDescriptor;
+import com.aether.registry.TypeRegistry;
 import com.aether.text.AetherText;
 import com.aether.text.CompiledMessage;
 import com.aether.runtime.scheduler.AetherScheduler;
@@ -63,6 +66,60 @@ public final class IslandVisualManager implements Listener {
     }.getType();
     private static final Type NPC_LIST_TYPE = new TypeToken<List<PersistedNpc>>() {
     }.getType();
+
+    @FunctionalInterface
+    public interface MenuOpener {
+        void open(UiService ui, Player player, Island island);
+    }
+
+    public record MenuTarget(
+            String id,
+            List<String> aliases,
+            MenuOpener opener,
+            SchemaDescriptor schema
+    ) implements SchemaDescriptor.Described {
+        public MenuTarget {
+            id = TypeRegistry.normalizeKey(id);
+            aliases = aliases == null ? List.of() : List.copyOf(aliases);
+            schema = schema != null ? schema : SchemaDescriptor.builder(id)
+                    .aliases(aliases)
+                    .category("sky_menu_target")
+                    .owner("as_visuals")
+                    .build();
+        }
+    }
+
+    private final TypeRegistry<MenuTarget> menuTargets = createDefaultMenuTargets();
+
+    private static TypeRegistry<MenuTarget> createDefaultMenuTargets() {
+        var reg = new TypeRegistry<MenuTarget>();
+        registerBuiltinMenu(reg, "main", (ui, p, island) -> ui.openMainPanel(p, island, null));
+        registerBuiltinMenu(reg, "members", UiService::openMembersMenu);
+        registerBuiltinMenu(reg, "settings", UiService::openSettingsMenu);
+        registerBuiltinMenu(reg, "permissions", (ui, p, island) -> ui.openPermissionsMenu(p, island, null), "perms");
+        registerBuiltinMenu(reg, "border", UiService::openBorderMenu);
+        registerBuiltinMenu(reg, "size", UiService::openSizeMenu);
+        registerBuiltinMenu(reg, "homes", UiService::openHomesMenu);
+        registerBuiltinMenu(reg, "coops", UiService::openCoopsMenu);
+        registerBuiltinMenu(reg, "templates", UiService::openTemplatesMenu);
+        registerBuiltinMenu(reg, "bans", UiService::openBansMenu);
+        registerBuiltinMenu(reg, "visitors", UiService::openVisitorsMenu);
+        return reg;
+    }
+
+    private static void registerBuiltinMenu(TypeRegistry<MenuTarget> reg, String id, MenuOpener opener, String... aliases) {
+        List<String> aliasList = aliases == null ? List.of() : List.of(aliases);
+        reg.register(id, new MenuTarget(id, aliasList, opener, null), "as_visuals", TypeRegistry.DEFAULT_PRIORITY, aliasList);
+    }
+
+    public TypeRegistry<MenuTarget> menuTargets() {
+        return menuTargets;
+    }
+
+    public RegistrationHandle registerMenuTarget(String id, MenuOpener opener, String owner, int priority, String... aliases) {
+        List<String> aliasList = aliases == null ? List.of() : List.of(aliases);
+        return menuTargets.register(id, new MenuTarget(id, aliasList, opener, null), owner, priority, aliasList);
+    }
 
     public record PersistedHologram(
             String id,
@@ -425,22 +482,12 @@ public final class IslandVisualManager implements Listener {
         Island island = spatialIndex.getIslandAt(p.getLocation())
                 .or(() -> contextResolver != null ? contextResolver.resolveForPlayer(p) : java.util.Optional.empty())
                 .orElse(null);
-        switch (key) {
-            case "members" -> { if (island != null) ui.openMembersMenu(p, island); }
-            case "settings" -> { if (island != null) ui.openSettingsMenu(p, island); }
-            case "permissions", "perms" -> { if (island != null) ui.openPermissionsMenu(p, island, null); }
-            case "border" -> { if (island != null) ui.openBorderMenu(p, island); }
-            case "size" -> { if (island != null) ui.openSizeMenu(p, island); }
-            case "homes" -> { if (island != null) ui.openHomesMenu(p, island); }
-            case "coops" -> { if (island != null) ui.openCoopsMenu(p, island); }
-            case "templates" -> { if (island != null) ui.openTemplatesMenu(p, island); }
-            case "bans" -> { if (island != null) ui.openBansMenu(p, island); }
-            case "visitors" -> { if (island != null) ui.openVisitorsMenu(p, island); }
-            default -> {
-                if (island != null) {
-                    ui.openMainPanel(p, island, null);
-                }
-            }
+        if (island == null) {
+            return;
+        }
+        MenuTarget target = menuTargets.find(key).or(() -> menuTargets.find("main")).orElse(null);
+        if (target != null) {
+            target.opener().open(ui, p, island);
         }
     }
 

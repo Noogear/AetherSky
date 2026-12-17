@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
 
 class WorldCreatorSettingsTest {
     @Test
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings("deprecation") // Bukkit WorldCreator(String) queries Bukkit.getUnsafe() in headless tests
     void voidWorldDisablesStructuresAndRetainsNormalWorldType() {
         var manager = new WorldManagerImpl(mock(Plugin.class));
         var unsafe = mock(UnsafeValues.class);

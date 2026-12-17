@@ -3,7 +3,7 @@ package com.aether.sky.addon.visuals;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.hook.DeferredPluginHook;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
@@ -59,7 +59,7 @@ public final class VisualsAddon extends AetherAddon {
         this.visualManager.setContextResolver(ctx.api().contextResolver());
         this.visualService.bindManager(visualManager);
 
-        ctx.registerService(VisualService.class, visualService, ServicePriority.HIGH);
+        ctx.registerService(VisualService.class, visualService, ServicePriority.High);
         ctx.registerListener(visualManager);
 
         if (Bukkit.getServer() != null && ctx.api().plugin() != null) {
@@ -138,10 +138,10 @@ public final class VisualsAddon extends AetherAddon {
         }
         this.packetServices = installed;
         this.visualService.installPacketServices(installed);
-        ctx.registerService(HologramService.class, installed.holograms(), ServicePriority.HIGH);
-        ctx.registerService(NpcService.class, installed.npcs(), ServicePriority.HIGH);
-        ctx.registerService(BorderService.class, installed.borders(), ServicePriority.HIGH);
-        ctx.registerService(DisplayOverlayService.class, installed.overlays(), ServicePriority.HIGH);
+        ctx.registerService(HologramService.class, installed.holograms(), ServicePriority.High);
+        ctx.registerService(NpcService.class, installed.npcs(), ServicePriority.High);
+        ctx.registerService(BorderService.class, installed.borders(), ServicePriority.High);
+        ctx.registerService(DisplayOverlayService.class, installed.overlays(), ServicePriority.High);
         if (visualManager != null) {
             visualManager.hydrateAll();
         }

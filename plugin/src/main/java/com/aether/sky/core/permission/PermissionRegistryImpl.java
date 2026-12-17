@@ -1,5 +1,7 @@
 package com.aether.sky.core.permission;
 
+import com.aether.registry.RegistrationHandle;
+import com.aether.registry.TypeRegistry;
 import com.aether.sky.api.permission.BuiltInFlagGroups;
 import com.aether.sky.api.permission.BuiltInPermissions;
 import com.aether.sky.api.permission.BuiltInSettings;
@@ -8,10 +10,11 @@ import com.aether.sky.api.permission.IslandPermission;
 import com.aether.sky.api.permission.IslandSetting;
 import com.aether.sky.api.permission.PermissionRegistry;
 import org.bukkit.NamespacedKey;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -20,7 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Thread-safe permission and setting registry mapping {@link NamespacedKey}s to dense persistent integers.
+ * Thread-safe {@link TypeRegistry}-backed permission and setting registry mapping
+ * {@link NamespacedKey}s (and aliases) to dense persistent integers.
  */
 public final class PermissionRegistryImpl implements PermissionRegistry {
 
@@ -32,15 +36,18 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
     public record RegistryEntry(int id, Kind kind, String key) {
     }
 
-    private final Map<NamespacedKey, FlagGroup> groups = new ConcurrentHashMap<>();
-    private final Map<NamespacedKey, IslandPermission> permissions = new ConcurrentHashMap<>();
-    private final Map<NamespacedKey, IslandPermission> permissionAliases = new ConcurrentHashMap<>();
+    private final TypeRegistry<FlagGroup> groups = new TypeRegistry<>();
+    private final Map<NamespacedKey, RegistrationHandle> groupHandles = new ConcurrentHashMap<>();
+
+    private final TypeRegistry<IslandPermission> permissions = new TypeRegistry<>();
+    private final Map<NamespacedKey, RegistrationHandle> permissionHandles = new ConcurrentHashMap<>();
     private final Map<NamespacedKey, Integer> permissionIds = new ConcurrentHashMap<>();
 
-    private final Map<NamespacedKey, IslandSetting> settings = new ConcurrentHashMap<>();
-    private final Map<NamespacedKey, IslandSetting> settingAliases = new ConcurrentHashMap<>();
+    private final TypeRegistry<IslandSetting> settings = new TypeRegistry<>();
+    private final Map<NamespacedKey, RegistrationHandle> settingHandles = new ConcurrentHashMap<>();
     private final Map<NamespacedKey, Integer> settingIds = new ConcurrentHashMap<>();
 
+    private final Object mutationLock = new Object();
     private final AtomicInteger nextPermissionId = new AtomicInteger(0);
     private final AtomicInteger nextSettingId = new AtomicInteger(0);
     private final AtomicLong revision = new AtomicLong(0L);
@@ -59,6 +66,38 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
         }
     }
 
+    public TypeRegistry<FlagGroup> groupRegistry() {
+        return groups;
+    }
+
+    public TypeRegistry<IslandPermission> permissionRegistry() {
+        return permissions;
+    }
+
+    public TypeRegistry<IslandSetting> settingRegistry() {
+        return settings;
+    }
+
+    public int unregisterOwner(@Nullable String namespace) {
+        if (namespace == null || namespace.isBlank()) {
+            return 0;
+        }
+        String norm = namespace.trim().toLowerCase(Locale.ROOT);
+        int removed;
+        synchronized (mutationLock) {
+            removed = groups.unregisterOwner(norm)
+                    + permissions.unregisterOwner(norm)
+                    + settings.unregisterOwner(norm);
+            groupHandles.keySet().removeIf(k -> k.namespace().equalsIgnoreCase(norm));
+            permissionHandles.keySet().removeIf(k -> k.namespace().equalsIgnoreCase(norm));
+            settingHandles.keySet().removeIf(k -> k.namespace().equalsIgnoreCase(norm));
+        }
+        if (removed > 0) {
+            revision.incrementAndGet();
+        }
+        return removed;
+    }
+
     public void loadPersistedIds(Collection<RegistryEntry> entries) {
         for (RegistryEntry entry : entries) {
             NamespacedKey key = NamespacedKey.fromString(entry.key());
@@ -73,7 +112,6 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
                 nextSettingId.accumulateAndGet(entry.id() + 1, Math::max);
             }
         }
-        // Reconcile any newly built-in keys that weren't persisted yet
         for (IslandPermission perm : permissions.values()) {
             permissionIds.computeIfAbsent(perm.key(), k -> nextPermissionId.getAndIncrement());
         }
@@ -89,16 +127,39 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
 
     @Override
     public void registerGroup(FlagGroup group) {
-        groups.put(group.id(), group);
+        synchronized (mutationLock) {
+            RegistrationHandle prev = groupHandles.remove(group.id());
+            if (prev != null) {
+                prev.close();
+            }
+            RegistrationHandle handle = groups.register(
+                    group.id().asString(), group, group.id().namespace(), TypeRegistry.DEFAULT_PRIORITY, List.of());
+            groupHandles.put(group.id(), handle);
+        }
         revision.incrementAndGet();
+    }
+
+    private void ensureGroupPresent(FlagGroup group) {
+        if (!groupHandles.containsKey(group.id())) {
+            RegistrationHandle handle = groups.register(
+                    group.id().asString(), group, group.id().namespace(), TypeRegistry.DEFAULT_PRIORITY, List.of());
+            groupHandles.put(group.id(), handle);
+        }
     }
 
     @Override
     public int registerPermission(IslandPermission permission) {
-        groups.putIfAbsent(permission.group().id(), permission.group());
-        permissions.put(permission.key(), permission);
-        for (NamespacedKey alias : permission.aliases()) {
-            permissionAliases.put(alias, permission);
+        List<String> aliasKeys = permission.aliases().stream().map(NamespacedKey::asString).toList();
+        synchronized (mutationLock) {
+            ensureGroupPresent(permission.group());
+            RegistrationHandle prev = permissionHandles.remove(permission.key());
+            if (prev != null) {
+                prev.close();
+            }
+            RegistrationHandle handle = permissions.register(
+                    permission.key().asString(), permission, permission.key().namespace(),
+                    TypeRegistry.DEFAULT_PRIORITY, aliasKeys);
+            permissionHandles.put(permission.key(), handle);
         }
         Integer existing = permissionIds.get(permission.key());
         if (existing != null) {
@@ -119,10 +180,17 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
 
     @Override
     public int registerSetting(IslandSetting setting) {
-        groups.putIfAbsent(setting.group().id(), setting.group());
-        settings.put(setting.key(), setting);
-        for (NamespacedKey alias : setting.aliases()) {
-            settingAliases.put(alias, setting);
+        List<String> aliasKeys = setting.aliases().stream().map(NamespacedKey::asString).toList();
+        synchronized (mutationLock) {
+            ensureGroupPresent(setting.group());
+            RegistrationHandle prev = settingHandles.remove(setting.key());
+            if (prev != null) {
+                prev.close();
+            }
+            RegistrationHandle handle = settings.register(
+                    setting.key().asString(), setting, setting.key().namespace(),
+                    TypeRegistry.DEFAULT_PRIORITY, aliasKeys);
+            settingHandles.put(setting.key(), handle);
         }
         Integer existing = settingIds.get(setting.key());
         if (existing != null) {
@@ -146,12 +214,15 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
         if (key == null) {
             return false;
         }
-        IslandPermission removed = permissions.remove(key);
+        RegistrationHandle removed;
+        synchronized (mutationLock) {
+            removed = permissionHandles.remove(key);
+            if (removed != null) {
+                removed.close();
+            }
+        }
         if (removed == null) {
             return false;
-        }
-        for (NamespacedKey alias : removed.aliases()) {
-            permissionAliases.remove(alias, removed);
         }
         revision.incrementAndGet();
         return true;
@@ -162,12 +233,15 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
         if (key == null) {
             return false;
         }
-        IslandSetting removed = settings.remove(key);
+        RegistrationHandle removed;
+        synchronized (mutationLock) {
+            removed = settingHandles.remove(key);
+            if (removed != null) {
+                removed.close();
+            }
+        }
         if (removed == null) {
             return false;
-        }
-        for (NamespacedKey alias : removed.aliases()) {
-            settingAliases.remove(alias, removed);
         }
         revision.incrementAndGet();
         return true;
@@ -175,13 +249,12 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
 
     @Override
     public Optional<FlagGroup> getGroup(NamespacedKey id) {
-        return Optional.ofNullable(groups.get(id));
+        return id == null ? Optional.empty() : groups.find(id.asString());
     }
 
     @Override
     public Optional<IslandPermission> getPermission(NamespacedKey key) {
-        IslandPermission perm = permissions.get(key);
-        return Optional.ofNullable(perm != null ? perm : permissionAliases.get(key));
+        return key == null ? Optional.empty() : permissions.find(key.asString());
     }
 
     @Override
@@ -199,8 +272,7 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
 
     @Override
     public Optional<IslandSetting> getSetting(NamespacedKey key) {
-        IslandSetting setting = settings.get(key);
-        return Optional.ofNullable(setting != null ? setting : settingAliases.get(key));
+        return key == null ? Optional.empty() : settings.find(key.asString());
     }
 
     @Override
@@ -225,12 +297,12 @@ public final class PermissionRegistryImpl implements PermissionRegistry {
 
     @Override
     public Collection<IslandPermission> allPermissions() {
-        return Collections.unmodifiableCollection(permissions.values());
+        return permissions.values();
     }
 
     @Override
     public Collection<IslandSetting> allSettings() {
-        return Collections.unmodifiableCollection(settings.values());
+        return settings.values();
     }
 
     @Override

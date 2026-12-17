@@ -1,6 +1,7 @@
 package com.aether.sky.core.command;
 
 import com.aether.extension.OperationResult;
+import com.aether.runtime.PlayerVisibility;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.GameModeAddon;
 import com.aether.sky.api.island.CoopGrantOptions;
@@ -233,6 +234,7 @@ final class CoreIslandSocialActions {
         }
         List<? extends Player> visitors = Bukkit.getOnlinePlayers().stream()
                 .filter(op -> !own.get().membership().isTrusted(op.getUniqueId()))
+                .filter(op -> !PlayerVisibility.isVanished(op) && PlayerVisibility.canSee(p, op))
                 .filter(op -> api.spatial().getIslandAt(op.getLocation()).map(h -> h.id().equals(own.get().id())).orElse(false))
                 .toList();
         send(api, p, "player-cmd.visitors-header", "count", visitors.size());

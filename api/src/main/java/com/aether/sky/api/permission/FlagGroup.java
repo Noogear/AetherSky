@@ -1,5 +1,6 @@
 package com.aether.sky.api.permission;
 
+import com.aether.registry.SchemaDescriptor;
 import org.bukkit.NamespacedKey;
 
 import java.util.Objects;
@@ -13,7 +14,7 @@ public record FlagGroup(
         String displayKey,
         int order,
         boolean builtIn
-) {
+) implements SchemaDescriptor.Described {
 
     public FlagGroup {
         Objects.requireNonNull(id, "id");
@@ -22,5 +23,16 @@ public record FlagGroup(
 
     public static FlagGroup of(NamespacedKey id, String displayKey, int order) {
         return new FlagGroup(id, displayKey, order, false);
+    }
+
+    @Override
+    public SchemaDescriptor schema() {
+        return SchemaDescriptor.builder(id.asString())
+                .category("sky_flag_group")
+                .owner(id.namespace())
+                .meta("displayKey", displayKey)
+                .meta("order", order)
+                .meta("builtIn", builtIn)
+                .build();
     }
 }

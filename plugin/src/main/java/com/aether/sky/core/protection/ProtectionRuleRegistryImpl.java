@@ -74,7 +74,6 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
         seedDefaults();
     }
 
-    @SuppressWarnings("deprecation")
     private synchronized void seedDefaults() {
         boolean serverAvailable = Bukkit.getServer() != null;
         for (Material mat : Material.values()) {
@@ -754,7 +753,7 @@ public final class ProtectionRuleRegistryImpl implements ProtectionRuleRegistry 
             return BuiltInPermissions.DRAGON_EGG;
         }
 
-        if (serverAvailable && type.isBlock() && type.isInteractable()) {
+        if (serverAvailable && PaperMaterials.isInteractable(type)) {
             return BuiltInPermissions.INTERACT_BLOCK;
         }
         return null;

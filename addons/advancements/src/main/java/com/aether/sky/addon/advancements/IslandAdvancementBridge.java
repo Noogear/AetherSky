@@ -18,6 +18,8 @@ import com.aether.economy.ledger.LedgerLeg;
 import com.aether.economy.ledger.MultiLegTransfer;
 import com.aether.economy.ledger.TxChannel;
 import com.aether.item.RegistryKeys;
+import com.aether.registry.SchemaDescriptor;
+import com.aether.registry.TypeRegistry;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.event.IslandEnterEvent;
@@ -139,16 +141,7 @@ final class IslandAdvancementBridge implements Listener {
     void bind(AddonContext ctx, Plugin hostPlugin) {
         var channels = bus.registrar(hostPlugin);
         registerCoreChannels(ctx, channels);
-        ctx.onCleanup(triggers.variables().register(hostPlugin, new SkyVariableResolver()));
-        ctx.onCleanup(triggers.variables().describeNamespace(hostPlugin, "sky", Map.of(
-                "has_island", "boolean",
-                "island_id", "string",
-                "island_name", "string",
-                "island_level", "number",
-                "island_role", "string",
-                "member_count", "number",
-                "is_visitor", "boolean"
-        )));
+        ctx.onCleanup(triggers.variables().register(hostPlugin, "sky", new SkyVariableResolver(), skyVariableDescriptions()));
         ctx.onCleanup(triggers.scopes().register(hostPlugin, scopes));
 
         var actions = triggers.actions().registry();
@@ -444,17 +437,104 @@ final class IslandAdvancementBridge implements Listener {
 
     private boolean isVisitorCondition(EvalContext eval, String arg) {
         Player actor = eval.player();
-        if (actor == null || !regionOwned.test(actor)) return false;
-        var location = actor.getLocation();
-        if (location == null || location.getWorld() == null) return false;
-        Island standing = api.spatial().getIslandAt(
-                location.getWorld().getName(), location.getBlockX(), location.getBlockZ()).orElse(null);
-        return standing != null
-                && SkyIslandScopeProvider.eligibleIsland(standing)
-                && !standing.membership().isMember(actor.getUniqueId());
+        return actor != null && Boolean.TRUE.equals(resolveIsVisitor(actor));
     }
 
-    // ---------- VariableResolver("sky") ----------
+    private @Nullable Boolean resolveIsVisitor(Player actor) {
+        if (!regionOwned.test(actor)) return null;
+        var location = actor.getLocation();
+        if (location == null || location.getWorld() == null) return null;
+        Island standing = api.spatial().getIslandAt(
+                location.getWorld().getName(), location.getBlockX(), location.getBlockZ()).orElse(null);
+        return Boolean.valueOf(standing != null
+                && SkyIslandScopeProvider.eligibleIsland(standing)
+                && !standing.membership().isMember(actor.getUniqueId()));
+    }
+
+    // ---------- VariableResolver("sky") backed by TypeRegistry ----------
+
+    private record SkyVariable(
+            String key,
+            String type,
+            boolean requiresOwnIsland,
+            java.util.function.BiFunction<Player, @Nullable Island, @Nullable Object> resolver,
+            SchemaDescriptor schema
+    ) implements SchemaDescriptor.Described {
+        SkyVariable {
+            key = TypeRegistry.normalizeKey(key);
+            schema = schema != null ? schema : SchemaDescriptor.builder("sky:" + key)
+                    .category("sky_variable")
+                    .owner("as_advancements")
+                    .meta("valueType", type)
+                    .meta("requiresOwnIsland", requiresOwnIsland)
+                    .build();
+        }
+    }
+
+    private final TypeRegistry<SkyVariable> skyVariables = createSkyVariables();
+
+    private TypeRegistry<SkyVariable> createSkyVariables() {
+        var reg = new TypeRegistry<SkyVariable>();
+        regSkyVar(reg, "has_island", "boolean", false, (actor, _) -> Boolean.valueOf(scopes.memberIsland(actor.getUniqueId()) != null));
+        regSkyVar(reg, "is_visitor", "boolean", false, (actor, _) -> resolveIsVisitor(actor));
+        regSkyVar(reg, "current_island_owner", "string", false, (actor, _) -> resolveCurrentIslandOwner(actor));
+        regSkyVar(reg, "current_island_biome", "string", false, (actor, _) -> resolveCurrentIslandBiome(actor));
+        regSkyVar(reg, "island_id", "string", true, (_, island) -> island.id().toString());
+        regSkyVar(reg, "island_name", "string", true, (_, island) -> island.identity().name());
+        regSkyVar(reg, "island_level", "number", true, (_, island) -> {
+            var level = api.scanner().cachedLevel(island.id());
+            return level.isPresent() ? Long.valueOf(level.getAsLong()) : null;
+        });
+        regSkyVar(reg, "island_role", "string", true, (actor, island) -> resolveRole(island, actor.getUniqueId()));
+        regSkyVar(reg, "member_count", "number", true, (_, island) -> Integer.valueOf(SkyIslandScopeProvider.formalMemberCount(island)));
+        regSkyVar(reg, "online_members", "number", true, (_, island) -> Integer.valueOf(scopes.onlineMemberCount(island)));
+        regSkyVar(reg, "island_size", "number", true, (_, island) -> Integer.valueOf(island.geometry().sizeChunks()));
+        regSkyVar(reg, "on_own_island", "boolean", true, (actor, island) -> {
+            if (!regionOwned.test(actor)) return null;
+            var location = actor.getLocation();
+            if (location == null || location.getWorld() == null) return null;
+            return Boolean.valueOf(api.spatial().getIslandAt(
+                            location.getWorld().getName(), location.getBlockX(), location.getBlockZ())
+                    .filter(at -> at.id().equals(island.id()))
+                    .isPresent());
+        });
+        regSkyVar(reg, "bank_balance", "number", true, (_, island) -> resolveBankBalance(island));
+        return reg;
+    }
+
+    private static void regSkyVar(
+            TypeRegistry<SkyVariable> reg,
+            String key,
+            String type,
+            boolean requiresOwnIsland,
+            java.util.function.BiFunction<Player, @Nullable Island, @Nullable Object> resolver
+    ) {
+        reg.register(key, new SkyVariable(key, type, requiresOwnIsland, resolver, null),
+                "as_advancements", TypeRegistry.DEFAULT_PRIORITY, List.of());
+    }
+
+    private Map<String, String> skyVariableDescriptions() {
+        var map = new java.util.LinkedHashMap<String, String>();
+        for (SkyVariable v : skyVariables.values()) {
+            map.put(v.key(), v.type());
+        }
+        return Map.copyOf(map);
+    }
+
+    private @Nullable String resolveCurrentIslandOwner(Player actor) {
+        Island standing = standingIsland(actor);
+        if (standing == null) return null;
+        return resolveOwnerName(standing.owner());
+    }
+
+    private @Nullable String resolveCurrentIslandBiome(Player actor) {
+        if (!regionOwned.test(actor)) return null;
+        var location = actor.getLocation();
+        if (location == null || location.getWorld() == null) return null;
+        var biome = location.getWorld().getBiome(
+                location.getBlockX(), location.getBlockY(), location.getBlockZ());
+        return biome == null ? null : RegistryKeys.biome(biome);
+    }
 
     private final class SkyVariableResolver implements VariableResolver {
         @Override
@@ -472,56 +552,14 @@ final class IslandAdvancementBridge implements Listener {
         public @Nullable Object resolveRaw(EvalContext context, String key) {
             Player actor = context.player();
             if (actor == null) return null;
-            return switch (key) {
-                case "has_island" -> Boolean.valueOf(scopes.memberIsland(actor.getUniqueId()) != null);
-                case "current_island_owner" -> resolveCurrentIslandOwner(actor);
-                case "current_island_biome" -> resolveCurrentIslandBiome(actor);
-                default -> resolveOwnIslandVariable(actor, key);
-            };
-        }
-
-        private @Nullable String resolveCurrentIslandOwner(Player actor) {
-            Island standing = standingIsland(actor);
-            if (standing == null) return null;
-            return resolveOwnerName(standing.owner());
-        }
-
-        private @Nullable String resolveCurrentIslandBiome(Player actor) {
-            if (!regionOwned.test(actor)) return null;
-            var location = actor.getLocation();
-            if (location == null || location.getWorld() == null) return null;
-            var biome = location.getWorld().getBiome(
-                    location.getBlockX(), location.getBlockY(), location.getBlockZ());
-            return biome == null ? null : RegistryKeys.biome(biome);
-        }
-
-        private @Nullable Object resolveOwnIslandVariable(Player actor, String key) {
-            UUID id = actor.getUniqueId();
-            Island island = scopes.memberIsland(id);
-            if (island == null) return null;
-            return switch (key) {
-                case "island_id" -> island.id().toString();
-                case "island_name" -> island.identity().name();
-                case "island_level" -> {
-                    var level = api.scanner().cachedLevel(island.id());
-                    yield level.isPresent() ? Long.valueOf(level.getAsLong()) : null;
-                }
-                case "island_role" -> resolveRole(island, id);
-                case "member_count" -> Integer.valueOf(SkyIslandScopeProvider.formalMemberCount(island));
-                case "online_members" -> Integer.valueOf(scopes.onlineMemberCount(island));
-                case "island_size" -> Integer.valueOf(island.geometry().sizeChunks());
-                case "on_own_island" -> {
-                    if (!regionOwned.test(actor)) yield null;
-                    var location = actor.getLocation();
-                    if (location == null || location.getWorld() == null) yield null;
-                    yield Boolean.valueOf(api.spatial().getIslandAt(
-                                    location.getWorld().getName(), location.getBlockX(), location.getBlockZ())
-                            .filter(at -> at.id().equals(island.id()))
-                            .isPresent());
-                }
-                case "bank_balance" -> resolveBankBalance(island);
-                default -> null;
-            };
+            SkyVariable variable = skyVariables.find(key).orElse(null);
+            if (variable == null) return null;
+            Island ownIsland = null;
+            if (variable.requiresOwnIsland()) {
+                ownIsland = scopes.memberIsland(actor.getUniqueId());
+                if (ownIsland == null) return null;
+            }
+            return variable.resolver().apply(actor, ownIsland);
         }
     }
 

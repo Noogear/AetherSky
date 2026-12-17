@@ -3,10 +3,10 @@ package com.aether.sky.api.addon;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.diagnostic.ConfigDiagnostics;
-import com.aether.extension.ResourceScope;
-import com.aether.extension.ServicePriority;
-import com.aether.extension.ServiceRegistry;
+import com.aether.registry.RegistrationHandle;
+import com.aether.runtime.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.api.command.IslandCommandRegistry;
 import com.aether.sky.api.hint.ActionHintRegistry;
 import com.aether.sky.api.permission.FlagGroup;
@@ -84,17 +84,17 @@ public interface AddonContext {
         throw new UnsupportedOperationException("ResourceScope not available on this AddonContext.");
     }
 
-    default <T> ServiceRegistry.Registration<T> registerService(Class<T> serviceType, T implementation) {
-        return registerService(serviceType, implementation, ServicePriority.NORMAL);
+    default <T> RegistrationHandle registerService(Class<T> serviceType, T implementation) {
+        return registerService(serviceType, implementation, ServicePriority.Normal);
     }
 
-    default <T> ServiceRegistry.Registration<T> registerService(
+    default <T> RegistrationHandle registerService(
             Class<T> serviceType,
             T implementation,
             ServicePriority priority
     ) {
-        ServiceRegistry.Registration<T> reg = api().services().register(serviceType, implementation, description().id(), priority);
-        onCleanup(() -> api().services().unregister(reg));
+        RegistrationHandle reg = api().services().register(serviceType, implementation, priority, description().id());
+        onCleanup(reg);
         return reg;
     }
 

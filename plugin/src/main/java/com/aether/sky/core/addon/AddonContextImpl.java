@@ -3,7 +3,7 @@ package com.aether.sky.core.addon;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.diagnostic.ConfigDiagnostics;
-import com.aether.extension.ResourceScope;
+import com.aether.runtime.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AddonDescription;
@@ -169,7 +169,7 @@ public final class AddonContextImpl implements AddonContext {
         }
         scope.close();
         try {
-            api.services().unregisterAll(id);
+            api.services().unregisterOwner(id);
         } catch (Throwable ignored) {
         }
         try {

@@ -13,7 +13,9 @@ import com.aether.config.view.ConfigSection;
 import com.aether.extension.AddonManifest;
 import com.aether.extension.DagAddonClassLoader;
 import com.aether.extension.DependencyGraphSorter;
-import com.aether.extension.ResourceScope;
+import com.aether.kernel.ComponentContext;
+import com.aether.kernel.ComponentLifecycle;
+import com.aether.runtime.ResourceScope;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonDescription;
 import com.aether.sky.api.addon.AddonManager;
@@ -69,11 +71,14 @@ public final class AddonManagerImpl implements AddonManager {
             "com.aether.hologram.",
             "com.aether.hook.",
             "com.aether.item.",
+            "com.aether.kernel.",
             "com.aether.loop.",
             "com.aether.math.",
+            "com.aether.objective.",
             "com.aether.packet.",
             "com.aether.dialog.",
             "com.aether.protection.",
+            "com.aether.registry.",
             "com.aether.runtime.",
             "com.aether.text.",
             "com.aether.world.",
@@ -120,7 +125,8 @@ public final class AddonManagerImpl implements AddonManager {
     ) {
     }
 
-    private final class ManagedSkyAddon implements com.aether.extension.AddonManager.ManagedAddon {
+    private final class ManagedSkyAddon implements com.aether.extension.AddonManager.ManagedAddon,
+            ComponentLifecycle.Enableable, ComponentLifecycle.Disposable {
         final AddonDescription description;
         final AetherAddon instance;
         final AddonContextImpl context;
@@ -134,8 +140,8 @@ public final class AddonManagerImpl implements AddonManager {
         }
 
         @Override
-        public void onEnable(ResourceScope scope) {
-            scope.track(context::cleanup);
+        public void enable(ComponentContext compCtx) {
+            compCtx.scope().track(context::cleanup);
             registerManifestPermissions(context, description);
             instance.attachContext(context);
             instance.onLoad(context);
@@ -148,7 +154,7 @@ public final class AddonManagerImpl implements AddonManager {
         }
 
         @Override
-        public void onDisable() {
+        public void disable() {
             try {
                 instance.onDisable();
                 if (instance.state() != AddonState.FAILED) {
@@ -204,6 +210,7 @@ public final class AddonManagerImpl implements AddonManager {
         this.logConfigDiagnostics = logConfigDiagnostics;
         this.jarManager = new com.aether.extension.AddonManager<>(
                 hostPlugin.getClass().getClassLoader(),
+                api != null ? api.services() : null,
                 BLOCKED_HOST_PREFIXES,
                 PARENT_FIRST_PREFIXES,
                 ex -> logger.error("Addon lifecycle error", ex)

@@ -1,5 +1,6 @@
 package com.aether.sky.api.permission;
 
+import com.aether.registry.SchemaDescriptor;
 import org.bukkit.NamespacedKey;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,7 +16,7 @@ public record IslandSetting(
         boolean defaultValue,
         Set<NamespacedKey> aliases,
         @Nullable IslandSetting parent
-) {
+) implements SchemaDescriptor.Described {
 
     public IslandSetting(
             NamespacedKey key,
@@ -50,5 +51,19 @@ public record IslandSetting(
     ) {
         Objects.requireNonNull(parent, "parent");
         return new IslandSetting(key, group, defaultValue, Set.of(aliases), parent);
+    }
+
+    @Override
+    public SchemaDescriptor schema() {
+        var builder = SchemaDescriptor.builder(key.asString())
+                .aliases(aliases.stream().map(NamespacedKey::asString).toList())
+                .category("sky_setting")
+                .owner(key.namespace())
+                .meta("group", group.id().asString())
+                .meta("defaultValue", defaultValue);
+        if (parent != null) {
+            builder.meta("parent", parent.key().asString());
+        }
+        return builder.build();
     }
 }

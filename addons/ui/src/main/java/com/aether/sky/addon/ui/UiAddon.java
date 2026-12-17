@@ -9,7 +9,7 @@ import com.aether.command.annotation.Sub;
 import com.aether.config.core.ConfigHandle;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.addon.ui.api.MenuExtensionRegistry;
 import com.aether.sky.addon.ui.api.UiMountService;
 import com.aether.sky.api.player.PlayerMetaKeys;
@@ -63,9 +63,9 @@ public final class UiAddon extends AetherAddon {
                 () -> configHandle != null ? configHandle.get() : UiConfig.DEFAULTS
         );
 
-        ctx.registerService(UiService.class, uiService, ServicePriority.NORMAL);
-        ctx.registerService(UiMountService.class, uiService.mountBridge, ServicePriority.NORMAL);
-        ctx.registerService(MenuExtensionRegistry.class, uiService.mountBridge, ServicePriority.NORMAL);
+        ctx.registerService(UiService.class, uiService, ServicePriority.Normal);
+        ctx.registerService(UiMountService.class, uiService.mountBridge, ServicePriority.Normal);
+        ctx.registerService(MenuExtensionRegistry.class, uiService.mountBridge, ServicePriority.Normal);
 
         ctx.onCleanup(uiService::shutdown);
 

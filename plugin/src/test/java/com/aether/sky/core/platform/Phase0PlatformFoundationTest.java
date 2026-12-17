@@ -3,8 +3,8 @@ package com.aether.sky.core.platform;
 import com.aether.config.core.ConfigManager;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.database.DatabaseConfig;
-import com.aether.extension.ServicePriority;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.addon.GameModeAddon;
@@ -82,7 +82,7 @@ class Phase0PlatformFoundationTest {
                         "test/addona/AddonAMain.java",
                         """
                         package test.addona;
-                        import com.aether.extension.ServicePriority;
+                        import org.bukkit.plugin.ServicePriority;
                         import com.aether.sky.api.addon.AddonContext;
                         import com.aether.sky.api.addon.AetherAddon;
                         import com.aether.sky.api.spi.IslandBankService;
@@ -95,7 +95,7 @@ class Phase0PlatformFoundationTest {
                                 ctx.registerService(IslandBankService.class, new IslandBankService() {
                                     @Override public boolean isAvailable() { return true; }
                                     @Override public long cachedBalanceScaled(UUID id) { return Math.round(AddonAApi.baseBonus() * 100); }
-                                }, ServicePriority.LOW);
+                                }, ServicePriority.Low);
                                 ctx.placeholders("bank").global("bal", com.aether.text.placeholder.registry.CachePolicy.none(), c -> "base-bal").register();
                             }
                         }
@@ -121,7 +121,7 @@ class Phase0PlatformFoundationTest {
                         "test/addonb/AddonBMain.java",
                         """
                         package test.addonb;
-                        import com.aether.extension.ServicePriority;
+                        import org.bukkit.plugin.ServicePriority;
                         import com.aether.sky.api.addon.AddonContext;
                         import com.aether.sky.api.addon.AetherAddon;
                         import com.aether.sky.api.hint.ActionHintRegistry;
@@ -137,7 +137,7 @@ class Phase0PlatformFoundationTest {
                                 ctx.registerService(IslandBankService.class, new IslandBankService() {
                                     @Override public boolean isAvailable() { return true; }
                                     @Override public long cachedBalanceScaled(UUID id) { return Math.round(boosted * 100); }
-                                }, ServicePriority.HIGH);
+                                }, ServicePriority.High);
                                 ctx.registerActionHint(ActionHintRegistry.RESET_ISLAND,
                                         ac -> new ActionHintRegistry.ActionHint("addon-b", 50.0, "$50", null, null, false));
                                 ctx.placeholders("").global("boost", com.aether.text.placeholder.registry.CachePolicy.none(), c -> String.valueOf((int) boosted)).register();
@@ -151,7 +151,7 @@ class Phase0PlatformFoundationTest {
         Files.copy(jarA, addonsDir.resolve("addon-a.jar"));
         Files.copy(jarB, addonsDir.resolve("addon-b.jar"));
 
-        ServiceRegistry services = ServiceRegistry.create();
+        ComponentContainer services = ComponentContainer.standalone("test");
         ActionHintRegistryImpl hints = new ActionHintRegistryImpl();
         SpatialIndex spatial = mock(SpatialIndex.class);
         WorldManager worlds = mock(WorldManager.class);

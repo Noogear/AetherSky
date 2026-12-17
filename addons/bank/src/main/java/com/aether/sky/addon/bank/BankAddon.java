@@ -3,7 +3,7 @@ package com.aether.sky.addon.bank;
 import com.aether.config.core.DirectoryConfig;
 import com.aether.config.paper.MessageBundle;
 import com.aether.economy.ledger.EconomyLedgerService;
-import com.aether.extension.ServicePriority;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.sky.api.addon.AddonContext;
 import com.aether.sky.api.addon.AetherAddon;
 import com.aether.sky.api.economy.EconomyService;
@@ -53,14 +53,14 @@ public final class BankAddon extends AetherAddon implements Listener {
             throw new IllegalStateException("Could not initialize island bank ledger", ex);
         }
         ctx.onCleanup(bank);
-        ctx.registerService(IslandBankService.class, bank, ServicePriority.HIGH);
-        ctx.registerService(com.aether.sky.api.spi.IslandValuationSPI.class, governance, ServicePriority.NORMAL);
+        ctx.registerService(IslandBankService.class, bank, ServicePriority.High);
+        ctx.registerService(com.aether.sky.api.spi.IslandValuationSPI.class, governance, ServicePriority.Normal);
         islands = new BankPlayerMode(api);
         routingPolicy = new SkyIslandRoutingPolicyProvider(api, bank, governance, islands, () -> config);
         attachRoutingPolicy();
         ctx.onCleanup(this::detachRoutingPolicy);
         ctx.registerService(EconomyService.class, new BankAwareEconomyService(wallet, bank::isAvailable),
-                ServicePriority.HIGH);
+                ServicePriority.High);
         ctx.onCleanup(api.messages().mountNamespace("as_bank", messages));
         ctx.registerListener(this);
         ctx.subscribeSync(IslandBankServiceImpl.SYNC, message -> bank.invalidate(message.islandId()));

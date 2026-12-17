@@ -14,8 +14,9 @@ import com.aether.config.paper.PaperCodecs;
 import com.aether.config.paper.PaperDiagnostics;
 import com.aether.config.yaml.YamlFormat;
 import com.aether.extension.OperationResult;
-import com.aether.extension.ServicePriority;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
+import com.aether.registry.RegistrationHandle;
+import org.bukkit.plugin.ServicePriority;
 import com.aether.text.AetherText;
 import com.aether.sky.api.AetherExecutors;
 import com.aether.sky.api.AetherSkyAPI;
@@ -160,7 +161,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final WorldManagerImpl worldManager;
     private final TeleportServiceImpl teleportService;
     private final DefaultVisualService visualService;
-    private final ServiceRegistry serviceRegistry;
+    private final ComponentContainer serviceRegistry;
+    private final java.util.Map<Class<?>, RegistrationHandle> coreServiceHandles = new java.util.concurrent.ConcurrentHashMap<>();
     private final ActionHintRegistryImpl actionHintRegistry;
     private final AddonManagerImpl addonManager;
     private final IslandContextResolverImpl contextResolver;
@@ -203,6 +205,11 @@ public final class AetherSkyCore implements AetherSkyProvider {
     private final java.util.concurrent.atomic.AtomicBoolean reloadInFlight = new java.util.concurrent.atomic.AtomicBoolean();
 
     public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory) throws Exception {
+        this(plugin, engineFactory, null);
+    }
+
+    public AetherSkyCore(Plugin plugin, Function<AetherSkyCore, WorldEditEngine> engineFactory,
+                         @Nullable ComponentContainer container) throws Exception {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.scheduler = new AetherScheduler(this.plugin);
 
@@ -297,13 +304,13 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.worldManager.setIslandDefaults(() -> configHandle.get().islandDefaults());
         this.teleportService = new TeleportServiceImpl(plugin, () -> configHandle.get().playerLifecycle(), storage);
         this.visualService = new DefaultVisualService(plugin, () -> configHandle.get().protection());
-        this.serviceRegistry = ServiceRegistry.create();
-        this.serviceRegistry.register(BorderService.class, this.visualService.borders(), "core", ServicePriority.LOWEST);
+        this.serviceRegistry = container != null ? container : ComponentContainer.standalone("aethersky");
+        this.serviceRegistry.register(BorderService.class, this.visualService.borders(), ServicePriority.Lowest, "core");
         this.serviceRegistry.register(EconomyService.class,
                 new CoreLedgerEconomyService(this,
                         () -> com.aether.runtime.hub.AetherServices.find(plugin, EconomyLedgerService.class),
                         configHandle::get),
-                "core", ServicePriority.LOW);
+                ServicePriority.Low, "core");
         this.actionHintRegistry = new ActionHintRegistryImpl();
         this.addonManager = new AddonManagerImpl(
                 plugin,
@@ -353,12 +360,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.islandPermissionService = new IslandPermissionServiceImpl(islandState, membershipService);
         this.lifecycleService = new IslandLifecycleServiceImpl(islandState, geometryService);
 
-        this.serviceRegistry.register(IslandLifecycleService.class, this.lifecycleService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(IslandMembershipService.class, this.membershipService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(IslandCoopService.class, this.coopService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(IslandInviteService.class, this.inviteService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(IslandGeometryService.class, this.geometryService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(IslandPermissionService.class, this.islandPermissionService, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandLifecycleService.class, this.lifecycleService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(IslandMembershipService.class, this.membershipService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(IslandCoopService.class, this.coopService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(IslandInviteService.class, this.inviteService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(IslandGeometryService.class, this.geometryService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(IslandPermissionService.class, this.islandPermissionService, ServicePriority.Lowest, "core");
 
         this.protectionHelper = new ProtectionHelper(
                 spatialIndex,
@@ -390,8 +397,8 @@ public final class AetherSkyCore implements AetherSkyProvider {
         this.modifierService = new DefaultIslandModifierService();
         this.unifiedPermissions = com.aether.hook.permission.UnifiedPermissionService.shared(plugin);
         this.quotaResolver = new QuotaResolverImpl(modifierService, this.unifiedPermissions);
-        this.serviceRegistry.register(IslandModifierService.class, this.modifierService, "core", ServicePriority.LOWEST);
-        this.serviceRegistry.register(QuotaResolver.class, this.quotaResolver, "core", ServicePriority.LOWEST);
+        this.serviceRegistry.register(IslandModifierService.class, this.modifierService, ServicePriority.Lowest, "core");
+        this.serviceRegistry.register(QuotaResolver.class, this.quotaResolver, ServicePriority.Lowest, "core");
         this.profiler = new CoreProfiler();
         this.diagnosticsService = new DiagnosticsService(this, dataDir);
         this.protectionHelper.setProfiler(profiler);
@@ -813,7 +820,7 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     @Override
-    public ServiceRegistry services() {
+    public ComponentContainer services() {
         return serviceRegistry;
     }
 
@@ -889,13 +896,12 @@ public final class AetherSkyCore implements AetherSkyProvider {
     }
 
     private <T> void replaceCoreService(Class<T> type, @Nullable T instance) {
-        for (ServiceRegistry.Registration<?> reg : serviceRegistry.snapshotAll()) {
-            if (reg.type() == type && "core".equals(reg.ownerId())) {
-                serviceRegistry.unregister(reg);
-            }
+        RegistrationHandle prev = coreServiceHandles.remove(type);
+        if (prev != null) {
+            prev.close();
         }
         if (instance != null) {
-            serviceRegistry.register(type, instance, "core", ServicePriority.LOW);
+            coreServiceHandles.put(type, serviceRegistry.register(type, instance, ServicePriority.Low, "core"));
         }
     }
 

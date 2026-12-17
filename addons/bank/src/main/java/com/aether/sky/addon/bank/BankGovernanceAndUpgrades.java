@@ -2,6 +2,9 @@ package com.aether.sky.addon.bank;
 
 import com.aether.database.SchemaMigration;
 import com.aether.database.TableRepo;
+import com.aether.registry.RegistrationHandle;
+import com.aether.registry.SchemaDescriptor;
+import com.aether.registry.TypeRegistry;
 import com.aether.sky.addon.bank.BankTables.BankDailyUsageRow;
 import com.aether.sky.addon.bank.BankTables.BankMemberStatRow;
 import com.aether.sky.addon.bank.BankTables.BankRoleBudgetRow;
@@ -34,6 +37,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
+import java.util.function.ToLongBiFunction;
+import java.util.function.ToLongFunction;
 
 /**
  * Team fiscal governance (role daily budgets, member contribution ledger &amp; one-click dividend),
@@ -71,6 +77,36 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
 
     public record DividendResult(boolean success, @Nullable String errorCode, int recipients, long distributedScaled, long refundedScaled) {}
 
+    @FunctionalInterface
+    public interface UpgradeSideEffect {
+        void apply(Island island, @Nullable UUID actorId, int level, boolean active, BankConfig config);
+    }
+
+    public record BankUpgradeType(
+            String id,
+            String iconMaterial,
+            int displayOrder,
+            int defaultLevel,
+            boolean defaultActive,
+            ToLongBiFunction<UUID, BankConfig> nextCostScaled,
+            ToIntBiFunction<UUID, BankConfig> nextLevel,
+            UpgradeSideEffect sideEffect,
+            ToLongFunction<BankConfig> upkeepCostScaled,
+            SchemaDescriptor schema
+    ) implements SchemaDescriptor.Described {
+        public BankUpgradeType {
+            id = TypeRegistry.normalizeKey(id);
+            iconMaterial = (iconMaterial == null || iconMaterial.isBlank()) ? "NETHER_STAR" : iconMaterial.trim().toUpperCase(Locale.ROOT);
+            schema = schema != null ? schema : SchemaDescriptor.builder(id)
+                    .category("bank_upgrade")
+                    .owner("as_bank")
+                    .meta("iconMaterial", iconMaterial)
+                    .meta("defaultLevel", defaultLevel)
+                    .meta("defaultActive", defaultActive)
+                    .build();
+        }
+    }
+
     private record DailyKey(UUID islandId, UUID playerId, String resetDay) {}
 
     private static final class DailyUsage {
@@ -103,6 +139,7 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     private final ConcurrentHashMap<DailyKey, DailyUsage> dailyUsage = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<UUID, MutableContrib>> memberStats = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<String, UpgradeState>> upgrades = new ConcurrentHashMap<>();
+    private final TypeRegistry<BankUpgradeType> upgradeTypes = new TypeRegistry<>();
 
     public BankGovernanceAndUpgrades(
             AetherSkyProvider api,
@@ -118,8 +155,83 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
         this.memberStatsRepo = db.repo(BankMemberStatRowTable.INSTANCE);
         this.upgradesRepo = db.repo(IslandUpgradeRowTable.INSTANCE);
 
+        registerBuiltinUpgrades();
         migrateTables();
         hydrateAll();
+    }
+
+    private void registerBuiltinUpgrades() {
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_CAPACITY, "ENDER_CHEST", 10, 1, true,
+                (islandId, cfg) -> {
+                    var next = cfg.nextCapacityTier(capacityTier(islandId));
+                    return next != null ? MoneyMath.toScaled(next.cost()) : -1L;
+                },
+                (islandId, cfg) -> {
+                    var next = cfg.nextCapacityTier(capacityTier(islandId));
+                    return next != null ? next.tier() : capacityTier(islandId) + 1;
+                },
+                (island, actorId, level, active, cfg) -> bank.invalidateCapacity(island.id()),
+                _ -> 0L, null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_SIZE, "BEACON", 20, 0, false,
+                (islandId, cfg) -> stepCost(upgradeLevel(islandId, UPGRADE_SIZE), cfg.upgrades().size()),
+                (islandId, cfg) -> upgradeLevel(islandId, UPGRADE_SIZE) + 1,
+                (island, actorId, level, active, cfg) -> {
+                    int targetSize = island.geometry().sizeChunks() + cfg.upgrades().size().bonusPerLevel();
+                    try {
+                        api.geometry().setSizeChunks(island, targetSize, actorId, true);
+                    } catch (Throwable ignored) {
+                    }
+                },
+                _ -> 0L, null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_MINION_SLOTS, "ARMOR_STAND", 30, 0, false,
+                (islandId, cfg) -> stepCost(upgradeLevel(islandId, UPGRADE_MINION_SLOTS), cfg.upgrades().minionSlots()),
+                (islandId, cfg) -> upgradeLevel(islandId, UPGRADE_MINION_SLOTS) + 1,
+                (island, actorId, level, active, cfg) -> island.meta().set(META_QUOTA_MINION_SLOTS, level * cfg.upgrades().minionSlots().bonusPerLevel()),
+                _ -> 0L, null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_SELL_CHEST_SLOTS, "CHEST", 40, 0, false,
+                (islandId, cfg) -> stepCost(upgradeLevel(islandId, UPGRADE_SELL_CHEST_SLOTS), cfg.upgrades().sellChestSlots()),
+                (islandId, cfg) -> upgradeLevel(islandId, UPGRADE_SELL_CHEST_SLOTS) + 1,
+                (island, actorId, level, active, cfg) -> island.meta().set(META_QUOTA_SELL_CHEST_SLOTS, level * cfg.upgrades().sellChestSlots().bonusPerLevel()),
+                _ -> 0L, null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_BUFF_FLY, "FEATHER", 50, 0, false,
+                (islandId, cfg) -> isUpgradeActive(islandId, UPGRADE_BUFF_FLY) ? -1L : MoneyMath.toScaled(cfg.upgrades().buffUpkeep().islandFlyCostPerCycle()),
+                (_, _) -> 1,
+                (island, actorId, level, active, cfg) -> island.meta().set(META_BUFF_FLY_ACTIVE, active),
+                cfg -> MoneyMath.toScaled(cfg.upgrades().buffUpkeep().islandFlyCostPerCycle()), null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+
+        registerUpgrade(new BankUpgradeType(
+                UPGRADE_BUFF_MACHINE, "BLAZE_POWDER", 60, 0, false,
+                (islandId, cfg) -> isUpgradeActive(islandId, UPGRADE_BUFF_MACHINE) ? -1L : MoneyMath.toScaled(cfg.upgrades().buffUpkeep().machineBoostCostPerCycle()),
+                (_, _) -> 1,
+                (island, actorId, level, active, cfg) -> island.meta().set(META_BUFF_MACHINE_ACTIVE, active),
+                cfg -> MoneyMath.toScaled(cfg.upgrades().buffUpkeep().machineBoostCostPerCycle()), null
+        ), "as_bank", TypeRegistry.DEFAULT_PRIORITY);
+    }
+
+    public TypeRegistry<BankUpgradeType> upgradeTypes() {
+        return upgradeTypes;
+    }
+
+    public RegistrationHandle registerUpgrade(BankUpgradeType type, String owner, int priority, String... aliases) {
+        return upgradeTypes.register(type.id(), type, owner, priority, aliases == null ? List.of() : List.of(aliases));
+    }
+
+    public String iconMaterialFor(String upgradeKey) {
+        return upgradeTypes.find(upgradeKey).map(BankUpgradeType::iconMaterial).orElse("NETHER_STAR");
     }
 
     private void migrateTables() throws SQLException {
@@ -389,50 +501,42 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     }
 
     public int upgradeLevel(UUID islandId, String upgradeKey) {
+        BankUpgradeType type = upgradeTypes.find(upgradeKey).orElse(null);
+        int defaultLevel = type != null ? type.defaultLevel() : 0;
+        String key = type != null ? type.id() : upgradeKey.trim().toLowerCase(Locale.ROOT);
         Map<String, UpgradeState> map = upgrades.get(islandId);
-        if (map == null) return UPGRADE_CAPACITY.equals(upgradeKey) ? 1 : 0;
-        UpgradeState st = map.get(upgradeKey.trim().toLowerCase(Locale.ROOT));
-        if (st == null) return UPGRADE_CAPACITY.equals(upgradeKey) ? 1 : 0;
-        return st.level();
+        if (map == null) return defaultLevel;
+        UpgradeState st = map.get(key);
+        return st == null ? defaultLevel : st.level();
     }
 
     public boolean isUpgradeActive(UUID islandId, String upgradeKey) {
+        BankUpgradeType type = upgradeTypes.find(upgradeKey).orElse(null);
+        String key = type != null ? type.id() : upgradeKey.trim().toLowerCase(Locale.ROOT);
         Map<String, UpgradeState> map = upgrades.get(islandId);
         if (map == null) return false;
-        UpgradeState st = map.get(upgradeKey.trim().toLowerCase(Locale.ROOT));
+        UpgradeState st = map.get(key);
         return st != null && st.level() > 0 && st.active();
     }
 
     public List<UpgradeState> listUpgrades(UUID islandId) {
-        List<UpgradeState> out = new ArrayList<>(ALL_UPGRADE_KEYS.size());
-        for (String key : ALL_UPGRADE_KEYS) {
-            Map<String, UpgradeState> map = upgrades.get(islandId);
-            UpgradeState existing = map != null ? map.get(key) : null;
-            if (existing != null) {
-                out.add(existing);
-            } else {
-                out.add(new UpgradeState(key, UPGRADE_CAPACITY.equals(key) ? 1 : 0, UPGRADE_CAPACITY.equals(key), 0L));
-            }
+        List<BankUpgradeType> ordered = upgradeTypes.values().stream()
+                .sorted(Comparator.comparingInt(BankUpgradeType::displayOrder).thenComparing(BankUpgradeType::id))
+                .toList();
+        List<UpgradeState> out = new ArrayList<>(ordered.size());
+        Map<String, UpgradeState> map = upgrades.get(islandId);
+        for (BankUpgradeType type : ordered) {
+            UpgradeState existing = map != null ? map.get(type.id()) : null;
+            out.add(existing != null ? existing
+                    : new UpgradeState(type.id(), type.defaultLevel(), type.defaultActive(), 0L));
         }
         return List.copyOf(out);
     }
 
     public long nextUpgradeCostScaled(UUID islandId, String upgradeKey) {
-        String key = upgradeKey.trim().toLowerCase(Locale.ROOT);
-        BankConfig cfg = config.get();
-        BankConfig.Upgrades ups = cfg.upgrades();
-        return switch (key) {
-            case UPGRADE_CAPACITY -> {
-                var next = cfg.nextCapacityTier(capacityTier(islandId));
-                yield next != null ? MoneyMath.toScaled(next.cost()) : -1L;
-            }
-            case UPGRADE_SIZE -> stepCost(upgradeLevel(islandId, key), ups.size());
-            case UPGRADE_MINION_SLOTS -> stepCost(upgradeLevel(islandId, key), ups.minionSlots());
-            case UPGRADE_SELL_CHEST_SLOTS -> stepCost(upgradeLevel(islandId, key), ups.sellChestSlots());
-            case UPGRADE_BUFF_FLY -> isUpgradeActive(islandId, key) ? -1L : MoneyMath.toScaled(ups.buffUpkeep().islandFlyCostPerCycle());
-            case UPGRADE_BUFF_MACHINE -> isUpgradeActive(islandId, key) ? -1L : MoneyMath.toScaled(ups.buffUpkeep().machineBoostCostPerCycle());
-            default -> -1L;
-        };
+        BankUpgradeType type = upgradeTypes.find(upgradeKey).orElse(null);
+        if (type == null) return -1L;
+        return type.nextCostScaled().applyAsLong(islandId, config.get());
     }
 
     private static long stepCost(int currentLevel, BankConfig.StepUpgradeSpec spec) {
@@ -442,11 +546,13 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
     }
 
     public UpgradeResult purchaseUpgrade(Island island, UUID actorId, String upgradeKey) {
-        String key = upgradeKey.trim().toLowerCase(Locale.ROOT);
-        if (!ALL_UPGRADE_KEYS.contains(key)) {
+        BankUpgradeType type = upgradeTypes.find(upgradeKey).orElse(null);
+        if (type == null) {
             return new UpgradeResult(false, "unknown-upgrade", 0, 0L);
         }
-        long cost = nextUpgradeCostScaled(island.id(), key);
+        String key = type.id();
+        BankConfig cfg = config.get();
+        long cost = type.nextCostScaled().applyAsLong(island.id(), cfg);
         if (cost < 0L) {
             return new UpgradeResult(false, "upgrade-maxed", upgradeLevel(island.id(), key), 0L);
         }
@@ -456,55 +562,35 @@ public final class BankGovernanceAndUpgrades implements IslandValuationSPI {
                 return new UpgradeResult(false, debit.errorCode(), upgradeLevel(island.id(), key), cost);
             }
         }
-        int nextLevel = switch (key) {
-            case UPGRADE_CAPACITY -> {
-                var next = config.get().nextCapacityTier(capacityTier(island.id()));
-                yield next != null ? next.tier() : capacityTier(island.id()) + 1;
-            }
-            case UPGRADE_BUFF_FLY, UPGRADE_BUFF_MACHINE -> 1;
-            default -> upgradeLevel(island.id(), key) + 1;
-        };
+        int nextLevel = type.nextLevel().applyAsInt(island.id(), cfg);
         UpgradeState state = new UpgradeState(key, nextLevel, true, 0L);
         upgrades.computeIfAbsent(island.id(), k -> new ConcurrentHashMap<>()).put(key, state);
         persistUpgrade(island.id(), state);
-        applyUpgradeSideEffects(island, actorId, key, nextLevel, true);
+        type.sideEffect().apply(island, actorId, nextLevel, true, cfg);
         api.placeholders().invalidateIsland(island.id(), "bank");
         return new UpgradeResult(true, null, nextLevel, cost);
     }
 
-    private void applyUpgradeSideEffects(Island island, @Nullable UUID actorId, String key, int level, boolean active) {
-        BankConfig.Upgrades ups = config.get().upgrades();
-        switch (key) {
-            case UPGRADE_CAPACITY -> bank.invalidateCapacity(island.id());
-            case UPGRADE_SIZE -> {
-                int targetSize = island.geometry().sizeChunks() + ups.size().bonusPerLevel();
-                try {
-                    api.geometry().setSizeChunks(island, targetSize, actorId, true);
-                } catch (Throwable ignored) {
-                }
+    public void processBuffUpkeep(Island island, BankConfig.InsufficientFunds policy) {
+        BankConfig cfg = config.get();
+        for (BankUpgradeType type : upgradeTypes.values()) {
+            long cycleCost = type.upkeepCostScaled().applyAsLong(cfg);
+            if (cycleCost > 0L) {
+                chargeSingleBuff(island, type, cycleCost, policy, cfg);
             }
-            case UPGRADE_MINION_SLOTS -> island.meta().set(META_QUOTA_MINION_SLOTS, level * ups.minionSlots().bonusPerLevel());
-            case UPGRADE_SELL_CHEST_SLOTS -> island.meta().set(META_QUOTA_SELL_CHEST_SLOTS, level * ups.sellChestSlots().bonusPerLevel());
-            case UPGRADE_BUFF_FLY -> island.meta().set(META_BUFF_FLY_ACTIVE, active);
-            case UPGRADE_BUFF_MACHINE -> island.meta().set(META_BUFF_MACHINE_ACTIVE, active);
-            default -> {}
         }
     }
 
-    public void processBuffUpkeep(Island island, BankConfig.InsufficientFunds policy) {
-        BankConfig.BuffUpkeepSpec spec = config.get().upgrades().buffUpkeep();
-        chargeSingleBuff(island, UPGRADE_BUFF_FLY, MoneyMath.toScaled(spec.islandFlyCostPerCycle()), policy);
-        chargeSingleBuff(island, UPGRADE_BUFF_MACHINE, MoneyMath.toScaled(spec.machineBoostCostPerCycle()), policy);
-    }
-
-    private void chargeSingleBuff(Island island, String key, long cycleCostScaled, BankConfig.InsufficientFunds policy) {
+    private void chargeSingleBuff(Island island, BankUpgradeType type, long cycleCostScaled,
+                                  BankConfig.InsufficientFunds policy, BankConfig cfg) {
+        String key = type.id();
         if (!isUpgradeActive(island.id(), key) || cycleCostScaled <= 0L) return;
         var debit = bank.withdrawAtomic(island.id(), null, cycleCostScaled, TxSource.ISLAND_BUFF_UPKEEP, "AetherSky", "buff:" + key);
         if (!debit.success() && policy == BankConfig.InsufficientFunds.SUSPEND_BUFFS) {
             UpgradeState suspended = new UpgradeState(key, upgradeLevel(island.id(), key), false, 0L);
             upgrades.computeIfAbsent(island.id(), k -> new ConcurrentHashMap<>()).put(key, suspended);
             persistUpgrade(island.id(), suspended);
-            applyUpgradeSideEffects(island, null, key, suspended.level(), false);
+            type.sideEffect().apply(island, null, suspended.level(), false, cfg);
         }
     }
 

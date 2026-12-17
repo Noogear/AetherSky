@@ -1,7 +1,7 @@
 package com.aether.sky.api;
 
 import com.aether.config.paper.MessageBundle;
-import com.aether.extension.ServiceRegistry;
+import com.aether.kernel.ComponentContainer;
 import com.aether.sky.api.addon.AddonManager;
 import com.aether.sky.api.audit.AuditLogService;
 import com.aether.sky.api.backup.IslandSnapshotService;
@@ -98,7 +98,7 @@ public final class AetherSkyAPI {
     public static IslandBankService bank() { return get().bank(); }
     public static IslandModifierService modifiers() { return get().modifiers(); }
     public static IslandSnapshotService snapshots() { return get().snapshots(); }
-    public static ServiceRegistry services() { return get().services(); }
+    public static ComponentContainer services() { return get().services(); }
     public static ActionHintRegistry actionHints() { return get().actionHints(); }
     public static PlaceholderRegistry placeholders() { return get().placeholders(); }
     public static IslandCommandRegistry commandRegistry() { return get().commandRegistry(); }

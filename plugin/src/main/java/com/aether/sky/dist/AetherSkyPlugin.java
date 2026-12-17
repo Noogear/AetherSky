@@ -2,8 +2,8 @@ package com.aether.sky.dist;
 
 import com.aether.hook.DeferredPluginHook;
 import com.aether.kernel.AetherPlugin;
-import com.aether.kernel.ModuleContext;
-import com.aether.kernel.ModuleGraph;
+import com.aether.kernel.ComponentContext;
+import com.aether.kernel.ComponentLifecycle;
 import com.aether.sky.api.world.WorldEditEngine;
 import com.aether.sky.core.AetherSkyCore;
 import com.aether.sky.core.config.CoreConfig;
@@ -15,11 +15,12 @@ import com.aether.world.WorldEngineConfig;
 import org.bukkit.generator.ChunkGenerator;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Paper/Folia microkernel entrypoint wiring {@link AetherSkyCore}, world engine, and compat bridges.
+ * Paper/Folia component entrypoint wiring {@link AetherSkyCore}, world engine, and compat bridges.
  */
 public final class AetherSkyPlugin extends AetherPlugin {
 
@@ -27,44 +28,52 @@ public final class AetherSkyPlugin extends AetherPlugin {
     private @Nullable AetherSkyCore core;
 
     @Override
-    protected void installModules(ModuleGraph graph) {
-        graph.addModule("core", this::startCore);
-        graph.addModule("compat", this::startCompat, "core");
+    protected List<Object> components() {
+        return List.of(
+                new CoreComponent(),
+                new CompatComponent()
+        );
     }
 
-    private void startCore(ModuleContext ctx) throws Exception {
-        this.core = new AetherSkyCore(this, this::selectWorldEngine);
-        core.attachReloader(ctx.reloader());
-        ctx.onReload(core::prepareReload);
-        ctx.onClose(() -> {
-            if (core != null) {
-                core.shutdown();
-                core = null;
+    private final class CoreComponent implements ComponentLifecycle.Enableable {
+        @Override
+        public void enable(ComponentContext ctx) throws Exception {
+            core = new AetherSkyCore(AetherSkyPlugin.this, AetherSkyPlugin.this::selectWorldEngine, ctx.container());
+            core.attachReloader(ctx.reloader());
+            ctx.onReload(core::prepareReload);
+            ctx.onClose(() -> {
+                if (core != null) {
+                    core.shutdown();
+                    core = null;
+                }
+            });
+            getComponentLogger().info("Runtime={} | World engine={} | Capabilities={}",
+                    core.isFolia() ? "Folia" : "Paper", core.worldEdit().engineId(), core.worldEdit().capabilities());
+            if (core.config().effectiveWorldEngine().mode() == CoreConfig.EngineMode.FAST
+                    && core.worldEdit().capabilities().values().stream().anyMatch(status -> !"ACTIVE".equals(status))) {
+                getComponentLogger().warn(
+                        "world-engine.mode is FAST, but one or more accelerated capabilities fell back to compatible mode: {}",
+                        core.worldEdit().capabilities());
             }
-        });
-        getComponentLogger().info("Runtime={} | World engine={} | Capabilities={}",
-                core.isFolia() ? "Folia" : "Paper", core.worldEdit().engineId(), core.worldEdit().capabilities());
-        if (core.config().effectiveWorldEngine().mode() == CoreConfig.EngineMode.FAST
-                && core.worldEdit().capabilities().values().stream().anyMatch(status -> !"ACTIVE".equals(status))) {
-            getComponentLogger().warn(
-                    "world-engine.mode is FAST, but one or more accelerated capabilities fell back to compatible mode: {}",
-                    core.worldEdit().capabilities());
+            core.startup();
+            ctx.registerDiagnostics("sky", () -> Map.of(
+                    "runtime", core != null && core.isFolia() ? "Folia" : "Paper",
+                    "worldEngine", core == null ? "none" : core.worldEdit().engineId(),
+                    "islands", core == null ? 0 : core.spatial().allActiveIslands().size(),
+                    "addons", core == null ? 0 : core.addons().addons().size()
+            ));
         }
-        core.startup();
-        ctx.registerDiagnostics("sky", () -> Map.of(
-                "runtime", core != null && core.isFolia() ? "Folia" : "Paper",
-                "worldEngine", core == null ? "none" : core.worldEdit().engineId(),
-                "islands", core == null ? 0 : core.spatial().allActiveIslands().size(),
-                "addons", core == null ? 0 : core.addons().addons().size()
-        ));
     }
 
-    private void startCompat(ModuleContext ctx) {
-        ctx.onClose(() -> {
-            DeferredPluginHook.detachAll(this);
-            CompatHooksBridge.unregisterAll();
-        });
-        CompatHooksBridge.reconcile(this, core.config().effectiveHooks());
+    private final class CompatComponent implements ComponentLifecycle.PostEnableable {
+        @Override
+        public void postEnable(ComponentContext ctx) {
+            ctx.onClose(() -> {
+                DeferredPluginHook.detachAll(AetherSkyPlugin.this);
+                CompatHooksBridge.unregisterAll();
+            });
+            CompatHooksBridge.reconcile(AetherSkyPlugin.this, core.config().effectiveHooks());
+        }
     }
 
     @Override

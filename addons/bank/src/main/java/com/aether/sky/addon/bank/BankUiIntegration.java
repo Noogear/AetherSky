@@ -191,7 +191,7 @@ final class BankUiIntegration {
                         .attr("upgradeKey", st.upgradeKey())
                         .attr("canPurchase", purchasable)
                         .var("upgrade_key", st.upgradeKey())
-                        .var("upgrade_material", upgradeMaterial(st.upgradeKey()))
+                        .var("upgrade_material", gov.iconMaterialFor(st.upgradeKey()))
                         .var("upgrade_name", localizedName)
                         .var("level", st.level())
                         .var("upgrade_active", st.active())
@@ -350,18 +350,6 @@ final class BankUiIntegration {
     private String upgradeLabel(Locale locale, String upgradeKey) {
         String key = "bank.upgrade-names." + upgradeKey;
         return messages.hasKey(locale, key) ? messages.raw(locale, key) : upgradeKey;
-    }
-
-    private static String upgradeMaterial(String upgradeKey) {
-        return switch (upgradeKey) {
-            case BankGovernanceAndUpgrades.UPGRADE_CAPACITY -> "ENDER_CHEST";
-            case BankGovernanceAndUpgrades.UPGRADE_SIZE -> "BEACON";
-            case BankGovernanceAndUpgrades.UPGRADE_MINION_SLOTS -> "ARMOR_STAND";
-            case BankGovernanceAndUpgrades.UPGRADE_SELL_CHEST_SLOTS -> "CHEST";
-            case BankGovernanceAndUpgrades.UPGRADE_BUFF_FLY -> "FEATHER";
-            case BankGovernanceAndUpgrades.UPGRADE_BUFF_MACHINE -> "BLAZE_POWDER";
-            default -> "NETHER_STAR";
-        };
     }
 
     private static void onCleanup(AddonContext ctx, AutoCloseable handle) {

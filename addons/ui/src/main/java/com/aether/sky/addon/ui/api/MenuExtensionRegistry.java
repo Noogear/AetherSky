@@ -1,7 +1,7 @@
 package com.aether.sky.addon.ui.api;
 
 /**
- * Un-relocated menu extension registry exposed by {@code AS-UI} in {@link com.aether.extension.ServiceRegistry}.
+ * Un-relocated menu extension registry exposed by {@code AS-UI} in {@link com.aether.kernel.ComponentContainer}.
  */
 public interface MenuExtensionRegistry {
 

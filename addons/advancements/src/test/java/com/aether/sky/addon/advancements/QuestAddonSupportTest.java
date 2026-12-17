@@ -8,7 +8,7 @@ import com.aether.config.core.ConfigManager;
 import com.aether.config.core.ResourceProvider;
 import com.aether.config.paper.MessageBundle;
 import com.aether.config.yaml.YamlFormat;
-import com.aether.extension.ResourceScope;
+import com.aether.runtime.ResourceScope;
 import com.aether.quests.api.ChallengeService;
 import com.aether.sky.api.AetherSkyProvider;
 import com.aether.sky.api.addon.AddonContext;

@@ -12,7 +12,7 @@ import com.aether.economy.ledger.CurrencySpec;
 import com.aether.economy.ledger.EconomyLedgerService;
 import com.aether.economy.ledger.MultiLegTransfer;
 import com.aether.economy.ledger.TransferReceipt;
-import com.aether.extension.ResourceScope;
+import com.aether.runtime.ResourceScope;
 import com.aether.sky.addon.biomes.BiomeBounds;
 import com.aether.sky.addon.biomes.BiomeChangeCause;
 import com.aether.sky.addon.biomes.BiomePostChangeEvent;

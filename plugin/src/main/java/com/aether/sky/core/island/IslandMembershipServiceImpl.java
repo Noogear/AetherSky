@@ -2,6 +2,7 @@ package com.aether.sky.core.island;
 
 import com.aether.sky.api.permission.SkyPermissions;
 import com.aether.runtime.PaperRuntime;
+import com.aether.runtime.PlayerVisibility;
 import com.aether.sky.api.audit.AuditAction;
 import com.aether.sky.api.event.IslandBanEvent;
 import com.aether.sky.api.event.IslandExpelEvent;
@@ -195,6 +196,7 @@ public final class IslandMembershipServiceImpl implements IslandMembershipServic
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (!impl.membership().isTrusted(online.getUniqueId())
                     && !online.hasPermission(SkyPermissions.BYPASS_PROTECTION)
+                    && !PlayerVisibility.isVanished(online)
                     && state.isInsideIsland(online, impl)) {
                 state.evacuatePlayer(online);
                 if (state.messages != null) {
